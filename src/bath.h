@@ -1,29 +1,35 @@
-/* The all-encompassing include file for HMMER.
- * All-encompassing because there's a lot of crossdependency.
- * There's some opportunity for modularity, but not a lot.
+/* The main include file for BATH: the structures, constants and
+ * function declarations shared by the library and the programs.
+ * Derived from HMMER3's hmmer.h.
  *
- *    1. P7_HMM:         a core model.
- *    2. P7_PROFILE:     a scoring profile, and its implicit model.
- *    3. P7_BG:          a null (background) model.
- *    4. P7_TRACE:       a traceback path (alignment of seq to profile).
- *    5. P7_HMMFILE:     an HMM save file or database, open for reading.
- *    6. P7_GMX:         a "generic" dynamic programming matrix
- *    7. P7_PRIOR:       mixture Dirichlet prior for profile HMMs
- *    8. P7_SPENSEMBLE:  segment pair ensembles for domain locations
- *    9. P7_ALIDISPLAY:  an alignment formatted for printing
- *   10. P7_DOMAINDEF:   reusably managing workflow in annotating domains
- *   11. P7_TOPHITS:     ranking lists of top-scoring hits
- *   12. P7_SCOREDATA:     data used in diagonal recovery and extension
- *   13. P7_HMM_WINDOW:  data used to track lists of sequence windows
- *   14. Inclusion of the architecture-specific optimized implementation.
- *   16. P7_PIPELINE:    H3's accelerated seq/profile comparison pipeline
- *   17. P7_BUILDER:     configuration options for new HMM construction.
- *   18. Declaration of functions in HMMER's exposed API.
- *   
- * Also, see impl_{sse,neon}/impl_{sse,neon}.h for additional API
- * specific to the acceleration layer; in particular, the P7_OPROFILE
- * structure for an optimized profile.
-*/
+ * Contents:
+ *    1. P7_HMM:         a core model
+ *    2. P7_PROFILE:     a scoring profile; P7_FS_PROFILE, its frameshift version
+ *    3. P7_BG:          a null (background) model
+ *    4. P7_TRACE:       a traceback path (alignment of seq to profile)
+ *    5. P7_HMMFILE:     an HMM save file or database, open for reading
+ *    6. P7_GMX:         a generic dynamic programming matrix; P7_IVX
+ *    7. P7_CHKGMX:      a checkpointed generic matrix; P7_CHKIVX
+ *    8. P7_OATMX:       what the optimal accuracy trace reads
+ *    9. P7_CODONTABLE:  codons of each amino acid, for reverse translation
+ *   10. P7_PRIOR:       mixture Dirichlet prior for profile HMMs
+ *   11. P7_SPENSEMBLE:  segment pair ensembles for domain locations
+ *   12. P7_ALIDISPLAY:  an alignment formatted for printing
+ *   13. P7_DOMAINDEF:   reusable workspace for defining domains; P7_DOMAIN
+ *   14. P7_TOPHITS:     ranked list of hits; P7_HIT
+ *   15. P7_SCOREDATA:   data used in diagonal recovery and extension
+ *   16. P7_HMM_WINDOW:  sequence windows; P7_HMM_WINDOWLIST
+ *   17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ *   18. Choice of vector implementation
+ *   19. P7_PIPELINE:    the accelerated seq/profile comparison pipeline
+ *   20. P7_BUILDER:     configuration options for new HMM construction
+ *   21. ID_LENGTH_LIST: sequence lengths by internal ID; ID_LENGTH
+ *   22. Function declarations
+ *
+ * The optimized profiles (P7_OPROFILE, P7_FS_OPROFILE) and the SIMD
+ * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_CHKOIVX) are declared in
+ * impl_neon/impl_neon.h, impl_avx/impl_avx.h and impl_sse/impl_sse.h.
+ */
 #ifndef P7_BATHH_INCLUDED
 #define P7_BATHH_INCLUDED
 #include "p7_config.h"
@@ -599,7 +605,7 @@ typedef struct p7_hmmfile_s {
 
 
 /*****************************************************************
- * 6. P7_GMX: a "generic" dynamic programming matrix
+ * 6. P7_GMX: a generic dynamic programming matrix
  *****************************************************************/
 enum p7g_scells_e {
   p7G_D = 0,
@@ -644,6 +650,45 @@ typedef struct p7_gmx_s {
   float  *dp_mem;
 } P7_GMX;
 
+typedef struct p7_ivx_s {
+  int   allocM;
+  int   allocC;
+  float *ivx;
+
+} P7_IVX;
+
+/* Macros below implement indexing idioms for generic DP routines.
+ * They require the following setup, for profile <gm> and matrix <gx>:
+ *   float const *tsc = gm->tsc;
+ *   float      **dp  = gx->dp;
+ *   float       *xmx = gx->xmx;
+ * and for each row i (target residue x_i in digital seq <dsq>):
+ *   float const *rsc = gm->rsc[dsq[i]];
+ */
+#define MMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_M])
+#define IMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_I])
+#define DMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_D])
+#define XMX(i,s) (xmx[(i) * p7G_NXCELLS + (s)])
+
+/* frameshift matrix */
+#define MMX_FS(i,k,c) (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_M + (c)])
+#define IMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_I])
+#define DMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_D])
+#define XMX_FS(i,s)   (xmx[(i)     * p7G_NXCELLS    + (s)])
+
+
+#define TSC(s,k) (tsc[(k) * p7P_NTRANS + (s)])
+#define MSC(k)   (rsc[(k) * p7P_NR     + p7P_MSC])
+#define ISC(k)   (rsc[(k) * p7P_NR     + p7P_ISC])
+
+/* Flags that control P7_GMX debugging dumps */
+#define p7_HIDE_SPECIALS (1<<0)
+#define p7_SHOW_LOG      (1<<1)
+
+
+/*****************************************************************
+ * 7. P7_CHKGMX: a checkpointed generic dynamic programming matrix
+ *****************************************************************/
 /* A checkpointed matrix whose rows all fit in this many bytes is filled in one block */
 #define p7_CHK_ONEBLOCK_BYTES (32.0 * 1024.0 * 1024.0)
 
@@ -693,13 +738,6 @@ typedef struct p7_chkgmx_s {
   int       allocXR;
 } P7_CHKGMX;
 
-typedef struct p7_ivx_s {
-  int   allocM;
-  int   allocC;
-  float *ivx;
-
-} P7_IVX;
-
 /* P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX.
  *
  * Holds <allocCI> working int channels, and for each of <allocK>
@@ -717,6 +755,10 @@ typedef struct p7_chkivx_s {
   int   *cki;           /* [allocK][(allocM+1)*allocCI] saved ints                 */
 } P7_CHKIVX;
 
+
+/*****************************************************************
+ * 8. P7_OATMX: what the optimal accuracy trace reads
+ *****************************************************************/
 /* P7_OATMX: everything the optimal accuracy (OA) trace reads.
  *
  * Filled one row at a time while the OA scores are computed, so that
@@ -836,35 +878,10 @@ p7_oatmx_SetField(P7_OATMX *ox, int i, int b, int p0, int nbits, int v)
 #define OATX_SET_CODON(ox,i,k,v)  p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_COD, 3, (v))
 #define OATX_XMX(ox,i,s)          ((ox)->xmx[(i) * p7OAT_NXCELLS + (s)])
 
-/* Macros below implement indexing idioms for generic DP routines.
- * They require the following setup, for profile <gm> and matrix <gx>:
- *   float const *tsc = gm->tsc;
- *   float      **dp  = gx->dp;
- *   float       *xmx = gx->xmx;
- * and for each row i (target residue x_i in digital seq <dsq>):
- *   float const *rsc = gm->rsc[dsq[i]];
- */
-#define MMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_M])
-#define IMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_I])
-#define DMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_D])
-#define XMX(i,s) (xmx[(i) * p7G_NXCELLS + (s)])
 
-/* frameshift matrix */
-#define MMX_FS(i,k,c) (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_M + (c)])
-#define IMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_I])
-#define DMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_D])
-#define XMX_FS(i,s)   (xmx[(i)     * p7G_NXCELLS    + (s)])
-
-
-#define TSC(s,k) (tsc[(k) * p7P_NTRANS + (s)])
-#define MSC(k)   (rsc[(k) * p7P_NR     + p7P_MSC])
-#define ISC(k)   (rsc[(k) * p7P_NR     + p7P_ISC])
-
-/* Flags that control P7_GMX debugging dumps */
-#define p7_HIDE_SPECIALS (1<<0)
-#define p7_SHOW_LOG      (1<<1)
-
-
+/*****************************************************************
+ * 9. P7_CODONTABLE: codons of each amino acid, for reverse translation
+ *****************************************************************/
 typedef struct p7_codon_table {
 
   int K;             /*amino acid alphabet length       */
@@ -876,7 +893,7 @@ typedef struct p7_codon_table {
 
 
 /*****************************************************************
- * 7. P7_PRIOR: mixture Dirichlet prior for profile HMMs
+ * 10. P7_PRIOR: mixture Dirichlet prior for profile HMMs
  *****************************************************************/
 
 typedef struct p7_prior_s {
@@ -891,7 +908,7 @@ typedef struct p7_prior_s {
 
 
 /*****************************************************************
- * 8. P7_SPENSEMBLE: segment pair ensembles for domain locations
+ * 11. P7_SPENSEMBLE: segment pair ensembles for domain locations
  *****************************************************************/
 
 /* struct p7_spcoord_s:
@@ -935,7 +952,7 @@ typedef struct p7_spensemble_s {
 
 
 /*****************************************************************
- * 9. P7_ALIDISPLAY: an alignment formatted for printing
+ * 12. P7_ALIDISPLAY: an alignment formatted for printing
  *****************************************************************/
 
 /* Structure: P7_ALIDISPLAY
@@ -997,7 +1014,7 @@ typedef struct p7_alidisplay_s {
 
 
 /*****************************************************************
- * 10. P7_DOMAINDEF: reusably managing workflow in defining domains
+ * 13. P7_DOMAINDEF: reusably managing workflow in defining domains
  *****************************************************************/
 
 typedef struct p7_dom_s { 
@@ -1091,7 +1108,7 @@ typedef struct p7_domaindef_s {
 
 
 /*****************************************************************
- * 11. P7_TOPHITS: ranking lists of top-scoring hits
+ * 14. P7_TOPHITS: ranking lists of top-scoring hits
  *****************************************************************/
 
 #define p7_HITFLAGS_DEFAULT 0
@@ -1168,7 +1185,7 @@ typedef struct p7_tophits_s {
 
 
 /*****************************************************************
- * 12. P7_SCOREDATA: data used in diagonal recovery and extension
+ * 15. P7_SCOREDATA: data used in diagonal recovery and extension
  *****************************************************************/
 
 enum p7_scoredatatype_e {
@@ -1199,7 +1216,7 @@ typedef struct p7_scoredata_s {
 
 
 /*****************************************************************
- * 13. P7_HMM_WINDOW: data used to track lists of sequence windows
+ * 16. P7_HMM_WINDOW: data used to track lists of sequence windows
  *****************************************************************/
 
 
@@ -1224,7 +1241,9 @@ typedef struct p7_hmm_window_list_s {
 } P7_HMM_WINDOWLIST;
 
 
-
+/*****************************************************************
+ * 17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ *****************************************************************/
 #define PARSER_ROWS_FWD 4
 
 /* P7_FS_FWDRING: the N, B, J and C special states of the last
@@ -1251,8 +1270,9 @@ typedef struct {
   float xC[PARSER_ROWS_BWD];
 } P7_FS_BWDRING;
 
+
 /*****************************************************************
- * 14. Choice of vector implementation.
+ * 18. Choice of vector implementation.
  *****************************************************************/
 #if   defined (eslENABLE_NEON)
 #include "impl_neon/impl_neon.h"
@@ -1266,7 +1286,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 16. P7_PIPELINE: H3's accelerated seq/profile comparison pipeline
+ * 19. P7_PIPELINE: the accelerated seq/profile comparison pipeline
  *****************************************************************/
 
 enum p7_pipemodes_e { p7_SEARCH_SEQS = 0, p7_SCAN_MODELS = 1 };
@@ -1361,7 +1381,7 @@ typedef struct p7_pipeline_s {
 
 
 /*****************************************************************
- * 17. P7_BUILDER: pipeline for new HMM construction
+ * 20. P7_BUILDER: configuration options for new HMM construction
  *****************************************************************/
 
 #define p7_DEFAULT_WINDOW_BETA  1e-7
@@ -1428,7 +1448,23 @@ typedef struct p7_builder_s {
 
 
 /*****************************************************************
- * 18. Routines in HMMER's exposed API.
+ * 21. ID_LENGTH_LIST: sequence lengths by internal ID
+ *****************************************************************/
+/* ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
+typedef struct {
+  int      id;
+  int64_t  length;
+} ID_LENGTH;
+
+typedef struct {
+  ID_LENGTH *id_lengths;
+  int        count;
+  int        size;
+} ID_LENGTH_LIST;
+
+
+/*****************************************************************
+ * 22. Function declarations
  *****************************************************************/
 
 /* build.c */
@@ -1568,17 +1604,6 @@ extern int    p7_MeanPositionRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg,
 extern int    p7_hmm_CompositionKLD(const P7_HMM *hmm, const P7_BG *bg, float *ret_KL, float **opt_avp);
 
 
-/* ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
-typedef struct {
-  int      id;
-  int64_t  length;
-} ID_LENGTH;
-
-typedef struct {
-  ID_LENGTH *id_lengths;
-  int        count;
-  int        size;
-} ID_LENGTH_LIST;
 
 /* tracealign.c */
 extern int p7_tracealign_Seqs(ESL_SQ **sq,           P7_TRACE **tr, int nseq, int M,  int optflags, P7_HMM *hmm, ESL_MSA **ret_msa);

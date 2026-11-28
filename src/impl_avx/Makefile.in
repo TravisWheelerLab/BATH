@@ -43,9 +43,13 @@ OBJS =  decoding.o\
 	fwdback.o\
 	fwdback_sse.o\
 	fwdback_avx.o\
+	fwdback_chk_sse.o\
+	fwdback_chk_avx.o\
 	fwdback_fs.o\
 	fwdback_fs_sse.o\
+	fwdback_chk_fs_sse.o\
 	fwdback_fs_avx.o\
+	fwdback_chk_fs_avx.o\
 	msvfilter.o\
 	msvfilter_sse.o\
 	msvfilter_avx.o\
@@ -58,9 +62,13 @@ OBJS =  decoding.o\
 	optacc.o\
 	optacc_sse.o\
 	optacc_avx.o\
+	optacc_sweep_sse.o\
+	optacc_sweep_avx.o\
 	optacc_fs.o\
 	optacc_fs_sse.o\
+	optacc_sweep_fs_sse.o\
 	optacc_fs_avx.o\
+	optacc_sweep_fs_avx.o\
 	ssvfilter.o\
 	ssvfilter_sse.o\
 	ssvfilter_avx.o\
@@ -85,9 +93,6 @@ OBJS =  decoding.o\
 	viterbi_sp_chk.o\
 	viterbi_sp_chk_sse.o\
 	viterbi_sp_chk_avx.o\
-	vitscore.o\
-	vitscore_sse.o\
-	vitscore_avx.o\
 	p7_omx.o\
 	p7_omx_sse.o\
 	p7_omx_avx.o\

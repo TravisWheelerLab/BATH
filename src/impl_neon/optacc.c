@@ -8,11 +8,14 @@
  *   5. Test driver
  *   6. Example
  *
+ * The OA sweep over a checkpointed Backward is in optacc_sweep.c.
+ *
  * SRE, Mon Aug 18 20:01:01 2008 [Casa de Gatos]
  */
 #include <p7_config.h>
 
 #include <float.h>
+#include <string.h>
 
 #include <arm_neon.h>
 
@@ -26,6 +29,122 @@
 /*****************************************************************
  * 1. Optimal accuracy alignment, DP fill
  *****************************************************************/
+
+/* Function:  p7_OptimalAccuracyRow()
+ * Synopsis:  One row of the optimal accuracy DP fill.
+ *
+ * Purpose:   OA row <i> into <dpc> and row i of the OA special states <xmx>, from
+ *            OA row i-1 in <dpp> and the posterior row <ppp> with its special
+ *            states <ppx> (E, N, J, B, C of row i). Row 0 is the initialization
+ *            (<ppp>, <ppx>, <dpp> unused). <dpc> may be <ppp>: each posterior
+ *            vector is read before the OA vector at its place is written. Same
+ *            calculation as each row of p7_OptimalAccuracy(), which calls
+ *            it; also called by p7_OptimalAccuracySweep().
+ */
+void
+p7_OptimalAccuracyRow(const P7_OPROFILE *om, const float32x4_t *ppp, const float *ppx, float *xmx, float32x4_t *dpc, const float32x4_t *dpp, int i)
+{
+  register float32x4_t mpv, dpv, ipv;   /* previous row values                                       */
+  register float32x4_t sv;                 /* temp storage of 1 curr row value in progress              */
+  register float32x4_t xEv;                /* E state: keeps max for Mk->E as we go                     */
+  register float32x4_t xBv;                /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  register float32x4_t dcv;
+  float32x4_t *tp;                         /* quads in the <om->tfv> transition scores                  */
+  float32x4_t zerov = vmovq_n_f32(0.0);
+  float32x4_t infv  = vmovq_n_f32(-eslINFINITY);
+  int M = om->M;
+  int Q = p7O_NQF(M);
+  int q;
+  int j;
+  float t1, t2;
+
+
+  if (i == 0)
+    {
+      for (q = 0; q < Q; q++) MMO(dpc, q) = IMO(dpc,q) = DMO(dpc,q) = infv;
+      XMXo(0, p7X_E)    = -eslINFINITY;
+      XMXo(0, p7X_N)    = 0.;
+      XMXo(0, p7X_J)    = -eslINFINITY;
+      XMXo(0, p7X_B)    = 0.;
+      XMXo(0, p7X_C)    = -eslINFINITY;
+      return;
+    }
+
+    tp  = om->tfv;            /* transition probabilities */
+    dcv = infv;
+    xEv = infv;
+    xBv = vmovq_n_f32(XMXo(i-1, p7X_B));
+
+    mpv = esl_neon_rightshift_float((esl_neon_128f_t) MMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;  /* Right shifts by 4 bytes. 4,8,12,x becomes x,4,8,12. */
+    dpv = esl_neon_rightshift_float((esl_neon_128f_t) DMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;
+    ipv = esl_neon_rightshift_float((esl_neon_128f_t) IMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;
+    for (q = 0; q < Q; q++)
+      {
+        sv  =               vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(xBv)));  tp++;
+  sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(mpv)))); tp++;
+  sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(ipv)))); tp++;
+        sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(dpv)))); tp++;
+        sv  = vaddq_f32(sv, *ppp);                                                                                ppp += 2;
+        xEv = vmaxq_f32(xEv, sv);
+
+        mpv = MMO(dpp,q);
+        dpv = DMO(dpp,q);
+        ipv = IMO(dpp,q);
+
+        MMO(dpc,q) = sv;
+        DMO(dpc,q) = dcv;
+
+        dcv = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(sv))); tp++;
+
+        sv         =               vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(mpv)));   tp++;
+        sv         = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(ipv))));  tp++;
+        IMO(dpc,q) = vaddq_f32(sv, *ppp);                                   ppp++;
+      }
+
+    /* dcv has carried through from end of q loop above; store it
+     * in first pass, we add M->D and D->D path into DMX
+     */
+    dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;
+    tp  = om->tfv + 7*Q;      /* set tp to start of the DD's */
+    for (q = 0; q < Q; q++)
+      {
+        DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
+        dcv         = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(DMO(dpc,q))));   tp++;
+      }
+
+    /* fully serialized D->D; can optimize later */
+    for (j = 1; j < 4; j++)
+      {
+        dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;
+        tp  = om->tfv + 7*Q;
+        for (q = 0; q < Q; q++)
+          {
+            DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
+            dcv         = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(dcv)));   tp++;
+          }
+      }
+
+    /* D->E paths */
+    for (q = 0; q < Q; q++) xEv = vmaxq_f32(xEv, DMO(dpc,q));
+
+    /* Specials */
+    XMXo(i,p7X_E) = esl_neon_hmax_f32((esl_neon_128f_t) xEv);
+
+    t1 = ( (om->xf[p7O_J][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_J] + ppx[p7X_J]);
+    t2 = ( (om->xf[p7O_E][p7O_LOOP] == 0.0) ? 0.0 : xmx[   i *p7X_NXCELLS+p7X_E]);
+    xmx[i*p7X_NXCELLS+p7X_J] = ESL_MAX(t1, t2);
+
+    t1 = ( (om->xf[p7O_C][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_C] + ppx[p7X_C]);
+    t2 = ( (om->xf[p7O_E][p7O_MOVE] == 0.0) ? 0.0 : xmx[   i *p7X_NXCELLS+p7X_E]);
+    xmx[i*p7X_NXCELLS+p7X_C] = ESL_MAX(t1, t2);
+
+    xmx[i*p7X_NXCELLS+p7X_N] = ((om->xf[p7O_N][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_N] + ppx[p7X_N]);
+
+    t1 = ( (om->xf[p7O_N][p7O_MOVE] == 0.0) ? 0.0 : xmx[i*p7X_NXCELLS+p7X_N]);
+    t2 = ( (om->xf[p7O_J][p7O_MOVE] == 0.0) ? 0.0 : xmx[i*p7X_NXCELLS+p7X_J]);
+    xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
+}
+
 
 /* Function:  p7_OptimalAccuracy()
  * Synopsis:  DP fill of an optimal accuracy alignment calculation.
@@ -59,113 +178,13 @@
 int
 p7_OptimalAccuracy(const P7_OPROFILE *om, const P7_OMX *pp, P7_OMX *ox, float *ret_e)
 {
-  register float32x4_t mpv, dpv, ipv;   /* previous row values                                       */
-  register float32x4_t sv;		   /* temp storage of 1 curr row value in progress              */
-  register float32x4_t xEv;		   /* E state: keeps max for Mk->E as we go                     */
-  register float32x4_t xBv;		   /* B state: splatted vector of B[i-1] for B->Mk calculations */
-  register float32x4_t dcv;
-  float       *xmx  = ox->xmx;
-  float32x4_t *dpc  = ox->dpf[0];        /* current row, for use in {MDI}MO(dpp,q) access macro       */
-  float32x4_t *dpp;                     /* previous row, for use in {MDI}MO(dpp,q) access macro      */
-  float32x4_t *ppp;			   /* quads in the <pp> posterior probability matrix            */
-  float32x4_t *tp;			   /* quads in the <om->tfv> transition scores                  */
-  float32x4_t zerov = vmovq_n_f32(0.0);
-  float32x4_t infv  = vmovq_n_f32(-eslINFINITY);
-  int M = om->M;
-  int Q = p7O_NQF(M);
-  int q;
-  int j;
   int i;
-  float t1, t2;
 
   ox->M = om->M;
   ox->L = pp->L;
-  for (q = 0; q < Q; q++) MMO(dpc, q) = IMO(dpc,q) = DMO(dpc,q) = infv;
-  XMXo(0, p7X_E)    = -eslINFINITY;
-  XMXo(0, p7X_N)    = 0.;
-  XMXo(0, p7X_J)    = -eslINFINITY;
-  XMXo(0, p7X_B)    = 0.;
-  XMXo(0, p7X_C)    = -eslINFINITY;
-
+  p7_OptimalAccuracyRow(om, NULL, NULL, ox->xmx, ox->dpf[0], NULL, 0);
   for (i = 1; i <= pp->L; i++)
-    {
-      dpp = dpc;		/* previous DP row in OA matrix */
-      dpc = ox->dpf[i];   	/* current DP row in OA matrix  */
-      ppp = pp->dpf[i];		/* current row in the posterior probabilities per position */
-      tp  = om->tfv;		/* transition probabilities */
-      dcv = infv;
-      xEv = infv;
-      xBv = vmovq_n_f32(XMXo(i-1, p7X_B));
-
-      mpv = esl_neon_rightshift_float((esl_neon_128f_t) MMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;  /* Right shifts by 4 bytes. 4,8,12,x becomes x,4,8,12. */
-      dpv = esl_neon_rightshift_float((esl_neon_128f_t) DMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;
-      ipv = esl_neon_rightshift_float((esl_neon_128f_t) IMO(dpp,Q-1), (esl_neon_128f_t) infv).f32x4;
-      for (q = 0; q < Q; q++)
-	{
-	  sv  =               vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(xBv)));  tp++;
-    sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(mpv)))); tp++;
-    sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(ipv)))); tp++;
-	  sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(dpv)))); tp++;
-	  sv  = vaddq_f32(sv, *ppp);                                                                                ppp += 2;
-	  xEv = vmaxq_f32(xEv, sv);
-
-	  mpv = MMO(dpp,q);
-	  dpv = DMO(dpp,q);
-	  ipv = IMO(dpp,q);
-
-	  MMO(dpc,q) = sv;
-	  DMO(dpc,q) = dcv;
-
-	  dcv = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(sv))); tp++;
-
-	  sv         =               vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(mpv)));   tp++;
-	  sv         = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(ipv))));  tp++;
-	  IMO(dpc,q) = vaddq_f32(sv, *ppp);                                   ppp++;
-	}
-
-      /* dcv has carried through from end of q loop above; store it
-       * in first pass, we add M->D and D->D path into DMX
-       */
-      dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;
-      tp  = om->tfv + 7*Q;	/* set tp to start of the DD's */
-      for (q = 0; q < Q; q++)
-	{
-	  DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
-	  dcv         = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(DMO(dpc,q))));   tp++;
-	}
-
-      /* fully serialized D->D; can optimize later */
-      for (j = 1; j < 4; j++)
-	{
-	  dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;
-	  tp  = om->tfv + 7*Q;
-	  for (q = 0; q < Q; q++)
-	    {
-	      DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
-	      dcv         = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(dcv)));   tp++;
-	    }
-	}
-
-      /* D->E paths */
-      for (q = 0; q < Q; q++) xEv = vmaxq_f32(xEv, DMO(dpc,q));
-
-      /* Specials */
-      XMXo(i,p7X_E) = esl_neon_hmax_f32((esl_neon_128f_t) xEv);
-
-      t1 = ( (om->xf[p7O_J][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_J] + pp->xmx[i*p7X_NXCELLS+p7X_J]);
-      t2 = ( (om->xf[p7O_E][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[   i *p7X_NXCELLS+p7X_E]);
-      ox->xmx[i*p7X_NXCELLS+p7X_J] = ESL_MAX(t1, t2);
-
-      t1 = ( (om->xf[p7O_C][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_C] + pp->xmx[i*p7X_NXCELLS+p7X_C]);
-      t2 = ( (om->xf[p7O_E][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[   i *p7X_NXCELLS+p7X_E]);
-      ox->xmx[i*p7X_NXCELLS+p7X_C] = ESL_MAX(t1, t2);
-
-      ox->xmx[i*p7X_NXCELLS+p7X_N] = ((om->xf[p7O_N][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_N] + pp->xmx[i*p7X_NXCELLS+p7X_N]);
-
-      t1 = ( (om->xf[p7O_N][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[i*p7X_NXCELLS+p7X_N]);
-      t2 = ( (om->xf[p7O_J][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[i*p7X_NXCELLS+p7X_J]);
-      ox->xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
-    }
+    p7_OptimalAccuracyRow(om, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i], ox->dpf[i-1], i);
 
   *ret_e = ox->xmx[pp->L*p7X_NXCELLS+p7X_C];
   return eslOK;
@@ -468,6 +487,7 @@ select_b(const P7_OPROFILE *om, const P7_OMX *ox, int i)
 
 
 
+
 /*****************************************************************
  * 3. Benchmark driver
  *****************************************************************/
@@ -619,6 +639,9 @@ main(int argc, char **argv)
  *****************************************************************/
 #ifdef p7OPTACC_TESTDRIVE
 #include <math.h>
+
+#include "esl_randomseq.h"
+#include "esl_vectorops.h"
 
 #include "esl_alphabet.h"
 #include "esl_getopts.h"
@@ -858,6 +881,125 @@ utest_inplace(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
   p7_profile_Destroy(gm);
   p7_hmm_Destroy(hmm);
 }
+/* utest_sweep()
+ * The OA sweep over a checkpointed Backward against the full-matrix
+ * path on the same Backward: p7_Forward(), the checkpointed Backward
+ * filled in one block and copied into a Backward matrix with its own
+ * scale factors, p7_Decoding(), p7_OptimalAccuracy(), p7_OATrace() and
+ * p7_Null2_ByExpectation(). The sweep, with Backward blocks of 1..8
+ * rows, must give the same Forward and OA scores, null2, states, k and
+ * i on the trace, and PP characters equal to those the posterior
+ * matrix gives. Sequences alternate random ones and the consensus of a
+ * model with sharpened match emissions and M->M transitions between
+ * random flanks, so that rows are rescaled.
+ */
+static void
+utest_sweep(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N)
+{
+  char        *msg  = "OA sweep unit test failed";
+  P7_HMM      *hmm  = NULL;
+  P7_PROFILE  *gm   = NULL;
+  P7_OPROFILE *om   = NULL;
+  ESL_SQ      *sq   = esl_sq_CreateDigital(abc);
+  ESL_DSQ     *dsq  = malloc(sizeof(ESL_DSQ) * (L+2));
+  float       *n2a  = malloc(sizeof(float) * abc->Kp);
+  float       *n2b  = malloc(sizeof(float) * abc->Kp);
+  P7_OMX      *fwd  = NULL, *bck = NULL, *pp = NULL, *oa = NULL;
+  P7_CHKOMX   *cx1  = NULL, *cx2 = NULL;
+  P7_OATMX    *ox   = p7_oatmx_Create(M, L, p7OAT_NPLANES, 1);
+  P7_TRACE    *tr1  = p7_trace_CreateWithPP();
+  P7_TRACE    *tr2  = p7_trace_CreateWithPP();
+  int          Q    = p7O_NQF(M);
+  size_t       rowb = sizeof(float32x4_t) * 3 * (size_t) Q;
+  float        fsc, fsc2, oasc1, oasc2, p;
+  int          n, Ln, blockR, i, k, x, z;
+
+  if (p7_hmm_Sample(r, M, abc, &hmm) != eslOK) esl_fatal(msg);
+  for (k = 1; k <= M; k++)
+    {
+      x = esl_vec_FArgMax(hmm->mat[k], abc->K);
+      esl_vec_FSet(hmm->mat[k], abc->K, 0.15 / (abc->K - 1));
+      hmm->mat[k][x] = 0.85;
+      if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
+    }
+  gm = p7_profile_Create(M, abc);
+  if (p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL) != eslOK) esl_fatal(msg);
+  p7_emit_SimpleConsensus(hmm, sq);
+
+  om  = p7_oprofile_Create(M, abc);  p7_oprofile_Convert(gm, om);
+  fwd = p7_omx_Create(M, L, L); bck = p7_omx_Create(M, L, L); pp = p7_omx_Create(M, L, L); oa = p7_omx_Create(M, L, L);
+  cx1 = p7_chkomx_Create(M, L, L+1, 1, p7X_NSCELLS, p7_CHK_BACKWARD);
+  cx2 = p7_chkomx_Create(M, L, 1,   1, p7X_NSCELLS, p7_CHK_BACKWARD);
+
+  for (n = 0; n < N; n++)
+    {
+      Ln = 1 + esl_rnd_Roll(r, L);
+      esl_rsq_xfIID(r, bg->f, abc->K, Ln, dsq);
+      if (n % 2 == 1 && M <= L)
+        {
+          Ln = ESL_MAX(Ln, M);
+          esl_rsq_xfIID(r, bg->f, abc->K, Ln, dsq);
+          memcpy(dsq + 1 + esl_rnd_Roll(r, Ln - M + 1), sq->dsq + 1, sizeof(ESL_DSQ) * M);
+        }
+      blockR = 1 + esl_rnd_Roll(r, 8);
+      p7_trace_Reuse(tr1);
+      p7_trace_Reuse(tr2);
+
+      p7_oprofile_ReconfigLength(om, Ln);
+      if (p7_Forward(dsq, Ln, om, fwd, &fsc)                    != eslOK) esl_fatal(msg);
+      if (p7_chkomx_GrowTo(cx1, M, Ln, Ln+1)                    != eslOK) esl_fatal(msg);
+      if (p7_BackwardChk(dsq, Ln, om, cx1, NULL)                != eslOK) esl_fatal(msg);
+      for (i = 0; i <= Ln; i++) memcpy(bck->dpf[i], cx1->dpf[i], rowb);
+      memcpy(bck->xmx, cx1->xmx, sizeof(float) * (Ln+1) * p7X_NXCELLS);
+      bck->M = M; bck->L = Ln; bck->has_own_scales = TRUE;
+
+      if (p7_Decoding(om, fwd, bck, pp)                         != eslOK) esl_fatal(msg);
+      p7_OptimalAccuracy(om, pp, oa, &oasc1);
+      if (p7_OATrace(om, oa, tr1)                               != eslOK) esl_fatal(msg);
+      if (p7_chkomx_GrowTo(cx2, M, Ln, blockR)                  != eslOK) esl_fatal(msg);
+      if (p7_BackwardChk(dsq, Ln, om, cx2, NULL)                != eslOK) esl_fatal(msg);
+      if (p7_OptimalAccuracySweep(dsq, Ln, om, cx2, ox, n2b, &fsc2, &oasc2) != eslOK) esl_fatal(msg);
+      if (p7_OATraceSweep(om, ox, tr2)                          != eslOK) esl_fatal(msg);
+
+      if (fsc2  != fsc)    esl_fatal("%s: Forward scores differ (%f %f)", msg, fsc2, fsc);
+      if (oasc2 != oasc1)  esl_fatal("%s: OA scores differ (%f %f)", msg, oasc2, oasc1);
+      if (tr1->N != tr2->N) esl_fatal("%s: trace lengths differ (%d %d)", msg, tr1->N, tr2->N);
+      for (z = 0; z < tr1->N; z++)
+        {
+          if (tr1->st[z] != tr2->st[z] || tr1->k[z] != tr2->k[z] || tr1->i[z] != tr2->i[z])
+            esl_fatal("%s: traces differ at %d", msg, z);
+          switch (tr1->st[z]) {
+          case p7T_M: p = p7_omx_FGetMDI(pp, p7X_M, tr1->i[z], tr1->k[z]); break;
+          case p7T_I: p = p7_omx_FGetMDI(pp, p7X_I, tr1->i[z], tr1->k[z]); break;
+          case p7T_N: case p7T_C: case p7T_J:
+            /* an N, C or J emits residue i when the state before it is the same one */
+            p = (z > 0 && tr1->st[z-1] == tr1->st[z]) ? pp->xmx[tr1->i[z]*p7X_NXCELLS + (tr1->st[z] == p7T_N ? p7X_N : tr1->st[z] == p7T_C ? p7X_C : p7X_J)] : 0.0;
+            break;
+          default: p = 0.0; break;
+          }
+          if (p7_alidisplay_EncodePostProb(tr2->pp[z]) != p7_alidisplay_EncodePostProb(p))
+            esl_fatal("%s: PP character differs at %d (state %d, i %d, k %d)", msg, z, tr1->st[z], tr1->i[z], tr1->k[z]);
+        }
+
+      /* null2 from the full posterior matrix, which it uses as workspace, so last */
+      p7_Null2_ByExpectation(om, pp, n2a);
+      for (x = 0; x < abc->Kp; x++)
+        if (n2b[x] != n2a[x]) esl_fatal("%s: null2 differs for residue %d (%g %g)", msg, x, n2b[x], n2a[x]);
+    }
+
+  free(dsq); free(n2a); free(n2b);
+  esl_sq_Destroy(sq);
+  p7_trace_Destroy(tr1);
+  p7_trace_Destroy(tr2);
+  p7_oatmx_Destroy(ox);
+  p7_omx_Destroy(fwd); p7_omx_Destroy(bck); p7_omx_Destroy(pp); p7_omx_Destroy(oa);
+  p7_chkomx_Destroy(cx1); p7_chkomx_Destroy(cx2);
+  p7_oprofile_Destroy(om);
+  p7_profile_Destroy(gm);
+  p7_hmm_Destroy(hmm);
+}
+
+
 #endif /*p7OPTACC_TESTDRIVE*/
 /*------------------- end, unit tests ---------------------------*/
 
@@ -943,6 +1085,8 @@ main(int argc, char **argv)
   utest_inplace(r, abc, bg, M, L, N);
   utest_inplace(r, abc, bg, 1, L, 10);
   utest_inplace(r, abc, bg, M, 1, 10);
+  utest_sweep(r, abc, bg, M, 200, N);
+  utest_sweep(r, abc, bg, 1, 200, 10);
 
   esl_alphabet_Destroy(abc);
   p7_bg_Destroy(bg);

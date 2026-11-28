@@ -1,7 +1,7 @@
 /* Forward/Backward algorithms; generic (non-SIMD) versions.
  * 
  * Contents:
- *   1. Forward, Backward, Hybrid implementations.  
+ *   1. Forward, Backward implementations.
  *   2. Benchmark driver.
  *   3. Unit tests.
  *   4. Test driver.
@@ -15,8 +15,104 @@
 #include "hmmer.h"
 
 /*****************************************************************
- * 1. Forward, Backward, Hybrid implementations.
+ * 1. Forward, Backward implementations.
  *****************************************************************/
+
+/* Function:  p7_GForwardRow()
+ * Synopsis:  One row of the generic Forward algorithm.
+ *
+ * Purpose:   Forward row <i> of profile <gm> against <dsq> into <dp[i]>
+ *            and row <i> of the special states <xmx>, from row i-1 in
+ *            <dp[i-1]> and <xmx> (not used for <i> = 0). Row 0 is the
+ *            initialization. Same calculation as each row of
+ *            <p7_GForward()>, which calls it. Caller must have
+ *            initialized the log-sum calculation with <p7_FLogsumInit()>.
+ */
+void
+p7_GForwardRow(const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx, int i)
+{
+  float const *tsc  = gm->tsc;
+  int          M    = gm->M;
+  float        esc  = p7_profile_IsLocal(gm) ? 0 : -eslINFINITY;
+  float const *rsc;
+  float        sc;
+  int          k;
+
+  /* Initialization of the zero row. */
+  if (i == 0)
+    {
+      XMX(0,p7G_N) = 0;                                           /* S->N, p=1            */
+      XMX(0,p7G_B) = gm->xsc[p7P_N][p7P_MOVE];                    /* S->N->B, no N-tail   */
+      XMX(0,p7G_E) = XMX(0,p7G_C) = XMX(0,p7G_J) = -eslINFINITY;  /* need seq to get here */
+      for (k = 0; k <= M; k++)
+        MMX(0,k) = IMX(0,k) = DMX(0,k) = -eslINFINITY;            /* need seq to get here */
+      return;
+    }
+
+  /* Recursion. Done as a pull.
+   * Note some slightly wasteful boundary conditions:  
+   *    tsc[0] = impossible for all eight transitions (no node 0)
+   *    D_1 is wastefully calculated (doesn't exist)
+   */
+  rsc = gm->rsc[dsq[i]];
+
+  MMX(i,0) = IMX(i,0) = DMX(i,0) = -eslINFINITY;
+  XMX(i, p7G_E) = -eslINFINITY;
+
+  for (k = 1; k < M; k++)
+    {
+      /* match state */
+      sc = p7_FLogsum(p7_FLogsum(MMX(i-1,k-1)   + TSC(p7P_MM,k-1), 
+                                 IMX(i-1,k-1)   + TSC(p7P_IM,k-1)),
+                      p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,k-1),
+                                 DMX(i-1,k-1)   + TSC(p7P_DM,k-1)));
+      MMX(i,k) = sc + MSC(k);
+
+      /* insert state */
+      sc = p7_FLogsum(MMX(i-1,k) + TSC(p7P_MI,k),
+                      IMX(i-1,k) + TSC(p7P_II,k));
+      IMX(i,k) = sc + ISC(k);
+
+      /* delete state */
+      DMX(i,k) = p7_FLogsum(MMX(i,k-1) + TSC(p7P_MD,k-1),
+                            DMX(i,k-1) + TSC(p7P_DD,k-1));
+
+      /* E state update */
+      XMX(i,p7G_E) = p7_FLogsum(p7_FLogsum(MMX(i,k) + esc,
+                                           DMX(i,k) + esc),
+                                XMX(i,p7G_E));
+    }
+  /* unrolled match state M_M */
+  sc = p7_FLogsum(p7_FLogsum(MMX(i-1,M-1)   + TSC(p7P_MM,M-1), 
+                             IMX(i-1,M-1)   + TSC(p7P_IM,M-1)),
+                  p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,M-1),
+                             DMX(i-1,M-1)   + TSC(p7P_DM,M-1)));
+  MMX(i,M) = sc + MSC(M);
+  IMX(i,M) = -eslINFINITY;
+
+  /* unrolled delete state D_M */
+  DMX(i,M) = p7_FLogsum(MMX(i,M-1) + TSC(p7P_MD,M-1),
+                        DMX(i,M-1) + TSC(p7P_DD,M-1));
+
+  /* unrolled E state update */
+  XMX(i,p7G_E) = p7_FLogsum(p7_FLogsum(MMX(i,M),
+                                       DMX(i,M)),
+                            XMX(i,p7G_E));
+
+  /* J state */
+  XMX(i,p7G_J) = p7_FLogsum(XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP],
+                            XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP]);
+  /* C state */
+  XMX(i,p7G_C) = p7_FLogsum(XMX(i-1,p7G_C) + gm->xsc[p7P_C][p7P_LOOP],
+                            XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_MOVE]);
+  /* N state */
+  XMX(i,p7G_N) = XMX(i-1,p7G_N) + gm->xsc[p7P_N][p7P_LOOP];
+
+  /* B state */
+  XMX(i,p7G_B) = p7_FLogsum(XMX(i,  p7G_N) + gm->xsc[p7P_N][p7P_MOVE],
+                            XMX(i,  p7G_J) + gm->xsc[p7P_J][p7P_MOVE]);
+}
+
 
 /* Function:  p7_GForward()
  * Synopsis:  The Forward algorithm.
@@ -47,93 +143,106 @@
 int
 p7_GForward(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *opt_sc)
 {
-  float const *tsc  = gm->tsc;
-  float      **dp   = gx->dp;
-  float       *xmx  = gx->xmx; 			    
-  int          M    = gm->M;
-  int          i, k;  
-  float        esc  = p7_profile_IsLocal(gm) ? 0 : -eslINFINITY;
+  float *xmx = gx->xmx;
+  int    i;
 
-  p7_FLogsumInit();		/* Would like to get rid of this -- have main()'s all initialize instead, more efficient */
-
-  /* Initialization of the zero row. */
-  XMX(0,p7G_N) = 0;                                           /* S->N, p=1            */
-  XMX(0,p7G_B) = gm->xsc[p7P_N][p7P_MOVE];                    /* S->N->B, no N-tail   */
-  XMX(0,p7G_E) = XMX(0,p7G_C) = XMX(0,p7G_J) = -eslINFINITY;  /* need seq to get here */
-  for (k = 0; k <= M; k++)
-    MMX(0,k) = IMX(0,k) = DMX(0,k) = -eslINFINITY;            /* need seq to get here */
-
-  /* Recursion. Done as a pull.
-   * Note some slightly wasteful boundary conditions:  
-   *    tsc[0] = impossible for all eight transitions (no node 0)
-   *    D_1 is wastefully calculated (doesn't exist)
-   */
-  for (i = 1; i <= L; i++) 
-    {
-      float const *rsc = gm->rsc[dsq[i]];
-      float sc;
-
-      MMX(i,0) = IMX(i,0) = DMX(i,0) = -eslINFINITY;
-      XMX(i, p7G_E) = -eslINFINITY;
-
-      for (k = 1; k < M; k++)
-	{
-	  /* match state */
-	  sc = p7_FLogsum(p7_FLogsum(MMX(i-1,k-1)   + TSC(p7P_MM,k-1), 
-				     IMX(i-1,k-1)   + TSC(p7P_IM,k-1)),
-			  p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,k-1),
-				     DMX(i-1,k-1)   + TSC(p7P_DM,k-1)));
-	  MMX(i,k) = sc + MSC(k);
-
-	  /* insert state */
-	  sc = p7_FLogsum(MMX(i-1,k) + TSC(p7P_MI,k),
-			  IMX(i-1,k) + TSC(p7P_II,k));
-	  IMX(i,k) = sc + ISC(k);
-
-	  /* delete state */
-	  DMX(i,k) = p7_FLogsum(MMX(i,k-1) + TSC(p7P_MD,k-1),
-				DMX(i,k-1) + TSC(p7P_DD,k-1));
-
-	  /* E state update */
-	  XMX(i,p7G_E) = p7_FLogsum(p7_FLogsum(MMX(i,k) + esc,
-					       DMX(i,k) + esc),
-				               XMX(i,p7G_E));
-	}
-      /* unrolled match state M_M */
-      sc = p7_FLogsum(p7_FLogsum(MMX(i-1,M-1)   + TSC(p7P_MM,M-1), 
-				 IMX(i-1,M-1)   + TSC(p7P_IM,M-1)),
-		      p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,M-1),
-				 DMX(i-1,M-1)   + TSC(p7P_DM,M-1)));
-      MMX(i,M) = sc + MSC(M);
-      IMX(i,M) = -eslINFINITY;
-
-      /* unrolled delete state D_M */
-      DMX(i,M) = p7_FLogsum(MMX(i,M-1) + TSC(p7P_MD,M-1),
-			    DMX(i,M-1) + TSC(p7P_DD,M-1));
-
-      /* unrolled E state update */
-      XMX(i,p7G_E) = p7_FLogsum(p7_FLogsum(MMX(i,M),
-					   DMX(i,M)),
-					   XMX(i,p7G_E));
-
-      /* J state */
-      XMX(i,p7G_J) = p7_FLogsum(XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP],
-				XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP]);
-      /* C state */
-      XMX(i,p7G_C) = p7_FLogsum(XMX(i-1,p7G_C) + gm->xsc[p7P_C][p7P_LOOP],
-				XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_MOVE]);
-      /* N state */
-      XMX(i,p7G_N) = XMX(i-1,p7G_N) + gm->xsc[p7P_N][p7P_LOOP];
-
-      /* B state */
-      XMX(i,p7G_B) = p7_FLogsum(XMX(i,  p7G_N) + gm->xsc[p7P_N][p7P_MOVE],
-				XMX(i,  p7G_J) + gm->xsc[p7P_J][p7P_MOVE]);
-    }
+  for (i = 0; i <= L; i++)
+    p7_GForwardRow(dsq, gm, gx->dp, gx->xmx, i);
 
   if (opt_sc != NULL) *opt_sc = XMX(L,p7G_C) + gm->xsc[p7P_C][p7P_MOVE];
-  gx->M = M;
+  gx->M = gm->M;
   gx->L = L;
   return eslOK;
+}
+
+
+/* Function:  p7_GBackwardRow()
+ * Synopsis:  One row of the Backward algorithm.
+ *
+ * Purpose:   Backward row <i> (0..L) of profile <gm> against <dsq> of
+ *            length <L>: core cells through row pointers <dp>, special
+ *            states in <xmx>. Reads row i+1 (core and special states);
+ *            row <L> is the initialization. Same calculation as each row
+ *            of <p7_GBackward()>, which calls it.
+ *
+ *            Caller must have initialized the log-sum calculation with
+ *            a call to <p7_FLogsumInit()>.
+ */
+void
+p7_GBackwardRow(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, float **dp, float *xmx, int i)
+{
+  float const *tsc = gm->tsc;
+  float const *rsc = NULL;
+  int          M   = gm->M;
+  float        esc = p7_profile_IsLocal(gm) ? 0 : -eslINFINITY;
+  int          k;
+
+  if (i == L)
+    {
+      XMX(L,p7G_J) = XMX(L,p7G_B) = XMX(L,p7G_N) = -eslINFINITY;
+      XMX(L,p7G_C) = gm->xsc[p7P_C][p7P_MOVE];                 /* C<-T          */
+      XMX(L,p7G_E) = XMX(L,p7G_C) + gm->xsc[p7P_E][p7P_MOVE];  /* E<-C, no tail */
+
+      MMX(L,M) = DMX(L,M) = XMX(L,p7G_E); /* {MD}_M <- E (prob 1.0) */
+      IMX(L,M) = -eslINFINITY;            /* no I_M state        */
+      for (k = M-1; k >= 1; k--) {
+        MMX(L,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
+                               DMX(L, k+1)  + TSC(p7P_MD,k));
+        DMX(L,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
+                               DMX(L, k+1)  + TSC(p7P_DD,k));
+        IMX(L,k) = -eslINFINITY;
+      }
+    }
+  else if (i >= 1)
+    {
+      rsc = gm->rsc[dsq[i+1]];
+
+      XMX(i,p7G_B) = MMX(i+1,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
+      for (k = 2; k <= M; k++)
+        XMX(i,p7G_B) = p7_FLogsum(XMX(i, p7G_B), MMX(i+1,k) + TSC(p7P_BM,k-1) + MSC(k));
+
+      XMX(i,p7G_J) = p7_FLogsum( XMX(i+1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm->xsc[p7P_J][p7P_MOVE]);
+
+      XMX(i,p7G_C) = XMX(i+1,p7G_C) + gm->xsc[p7P_C][p7P_LOOP];
+
+      XMX(i,p7G_E) = p7_FLogsum( XMX(i, p7G_J)  + gm->xsc[p7P_E][p7P_LOOP],
+                                 XMX(i, p7G_C)  + gm->xsc[p7P_E][p7P_MOVE]);
+
+      XMX(i,p7G_N) = p7_FLogsum( XMX(i+1,p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
+
+      MMX(i,M) = DMX(i,M) = XMX(i,p7G_E);
+      IMX(i,M) = -eslINFINITY;
+      for (k = M-1; k >= 1; k--)
+        {
+          MMX(i,k) = p7_FLogsum( p7_FLogsum(MMX(i+1,k+1) + TSC(p7P_MM,k) + MSC(k+1),
+                                            IMX(i+1,k)   + TSC(p7P_MI,k) + ISC(k)),
+                                 p7_FLogsum(XMX(i,p7G_E) + esc,
+                                            DMX(i,  k+1) + TSC(p7P_MD,k)));
+
+          IMX(i,k) = p7_FLogsum( MMX(i+1,k+1) + TSC(p7P_IM,k) + MSC(k+1),
+                                 IMX(i+1,k)   + TSC(p7P_II,k) + ISC(k));
+
+          DMX(i,k) = p7_FLogsum( MMX(i+1,k+1) + TSC(p7P_DM,k) + MSC(k+1),
+                                 p7_FLogsum( DMX(i,  k+1)  + TSC(p7P_DD,k),
+                                             XMX(i, p7G_E) + esc));
+        }
+    }
+  else /* i == 0: only N,B states are reachable. */
+    {
+      rsc = gm->rsc[dsq[1]];
+      XMX(0,p7G_B) = MMX(1,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
+      for (k = 2; k <= M; k++)
+        XMX(0,p7G_B) = p7_FLogsum(XMX(0, p7G_B), MMX(1,k) + TSC(p7P_BM,k-1) + MSC(k));
+      XMX(0,p7G_J) = -eslINFINITY;
+      XMX(0,p7G_C) = -eslINFINITY;
+      XMX(0,p7G_E) = -eslINFINITY;
+      XMX(0,p7G_N) = p7_FLogsum( XMX(1, p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
+                                 XMX(0, p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
+      for (k = M; k >= 1; k--)
+        MMX(0,k) = IMX(0,k) = DMX(0,k) = -eslINFINITY;
+    }
 }
 
 
@@ -163,330 +272,20 @@ p7_GForward(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *
 int
 p7_GBackward(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *opt_sc)
 {
-  float const *tsc  = gm->tsc;
-  float const *rsc  = NULL;
-  float      **dp   = gx->dp;
-  float       *xmx  = gx->xmx; 			    
-  int          M    = gm->M;
-  int          i, k;  
-  float        esc  = p7_profile_IsLocal(gm) ? 0 : -eslINFINITY;
+  float *xmx = gx->xmx;
+  int    i;
 
-  /* Note: backward calculates the probability we can get *out* of
-   * cell i,k; exclusive of emitting residue x_i.
-   */
-  p7_FLogsumInit();
-
-  /* Initialize the L row.  */
-  XMX(L,p7G_J) = XMX(L,p7G_B) = XMX(L,p7G_N) = -eslINFINITY;
-  XMX(L,p7G_C) = gm->xsc[p7P_C][p7P_MOVE];                 /* C<-T          */
-  XMX(L,p7G_E) = XMX(L,p7G_C) + gm->xsc[p7P_E][p7P_MOVE];  /* E<-C, no tail */
-  
-  MMX(L,M) = DMX(L,M) = XMX(L,p7G_E); /* {MD}_M <- E (prob 1.0) */
-  IMX(L,M) = -eslINFINITY;	      /* no I_M state        */
-  for (k = M-1; k >= 1; k--) {
-    MMX(L,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
-			   DMX(L, k+1)  + TSC(p7P_MD,k));
-    DMX(L,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
-			   DMX(L, k+1)  + TSC(p7P_DD,k));
-    IMX(L,k) = -eslINFINITY;
-  }
-  
-  /* Main recursion */
-  for (i = L-1; i >= 1; i--)
-    {
-      rsc = gm->rsc[dsq[i+1]];
-
-      XMX(i,p7G_B) = MMX(i+1,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
-      for (k = 2; k <= M; k++)
-	XMX(i,p7G_B) = p7_FLogsum(XMX(i, p7G_B), MMX(i+1,k) + TSC(p7P_BM,k-1) + MSC(k));
-
-      XMX(i,p7G_J) = p7_FLogsum( XMX(i+1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP],
-				 XMX(i,  p7G_B) + gm->xsc[p7P_J][p7P_MOVE]);
-      
-      XMX(i,p7G_C) = XMX(i+1,p7G_C) + gm->xsc[p7P_C][p7P_LOOP];
-      
-      XMX(i,p7G_E) = p7_FLogsum( XMX(i, p7G_J)  + gm->xsc[p7P_E][p7P_LOOP],
-				 XMX(i, p7G_C)  + gm->xsc[p7P_E][p7P_MOVE]);
-      
-      XMX(i,p7G_N) = p7_FLogsum( XMX(i+1,p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
-				 XMX(i,  p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
-      
-      
-      MMX(i,M) = DMX(i,M) = XMX(i,p7G_E);
-      IMX(i,M) = -eslINFINITY;
-      for (k = M-1; k >= 1; k--)
-	{
-	  MMX(i,k) = p7_FLogsum( p7_FLogsum(MMX(i+1,k+1) + TSC(p7P_MM,k) + MSC(k+1),
-					    IMX(i+1,k)   + TSC(p7P_MI,k) + ISC(k)),
-				 p7_FLogsum(XMX(i,p7G_E) + esc,
-					    DMX(i,  k+1) + TSC(p7P_MD,k)));
-      
-	  IMX(i,k) = p7_FLogsum( MMX(i+1,k+1) + TSC(p7P_IM,k) + MSC(k+1),
-				 IMX(i+1,k)   + TSC(p7P_II,k) + ISC(k));
-	  
-	  DMX(i,k) = p7_FLogsum( MMX(i+1,k+1) + TSC(p7P_DM,k) + MSC(k+1),
-				 p7_FLogsum( DMX(i,  k+1)  + TSC(p7P_DD,k),
-					     XMX(i, p7G_E) + esc));
-	}
-    }
-
-  /* At i=0, only N,B states are reachable. */
-  rsc = gm->rsc[dsq[1]];
-  XMX(0,p7G_B) = MMX(1,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
-  for (k = 2; k <= M; k++)
-    XMX(0,p7G_B) = p7_FLogsum(XMX(0, p7G_B), MMX(1,k) + TSC(p7P_BM,k-1) + MSC(k));
-  XMX(i,p7G_J) = -eslINFINITY;
-  XMX(i,p7G_C) = -eslINFINITY;
-  XMX(i,p7G_E) = -eslINFINITY;
-  XMX(i,p7G_N) = p7_FLogsum( XMX(1, p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
-			     XMX(0, p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
-  for (k = M; k >= 1; k--)
-    MMX(i,k) = IMX(i,k) = DMX(i,k) = -eslINFINITY;
-
+  for (i = L; i >= 0; i--)
+    p7_GBackwardRow(dsq, L, gm, gx->dp, gx->xmx, i);
 
   if (opt_sc != NULL) *opt_sc = XMX(0,p7G_N);
-  gx->M = M;
-  gx->L = L;
-  return eslOK;
-}
-
-
-/* Function:  p7_GBackwardDecoding()
- * Synopsis:  The Backward algorithm in two rows, with posterior decoding.
- *
- * Purpose:   The Backward dynamic programming algorithm, computed in
- *            two rows of core model cells, combined with the posterior
- *            decoding of <p7_GDecoding()>.
- *
- *            Given a digital sequence <dsq> of length <L>, a profile
- *            <gm>, a Forward matrix <fwd> filled by <p7_GForward()> for
- *            the same sequence and profile, and a DP matrix <bck>
- *            allocated for at least <gm->M> by <BACKWARD_DECODING_ROWS>
- *            cells for the core model states <M,I,D> and <L> rows for
- *            the special states; calculate the Backward matrix one row
- *            at a time from <L> down to 0. As soon as Backward row <i>
- *            is complete, row <i> of the posterior decoding is
- *            calculated and written over row <i> of <fwd>. On return
- *            <fwd> holds the posterior decoding matrix that
- *            <p7_GDecoding()> would produce, and <bck> holds the
- *            Backward special states for all rows.
- *
- *            Overwriting <fwd> works in this order because posterior
- *            row <i> reads Forward row <i> and the Forward special
- *            states of row <i-1>, which have not been overwritten yet.
- *
- *            The Backward score is in lod score form. To convert to a
- *            bitscore, the caller needs to subtract a null model lod
- *            score, then convert to bits.
- *
- * Args:      dsq    - sequence in digitized form, 1..L
- *            L      - length of dsq
- *            gm     - profile (the one used to fill <fwd>)
- *            fwd    - filled Forward matrix; RESULT: posterior decoding matrix
- *            bck    - DP matrix with room for M x BACKWARD_DECODING_ROWS core
- *                     cells and L rows of special states
- *            opt_sc - optRETURN: Backward lod score in nats
- *
- * Return:    <eslOK> on success.
- */
-int
-p7_GBackwardDecoding(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *fwd, P7_GMX *bck, float *opt_sc)
-{
-  float const *tsc  = gm->tsc;
-  float const *rsc  = NULL;
-  float      **dp   = bck->dp;
-  float       *xmx  = bck->xmx;
-  float       *ppr  = NULL;
-  float       *bpr  = NULL;
-  int          M    = gm->M;
-  int          i, k;
-  int          curr, next;
-  float        esc  = p7_profile_IsLocal(gm) ? 0 : -eslINFINITY;
-  float        overall_sc = fwd->xmx[p7G_NXCELLS*L + p7G_C] + gm->xsc[p7P_C][p7P_MOVE];
-  float        denom;
-
-  /* Note: backward calculates the probability we can get *out* of
-   * cell i,k; exclusive of emitting residue x_i.
-   */
-  p7_FLogsumInit();
-
-  /* Initialize the L row.  */
-  curr = L % BACKWARD_DECODING_ROWS;
-  XMX(L,p7G_J) = XMX(L,p7G_B) = XMX(L,p7G_N) = -eslINFINITY;
-  XMX(L,p7G_C) = gm->xsc[p7P_C][p7P_MOVE];                 /* C<-T          */
-  XMX(L,p7G_E) = XMX(L,p7G_C) + gm->xsc[p7P_E][p7P_MOVE];  /* E<-C, no tail */
-
-  MMX(curr,M) = DMX(curr,M) = XMX(L,p7G_E); /* {MD}_M <- E (prob 1.0) */
-  IMX(curr,M) = -eslINFINITY;               /* no I_M state        */
-  for (k = M-1; k >= 1; k--) {
-    MMX(curr,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
-                              DMX(curr, k+1) + TSC(p7P_MD,k));
-    DMX(curr,k) = p7_FLogsum( XMX(L,p7G_E) + esc,
-                              DMX(curr, k+1) + TSC(p7P_DD,k));
-    IMX(curr,k) = -eslINFINITY;
-  }
-
-  /* Main recursion; row L is already filled, so its Backward step is skipped */
-  for (i = L; i >= 1; i--)
-    {
-      curr = i     % BACKWARD_DECODING_ROWS;
-      next = (i+1) % BACKWARD_DECODING_ROWS;
-
-      if (i < L)
-        {
-          rsc = gm->rsc[dsq[i+1]];
-
-          XMX(i,p7G_B) = MMX(next,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
-          for (k = 2; k <= M; k++)
-            XMX(i,p7G_B) = p7_FLogsum(XMX(i, p7G_B), MMX(next,k) + TSC(p7P_BM,k-1) + MSC(k));
-
-          XMX(i,p7G_J) = p7_FLogsum( XMX(i+1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP],
-                                     XMX(i,  p7G_B) + gm->xsc[p7P_J][p7P_MOVE]);
-
-          XMX(i,p7G_C) = XMX(i+1,p7G_C) + gm->xsc[p7P_C][p7P_LOOP];
-
-          XMX(i,p7G_E) = p7_FLogsum( XMX(i, p7G_J)  + gm->xsc[p7P_E][p7P_LOOP],
-                                     XMX(i, p7G_C)  + gm->xsc[p7P_E][p7P_MOVE]);
-
-          XMX(i,p7G_N) = p7_FLogsum( XMX(i+1,p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
-                                     XMX(i,  p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
-
-          MMX(curr,M) = DMX(curr,M) = XMX(i,p7G_E);
-          IMX(curr,M) = -eslINFINITY;
-          for (k = M-1; k >= 1; k--)
-            {
-              MMX(curr,k) = p7_FLogsum( p7_FLogsum(MMX(next,k+1) + TSC(p7P_MM,k) + MSC(k+1),
-                                                   IMX(next,k)   + TSC(p7P_MI,k) + ISC(k)),
-                                        p7_FLogsum(XMX(i,p7G_E)  + esc,
-                                                   DMX(curr,k+1) + TSC(p7P_MD,k)));
-
-              IMX(curr,k) = p7_FLogsum( MMX(next,k+1) + TSC(p7P_IM,k) + MSC(k+1),
-                                        IMX(next,k)   + TSC(p7P_II,k) + ISC(k));
-
-              DMX(curr,k) = p7_FLogsum( MMX(next,k+1) + TSC(p7P_DM,k) + MSC(k+1),
-                                        p7_FLogsum( DMX(curr,k+1) + TSC(p7P_DD,k),
-                                                    XMX(i, p7G_E) + esc));
-            }
-        }
-
-      /* Posterior decoding of row i, written over Forward row i; as in p7_GDecoding() */
-      ppr   = fwd->dp[i];
-      bpr   = dp[curr];
-      denom = 0.0;
-      ppr[p7G_M] = ppr[p7G_I] = ppr[p7G_D] = 0.0;
-      for (k = 1; k < M; k++)
-        {
-          ppr[k*p7G_NSCELLS + p7G_M] = expf(ppr[k*p7G_NSCELLS + p7G_M] + bpr[k*p7G_NSCELLS + p7G_M] - overall_sc); denom += ppr[k*p7G_NSCELLS + p7G_M];
-          ppr[k*p7G_NSCELLS + p7G_I] = expf(ppr[k*p7G_NSCELLS + p7G_I] + bpr[k*p7G_NSCELLS + p7G_I] - overall_sc); denom += ppr[k*p7G_NSCELLS + p7G_I];
-          ppr[k*p7G_NSCELLS + p7G_D] = 0.;
-        }
-      ppr[M*p7G_NSCELLS + p7G_M] = expf(ppr[M*p7G_NSCELLS + p7G_M] + bpr[M*p7G_NSCELLS + p7G_M] - overall_sc); denom += ppr[M*p7G_NSCELLS + p7G_M];
-      ppr[M*p7G_NSCELLS + p7G_I] = 0.;
-      ppr[M*p7G_NSCELLS + p7G_D] = 0.;
-
-      fwd->xmx[p7G_NXCELLS*i + p7G_E] = 0.;
-      fwd->xmx[p7G_NXCELLS*i + p7G_N] = expf(fwd->xmx[p7G_NXCELLS*(i-1) + p7G_N] + XMX(i,p7G_N) + gm->xsc[p7P_N][p7P_LOOP] - overall_sc);
-      fwd->xmx[p7G_NXCELLS*i + p7G_J] = expf(fwd->xmx[p7G_NXCELLS*(i-1) + p7G_J] + XMX(i,p7G_J) + gm->xsc[p7P_J][p7P_LOOP] - overall_sc);
-      fwd->xmx[p7G_NXCELLS*i + p7G_B] = 0.;
-      fwd->xmx[p7G_NXCELLS*i + p7G_C] = expf(fwd->xmx[p7G_NXCELLS*(i-1) + p7G_C] + XMX(i,p7G_C) + gm->xsc[p7P_C][p7P_LOOP] - overall_sc);
-      denom += fwd->xmx[p7G_NXCELLS*i + p7G_N] + fwd->xmx[p7G_NXCELLS*i + p7G_J] + fwd->xmx[p7G_NXCELLS*i + p7G_C];
-
-      denom = 1.0 / denom;
-      for (k = 1; k < M; k++) { ppr[k*p7G_NSCELLS + p7G_M] *= denom; ppr[k*p7G_NSCELLS + p7G_I] *= denom; }
-      ppr[M*p7G_NSCELLS + p7G_M]      *= denom;
-      fwd->xmx[p7G_NXCELLS*i + p7G_N] *= denom;
-      fwd->xmx[p7G_NXCELLS*i + p7G_J] *= denom;
-      fwd->xmx[p7G_NXCELLS*i + p7G_C] *= denom;
-    }
-
-  /* At i=0, only N,B states are reachable. */
-  curr = 0;
-  next = 1 % BACKWARD_DECODING_ROWS;
-  rsc  = gm->rsc[dsq[1]];
-  XMX(0,p7G_B) = MMX(next,1) + TSC(p7P_BM,0) + MSC(1); /* t_BM index is 0 because it's stored off-by-one. */
-  for (k = 2; k <= M; k++)
-    XMX(0,p7G_B) = p7_FLogsum(XMX(0, p7G_B), MMX(next,k) + TSC(p7P_BM,k-1) + MSC(k));
-  XMX(0,p7G_J) = -eslINFINITY;
-  XMX(0,p7G_C) = -eslINFINITY;
-  XMX(0,p7G_E) = -eslINFINITY;
-  XMX(0,p7G_N) = p7_FLogsum( XMX(1, p7G_N) + gm->xsc[p7P_N][p7P_LOOP],
-                             XMX(0, p7G_B) + gm->xsc[p7P_N][p7P_MOVE]);
-  for (k = M; k >= 1; k--)
-    MMX(curr,k) = IMX(curr,k) = DMX(curr,k) = -eslINFINITY;
-
-  /* Posterior row 0 is unused (all zeros); null2 uses it as workspace */
-  for (k = 0; k <= M; k++)
-    fwd->dp[0][k*p7G_NSCELLS + p7G_M] = fwd->dp[0][k*p7G_NSCELLS + p7G_I] = fwd->dp[0][k*p7G_NSCELLS + p7G_D] = 0.0;
-  fwd->xmx[p7G_E] = fwd->xmx[p7G_N] = fwd->xmx[p7G_J] = fwd->xmx[p7G_B] = fwd->xmx[p7G_C] = 0.0;
-
-  if (opt_sc != NULL) *opt_sc = XMX(0,p7G_N);
-  bck->M = M;
-  bck->L = L;
-  return eslOK;
-}
-
-
-
-/* Function:  p7_GHybrid()
- * Synopsis:  The "hybrid" algorithm.
- *
- * Purpose:   The profile HMM version of the Hwa "hybrid" alignment
- *            algorithm \citep{YuHwa02}. The "hybrid" score is the
- *            maximum score in the Forward matrix. 
- *            
- *            Given a digital sequence <dsq> of length <L>, a profile
- *            <gm>, and DP matrix <mx> allocated for at least <gm->M>
- *            by <L> cells; calculate the probability of the sequence
- *            given the model using the Forward algorithm; return
- *            the calculated Forward matrix in <mx>, and optionally
- *            return the Forward score in <opt_fwdscore> and/or the
- *            Hybrid score in <opt_hybscore>.
- *           
- *            This is implemented as a wrapper around <p7_GForward()>.
- *            The Forward matrix and the Forward score obtained from
- *            this routine are identical to what <p7_GForward()> would
- *            return.
- *           
- *            The scores are returned in lod form.  To convert to a
- *            bitscore, the caller needs to subtract a null model lod
- *            score, then convert to bits.
- *           
- * Args:      dsq          - sequence in digitized form, 1..L
- *            L            - length of dsq
- *            gm           - profile. 
- *            gx           - DP matrix with room for an MxL alignment
- *            opt_fwdscore - optRETURN: Forward lod score in nats.
- *            opt_hybscore - optRETURN: Hybrid lod score in nats.
- *
- * Returns:   <eslOK> on success, and results are in <mx>, <opt_fwdscore>,
- *            and <opt_hybscore>.
- */
-int
-p7_GHybrid(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *opt_fwdscore, float *opt_hybscore)
-{
-  float   F    = -eslINFINITY;
-  float   H    = -eslINFINITY;
-  float **dp   = gx->dp;
-  int     i,k;
-  int     status;
-
-  if ((status = p7_GForward(dsq, L, gm, gx, &F)) != eslOK)  goto ERROR;
-  for (i = 1; i <= L; i++)
-    for (k = 1 ; k <= gm->M; k++)
-      H = ESL_MAX(H, MMX(i,k));
-  
   gx->M = gm->M;
   gx->L = L;
-  if (opt_fwdscore != NULL) *opt_fwdscore = F;
-  if (opt_hybscore != NULL) *opt_hybscore = H;
   return eslOK;
-
- ERROR:
-  if (opt_fwdscore != NULL) *opt_fwdscore = 0;
-  if (opt_hybscore != NULL) *opt_hybscore = 0;
-  return status;
 }
-/*------------- end: forward, backward, hybrid ------------------*/
+
+
+/*------------- end: forward, backward --------------------------*/
 
 
 
@@ -661,61 +460,6 @@ utest_forward(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
 
   p7_gmx_Destroy(fwd);
   p7_gmx_Destroy(bck);
-  free(dsq);
-  return;
-}
-
-/* The "backward_decoding" test compares p7_GBackwardDecoding() with
- * p7_GBackward() followed by p7_GDecoding(). Both do the same
- * arithmetic in the same order, so the Backward score, the Backward
- * special states and the posterior decoding matrix must be identical.
- */
-static void
-utest_backward_decoding(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_PROFILE *gm, int nseq, int L)
-{
-  char     *msg  = "backward decoding unit test failed";
-  ESL_DSQ  *dsq  = NULL;
-  P7_GMX   *fwd  = NULL;
-  P7_GMX   *bck  = NULL;
-  P7_GMX   *pp   = NULL;
-  P7_GMX   *fwd2 = NULL;
-  P7_GMX   *bck2 = NULL;
-  int       idx, i, x;
-  float     bsc, bsc2;
-
-  if ((dsq  = malloc(sizeof(ESL_DSQ) *(L+2)))                                   == NULL)  esl_fatal("malloc failed");
-  if ((fwd  = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS))                          == NULL)  esl_fatal("matrix creation failed");
-  if ((bck  = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS))                          == NULL)  esl_fatal("matrix creation failed");
-  if ((pp   = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS))                          == NULL)  esl_fatal("matrix creation failed");
-  if ((fwd2 = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS))                          == NULL)  esl_fatal("matrix creation failed");
-  if ((bck2 = p7_gmx_Create(gm->M, BACKWARD_DECODING_ROWS, L, p7G_NSCELLS))     == NULL)  esl_fatal("matrix creation failed");
-
-  for (idx = 0; idx < nseq; idx++)
-    {
-      if (esl_rsq_xfIID(r, bg->f, abc->K, L, dsq)             != eslOK) esl_fatal("seq generation failed");
-
-      if (p7_GForward (dsq, L, gm, fwd, NULL)                 != eslOK) esl_fatal(msg);
-      if (p7_GBackward(dsq, L, gm, bck, &bsc)                 != eslOK) esl_fatal(msg);
-      if (p7_GDecoding(gm, fwd, bck, pp)                      != eslOK) esl_fatal(msg);
-
-      if (p7_GForward (dsq, L, gm, fwd2, NULL)                != eslOK) esl_fatal(msg);
-      if (p7_GBackwardDecoding(dsq, L, gm, fwd2, bck2, &bsc2) != eslOK) esl_fatal(msg);
-
-      if (bsc != bsc2)                                                  esl_fatal("%s: Backward scores differ (%f %f)", msg, bsc, bsc2);
-      if (p7_gmx_Compare(fwd2, pp, 0.0)                       != eslOK) esl_fatal("%s: posterior matrices differ", msg);
-      for (i = 0; i <= L; i++)
-        for (x = 0; x < p7G_NXCELLS; x++)
-          if (bck2->xmx[i*p7G_NXCELLS + x] != bck->xmx[i*p7G_NXCELLS + x]) esl_fatal("%s: Backward special states differ", msg);
-
-      if (esl_opt_GetBoolean(go, "--vv"))
-        printf("utest_backward_decoding: Backward score: %.4f\n", bsc);
-    }
-
-  p7_gmx_Destroy(fwd);
-  p7_gmx_Destroy(bck);
-  p7_gmx_Destroy(pp);
-  p7_gmx_Destroy(fwd2);
-  p7_gmx_Destroy(bck2);
   free(dsq);
   return;
 }
@@ -906,7 +650,6 @@ main(int argc, char **argv)
   if (p7_profile_Validate(gm,  errbuf, 0.0001)      != eslOK) esl_fatal("whoops, profile is bad!: %s", errbuf);
 
   utest_forward    (go, r, abc, bg, gm, nseq, L);
-  utest_backward_decoding(go, r, abc, bg, gm, nseq, L);
   utest_generation (go, r, abc, gm, hmm, bg, nseq);
   utest_enumeration(go, r, abc, 4);	/* can't go much higher than 5; enumeration test is cpu-intensive. */
 

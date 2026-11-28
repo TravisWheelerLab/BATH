@@ -9,6 +9,8 @@
 
 #include "p7_config.h"
 
+#include <string.h>
+
 #include <stdio.h>
 #include <math.h>
 
@@ -24,13 +26,101 @@
  * 1. Posterior decoding algorithms.
  *****************************************************************/
 
+/* Function:  p7_DecodingRow_Frameshift()
+ * Synopsis:  Posterior decoding of one frameshift row.
+ *
+ * Purpose:   Posterior probabilities of row <i> (1..L) into <ppv> and the
+ *            special states <ppx> (E, N, J, B, C of the row), from Forward
+ *            row <i> in <fv>, Backward row <i> in <bv>, the Backward
+ *            special states <bxmx>, the Forward special states of row
+ *            i-3 in <fx3> (read for i > 2), the cumulative log scale
+ *            products <log_sfwd> and <log_sbck>, and <log_inv_Z>, as
+ *            <p7_Decoding_Frameshift()> computes them. <ppv> may be
+ *            <fv>. Same calculation as each row of
+ *            <p7_Decoding_Frameshift()>, which calls it.
+ *
+ * Returns:   <eslOK> on success; <eslERANGE> if a scale factor or the
+ *            special states' posteriors overflow.
+ */
+int
+p7_DecodingRow_Frameshift(const P7_FS_OPROFILE *om_fs, const float *bxmx, const float *fx3, const float *log_sfwd, const float *log_sbck,
+                         float log_inv_Z, const float32x4_t *fv, const float32x4_t *bv, float32x4_t *ppv, float *ppx, int i)
+{
+  int    Q = p7O_NQF(om_fs->M);
+  int    q, c;
+  float  factor_mdi, factor_njc;
+  float32x4_t scv;
+  float32x4_t zerov    = vdupq_n_f32(0.0f);
+  float32x4_t  fI, fC[6], bM, bI;
+  float  N_odds = om_fs->xf[p7O_N][p7O_LOOP];
+  float  J_odds = om_fs->xf[p7O_J][p7O_LOOP];
+  float  C_odds = om_fs->xf[p7O_C][p7O_LOOP];
+  float  bck_N, bck_J, bck_C;
+  float  N_pp, J_pp, C_pp;
+
+  /* Backward special states at row i */
+  bck_N = bxmx[i*p7X_NXCELLS + p7X_N];
+  bck_J = bxmx[i*p7X_NXCELLS + p7X_J];
+  bck_C = bxmx[i*p7X_NXCELLS + p7X_C];
+
+  /* Scale factor for same-row M/I products */
+  factor_mdi = expf(log_sfwd[i] + log_sbck[i] + log_inv_Z);
+
+  if (isinf(factor_mdi)) return eslERANGE;
+
+  /* M/I products f * b; scaled to posteriors below */
+  for (q = 0; q < Q; q++)
+    {
+      bM = bv[q * p7X_NSCELLS + p7X_M];
+      bI = bv[q * p7X_NSCELLS + p7X_I];
+
+      fI = fv[q * p7X_NSCELLS_FS + p7X_FS_I];
+      for (c = 0; c < 6; c++)
+        fC[c] = fv[q * p7X_NSCELLS_FS + p7X_FS_M + c];
+
+      ppv[q * p7X_NSCELLS_FS + p7X_FS_D] = zerov;
+      ppv[q * p7X_NSCELLS_FS + p7X_FS_I] = vmulq_f32(fI, bI);
+      for (c = 0; c < 6; c++)
+        ppv[q * p7X_NSCELLS_FS + p7X_FS_M + c] = vmulq_f32(fC[c], bM);
+    }
+
+  /* N, J, C posteriors */
+  if (i > 2) {
+    factor_njc = expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+    N_pp = fx3[p7X_N] * bck_N * N_odds * factor_njc;
+    J_pp = fx3[p7X_J] * bck_J * J_odds * factor_njc;
+    C_pp = fx3[p7X_C] * bck_C * C_odds * factor_njc;
+  } else {
+    float factor_nsmall = expf(log_sbck[i] + log_inv_Z);
+    N_pp = bck_N * factor_nsmall;
+    J_pp = 0.0f;
+    C_pp = 0.0f;
+  }
+  if (isinf(N_pp + J_pp + C_pp)) return eslERANGE;
+
+  /* Scale the M/I products by the row factor to get posteriors */
+  scv = vmovq_n_f32(factor_mdi);
+  for (q = 0; q < Q; q++)
+    for (c = 0; c < p7X_NSCELLS_FS; c++)
+      ppv[q * p7X_NSCELLS_FS + c] = vmulq_f32(ppv[q * p7X_NSCELLS_FS + c], scv);
+
+  /* Special states */
+  ppx[p7X_E] = 0.0f;
+  ppx[p7X_B] = 0.0f;
+  ppx[p7X_N] = N_pp;
+  ppx[p7X_J] = J_pp;
+  ppx[p7X_C] = C_pp;
+  return eslOK;
+}
+
+
 /* Function:  p7_Decoding_Frameshift()
  * Synopsis:  NEON posterior decoding of residue assignments; frameshift full-matrix version.
  *
  * Purpose:   NEON equivalent of <p7_GDecoding_Frameshift()>.  Given filled forward
- *            matrix <fwd> (8-cell FS layout, from <p7_Forward_Frameshift()>)
+ *            matrix <fwd> (8-cell FS layout, from <p7_Forward_Frameshift_5Codons()>)
  *            and backward matrix <bck> (3-cell layout, from
- *            <p7_Backward_Frameshift()>), overwrites <fwd> with the posterior
+ *            <p7_Backward_Frameshift_5Codons()>), overwrites <fwd> with the posterior
  *            decoding matrix.
  *
  *            Each value at row i is the posterior probability that the
@@ -57,23 +147,13 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
   int    L = fwd->L;
   int    M = om_fs->M;
   int    Q = p7O_NQF(M);
-  int    i, q, c;
+  int    i, q;
   float *log_sfwd = NULL;
   float *log_sbck = NULL;
   float  log_inv_Z;
-  float  factor_mdi, factor_njc;
-  float32x4_t scv;
   float32x4_t zerov    = vdupq_n_f32(0.0f);
-  float32x4_t *dpc, *dbv;
-  float32x4_t  fI, fC[6], bM, bI;
-  /* Circular lag buffer depth 4: nlag[i%4] = fwd_N(i) saved before overwrite */
-  float  nlag[4], jlag[4], clag[4];
-  float  fN3, fJ3, fC3;
-  float  bck_N, bck_J, bck_C;
-  float  N_odds = om_fs->xf[p7O_N][p7O_LOOP];
-  float  J_odds = om_fs->xf[p7O_J][p7O_LOOP];
-  float  C_odds = om_fs->xf[p7O_C][p7O_LOOP];
-  float  N_pp, J_pp, C_pp;
+  float32x4_t *dpc;
+  float  lagx[4][p7X_NXCELLS];          /* fwd special states of the last 4 rows, saved before overwrite */
   int    status;
 
   ESL_ALLOC(log_sfwd, sizeof(float) * (L + 2));
@@ -95,12 +175,7 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
                    logf(bck->xmx[2*p7X_NXCELLS + p7X_N]) + log_sbck[2]));
 
   /* Save fwd row 0 special states before zeroing row 0 */
-  nlag[0] = fwd->xmx[p7X_N];
-  jlag[0] = fwd->xmx[p7X_J];
-  clag[0] = fwd->xmx[p7X_C];
-  nlag[1] = nlag[2] = nlag[3] = 0.0f;
-  jlag[1] = jlag[2] = jlag[3] = 0.0f;
-  clag[1] = clag[2] = clag[3] = 0.0f;
+  memcpy(lagx[0], fwd->xmx, sizeof(float) * p7X_NXCELLS);
 
   /* Zero row 0 of the output PP matrix */
   dpc = fwd->dpf[0];
@@ -110,70 +185,12 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
   for (i = 1; i <= L; i++)
     {
       /* Save current fwd special states into lag buffer before overwriting */
-      nlag[i % 4] = fwd->xmx[i*p7X_NXCELLS + p7X_N];
-      jlag[i % 4] = fwd->xmx[i*p7X_NXCELLS + p7X_J];
-      clag[i % 4] = fwd->xmx[i*p7X_NXCELLS + p7X_C];
+      memcpy(lagx[i % 4], fwd->xmx + i*p7X_NXCELLS, sizeof(float) * p7X_NXCELLS);
 
       /* fwd special states 3 rows back: (i-3+4)%4 == (i+1)%4 */
-      fN3 = nlag[(i + 1) % 4];
-      fJ3 = jlag[(i + 1) % 4];
-      fC3 = clag[(i + 1) % 4];
-
-      /* Backward special states at row i */
-      bck_N = bck->xmx[i*p7X_NXCELLS + p7X_N];
-      bck_J = bck->xmx[i*p7X_NXCELLS + p7X_J];
-      bck_C = bck->xmx[i*p7X_NXCELLS + p7X_C];
-
-      /* Scale factor for same-row M/I products */
-      factor_mdi = expf(log_sfwd[i] + log_sbck[i] + log_inv_Z);
-
-      if (isinf(factor_mdi)) { free(log_sfwd); free(log_sbck); return eslERANGE; }
-
-      /* M/I products f * b; scaled to posteriors below */
-      dpc = fwd->dpf[i];
-      dbv = bck->dpf[i];
-
-      for (q = 0; q < Q; q++)
-        {
-          bM = dbv[q * p7X_NSCELLS + p7X_M];
-          bI = dbv[q * p7X_NSCELLS + p7X_I];
-
-          fI = dpc[q * p7X_NSCELLS_FS + p7X_FS_I];
-          for (c = 0; c < 6; c++)
-            fC[c] = dpc[q * p7X_NSCELLS_FS + p7X_FS_M + c];
-
-          dpc[q * p7X_NSCELLS_FS + p7X_FS_D] = zerov;
-          dpc[q * p7X_NSCELLS_FS + p7X_FS_I] = vmulq_f32(fI, bI);
-          for (c = 0; c < 6; c++)
-            dpc[q * p7X_NSCELLS_FS + p7X_FS_M + c] = vmulq_f32(fC[c], bM);
-        }
-
-      /* N, J, C posteriors */
-      if (i > 2) {
-        factor_njc = expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
-        N_pp = fN3 * bck_N * N_odds * factor_njc;
-        J_pp = fJ3 * bck_J * J_odds * factor_njc;
-        C_pp = fC3 * bck_C * C_odds * factor_njc;
-      } else {
-        float factor_nsmall = expf(log_sbck[i] + log_inv_Z);
-        N_pp = bck_N * factor_nsmall;
-        J_pp = 0.0f;
-        C_pp = 0.0f;
-      }
-      if (isinf(N_pp + J_pp + C_pp)) { free(log_sfwd); free(log_sbck); return eslERANGE; }
-
-      /* Scale the M/I products by the row factor to get posteriors */
-      scv = vmovq_n_f32(factor_mdi);
-      for (q = 0; q < Q; q++)
-        for (c = 0; c < p7X_NSCELLS_FS; c++)
-          fwd->dpf[i][q * p7X_NSCELLS_FS + c] = vmulq_f32(fwd->dpf[i][q * p7X_NSCELLS_FS + c], scv);
-
-      /* Special states */
-      fwd->xmx[i*p7X_NXCELLS + p7X_E] = 0.0f;
-      fwd->xmx[i*p7X_NXCELLS + p7X_B] = 0.0f;
-      fwd->xmx[i*p7X_NXCELLS + p7X_N] = N_pp;
-      fwd->xmx[i*p7X_NXCELLS + p7X_J] = J_pp;
-      fwd->xmx[i*p7X_NXCELLS + p7X_C] = C_pp;
+      if ((status = p7_DecodingRow_Frameshift(om_fs, bck->xmx, lagx[(i + 1) % 4], log_sfwd, log_sbck, log_inv_Z,
+                                              fwd->dpf[i], bck->dpf[i], fwd->dpf[i], fwd->xmx + i*p7X_NXCELLS, i)) != eslOK)
+        { free(log_sfwd); free(log_sbck); return status; }
     }
 
   free(log_sfwd);
@@ -434,8 +451,8 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-      p7_Forward_Frameshift (dsq, L, om_fs5, fwd,      ov5, &fsc);
-      p7_Backward_Frameshift(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
+      p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd,      ov5, &fsc);
+      p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
     }
   esl_stopwatch_Stop(w);
   base_time = w->user;
@@ -445,8 +462,8 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-      p7_Forward_Frameshift (dsq, L, om_fs5, fwd,      ov5, &fsc);
-      p7_Backward_Frameshift(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
+      p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd,      ov5, &fsc);
+      p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
       p7_Decoding_Frameshift(om_fs5, fwd, bck);  /* overwrites fwd in-place */
     }
   esl_stopwatch_Stop(w);
@@ -521,13 +538,13 @@ utest_decoding_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, 
       if (esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq)                 != eslOK) esl_fatal(msg);
 
       /* generic: gxf becomes the posterior matrix */
-      if (p7_GForward_Frameshift (dsq, L, gm_fs5, gxf, iv5, &fsc)       != eslOK) esl_fatal(msg);
-      if (p7_GBackward_Frameshift(dsq, L, gm_fs5, gxb, iv5, &bsc)       != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, gxf, iv5, &fsc)       != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gxb, iv5, &bsc)       != eslOK) esl_fatal(msg);
       if (p7_GDecoding_Frameshift(gm_fs5, gxf, gxb)                     != eslOK) esl_fatal(msg);
 
       /* NEON: fwd becomes the posterior matrix */
-      if (p7_Forward_Frameshift (dsq, L, om_fs5, fwd, ov5, &fsc)        != eslOK) esl_fatal(msg);
-      if (p7_Backward_Frameshift(dsq, L, om_fs5, fwd, bck, ov5, &bsc)   != eslOK) esl_fatal(msg);
+      if (p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd, ov5, &fsc)        != eslOK) esl_fatal(msg);
+      if (p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc)   != eslOK) esl_fatal(msg);
       if (p7_Decoding_Frameshift(om_fs5, fwd, bck)                      != eslOK) esl_fatal(msg);
       if (p7_omx_FDeconvert(fwd, gxpp)                                  != eslOK) esl_fatal(msg);
 
@@ -557,8 +574,8 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
   ESL_DSQ        *dsq    = malloc(sizeof(ESL_DSQ) * (L+2));
   P7_OMX         *fwd    = p7_omx_Create(M, PARSER_ROWS_FWD, L);
   P7_OMX         *bwd    = p7_omx_Create(M, PARSER_ROWS_BWD, L);
-  P7_GMX         *fgx    = p7_gmx_Create(M, PARSER_ROWS_FWD, L, p7G_NSCELLS);
-  P7_GMX         *bgx    = p7_gmx_Create(M, PARSER_ROWS_BWD, L, p7G_NSCELLS);
+  P7_GMX         *fgx    = p7_gmx_Create(M, L, L, p7G_NSCELLS);
+  P7_GMX         *bgx    = p7_gmx_Create(M, L, L, p7G_NSCELLS);
   P7_IVX         *iv     = p7_ivx_Create(M, p7P_3CODONS);
   P7_OIVX        *ov3    = p7_oivx_Create(M, p7P_3CODONS);
   P7_DOMAINDEF    oddef, gddef;
@@ -588,8 +605,8 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
       if (p7_BackwardParser_Frameshift_3Codons(dsq, L, om_fs3, fwd, bwd, ov3, NULL) != eslOK) esl_fatal(msg);
       if (p7_DomainDecoding_Frameshift(om_fs3, fwd, bwd, &oddef)             != eslOK) esl_fatal(msg);
 
-      if (p7_GForwardParser_Frameshift_3Codons (dsq, L, gm_fs3, fgx, iv, NULL) != eslOK) esl_fatal(msg);
-      if (p7_GBackwardParser_Frameshift_3Codons(dsq, L, gm_fs3, bgx, iv, NULL) != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_3Codons (dsq, L, gm_fs3, fgx, iv, NULL) != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_3Codons(dsq, L, gm_fs3, bgx, iv, NULL) != eslOK) esl_fatal(msg);
       if (p7_GDomainDecoding_Frameshift(gm_fs3, fgx, bgx, &gddef)            != eslOK) esl_fatal(msg);
 
       for (i = 0; i <= L; i++)

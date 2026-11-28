@@ -1,9 +1,13 @@
 /* Optimal accuracy alignment; SSE implementations for impl_avx dispatch.
  * These are the _sse-suffixed versions called by the runtime dispatchers
  * in optacc.c.
+ *
+ * The OA sweep over a checkpointed Backward is in optacc_sweep_sse.c.
  */
 
 #include "p7_config.h"
+
+#include <string.h>
 
 #ifdef eslENABLE_SSE
 
@@ -24,6 +28,116 @@
  * 1. Standard optimal accuracy DP fill and traceback
  *****************************************************************/
 
+/* Function:  p7_OptimalAccuracyRow_sse()
+ * Synopsis:  One row of the optimal accuracy DP fill.
+ *
+ * Purpose:   OA row <i> into <dpc> and row i of the OA special states <xmx>, from
+ *            OA row i-1 in <dpp> and the posterior row <ppp> with its special
+ *            states <ppx> (E, N, J, B, C of row i). Row 0 is the initialization
+ *            (<ppp>, <ppx>, <dpp> unused). <dpc> may be <ppp>: each posterior
+ *            vector is read before the OA vector at its place is written. Same
+ *            calculation as each row of p7_OptimalAccuracy_sse(), which calls
+ *            it; also called by p7_OptimalAccuracySweep_sse().
+ */
+void
+p7_OptimalAccuracyRow_sse(const P7_OPROFILE *om, const __m128 *ppp, const float *ppx, float *xmx, __m128 *dpc, const __m128 *dpp, int i)
+{
+  register __m128 mpv, dpv, ipv;
+  register __m128 sv;
+  register __m128 xEv;
+  register __m128 xBv;
+  register __m128 dcv;
+  __m128 *tp;
+  __m128 zerov = _mm_setzero_ps();
+  __m128 infv  = _mm_set1_ps(-eslINFINITY);
+  int M = om->M;
+  int Q = p7O_NQF(M);
+  int q;
+  int j;
+  float t1, t2;
+
+
+  if (i == 0)
+    {
+      for (q = 0; q < Q; q++) MMO(dpc, q) = IMO(dpc,q) = DMO(dpc,q) = infv;
+      XMXo(0, p7X_E)    = -eslINFINITY;
+      XMXo(0, p7X_N)    = 0.;
+      XMXo(0, p7X_J)    = -eslINFINITY;
+      XMXo(0, p7X_B)    = 0.;
+      XMXo(0, p7X_C)    = -eslINFINITY;
+      return;
+    }
+
+  tp  = om->tfv;
+  dcv = infv;
+  xEv = infv;
+  xBv = _mm_set1_ps(XMXo(i-1, p7X_B));
+
+  mpv = esl_sse_rightshift_ps(MMO(dpp,Q-1), infv);
+  dpv = esl_sse_rightshift_ps(DMO(dpp,Q-1), infv);
+  ipv = esl_sse_rightshift_ps(IMO(dpp,Q-1), infv);
+  for (q = 0; q < Q; q++)
+    {
+      sv  =                _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), xBv);  tp++;
+      sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), mpv)); tp++;
+      sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), ipv)); tp++;
+      sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dpv)); tp++;
+      sv  = _mm_add_ps(sv, *ppp);                                      ppp += 2;
+      xEv = _mm_max_ps(xEv, sv);
+
+      mpv = MMO(dpp,q);
+      dpv = DMO(dpp,q);
+      ipv = IMO(dpp,q);
+
+      MMO(dpc,q) = sv;
+      DMO(dpc,q) = dcv;
+
+      dcv = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), sv); tp++;
+
+      sv         =                _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), mpv);   tp++;
+      sv         = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), ipv));  tp++;
+      IMO(dpc,q) = _mm_add_ps(sv, *ppp);                                       ppp++;
+    }
+
+  dcv = esl_sse_rightshift_ps(dcv, infv);
+  tp  = om->tfv + 7*Q;
+  for (q = 0; q < Q; q++)
+    {
+      DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
+      dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO(dpc,q));   tp++;
+    }
+
+  for (j = 1; j < 4; j++)
+    {
+      dcv = esl_sse_rightshift_ps(dcv, infv);
+      tp  = om->tfv + 7*Q;
+      for (q = 0; q < Q; q++)
+        {
+          DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
+          dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dcv);   tp++;
+        }
+    }
+
+  for (q = 0; q < Q; q++) xEv = _mm_max_ps(xEv, DMO(dpc,q));
+
+  esl_sse_hmax_ps(xEv, &(XMXo(i,p7X_E)));
+
+  t1 = ( (om->xf[p7O_J][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_J] + ppx[p7X_J]);
+  t2 = ( (om->xf[p7O_E][p7O_LOOP] == 0.0) ? 0.0 : xmx[   i *p7X_NXCELLS+p7X_E]);
+  xmx[i*p7X_NXCELLS+p7X_J] = ESL_MAX(t1, t2);
+
+  t1 = ( (om->xf[p7O_C][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_C] + ppx[p7X_C]);
+  t2 = ( (om->xf[p7O_E][p7O_MOVE] == 0.0) ? 0.0 : xmx[   i *p7X_NXCELLS+p7X_E]);
+  xmx[i*p7X_NXCELLS+p7X_C] = ESL_MAX(t1, t2);
+
+  xmx[i*p7X_NXCELLS+p7X_N] = ((om->xf[p7O_N][p7O_LOOP] == 0.0) ? 0.0 : xmx[(i-1)*p7X_NXCELLS+p7X_N] + ppx[p7X_N]);
+
+  t1 = ( (om->xf[p7O_N][p7O_MOVE] == 0.0) ? 0.0 : xmx[i*p7X_NXCELLS+p7X_N]);
+  t2 = ( (om->xf[p7O_J][p7O_MOVE] == 0.0) ? 0.0 : xmx[i*p7X_NXCELLS+p7X_J]);
+  xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
+}
+
+
 /* Function:  p7_OptimalAccuracy_sse()
  *
  * Purpose:   SSE implementation of optimal accuracy DP fill.
@@ -34,107 +148,13 @@
 int
 p7_OptimalAccuracy_sse(const P7_OPROFILE *om, const P7_OMX *pp, P7_OMX *ox, float *ret_e)
 {
-  register __m128 mpv, dpv, ipv;
-  register __m128 sv;
-  register __m128 xEv;
-  register __m128 xBv;
-  register __m128 dcv;
-  float  *xmx = ox->xmx;
-  __m128 *dpc = ox->dpf[0];
-  __m128 *dpp;
-  __m128 *ppp;
-  __m128 *tp;
-  __m128 zerov = _mm_setzero_ps();
-  __m128 infv  = _mm_set1_ps(-eslINFINITY);
-  int M = om->M;
-  int Q = p7O_NQF(M);
-  int q;
-  int j;
   int i;
-  float t1, t2;
 
   ox->M = om->M;
   ox->L = pp->L;
-  for (q = 0; q < Q; q++) MMO(dpc, q) = IMO(dpc,q) = DMO(dpc,q) = infv;
-  XMXo(0, p7X_E)    = -eslINFINITY;
-  XMXo(0, p7X_N)    = 0.;
-  XMXo(0, p7X_J)    = -eslINFINITY;
-  XMXo(0, p7X_B)    = 0.;
-  XMXo(0, p7X_C)    = -eslINFINITY;
-
+  p7_OptimalAccuracyRow_sse(om, NULL, NULL, ox->xmx, ox->dpf[0], NULL, 0);
   for (i = 1; i <= pp->L; i++)
-    {
-      dpp = dpc;
-      dpc = ox->dpf[i];
-      ppp = pp->dpf[i];
-      tp  = om->tfv;
-      dcv = infv;
-      xEv = infv;
-      xBv = _mm_set1_ps(XMXo(i-1, p7X_B));
-
-      mpv = esl_sse_rightshift_ps(MMO(dpp,Q-1), infv);
-      dpv = esl_sse_rightshift_ps(DMO(dpp,Q-1), infv);
-      ipv = esl_sse_rightshift_ps(IMO(dpp,Q-1), infv);
-      for (q = 0; q < Q; q++)
-        {
-          sv  =                _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), xBv);  tp++;
-          sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), mpv)); tp++;
-          sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), ipv)); tp++;
-          sv  = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dpv)); tp++;
-          sv  = _mm_add_ps(sv, *ppp);                                      ppp += 2;
-          xEv = _mm_max_ps(xEv, sv);
-
-          mpv = MMO(dpp,q);
-          dpv = DMO(dpp,q);
-          ipv = IMO(dpp,q);
-
-          MMO(dpc,q) = sv;
-          DMO(dpc,q) = dcv;
-
-          dcv = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), sv); tp++;
-
-          sv         =                _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), mpv);   tp++;
-          sv         = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), ipv));  tp++;
-          IMO(dpc,q) = _mm_add_ps(sv, *ppp);                                       ppp++;
-        }
-
-      dcv = esl_sse_rightshift_ps(dcv, infv);
-      tp  = om->tfv + 7*Q;
-      for (q = 0; q < Q; q++)
-        {
-          DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
-          dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO(dpc,q));   tp++;
-        }
-
-      for (j = 1; j < 4; j++)
-        {
-          dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om->tfv + 7*Q;
-          for (q = 0; q < Q; q++)
-            {
-              DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
-              dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dcv);   tp++;
-            }
-        }
-
-      for (q = 0; q < Q; q++) xEv = _mm_max_ps(xEv, DMO(dpc,q));
-
-      esl_sse_hmax_ps(xEv, &(XMXo(i,p7X_E)));
-
-      t1 = ( (om->xf[p7O_J][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_J] + pp->xmx[i*p7X_NXCELLS+p7X_J]);
-      t2 = ( (om->xf[p7O_E][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[   i *p7X_NXCELLS+p7X_E]);
-      ox->xmx[i*p7X_NXCELLS+p7X_J] = ESL_MAX(t1, t2);
-
-      t1 = ( (om->xf[p7O_C][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_C] + pp->xmx[i*p7X_NXCELLS+p7X_C]);
-      t2 = ( (om->xf[p7O_E][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[   i *p7X_NXCELLS+p7X_E]);
-      ox->xmx[i*p7X_NXCELLS+p7X_C] = ESL_MAX(t1, t2);
-
-      ox->xmx[i*p7X_NXCELLS+p7X_N] = ((om->xf[p7O_N][p7O_LOOP] == 0.0) ? 0.0 : ox->xmx[(i-1)*p7X_NXCELLS+p7X_N] + pp->xmx[i*p7X_NXCELLS+p7X_N]);
-
-      t1 = ( (om->xf[p7O_N][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[i*p7X_NXCELLS+p7X_N]);
-      t2 = ( (om->xf[p7O_J][p7O_MOVE] == 0.0) ? 0.0 : ox->xmx[i*p7X_NXCELLS+p7X_J]);
-      ox->xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
-    }
+    p7_OptimalAccuracyRow_sse(om, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i], ox->dpf[i-1], i);
 
   *ret_e = ox->xmx[pp->L*p7X_NXCELLS+p7X_C];
   return eslOK;
@@ -387,4 +407,5 @@ p7_OATrace_sse(const P7_OPROFILE *om, const P7_OMX *ox, P7_TRACE *tr)
   tr->L = ox->L;
   return p7_trace_Reverse(tr);
 }
+
 #endif /* eslENABLE_SSE */

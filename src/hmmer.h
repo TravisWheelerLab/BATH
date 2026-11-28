@@ -644,36 +644,49 @@ typedef struct p7_gmx_s {
   float  *dp_mem;
 } P7_GMX;
 
+/* A checkpointed matrix whose rows all fit in this many bytes is filled in one block */
+#define p7_CHK_ONEBLOCK_BYTES (32.0 * 1024.0 * 1024.0)
+
 /* P7_CHKGMX: checkpointed generic dynamic programming matrix.
  *
- * Rows are computed in blocks of <blockR> rows; block j covers rows
- * j*blockR .. (j+1)*blockR-1. Only one block is stored at a time,
- * together with the <saveR> rows before it. dp[] has an entry for
- * every row 0..L: loaded rows point into dp_mem, all other rows are
- * NULL, so the {MDI}MX() macros work with dp = cx->dp. When the
- * computation moves from block j-1 into block j, the <saveR> rows
- * before block j are copied into checkpoint j-1 in ck_mem, so that
- * block j can be loaded again later. X states are kept for every row.
+ * Rows are computed in blocks of <blockR> rows; the block starting at
+ * row b covers rows b .. b+blockR-1, for b a multiple of blockR. Only
+ * one block is stored at a time, together with <saveR> rows next to
+ * it: the rows before it for a computation that runs forward through
+ * the rows (dir = p7_CHK_FORWARD, e.g. Forward, Viterbi), the rows
+ * after it for one that runs backward (dir = p7_CHK_BACKWARD, e.g.
+ * Backward). dp[] has an entry for every row 0..L: loaded rows point
+ * into dp_mem, all other rows are NULL, so the {MDI}MX() macros work
+ * with dp = cx->dp. When the computation moves into the next block,
+ * the <saveR> rows it needs from the block it leaves are copied into
+ * a checkpoint in ck_mem, so that the block can be loaded again
+ * later. X states are kept for every row.
  *
- * dp_mem holds <allocR> = <saveR> + <blockR> rows: slots 0..saveR-1
- * for the rows before the loaded block, then the block itself.
+ * dp_mem holds <allocR> >= <saveR> + <blockR> rows: forward, slots
+ * 0..saveR-1 for the rows before the loaded block, then the block;
+ * backward, the block in slots 0..blockR-1, then the rows after it.
  */
+enum p7_chkdir_e { p7_CHK_FORWARD = 0, p7_CHK_BACKWARD = 1 };
+
 typedef struct p7_chkgmx_s {
   int       M;
   int       L;
   int       nscells;    /* cells per model position, e.g. p7G_NSCELLS             */
+  int       dir;        /* p7_CHK_FORWARD or p7_CHK_BACKWARD                      */
   int       blockR;     /* rows per block                                         */
-  int       saveR;      /* rows saved at each checkpoint, before the block        */
+  int       saveR;      /* rows saved at each checkpoint, next to the block       */
   int       b;          /* first row of the loaded block; -1 if none              */
 
   float   **dp;         /* row pointers [0..L]; indexed [i][k*nscells+s]          */
   float    *dp_mem;     /* storage for allocR rows of allocW*nscells cells        */
-  int       allocR;     /* rows of storage in dp_mem: saveR + blockR              */
-  int       allocW;     /* allocated row width: M+1 <= allocW                     */
+  size_t    ndp;        /* current allocation size of dp_mem, in floats           */
+  int       allocR;     /* rows of the current width that fit in dp_mem: >= saveR + blockR */
+  int       allocW;     /* current row width: M+1 <= allocW                       */
   int       allocP;     /* entries in dp[]; allocP >= L+1                         */
 
   float    *ck_mem;     /* checkpoints: saveR rows each                           */
-  int       allocK;     /* checkpoints allocated                                  */
+  size_t    nck;        /* current allocation size of ck_mem, in floats           */
+  int       allocK;     /* checkpoints of the current width that fit in ck_mem    */
   int       nK;         /* checkpoints saved                                      */
 
   float    *xmx;        /* [0..L][0..p7G_NXCELLS-1]; indexed [i*p7G_NXCELLS+s]    */
@@ -704,6 +717,125 @@ typedef struct p7_chkivx_s {
   int   *cki;           /* [allocK][(allocM+1)*allocCI] saved ints                 */
 } P7_CHKIVX;
 
+/* P7_OATMX: everything the optimal accuracy (OA) trace reads.
+ *
+ * Filled one row at a time while the OA scores are computed, so that
+ * the OA and posterior rows themselves only need to be kept in rings
+ * of rows. For every cell (i,k) it holds a few bits, each bit in its
+ * own bit plane: a row has <nplanes> planes of <rowbytes> bytes. The
+ * cell fields (p7OAT_* planes) are:
+ *   M predecessor: the state an M at (i',k) comes from when its
+ *     predecessor row is i (i' = i+1, or i+c for codon length c),
+ *     from the cells at (i,k-1) and B of row i: p7OAT_FROM_M, _I, _D
+ *     or _B (2 bits);
+ *   I predecessor: the state an I at (i',k) comes from, from the cells
+ *     at (i,k) (i' = i+1, or i+3 for the frameshift model):
+ *     p7OAT_FROM_M or _I (1 bit);
+ *   D predecessor: the state a D at (i,k) comes from, from the cells
+ *     at (i,k-1): p7OAT_FROM_M, or 1 for D (1 bit);
+ *   posterior probability codes of M and I at (i,k), 0..10 as
+ *     p7_alidisplay_EncodePostProb() prints them ('0'..'9', '*'; 4 bits
+ *     each);
+ *   frameshift model only: the codon length 1..5 an M at (i,k) takes
+ *     (3 bits).
+ *
+ * Where a cell's bit lies in a plane depends on <lanes>: 1 for the
+ * generic code, where cell k is bit k-1 (OATX_* macros, below); the
+ * number of floats per vector for SIMD code, where cell k is bit
+ * q*lanes + r of the striped layout, q = (k-1) % Q and r = (k-1) / Q
+ * with Q = p7OAT_NQ(M, lanes) stripes (OATO_* macros, in impl_*.h).
+ *
+ * Per row, for every row 0..L:
+ *   xmx[i*p7OAT_NXCELLS + s]: the OA scores of N, J, C, B and E and the
+ *     posterior probabilities of N, J and C;
+ *   ek[i]: the cell an E at row i comes from, the best M or D of the
+ *     row in the OA trace's scan order: k for M, -k for D.
+ */
+enum p7_oatplanes_e {
+  p7OAT_MP  = 0,    /* M predecessor, planes 0..1                         */
+  p7OAT_IP  = 2,    /* I predecessor                                      */
+  p7OAT_DP  = 3,    /* D predecessor                                      */
+  p7OAT_PPM = 4,    /* posterior code of M, planes 4..7                   */
+  p7OAT_PPI = 8,    /* posterior code of I, planes 8..11                  */
+  p7OAT_COD = 12    /* codon length of M, planes 12..14 (frameshift only) */
+};
+#define p7OAT_NPLANES     12
+#define p7OAT_NPLANES_FS  15
+
+enum p7_oatfrom_e { p7OAT_FROM_M = 0, p7OAT_FROM_I = 1, p7OAT_FROM_D = 2, p7OAT_FROM_B = 3 };
+
+enum p7_oatxcells_e {
+  p7OAT_N = 0, p7OAT_J = 1, p7OAT_C = 2, p7OAT_B = 3, p7OAT_E = 4,   /* OA scores               */
+  p7OAT_PPN = 5, p7OAT_PPJ = 6, p7OAT_PPC = 7                        /* posterior probabilities */
+};
+#define p7OAT_NXCELLS 8
+
+/* p7OAT_NQ(): bits used per plane row are NQ*lanes: M for lanes = 1,
+ * else the stripes of the SIMD profile (same as p7O_NQF() and its
+ * kin). */
+#define p7OAT_NQ(M, lanes) ( (lanes) == 1 ? (M) : ESL_MAX(2, (((M)-1) / (lanes)) + 1) )
+
+typedef struct p7_oatmx_s {
+  int       M;
+  int       L;
+  int       nplanes;    /* p7OAT_NPLANES or p7OAT_NPLANES_FS                      */
+  int       lanes;      /* 1 (generic, k order) or floats per vector (striped)    */
+  int       rowbytes;   /* bytes per plane per row: ceil(p7OAT_NQ(M,lanes)*lanes/8) */
+
+  uint8_t  *mem;        /* planes: row i, plane p at mem + (i*nplanes + p)*rowbytes */
+  size_t    allocB;     /* bytes allocated in mem                                 */
+
+  float    *xmx;        /* [0..L][0..p7OAT_NXCELLS-1]; indexed [i*p7OAT_NXCELLS+s] */
+  int      *ek;         /* [0..L]: k for M, -k for D                              */
+  int       allocXR;    /* rows allocated in xmx and ek                           */
+} P7_OATMX;
+
+/* Bit-plane access for any layout, by bit index <b> within the row. */
+#define p7OAT_ROW(ox,i,p) ((ox)->mem + ((size_t) (i) * (ox)->nplanes + (p)) * (ox)->rowbytes)
+
+static inline int
+p7_oatmx_GetField(const P7_OATMX *ox, int i, int b, int p0, int nbits)
+{
+  int v = 0, n;
+  for (n = 0; n < nbits; n++)
+    v |= ((p7OAT_ROW(ox, i, p0+n)[b >> 3] >> (b & 7)) & 1) << n;
+  return v;
+}
+
+static inline void
+p7_oatmx_SetField(P7_OATMX *ox, int i, int b, int p0, int nbits, int v)
+{
+  uint8_t  m = (uint8_t) (1 << (b & 7));
+  uint8_t *c;
+  int      n;
+  for (n = 0; n < nbits; n++)
+    {
+      c  = p7OAT_ROW(ox, i, p0+n) + (b >> 3);
+      *c = ((v >> n) & 1) ? (*c | m) : (*c & (uint8_t) ~m);
+    }
+}
+
+/* Posterior codes: the character p7_alidisplay_EncodePostProb() prints
+ * for <p>, as 0..10 ('0'..'9', '*'), and a probability that prints as
+ * the same character. */
+#define p7OAT_PPCODE(p)  ( ((p) + 0.05 >= 1.0) ? 10 : ( ((p) + 0.05 <= 0.0) ? 0 : (int) (((p) + 0.05) * 10.0) ) )
+#define p7OAT_PPVALUE(c) ( (float) (c) / 10.0f )
+
+/* Generic layout (lanes = 1): cell k is bit k-1. */
+#define OATX_MPRED(ox,i,k)        p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_MP,  2)
+#define OATX_IPRED(ox,i,k)        p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_IP,  1)
+#define OATX_DPRED(ox,i,k)        p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_DP,  1)
+#define OATX_PPM(ox,i,k)          p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_PPM, 4)
+#define OATX_PPI(ox,i,k)          p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_PPI, 4)
+#define OATX_CODON(ox,i,k)        p7_oatmx_GetField((ox), (i), (k)-1, p7OAT_COD, 3)
+#define OATX_SET_MPRED(ox,i,k,v)  p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_MP,  2, (v))
+#define OATX_SET_IPRED(ox,i,k,v)  p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_IP,  1, (v))
+#define OATX_SET_DPRED(ox,i,k,v)  p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_DP,  1, (v))
+#define OATX_SET_PPM(ox,i,k,v)    p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_PPM, 4, (v))
+#define OATX_SET_PPI(ox,i,k,v)    p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_PPI, 4, (v))
+#define OATX_SET_CODON(ox,i,k,v)  p7_oatmx_SetField((ox), (i), (k)-1, p7OAT_COD, 3, (v))
+#define OATX_XMX(ox,i,s)          ((ox)->xmx[(i) * p7OAT_NXCELLS + (s)])
+
 /* Macros below implement indexing idioms for generic DP routines.
  * They require the following setup, for profile <gm> and matrix <gx>:
  *   float const *tsc = gm->tsc;
@@ -722,6 +854,7 @@ typedef struct p7_chkivx_s {
 #define IMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_I])
 #define DMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_D])
 #define XMX_FS(i,s)   (xmx[(i)     * p7G_NXCELLS    + (s)])
+
 
 #define TSC(s,k) (tsc[(k) * p7P_NTRANS + (s)])
 #define MSC(k)   (rsc[(k) * p7P_NR     + p7P_MSC])
@@ -921,6 +1054,8 @@ typedef struct p7_domaindef_s {
   P7_SPENSEMBLE  *sp;    /* an ensemble of sampled segment pairs (domain endpoints) */
   P7_TRACE       *tr;    /* reusable space for a trace of a domain                  */
   P7_TRACE       *gtr;    /* reusable space for a traceback of the entire target seq */
+  ESL_RANDOMNESS **trng; /* one random number generator per sampled trace (nsamples) */
+  P7_TRACE       **strs;  /* the sampled traces of a region (nsamples)                */
 
   /* Heuristic thresholds that control the region definition process */
   /* "rt" = "region threshold", for lack of better term  */
@@ -1090,6 +1225,32 @@ typedef struct p7_hmm_window_list_s {
 
 
 
+#define PARSER_ROWS_FWD 4
+
+/* P7_FS_FWDRING: the N, B, J and C special states of the last
+ * PARSER_ROWS_FWD rows of a SIMD frameshift Forward, indexed by
+ * row % PARSER_ROWS_FWD, at the scale of the most recent row: when a
+ * row is rescaled, every entry is rescaled with it. */
+typedef struct {
+  float xN[PARSER_ROWS_FWD];
+  float xB[PARSER_ROWS_FWD];
+  float xJ[PARSER_ROWS_FWD];
+  float xC[PARSER_ROWS_FWD];
+} P7_FS_FWDRING;
+#define PARSER_ROWS_BWD 6
+
+/* P7_FS_BWDRING: the N, B, J and C special states of the last
+ * PARSER_ROWS_BWD rows of a SIMD frameshift Backward, indexed by
+ * row % PARSER_ROWS_BWD; row i reads those of row i+3. At the scale of
+ * the most recent row: when a row is rescaled, every entry is rescaled
+ * with it. */
+typedef struct {
+  float xN[PARSER_ROWS_BWD];
+  float xB[PARSER_ROWS_BWD];
+  float xJ[PARSER_ROWS_BWD];
+  float xC[PARSER_ROWS_BWD];
+} P7_FS_BWDRING;
+
 /*****************************************************************
  * 14. Choice of vector implementation.
  *****************************************************************/
@@ -1116,13 +1277,11 @@ typedef struct p7_pipeline_s {
   /* Dynamic programming matrices                                              */
   P7_OMX     *oxf;    /* one-row Forward matrix, accel pipe                    */
   P7_OMX     *oxb;    /* one-row Backward matrix, accel pipe                   */
-  P7_OMX     *fwd;    /* full Fwd matrix for domain envelopes                  */
-  P7_OMX     *bck;    /* one-row Bck parsing matrix for domain envelopes       */
+  P7_CHKOMX  *chk;    /* checkpointed matrix for domain definition and rescoring */
+  P7_OATMX   *oat;    /* what the OA trace reads, for domain rescoring         */
+  P7_OATMX   *oat_fs; /* the same for frameshift domain rescoring (--fs only)  */
   P7_OMX     *oxf_fs; /* three-row Forward matrix for frameshift forward only  */
   P7_OMX     *oxb_fs; /* five-row Backward matrix for frameshift backward only */
-  P7_OMX     *fwd_fs; /* full frameshift Fwd matrix for domain envelopes       */
-  P7_OMX     *bck_fs; /* PARSER_ROWS_BWD-row frameshift Bwd matrix for domain envelopes */
-  float      *fs_ppx; /* copy of the frameshift posterior special states, for the OA trace */
   P7_OIVX    *ov3;    /* pre-allocated IVX buffer for 3-codon forward/backward */
   P7_OIVX    *ov5;    /* pre-allocated IVX buffer for 5-codon forward/backward */
 
@@ -1200,9 +1359,6 @@ typedef struct p7_pipeline_s {
 
 } P7_PIPELINE;
 
-#define PARSER_ROWS_FWD 4
-#define PARSER_ROWS_BWD 6
-#define BACKWARD_DECODING_ROWS 2  /* core rows used by p7_GBackwardDecoding() */
 
 /*****************************************************************
  * 17. P7_BUILDER: pipeline for new HMM construction
@@ -1304,51 +1460,59 @@ extern int p7_EntropyWeight(const P7_HMM *hmm, const P7_BG *bg, const P7_PRIOR *
 
 extern int p7_EntropyWeight_exp(const P7_HMM *hmm, const P7_BG *bg, const P7_PRIOR *pri, double etarget, double *ret_exp);
 /* generic_decoding.c */
+extern void p7_GDecodingRow  (const P7_PROFILE *gm, const float *fdp, const float *fxp, const float *bdp, const float *bxp, float overall_sc, float *pp, float *ppx);
 extern int p7_GDecoding      (const P7_PROFILE *gm, const P7_GMX *fwd,       P7_GMX *bck, P7_GMX *pp);
 extern int p7_GDomainDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_decoding_frameshift.c */
+extern void p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
+                                       float overall_sc, float *pp, float *ppx, int i);
 extern int p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck);
 extern int p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_fwdback.c */
+extern void p7_GForwardRow (const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx, int i);
 extern int p7_GForward     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
+extern void p7_GBackwardRow(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, float **dp, float *xmx, int i);
 extern int p7_GBackward    (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
-extern int p7_GBackwardDecoding(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *fwd, P7_GMX *bck, float *opt_sc);
-extern int p7_GHybrid      (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *opt_fwdscore, float *opt_hybscore);
 
 /* generic_fwdback_frameshift.c */
-extern int p7_GForward_Frameshift     (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *ret_sc);
-extern int p7_GForwardParser_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *ret_sc);
-extern int p7_GForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern int p7_GBackward_Frameshift    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *ret_sc);
-extern int p7_GBackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *ret_sc);
-extern int p7_GBackwardParser_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *ret_sc);
-extern int p7_GBackwardDecoding_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_3Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_3Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_5Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_3Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
 
 /* generic_msv.c */
 extern int p7_GMSV           (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, float *ret_sc);
 
 /* generic_null2.c */
 extern int p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null2);
-extern int p7_GNull2_ByTrace      (const P7_PROFILE *gm, const P7_TRACE *tr, int zstart, int zend, P7_GMX *wrk, float *null2);
+extern int p7_GNull2_FromCounts   (const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, float *null2);
 
 /* generic_null2_frameshift.c */
 extern int p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2);
+extern int p7_GNull2_fs_FromCounts   (const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, float *null2);
 
 /* generic_optacc.c */
+extern void p7_GOptimalAccuracyRow(const P7_PROFILE *gm, const float *pp, const float *ppx, float **dp, float *xmx, int i);
 extern int p7_GOptimalAccuracy(const P7_PROFILE *gm, const P7_GMX *pp,       P7_GMX *gx, float *ret_e);
 extern int p7_GOATrace        (const P7_PROFILE *gm,                   const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_optacc_frameshift.c */
+extern void p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, const float *ppx, float **dp, float *xmx, int i);
 extern int p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7_GMX *gx, float *ret_e);
 extern int p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_stotrace.c */
 extern int p7_GStochasticTrace(ESL_RANDOMNESS *r, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GStochasticTraceChk(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_TRACE **tr);
 
 /*generic_stotrace_frameshift.c */
-extern int p7_GStochasticTrace_Frameshift(ESL_RANDOMNESS *r, const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr);
 
 /* generic_viterbi.c */
 extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
@@ -1489,7 +1653,7 @@ extern int           p7_domaindef_DumpPosteriors(FILE *ofp, P7_DOMAINDEF *ddef);
 extern void          p7_domaindef_Destroy_BATH(P7_DOMAINDEF *ddef);
 
 extern int p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *windowsq, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, P7_BG *bg, const ESL_GENCODE *gcode);
-extern int p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *sq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_OMX *fwd, P7_OMX *bck, P7_DOMAINDEF *ddef);
+extern int p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *sq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_CHKOMX *chk, P7_OATMX *oat, P7_DOMAINDEF *ddef);
 
 /* p7_gmx.c */
 extern P7_GMX *p7_gmx_Create (int allocM, int allocL, int allocLx, int nscells);
@@ -1501,12 +1665,41 @@ extern int     p7_gmx_Compare(P7_GMX *gx1, P7_GMX *gx2, float tolerance);
 extern int     p7_gmx_Dump(FILE *fp, P7_GMX *gx, int flags);
 extern int     p7_gmx_DumpWindow(FILE *fp, P7_GMX *gx, int istart, int iend, int kstart, int kend, int show_specials);
 
+/* generic_fwdback_chk.c */
+extern int p7_GForwardChk               (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, float *opt_sc);
+extern int p7_GForwardChkLoad           (const ESL_DSQ *dsq, const P7_PROFILE *gm, P7_CHKGMX *cx, int b);
+extern int p7_GBackwardChk              (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, float *opt_sc);
+extern int p7_GBackwardChkLoad          (const ESL_DSQ *dsq, const P7_PROFILE *gm, P7_CHKGMX *cx, int b);
+
+/* generic_fwdback_chk_frameshift.c */
+extern void p7_GForwardChkRow_Frameshift_5Codons  (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForwardChk_Frameshift_5Codons     (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GForwardChkLoad_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+extern int  p7_GBackwardChk_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+
+/* generic_optacc_sweep.c */
+extern int p7_GOptimalAccuracySweep(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
+extern int p7_GOATraceSweep        (const P7_PROFILE *gm, const P7_OATMX *ox, P7_TRACE *tr);
+
+/* generic_optacc_sweep_frameshift.c */
+extern int p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
+extern int p7_GOATraceSweep_Frameshift        (const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_TRACE *tr);
+
 /* p7_chkgmx.c */
-extern P7_CHKGMX *p7_chkgmx_Create    (int allocM, int allocL, int blockR, int saveR, int nscells);
-extern int        p7_chkgmx_GrowTo    (P7_CHKGMX *cx, int M, int L);
+extern P7_CHKGMX *p7_chkgmx_Create    (int allocM, int allocL, int blockR, int saveR, int nscells, int dir);
+extern int        p7_chkgmx_GrowTo    (P7_CHKGMX *cx, int M, int L, int blockR);
 extern int        p7_chkgmx_StartBlock(P7_CHKGMX *cx, int b);
 extern int        p7_chkgmx_LoadBlock (P7_CHKGMX *cx, int b);
 extern void       p7_chkgmx_Destroy   (P7_CHKGMX *cx);
+extern int        p7_chkgmx_SetDirection(P7_CHKGMX *cx, int dir, int saveR);
+extern int        p7_chk_BlockRows    (int M, int L, int saveR, int nscells);
+
+/* p7_oatmx.c */
+extern P7_OATMX *p7_oatmx_Create (int allocM, int allocL, int nplanes, int lanes);
+extern int       p7_oatmx_GrowTo (P7_OATMX *ox, int M, int L);
+extern size_t    p7_oatmx_Sizeof (const P7_OATMX *ox);
+extern void      p7_oatmx_Destroy(P7_OATMX *ox);
 
 /* p7_ivx.c */
 extern P7_IVX *p7_ivx_Create(int allocM, int allocC);

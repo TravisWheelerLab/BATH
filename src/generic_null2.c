@@ -66,12 +66,7 @@ p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null2)
 {
   int      M      = gm->M;
   int      Ld     = pp->L;
-  float  **dp     = pp->dp;
-  float   *xmx    = pp->xmx;
-  float    xfactor;
-  int      x;			/* over symbols 0..K-1                       */
   int      i;			/* over offset envelope dsq positions 1..Ld  */
-  int      k;			/* over model M states 1..M, I states 1..M-1 */
 
   /* Calculate expected # of times that each emitting state was used
    * in generating the Ld residues in this domain.
@@ -84,33 +79,57 @@ p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null2)
       esl_vec_FAdd(pp->dp[0], pp->dp[i],             (M+1)*p7G_NSCELLS);
       esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS, p7G_NXCELLS); 
     }
-  
+  return p7_GNull2_FromCounts(gm, pp->dp[0], pp->xmx, Ld, null2);
+}
+
+
+/* Function:  p7_GNull2_FromCounts()
+ * Synopsis:  Calculate null2 model from expected state usage.
+ *
+ * Purpose:   The second half of <p7_GNull2_ByExpectation()>: from the
+ *            expected number of times each state was used in an
+ *            envelope of <Ld> residues, the posterior probabilities
+ *            summed over rows 1..Ld (<cnt>, one row of <(M+1)*p7G_NSCELLS>
+ *            cells, and <cntx>, <p7G_NXCELLS> special states), calculate
+ *            the null2 odds ratios into <null2> (<0..Kp-1>, caller
+ *            allocated). <cnt> and <cntx> are overwritten.
+ *
+ * Returns:   <eslOK> on success.
+ */
+int
+p7_GNull2_FromCounts(const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, float *null2)
+{
+  int      M      = gm->M;
+  float    xfactor;
+  int      x;			/* over symbols 0..K-1                       */
+  int      k;			/* over model M states 1..M, I states 1..M-1 */
+
   /* Convert those expected #'s to log frequencies; these we'll use as
    * the log posterior weights.
    */
-  esl_vec_FLog(pp->dp[0], (M+1)*p7G_NSCELLS);
-  esl_vec_FLog(pp->xmx,   p7G_NXCELLS);  
+  esl_vec_FLog(cnt,  (M+1)*p7G_NSCELLS);
+  esl_vec_FLog(cntx, p7G_NXCELLS);  
 
-  esl_vec_FIncrement(pp->dp[0], (M+1)*p7G_NSCELLS, -log((float)Ld));
-  esl_vec_FIncrement(pp->xmx,   p7G_NXCELLS,       -log((float)Ld)); 
+  esl_vec_FIncrement(cnt,  (M+1)*p7G_NSCELLS, -log((float)Ld));
+  esl_vec_FIncrement(cntx, p7G_NXCELLS,       -log((float)Ld)); 
 
   /* Calculate null2's log odds emission probabilities, by taking
    * posterior weighted sum over all emission vectors used in paths
    * explaining the domain.
    * This is dog-slow; a point for future optimization.
    */
-  xfactor = XMX(0,p7G_N);
-  xfactor = p7_FLogsum(xfactor, XMX(0,p7G_C));
-  xfactor = p7_FLogsum(xfactor, XMX(0,p7G_J));
+  xfactor = cntx[p7G_N];
+  xfactor = p7_FLogsum(xfactor, cntx[p7G_C]);
+  xfactor = p7_FLogsum(xfactor, cntx[p7G_J]);
   esl_vec_FSet(null2, gm->abc->K, -eslINFINITY);
   for (x = 0; x < gm->abc->K; x++)
     { 
       for (k = 1; k < M; k++)
 	{
-	  null2[x] = p7_FLogsum(null2[x], MMX(0,k) + p7P_MSC(gm, k, x));
-	  null2[x] = p7_FLogsum(null2[x], IMX(0,k) + p7P_ISC(gm, k, x));
+	  null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_M] + p7P_MSC(gm, k, x));
+	  null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_I] + p7P_ISC(gm, k, x));
 	}
-      null2[x] = p7_FLogsum(null2[x], MMX(0,M) + p7P_MSC(gm, k, x));
+      null2[x] = p7_FLogsum(null2[x], cnt[M*p7G_NSCELLS + p7G_M] + p7P_MSC(gm, k, x));
       null2[x] = p7_FLogsum(null2[x], xfactor);
     }
 
@@ -122,95 +141,6 @@ p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null2)
 
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
   esl_abc_FAvgScVec(gm->abc, null2); /* does not set gap, nonres, missing  */
-  null2[gm->abc->K]    = 1.0;        /* gap character    */
-  null2[gm->abc->Kp-2] = 1.0;	     /* nonresidue "*"   */
-  null2[gm->abc->Kp-1] = 1.0;	     /* missing data "~" */
-
-  return eslOK;
-}
-
-
-/* Function:  p7_GNull2_ByTrace()
- * Synopsis:  Assign null2 scores to an envelope by the sampling method.
- * Incept:    SRE, Thu May  1 10:00:43 2008 [Janelia]
- *
- * Purpose:   Given a traceback <tr> for an alignment of model <gm> to
- *            some target sequence; calculate null2 odds ratios $\frac{f'{x}}{f{x}}$ 
- *            as the state-usage-weighted emission probabilities,
- *            with state usages calculated by counting emissions used
- *            at positions <zstart..zend> in the trace.
- *            
- *            Because we only need to collect state usages from the
- *            trace <tr>, the target sequence is irrelevant. Because
- *            we are only averaging emission odds ratios from model
- *            <gm>, the configuration of <gm> is irrelevant (uni
- *            vs. multihit, or length config).
- *
- * Args:      gm     - model, in any configuration; only emission odds are used
- *            tr     - traceback for any region (or all) of a target sequence
- *            zstart - first elem in <tr> to collect from; use 0 for complete
- *            zend   - last elem in <tr> to collect from; use tr->N-1 for complete
- *            wrk    - DP matrix w/ at least one row, for workspace
- *            null2  - RESULT: odds ratios f'(x)/f(x) for all Kp residues
- * 
- * Returns:   <eslOK> on success, and the <ddef->n2sc> scores are set
- *            for region <i..j>.
- *
- * Throws:    <eslEMEM> on allocation error.
- */
-int
-p7_GNull2_ByTrace(const P7_PROFILE *gm, const P7_TRACE *tr, int zstart, int zend, P7_GMX *wrk, float *null2)
-{
-  float  **dp   = wrk->dp;	/* so that {MDI}MX() macros work */
-  float   *xmx  = wrk->xmx;	/* so that XMX() macro works     */
-  int      Ld   = 0;
-  int      M    = gm->M;
-  int      k;			/* index over model position     */
-  int      x;			/* index over residues           */
-  int      z;			/* index over trace position     */
-  float    xfactor;
- 
-  /* We'll use the i=0 row in wrk for working space: dp[0][] and xmx[0..4]. */
-  esl_vec_FSet(wrk->dp[0], (M+1)*p7G_NSCELLS, 0.0);
-  esl_vec_FSet(wrk->xmx,   p7G_NXCELLS,       0.0);
-
-  /* Calculate emitting state usage in this particular trace segment: */
-  for (z = zstart; z <= zend; z++) 
-    {
-      switch (tr->st[z]) {
-      case p7T_M:  Ld++; MMX(0,tr->k[z]) += 1.0; break;
-      case p7T_I:  Ld++; IMX(0,tr->k[z]) += 1.0; break;
-      case p7T_N:  if (tr->st[z-1] == p7T_N) { Ld++; XMX(0,p7G_N) += 1.0; } break;
-      case p7T_C:  if (tr->st[z-1] == p7T_C) { Ld++; XMX(0,p7G_C) += 1.0; } break;
-      case p7T_J:  if (tr->st[z-1] == p7T_J) { Ld++; XMX(0,p7G_J) += 1.0; } break;
-      }
-    }
-  esl_vec_FScale(wrk->dp[0], (M+1)*p7G_NSCELLS, (1.0 / (float) Ld));
-  esl_vec_FScale(wrk->xmx,   p7G_NXCELLS,       (1.0 / (float) Ld));
-  
-  /* Calculate null2's odds ratio emission probabilities, by taking
-   * posterior weighted sum over all emission vectors used in paths
-   * explaining the domain.
-   */
-  esl_vec_FSet(null2, gm->abc->K, 0.0);
-  xfactor = XMX(0,p7G_N) + XMX(0,p7G_C) + XMX(0,p7G_J);
-  for (x = 0; x < gm->abc->K; x++)
-    {
-      for (k = 1; k < M; k++)
-	{
-	  null2[x] += MMX(0,k) * expf(p7P_MSC(gm, k, x));
-	  null2[x] += IMX(0,k) * expf(p7P_ISC(gm, k, x));
-	}
-      null2[x] += MMX(0,M) * expf(p7P_MSC(gm, M, x));
-      null2[x] += xfactor;
-    }
-  /* now null2[x] = \frac{f_d(x)}{f_0(x)} odds ratios for all x in alphabet,
-   * 0..K-1, where f_d(x) are the ad hoc "null2" residue frequencies
-   * for this envelope.
-   */
-
-  /* make valid scores for all degeneracies, by averaging the odds ratios. */
-  esl_abc_FAvgScVec(gm->abc, null2);
   null2[gm->abc->K]    = 1.0;        /* gap character    */
   null2[gm->abc->Kp-2] = 1.0;	     /* nonresidue "*"   */
   null2[gm->abc->Kp-1] = 1.0;	     /* missing data "~" */
@@ -274,6 +204,7 @@ main(int argc, char **argv)
   float           fsc, bsc;
   double          Mcs;
 
+  p7_FLogsumInit();
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
 

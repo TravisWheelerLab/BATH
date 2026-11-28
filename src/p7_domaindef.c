@@ -22,10 +22,10 @@
 
 static int is_multidomain_region  (P7_DOMAINDEF *ddef, int i, int j);
 static int is_multidomain_region_frameshift  (P7_DOMAINDEF *ddef, int i, int j);
-static int region_trace_ensemble  (P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *dsq, int ireg, int jreg, const P7_OMX *fwd, P7_OMX *wrk, int *ret_nc);
-static int region_trace_ensemble_frameshift  (P7_DOMAINDEF *ddef, const P7_FS_OPROFILE *om_fs, const ESL_DSQ *dsq, const ESL_ALPHABET *abc, int ireg, int jreg, const P7_OMX *fwd, int *ret_nc);
+static int region_trace_ensemble  (P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *dsq, int ireg, int jreg, P7_CHKOMX *cx, int *ret_nc);
+static int region_trace_ensemble_frameshift  (P7_DOMAINDEF *ddef, const P7_FS_OPROFILE *om_fs, const ESL_DSQ *dsq, int ireg, int jreg, P7_CHKOMX *cx, P7_OIVX *ov, int *ret_nc);
 static int rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, ESL_SQ *windowsq, int i, int j, P7_BG *bg,  const ESL_GENCODE *gcode);
-static int rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm, const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_OMX *ox1, P7_OMX *ox2, int i, int j, int null2_is_done);
+static int rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm, const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_CHKOMX *cx, P7_OATMX *ox, int i, int j);
 
 /*****************************************************************
  * 1. The P7_DOMAINDEF object: allocation, reuse, destruction
@@ -48,6 +48,7 @@ p7_domaindef_Create_BATH(ESL_RANDOMNESS *r, ESL_GETOPTS *go)
   P7_DOMAINDEF *ddef   = NULL;
   int           Lalloc = 512;  /* this initial alloc doesn't matter much; space is realloced as needed */
   int           nalloc = 32;
+  int           t;
   int           status;
 
   /* level 1 alloc */
@@ -57,6 +58,8 @@ p7_domaindef_Create_BATH(ESL_RANDOMNESS *r, ESL_GETOPTS *go)
   ddef->sp   = NULL;
   ddef->tr   = NULL;
   ddef->dcl  = NULL;
+  ddef->trng = NULL;
+  ddef->strs = NULL;
   
   /* level 2 alloc: posterior prob arrays */
   ESL_ALLOC(ddef->mocc, sizeof(float) * (Lalloc+1));
@@ -93,6 +96,14 @@ p7_domaindef_Create_BATH(ESL_RANDOMNESS *r, ESL_GETOPTS *go)
   ddef->sp  = p7_spensemble_Create(1024, 64, 32); /* init allocs = # sampled pairs; max endpoint range; # of domains */
   ddef->tr  = p7_trace_fs_CreateWithPP();
   ddef->gtr = p7_trace_fs_Create();
+  ESL_ALLOC(ddef->trng, sizeof(ESL_RANDOMNESS *) * ddef->nsamples);
+  ESL_ALLOC(ddef->strs, sizeof(P7_TRACE *)       * ddef->nsamples);
+  for (t = 0; t < ddef->nsamples; t++) { ddef->trng[t] = NULL; ddef->strs[t] = NULL; }
+  for (t = 0; t < ddef->nsamples; t++)
+    {
+      if ((ddef->trng[t] = esl_randomness_Create(1)) == NULL) { status = eslEMEM; goto ERROR; }
+      if ((ddef->strs[t] = p7_trace_fs_Create())     == NULL) { status = eslEMEM; goto ERROR; }   /* frameshift traces serve both samplers */
+    }
 
   /* keep a copy of ptr to the RNG */
   ddef->r            = r;  
@@ -268,6 +279,14 @@ p7_domaindef_Destroy_BATH(P7_DOMAINDEF *ddef)
   p7_spensemble_Destroy(ddef->sp);
   p7_trace_fs_Destroy(ddef->tr);
   p7_trace_fs_Destroy(ddef->gtr);
+  if (ddef->trng != NULL) {
+    for (d = 0; d < ddef->nsamples; d++) if (ddef->trng[d] != NULL) esl_randomness_Destroy(ddef->trng[d]);
+    free(ddef->trng);
+  }
+  if (ddef->strs != NULL) {
+    for (d = 0; d < ddef->nsamples; d++) if (ddef->strs[d] != NULL) p7_trace_fs_Destroy(ddef->strs[d]);
+    free(ddef->strs);
+  }
   free(ddef);
   return;
 }
@@ -403,22 +422,22 @@ p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *win
         ddef->nclustered++;
       
        /* Resolve the region into domains by stochastic trace
-        * clustering; assign position-specific null2 model by
-        * stochastic trace clustering; there is redundancy
-        * here; we will consolidate later if null2 strategy
-        * works
+        * clustering. Each domain's null2 comes from its own
+        * posteriors when it is rescored.
         */
         
+        /* Forward, checkpointed in 3-cell rows; a row of the frameshift
+         * Forward reads the 5 rows before it */
         p7_fs_oprofile_ReconfigMultihit(om_fs5, saveL); 
-        p7_omx_GrowTo_dpf(pli->fwd_fs, om_fs5->M, j-i+1, j-i+1);
-        if (p7_Forward_Frameshift(windowsq->dsq+i-1, j-i+1, om_fs5, pli->fwd_fs, pli->ov5, NULL) == eslERANGE)
-          nc = 0; /* forward underflow; no valid traces for this region */
-        else
-          region_trace_ensemble_frameshift(ddef, om_fs5, windowsq->dsq, windowsq->abc, i, j, pli->fwd_fs, &nc);
+        if ((status = p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, 5)) != eslOK) return status;
+        if ((status = p7_chkomx_GrowTo(pli->chk, om_fs5->M, j-i+1, p7_chk_BlockRows(om_fs5->M, j-i+1, 5, p7X_NSCELLS))) != eslOK) return status;
+        status = p7_ForwardChk_Frameshift_5Codons(windowsq->dsq+i-1, j-i+1, om_fs5, pli->chk, pli->ov5, NULL);
+        if      (status == eslERANGE) nc = 0; /* forward underflow; no valid traces for this region */
+        else if (status != eslOK)     return status;
+        else if ((status = region_trace_ensemble_frameshift(ddef, om_fs5, windowsq->dsq, i, j, pli->chk, pli->ov5, &nc)) != eslOK) return status;
 
         p7_fs_oprofile_ReconfigUnihit(om_fs5, saveL);
        
-        /* ddef->n2sc is now set on i..j by the traceback-dependent method */
         last_j2 = 0;
         
         for (d = 0; d < nc; d++) {
@@ -483,9 +502,13 @@ p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *win
  *            matrices <oxf> and <oxb>; use posterior probability
  *            heuristics to determine an annotated domain structure;
  *            and for each domain found, score it (with null2
- *            calculations) and obtain an optimal accuracy alignment,
- *            using <fwd> and <bck> matrices as workspace for the
- *            necessary full-matrix DP calculations. Caller provides a
+ *            calculations) and obtain an optimal accuracy alignment.
+ *            Regions that look like more than one domain are split by
+ *            clustering stochastic traces sampled from a checkpointed
+ *            Forward in <chk>. Each domain is scored and aligned with a
+ *            checkpointed Backward in the same <chk> and an OA sweep
+ *            that stores what the OA trace reads in <oat>. Caller
+ *            provides a
  *            new or reused <ddef> object to hold these results.
  *            Upon return, <ddef> contains the definitions of all the
  *            domains: their bounds, their null-corrected Forward
@@ -498,7 +521,7 @@ p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *win
  *            models.
  */
 int
-p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_OMX *fwd, P7_OMX *bck, P7_DOMAINDEF *ddef)
+p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_CHKOMX *chk, P7_OATMX *oat, P7_DOMAINDEF *ddef)
 {
   int i, j;
   int triggered;
@@ -512,7 +535,6 @@ p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *wind
   if ((status = p7_domaindef_GrowTo(ddef, orfsq->n))      != eslOK) return status;  /* ddef's btot,etot,mocc now ready for seq of length n */
   if ((status = p7_DomainDecoding(om, oxf, oxb, ddef)) != eslOK) return status;  /* ddef->{btot,etot,mocc} now made.                    */
 
-  esl_vec_FSet(ddef->n2sc, orfsq->n+1, 0.0);          /* ddef->n2sc null2 scores are initialized                        */
   ddef->nexpected = ddef->btot[orfsq->n];             /* posterior expectation for # of domains (same as etot[orfsq->n])   */
 
   p7_oprofile_ReconfigUnihit(om, saveL);     /* process each domain in unihit mode, regardless of om->mode     */
@@ -532,8 +554,6 @@ p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *wind
     else if (ddef->mocc[j] - (ddef->etot[j] - ddef->etot[j-1])  <  ddef->rt2)
     {
         /* We have a region i..j to evaluate. */
-        p7_omx_GrowTo(fwd, om->M, j-i+1, j-i+1);
-        p7_omx_GrowTo(bck, om->M, 0, j-i+1);   /* one core row: BackwardDecoding and Null2_ByTrace need no more */
         ddef->nregions++;
         
         if (is_multidomain_region(ddef, i, j))
@@ -545,17 +565,20 @@ p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *wind
             ddef->nclustered++;
 
             /* Resolve the region into domains by stochastic trace
-             * clustering; assign position-specific null2 model by
-             * stochastic trace clustering; there is redundancy
-             * here; we will consolidate later if null2 strategy
-             * works
+             * clustering. Each domain's null2 comes from its own
+             * posteriors when it is rescored.
              */
+            /* the checkpointed matrix, turned around for the Forward the
+             * traces are sampled from; it is turned back for rescoring */
             p7_oprofile_ReconfigMultihit(om, saveL);
-            p7_Forward(orfsq->dsq+i-1, j-i+1, om, fwd, NULL);
-		
-            region_trace_ensemble(ddef, om, orfsq->dsq, i, j, fwd, bck, &nc);
+            if ((status = p7_chkomx_SetDirection(chk, p7_CHK_FORWARD, 1)) != eslOK) return status;
+            if ((status = p7_chkomx_GrowTo(chk, om->M, j-i+1, p7_chk_BlockRows(om->M, j-i+1, 1, p7X_NSCELLS))) != eslOK) return status;
+            status = p7_ForwardChk(orfsq->dsq+i-1, j-i+1, om, chk, NULL);
+            if      (status == eslERANGE) nc = 0;   /* Forward overflow; no valid traces for this region */
+            else if (status != eslOK)     return status;
+            else if ((status = region_trace_ensemble(ddef, om, orfsq->dsq, i, j, chk, &nc)) != eslOK) return status;
             p7_oprofile_ReconfigUnihit(om, saveL);
-            /* ddef->n2sc is now set on i..j by the traceback-dependent method */
+            if ((status = p7_chkomx_SetDirection(chk, p7_CHK_BACKWARD, 1)) != eslOK) return status;
 	    
             last_j2 = 0;
             if(nc == 0) ddef->nenvelopes++;
@@ -581,7 +604,7 @@ p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *wind
                  * happens. [xref J5/130].
               */
               ddef->nenvelopes++;
-              if (rescore_isolated_domain_bath(ddef, om, gm, orfsq, windowsq, ntsqlen, fwd, bck, i2, j2, TRUE) == eslOK)
+              if (rescore_isolated_domain_bath(ddef, om, gm, orfsq, windowsq, ntsqlen, chk, oat, i2, j2) == eslOK)
               last_j2 = j2;
           }
             p7_spensemble_Reuse(ddef->sp);
@@ -592,7 +615,7 @@ p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *wind
 		
             /* The region looks simple, single domain; convert the region to an envelope. */
             ddef->nenvelopes++;
-            rescore_isolated_domain_bath(ddef, om, gm, orfsq, windowsq, ntsqlen, fwd, bck, i, j, FALSE);
+            rescore_isolated_domain_bath(ddef, om, gm, orfsq, windowsq, ntsqlen, chk, oat, i, j);
         }
         i     = -1;
         triggered = FALSE;
@@ -720,17 +743,15 @@ is_multidomain_region_frameshift(P7_DOMAINDEF *ddef, int i, int j)
  * composed of more than one domain, and we're going to use clustering
  * of a posterior ensemble of stochastic tracebacks to sort it out.
  * 
- * Caller provides a filled Forward matrix in <fwd> for the sequence
- * region <dsq+ireg-1>, length <jreg-ireg+1>, for the model <om>
- * configured in multihit mode with its target length distribution
- * set to the total length of <dsq>: i.e., the same model
- * configuration used to score the complete sequence (if it weren't
- * multihit, we wouldn't be worried about multiple domains).
- * 
- * Caller also provides a DP matrix in <wrk> containing at least one
- * row, for use as temporary workspace. (This will typically be the
- * caller's Backwards matrix, which we haven't yet used at this point
- * in the processing pipeline.)
+ * Caller provides a checkpointed Forward matrix in <cx>, filled by
+ * p7_ForwardChk() for the sequence region <dsq+ireg-1>, length
+ * <jreg-ireg+1>, for the model <om> configured in multihit mode with
+ * its target length distribution set to the total length of <dsq>:
+ * i.e., the same model configuration used to score the complete
+ * sequence (if it weren't multihit, we wouldn't be worried about
+ * multiple domains). The <ddef->nsamples> traces are sampled together
+ * by p7_StochasticTraceChk(), each with its own random number
+ * generator seeded from <ddef->r>; on return <cx> has block 0 loaded.
  * 
  * Caller provides <ddef>, which defines heuristic parameters that
  * control the clustering, and provides working space for the
@@ -749,30 +770,23 @@ is_multidomain_region_frameshift(P7_DOMAINDEF *ddef, int i, int j)
  * 
  * Other information on what's happened in working memory:
  * 
- * <ddef->n2sc[ireg..jreg]> now contains log f'(x_i) / f(x_i) null2 scores
- *    for each residue.
- *
  * <ddef->sp> gets filled in, and upon return, it's holding the answers 
  *    (the cluster definitions). When the caller is done retrieving those
  *    answers, it needs to <p7_spensemble_Reuse()> it before calling
  *    <region_trace_ensemble()> again.
  *    
- * <ddef->tr> is used as working memory for sampled traces.
- *    
- * <wrk> has had its zero row clobbered as working space for a null2 calculation.
+ * <ddef->trng> and <ddef->strs> are used as working memory for the
+ *    random number generators and the sampled traces.
  */
 static int
 region_trace_ensemble(P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *dsq, int ireg, int jreg, 
-          const P7_OMX *fwd, P7_OMX *wrk, int *ret_nc)
+          P7_CHKOMX *cx, int *ret_nc)
 {
   int    Lr  = jreg-ireg+1;
   int    t, d, d2;
   int    nov, n;
   int    nc;
-  int    pos;
-  float  null2[p7_MAXCODE];
-
-  esl_vec_FSet(ddef->n2sc+ireg, Lr, 0.0); /* zero the null2 scores in region */
+  int    status;
 
   /* By default, we make results reproducible by forcing a reset of
    * the RNG to its originally seeded state.
@@ -780,35 +794,22 @@ region_trace_ensemble(P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *
   if (ddef->do_reseeding) 
     esl_randomness_Init(ddef->r, esl_randomness_GetSeed(ddef->r));
 
-  /* Collect an ensemble of sampled traces; calculate null2 odds ratios from these */
+  /* Collect an ensemble of sampled traces, each with its own generator
+   * seeded from <ddef->r>, all sampled together from the checkpointed
+   * Forward matrix */
   for (t = 0; t < ddef->nsamples; t++)
-  {
-      p7_StochasticTrace(ddef->r, dsq+ireg-1, Lr, om, fwd, ddef->tr);
-      p7_trace_Index(ddef->tr);
+    esl_randomness_Init(ddef->trng[t], 1 + esl_rnd_Roll(ddef->r, 2147483646));
+  if ((status = p7_StochasticTraceChk(ddef->trng, ddef->nsamples, dsq+ireg-1, Lr, om, cx, ddef->strs)) != eslOK) return status;
 
-      pos = 1;
-      for (d = 0; d < ddef->tr->ndom; d++)
-      {
-        p7_spensemble_Add(ddef->sp, t, ddef->tr->sqfrom[d]+ireg-1, ddef->tr->sqto[d]+ireg-1, ddef->tr->hmmfrom[d], ddef->tr->hmmto[d]);
-
-        p7_Null2_ByTrace(om, ddef->tr, ddef->tr->tfrom[d], ddef->tr->tto[d], wrk, null2);
-    /* residues outside domains get bumped +1: because f'(x) = f(x), so f'(x)/f(x) = 1 in these segments */
-    for (; pos <= ddef->tr->sqfrom[d]; pos++) ddef->n2sc[ireg+pos-1] += 1.0;
-
-    /* Residues inside domains get bumped by their null2 ratio */
-    for (; pos <= ddef->tr->sqto[d];   pos++) ddef->n2sc[ireg+pos-1] += null2[dsq[ireg+pos-1]];
-  }
-      /* the remaining residues in the region outside any domains get +1 */
-      for (; pos <= Lr; pos++)  ddef->n2sc[ireg+pos-1] += 1.0;
-
-      p7_trace_Reuse(ddef->tr);        
+  for (t = 0; t < ddef->nsamples; t++)
+    {
+      p7_trace_Index(ddef->strs[t]);
+      for (d = 0; d < ddef->strs[t]->ndom; d++)
+        p7_spensemble_Add(ddef->sp, t, ddef->strs[t]->sqfrom[d]+ireg-1, ddef->strs[t]->sqto[d]+ireg-1, ddef->strs[t]->hmmfrom[d], ddef->strs[t]->hmmto[d]);
+      p7_trace_Reuse(ddef->strs[t]);
     }
 
-  /* Convert the accumulated n2sc[] ratios in this region to log odds null2 scores on each residue. */
-  for (pos = ireg; pos <= jreg; pos++)
-    ddef->n2sc[pos] = logf(ddef->n2sc[pos] / (float) ddef->nsamples);
-
-  /* Cluster the ensemble of traces to break region into envelopes. */
+/* Cluster the ensemble of traces to break region into envelopes. */
   p7_spensemble_Cluster(ddef->sp, ddef->min_overlap, ddef->of_smaller, ddef->max_diagdiff, ddef->min_posterior, ddef->min_endpointp, &nc);
 
   /* A little hacky now. Remove "dominated" domains relative to seq coords. */
@@ -851,8 +852,9 @@ region_trace_ensemble(P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *
  * we're going to use clustering of a posterior ensemble of stochastic 
  * tracebacks to sort it out.
  * 
- * Caller provides a filled Forward matrix in <fwd> for the sequence
- * region <dsq+ireg-1>, length <jreg-ireg+1>, for the model <om_fs5>
+ * Caller provides a checkpointed Forward matrix <cx> filled by
+ * <p7_ForwardChk_Frameshift_5Codons()> for the sequence region <dsq+ireg-1>,
+ * length <jreg-ireg+1>, with <ov> as workspace, for the model <om_fs5>
  * configured in multihit mode with its target length distribution
  * set to the total length of <dsq>: i.e., the same model
  * configuration used to score the complete sequence (if it weren't
@@ -880,38 +882,37 @@ region_trace_ensemble(P7_DOMAINDEF *ddef, const P7_OPROFILE *om, const ESL_DSQ *
  *    answers, it needs to <p7_spensemble_Reuse()> it before calling
  *    <region_trace_ensemble_frameshift()> again.
  *    
- * <ddef->tr> is used as working memory for sampled traces.
- *    
+ * <ddef->trng> and <ddef->strs> are used as working memory for the
+ *    random number generators and the sampled traces.
  */
 static int
-region_trace_ensemble_frameshift(P7_DOMAINDEF *ddef, const P7_FS_OPROFILE *om_fs5, const ESL_DSQ *dsq, const ESL_ALPHABET *abc, int ireg, int jreg, const P7_OMX *fwd, int *ret_nc)
+region_trace_ensemble_frameshift(P7_DOMAINDEF *ddef, const P7_FS_OPROFILE *om_fs5, const ESL_DSQ *dsq, int ireg, int jreg, P7_CHKOMX *cx, P7_OIVX *ov, int *ret_nc)
 {
   int    Lr  = jreg-ireg+1;
   int    t, d, d2;
   int    nov, n;
   int    nc;
-  float   n2sc[Lr];
-
-  esl_vec_FSet(n2sc, Lr, 0.0); /* zero the null2 scores in region */
+  int    status;
 
   /* By default, we make results reproducible by forcing a reset of
    * the RNG to its originally seeded state.
    */
   if (ddef->do_reseeding) 
     esl_randomness_Init(ddef->r, esl_randomness_GetSeed(ddef->r));
-  /* Collect an ensemble of sampled traces; calculate null2 odds ratios from these */
+  /* Collect an ensemble of sampled traces, each with its own generator
+   * seeded from <ddef->r>, all sampled together from the checkpointed
+   * Forward matrix */
+  for (t = 0; t < ddef->nsamples; t++)
+    esl_randomness_Init(ddef->trng[t], 1 + esl_rnd_Roll(ddef->r, 2147483646));
+  if ((status = p7_StochasticTraceChk_Frameshift(ddef->trng, ddef->nsamples, dsq+ireg-1, Lr, om_fs5, cx, ov, ddef->strs)) != eslOK) return status;
+
   for (t = 0; t < ddef->nsamples; t++)
     {
-
-      p7_StochasticTrace_Frameshift(ddef->r, dsq+ireg-1, Lr, om_fs5, fwd, ddef->tr);
-
-      p7_trace_fs_Index(ddef->tr);
- 
-    for (d = 0; d < ddef->tr->ndom; d++)
-      p7_spensemble_Add(ddef->sp, t, ddef->tr->sqfrom[d]+ireg-1, ddef->tr->sqto[d]+ireg-1, ddef->tr->hmmfrom[d], ddef->tr->hmmto[d]);
-     
-     p7_trace_Reuse(ddef->tr);   
-  }
+      p7_trace_fs_Index(ddef->strs[t]);
+      for (d = 0; d < ddef->strs[t]->ndom; d++)
+        p7_spensemble_Add(ddef->sp, t, ddef->strs[t]->sqfrom[d]+ireg-1, ddef->strs[t]->sqto[d]+ireg-1, ddef->strs[t]->hmmfrom[d], ddef->strs[t]->hmmto[d]);
+      p7_trace_Reuse(ddef->strs[t]);
+    }
 
   /* Cluster the ensemble of traces to break region into envelopes. */
   p7_spensemble_fs_Cluster(ddef->sp, ddef->min_overlap, ddef->of_smaller, ddef->max_diagdiff, ddef->min_posterior, ddef->min_endpointp, &nc);
@@ -966,11 +967,11 @@ region_trace_ensemble_frameshift(P7_DOMAINDEF *ddef, const P7_FS_OPROFILE *om_fs
  * The alignment is an optimal accuracy alignment (sensu IH Holmes),
  * also obtained in unilocal mode.
  * 
- * The Forward and Backward calculations for this domain use the
- * pipeline's frameshift DP matrices <pli->fwd_fs> (full) and
- * <pli->bck_fs> (PARSER_ROWS_BWD rows). The Backward pass writes the
- * posteriors over the Forward matrix, and the OA alignment is written
- * over the posteriors.
+ * The Backward is filled into the pipeline's checkpointed matrix
+ * <pli->chk>, with 5 saved rows; domains whose Backward score is
+ * already above the reporting threshold are dropped there. Then one
+ * sweep through the rows computes the Forward, posterior and OA rows
+ * and null2, and stores what the OA trace reads in <pli->oat_fs>.
  *
  * The caller also provides a <P7_DOMAINDEF> object (ddef)
  * which is (efficiently, we trust) managing any necessary temporary
@@ -988,6 +989,7 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
 {
 
   P7_DOMAIN *dom           = NULL;
+  P7_CHKOMX *cx            = pli->chk;
   int            Ld            = j-i+1;
   int            z1, z2;
   float          domcorrection = 0.0;
@@ -1000,8 +1002,6 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
   float          null2[p7_MAXCODE];
   int            status;
   int            t, u, v, w, x;
-  P7_OMX    *ox1 = pli->fwd_fs;
-  P7_OMX    *ox2 = pli->bck_fs; 
 
   if (om_fs5->codon_lengths != 5) ESL_XEXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths");
 
@@ -1010,13 +1010,15 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
   p7_bg_SetLength(bg, Ld/3);
   p7_bg_fs_NullOne(bg, windowsq->dsq+i-1, Ld/3, &nullsc);
  
-  /* Forward */
+  /* Backward, checkpointed; a row of the frameshift Backward reads the 5 rows after it */
   p7_fs_oprofile_ReconfigLength(om_fs5, Ld/3);
-  p7_omx_GrowTo_dpf(ox1, om_fs5->M, Ld, Ld);
-  if ((status = p7_Forward_Frameshift(windowsq->dsq+i-1, Ld, om_fs5, ox1, pli->ov5, &envsc)) == eslERANGE) return eslOK;
-  if (status != eslOK) ESL_XEXCEPTION(status, "forward frameshift failed");
+  if ((status = p7_chkomx_SetDirection(cx, p7_CHK_BACKWARD, 5)) != eslOK) goto ERROR;
+  if ((status = p7_chkomx_GrowTo(cx, om_fs5->M, Ld, p7_chk_BlockRows(om_fs5->M, Ld, 5, p7X_NSCELLS))) != eslOK) goto ERROR;
+  status = p7_BackwardChk_Frameshift_5Codons(windowsq->dsq+i-1, Ld, om_fs5, cx, pli->ov5, &bcksc);
+  if (status == eslERANGE) return eslOK;   /* Backward score underflow */
+  if (status != eslOK) ESL_XEXCEPTION(status, "backward frameshift failed");
 
-  seqscore = (envsc-nullsc) / eslCONST_LOG2; 
+  seqscore = (bcksc-nullsc) / eslCONST_LOG2; 
   P = esl_exp_surv(seqscore,  om_fs5->evparam[p7_FTAUFS5],  om_fs5->evparam[p7_FLAMBDA]);   
 
   /* DNA windows often contain one true positive domain and one or more low 
@@ -1025,27 +1027,14 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
    * we do any further calculations */
 
   pli->Z = (float)pli->nres / (float)(gm_fs5->max_length*3);  /* nres counts nucleotides, as in p7_tophits_ComputeEvalues_BATH() */
-  if (pli->inc_by_E  && P * pli->Z > pli->E) {
-    p7_omx_Reuse(ox1);
-    return eslOK;
-  }
+  if (pli->inc_by_E  && P * pli->Z > pli->E) return eslOK;
 
-  /* Backward in a ring of rows, writing the posteriors over the Forward matrix */
-  p7_omx_GrowTo_dpf(ox2, om_fs5->M, PARSER_ROWS_BWD, Ld);
-  status = p7_BackwardDecoding_Frameshift(windowsq->dsq+i-1, Ld, om_fs5, ox1, ox2, pli->ov5, &bcksc);
-  if (status == eslERANGE && bcksc == -eslINFINITY) return eslOK;   /* Backward score underflow */
-  if (status == eslERANGE) return eslFAIL;                          /* posterior overflow; domain treated as garbage */
-  if (status != eslOK) ESL_XEXCEPTION(status, "backward frameshift failed");
+  /* Forward score, null2 and the optimal accuracy alignment */
+  status = p7_OptimalAccuracySweep_Frameshift(windowsq->dsq+i-1, Ld, om_fs5, cx, pli->ov5, pli->oat_fs, null2, &envsc, &oasc);
+  if (status == eslERANGE) return eslFAIL;   /* rare: Forward score or posterior out of range; domain treated as garbage */
+  if (status != eslOK) goto ERROR;
 
-  /* Compute bias correction, from the posteriors before the OA overwrites them */
-  p7_Null2_fs_ByExpectation(om_fs5, ox1, null2);
-
-  /* Find an optimal accuracy alignment, written over the posteriors; the
-   * trace reads the posteriors of the special states from a copy */
-  ESL_REALLOC(pli->fs_ppx, sizeof(float) * (Ld+1) * p7X_NXCELLS);
-  esl_vec_FCopy(ox1->xmx, (Ld+1) * p7X_NXCELLS, pli->fs_ppx);
-  p7_OptimalAccuracy_Frameshift(om_fs5, ox1, ox1, &oasc);
-  p7_OATrace_Frameshift(om_fs5, pli->fs_ppx, ox1, ddef->tr);
+  if ((status = p7_OATraceSweep_Frameshift(om_fs5, pli->oat_fs, ddef->tr)) != eslOK) goto ERROR;
 
   /* hack the trace's sq coords to be correct w.r.t. original dsq */
   for (z = 0; z < ddef->tr->N; z++)    
@@ -1172,17 +1161,11 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
 
   ddef->ndom++;
   p7_trace_Reuse(ddef->tr);
-  
-  p7_omx_Reuse(ox1);
-  p7_omx_Reuse(ox2);
-
   return eslOK;
 
  ERROR:
   p7_trace_Reuse(ddef->tr);
-  p7_omx_Reuse(ox1);
-  p7_omx_Reuse(ox2);
-  return eslEMEM;
+  return status;
 }
 
 /* rescore_isolated_domain_bath() 
@@ -1201,12 +1184,10 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
  * The alignment is an optimal accuracy alignment (sensu IH Holmes),
  * also obtained in unilocal mode.
  * 
- * The caller provides DP matrices <ox1> and <ox2>. <ox1> is grown to a
- * full matrix for this domain: it holds the Forward matrix, then the
- * posterior decoding (written over it by p7_BackwardDecoding()), then
- * the OA matrix (written over the posteriors). <ox2> is grown to a
- * one-row parsing matrix for the Backward calculation. The caller
- * also provides a <P7_DOMAINDEF> object (ddef)
+ * The caller provides a checkpointed Backward matrix <cx> and the OA
+ * trace storage <ox>. The Backward is filled into <cx>, then one sweep
+ * through the rows computes the Forward, posterior and OA rows and
+ * null2, and stores what the OA trace reads in <ox>. The caller also provides a <P7_DOMAINDEF> object (ddef)
  * which is (efficiently, we trust) managing any necessary temporary
  * working space and heuristic thresholds.
  *
@@ -1222,13 +1203,13 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_FS_O
  * 
  */
 static int
-rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm, const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_OMX *ox1, P7_OMX *ox2, int i, int j, int null2_is_done)
+rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm, const ESL_ORF *orfsq, const ESL_SQ *windowsq, const int64_t ntsqlen, P7_CHKOMX *cx, P7_OATMX *ox, int i, int j)
 {
 
   P7_DOMAIN *dom           = NULL;
   int        Ld            = j-i+1;
   float      domcorrection = 0.0;
-  float      envsc, oasc, bcksc;
+  float      envsc, oasc;
   int        z;
   int        z1, z2;
   int        pos;
@@ -1236,20 +1217,20 @@ rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm
   int        status;
 
   p7_oprofile_ReconfigLength(om, Ld);
-  p7_omx_GrowTo(ox1, om->M, Ld, Ld); 
-  p7_omx_GrowTo(ox2, om->M, 0,  Ld);
-	
-  p7_Forward (orfsq->dsq + i-1, Ld, om,      ox1, &envsc);
-  status = p7_BackwardDecoding(orfsq->dsq + i-1, Ld, om, ox1, ox2, &bcksc); /* <ox1> is now overwritten with post probabilities */
-  if (status == eslERANGE) return eslFAIL;      /* rare: numeric overflow; domain is assumed to be repetitive garbage [J3/119-121] */
+  if ((status = p7_chkomx_SetDirection(cx, p7_CHK_BACKWARD, 1)) != eslOK) return status;
+  if ((status = p7_chkomx_GrowTo(cx, om->M, Ld, p7_chk_BlockRows(om->M, Ld, 1, p7X_NSCELLS))) != eslOK) return status;
 
-  /* null2 reads the posteriors, so it comes before the OA fill overwrites them */
-  if (!null2_is_done) p7_Null2_ByExpectation(om, ox1, null2);
-   
-  /* Find an optimal accuracy alignment */
-  p7_OptimalAccuracy(om, ox1, ox1, &oasc);      /* <ox1> is now overwritten with OA scores              */
+  /* rare: numeric overflow in Backward or the posteriors; domain is assumed to be repetitive garbage [J3/119-121] */
+  status = p7_BackwardChk(orfsq->dsq + i-1, Ld, om, cx, NULL);
+  if (status == eslERANGE) return eslFAIL;
+  if (status != eslOK)     return status;
 
-  p7_OATrace        (om, ox1, ddef->tr);   /* <tr>'s seq coords are offset by i-1, rel to orig dsq */
+  /* Forward score, null2 and the optimal accuracy alignment */
+  status = p7_OptimalAccuracySweep(orfsq->dsq + i-1, Ld, om, cx, ox, null2, &envsc, &oasc);
+  if (status == eslERANGE) return eslFAIL;
+  if (status != eslOK)     return status;
+
+  if ((status = p7_OATraceSweep(om, ox, ddef->tr)) != eslOK) return status;   /* <tr>'s seq coords are offset by i-1, rel to orig dsq */
     
   /* hack the trace's sq coords to be correct w.r.t. original dsq */
   for (z = 0; z < ddef->tr->N; z++)
@@ -1291,14 +1272,9 @@ rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm
   else
     p7_trace_fs_Convert(ddef->tr, ntsqlen - orfsq->start + 1, windowsq->start);
 
-  if (!null2_is_done) {
-    for (pos = i; pos <= j; pos++) {
-      ddef->n2sc[pos]  = logf(null2[orfsq->dsq[pos]]);
-    }
-  }
-  
+  /* null2 by expectation, from this envelope's posteriors */
   for (pos = i; pos <= j; pos++)
-    domcorrection   += ddef->n2sc[pos];
+    domcorrection   += logf(null2[orfsq->dsq[pos]]);
   dom->domcorrection = ESL_MAX(0.0, domcorrection); /* in units of NATS */
   
   /* Use trace to find start and end positions */

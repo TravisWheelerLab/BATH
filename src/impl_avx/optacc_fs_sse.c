@@ -10,6 +10,7 @@
 #ifdef eslENABLE_SSE
 
 #include <float.h>
+#include <string.h>
 
 #include <xmmintrin.h>  /* SSE  */
 #include <emmintrin.h>  /* SSE2 */
@@ -21,19 +22,6 @@
 #include "hmmer.h"
 #include "impl_avx.h"
 
-
-
-/* The OA matrix uses the frameshift (p7X_NSCELLS_FS) cell layout, so the
- * fill can write it over the posterior matrix. Each filled cell holds
- * the OA scores of M, I and D in the C1, C2 and D slots, the codon length
- * the trace takes for an M there in C3, and the posteriors pp_C0 and
- * pp_I, which the trace reports, in C0 and I. C4 and C5 keep pp_C4 and
- * pp_C5, which nothing reads after the fill.
- */
-#define MMO_OA(dp,q)   MMO_FS(dp,q,p7X_FS_C1)
-#define IMO_OA(dp,q)   MMO_FS(dp,q,p7X_FS_C2)
-#define DMO_OA(dp,q)   DMO_FS(dp,q)
-#define CODON_OA(dp,q) MMO_FS(dp,q,p7X_FS_C3)
 
 /* codon_argmax_fs()
  * For the fill: the codon length the trace takes for an M in stripe <q>
@@ -61,25 +49,21 @@ codon_argmax_fs(const __m128 *ppc, int q)
  * 1. Optimal accuracy alignment, DP fill
  *****************************************************************/
 
-/* Function:  p7_OptimalAccuracy_Frameshift_sse()
- *
- * Purpose:   SSE implementation of the DP fill step of optimal accuracy
- *            alignment for the frameshift model.  Five codon lengths (1-5 nt)
- *            are supported.  The posterior decoding matrix <pp> and the
- *            OA matrix <ox> use the 8-cell FS layout, and <ox> may be
- *            <pp> itself; see the OA cell layout above. The caller copies
- *            <pp->xmx> for the trace before the fill.
- *
- * Returns:   <eslOK> on success.
+/* p7_OptimalAccuracyRow_Frameshift_sse()
+ * OA row <i> into <dpc> and row i of the OA special states <xmx>, from
+ * OA rows i-1..i-5 in <dp1>..<dp5> (row 0 for rows before it) and the
+ * posterior row <ppc> with its special states <ppx> (E, N, J, B, C of
+ * row i); see the OA cell layout above. Row 0 is the initialization
+ * (<ppc>, <ppx>, <dp1>..<dp5> unused). <dpc> may be <ppc>. Same
+ * calculation as each row of p7_OptimalAccuracy_Frameshift_sse(), which calls it.
  */
-int
-p7_OptimalAccuracy_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
-                                   P7_OMX *ox, float *ret_e)
+void
+p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *ppc, const float *ppx, float *xmx, __m128 *dpc,
+           const __m128 *dp1, const __m128 *dp2, const __m128 *dp3, const __m128 *dp4, const __m128 *dp5, int i)
 {
   int    M   = om_fs->M;
-  int    L   = pp->L;
   int    Q   = p7O_NQF(M);
-  int    i, q, j;
+  int    q, j;
   int    qM  = (M-1) % Q;   /* stripe containing k=M */
   int    rM  = (M-1) / Q;   /* lane  containing k=M */
   float  xN, xE, xJ, xC;
@@ -95,218 +79,234 @@ p7_OptimalAccuracy_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
   __m128 cdv;
   __m128 bm, mm, im, dm, md, mi, ii;
   __m128 *tp;
-  __m128 *dpc;                         /* current OA row (8-cell FS layout) */
-  __m128 *dp1, *dp2, *dp3, *dp4, *dp5; /* previous OA rows                   */
-  __m128 *ppc;                         /* current pp row (8-cell FS layout)  */
   __m128  zerov = _mm_setzero_ps();
   __m128  infv  = _mm_set1_ps(-eslINFINITY);
   union { __m128 v; float p[4]; } imfix;   /* for I(i,M) = -inf fixup */
 
-  ox->M = M;
-  ox->L = L;
-
-  /* Initialize row 0: MDI = -inf; N=0, B=0, E/J/C = -inf */
-  dpc = ox->dpf[0];
-  for (q = 0; q < Q; q++) { MMO_OA(dpc,q) = DMO_OA(dpc,q) = IMO_OA(dpc,q) = infv; }
-  ox->xmx[0*p7X_NXCELLS+p7X_E] = -eslINFINITY;
-  ox->xmx[0*p7X_NXCELLS+p7X_N] =  0.0f;
-  ox->xmx[0*p7X_NXCELLS+p7X_J] = -eslINFINITY;
-  ox->xmx[0*p7X_NXCELLS+p7X_B] =  0.0f;
-  ox->xmx[0*p7X_NXCELLS+p7X_C] = -eslINFINITY;
-
-  for (i = 1; i <= L; i++)
+  if (i == 0)
     {
-      dpc = ox->dpf[i];
-      ppc = pp->dpf[i];
+      for (q = 0; q < Q; q++) { MMO_OA(dpc,q) = DMO_OA(dpc,q) = IMO_OA(dpc,q) = infv; }
+      xmx[0*p7X_NXCELLS+p7X_E] = -eslINFINITY;
+      xmx[0*p7X_NXCELLS+p7X_N] =  0.0f;
+      xmx[0*p7X_NXCELLS+p7X_J] = -eslINFINITY;
+      xmx[0*p7X_NXCELLS+p7X_B] =  0.0f;
+      xmx[0*p7X_NXCELLS+p7X_C] = -eslINFINITY;
+      return;
+    }
 
-      /* Previous OA rows; row 0 (all -inf MDI) serves as sentinel for out-of-bounds lags */
-      dp1 = ox->dpf[i-1];
-      dp2 = (i >= 2) ? ox->dpf[i-2] : ox->dpf[0];
-      dp3 = (i >= 3) ? ox->dpf[i-3] : ox->dpf[0];
-      dp4 = (i >= 4) ? ox->dpf[i-4] : ox->dpf[0];
-      dp5 = (i >= 5) ? ox->dpf[i-5] : ox->dpf[0];
+  /* B values from previous rows; -inf sentinel when lag exceeds i */
+  xBv1 = _mm_set1_ps(xmx[(i-1)*p7X_NXCELLS + p7X_B]);
+  xBv2 = (i >= 2) ? _mm_set1_ps(xmx[(i-2)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv3 = (i >= 3) ? _mm_set1_ps(xmx[(i-3)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv4 = (i >= 4) ? _mm_set1_ps(xmx[(i-4)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv5 = (i >= 5) ? _mm_set1_ps(xmx[(i-5)*p7X_NXCELLS + p7X_B]) : infv;
 
-      /* B values from previous rows; -inf sentinel when lag exceeds i */
-      xBv1 = _mm_set1_ps(ox->xmx[(i-1)*p7X_NXCELLS + p7X_B]);
-      xBv2 = (i >= 2) ? _mm_set1_ps(ox->xmx[(i-2)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv3 = (i >= 3) ? _mm_set1_ps(ox->xmx[(i-3)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv4 = (i >= 4) ? _mm_set1_ps(ox->xmx[(i-4)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv5 = (i >= 5) ? _mm_set1_ps(ox->xmx[(i-5)*p7X_NXCELLS + p7X_B]) : infv;
+  /* Right-shift last stripe of each prev row for k=0 (k-1 access at q=0) */
+  mpv1 = esl_sse_rightshift_ps(MMO_OA(dp1, Q-1), infv);
+  dpv1 = esl_sse_rightshift_ps(DMO_OA(dp1, Q-1), infv);
+  ipv1 = esl_sse_rightshift_ps(IMO_OA(dp1, Q-1), infv);
 
-      /* Right-shift last stripe of each prev row for k=0 (k-1 access at q=0) */
-      mpv1 = esl_sse_rightshift_ps(MMO_OA(dp1, Q-1), infv);
-      dpv1 = esl_sse_rightshift_ps(DMO_OA(dp1, Q-1), infv);
-      ipv1 = esl_sse_rightshift_ps(IMO_OA(dp1, Q-1), infv);
+  mpv2 = esl_sse_rightshift_ps(MMO_OA(dp2, Q-1), infv);
+  dpv2 = esl_sse_rightshift_ps(DMO_OA(dp2, Q-1), infv);
+  ipv2 = esl_sse_rightshift_ps(IMO_OA(dp2, Q-1), infv);
 
-      mpv2 = esl_sse_rightshift_ps(MMO_OA(dp2, Q-1), infv);
-      dpv2 = esl_sse_rightshift_ps(DMO_OA(dp2, Q-1), infv);
-      ipv2 = esl_sse_rightshift_ps(IMO_OA(dp2, Q-1), infv);
+  mpv3 = esl_sse_rightshift_ps(MMO_OA(dp3, Q-1), infv);
+  dpv3 = esl_sse_rightshift_ps(DMO_OA(dp3, Q-1), infv);
+  ipv3 = esl_sse_rightshift_ps(IMO_OA(dp3, Q-1), infv);
 
-      mpv3 = esl_sse_rightshift_ps(MMO_OA(dp3, Q-1), infv);
-      dpv3 = esl_sse_rightshift_ps(DMO_OA(dp3, Q-1), infv);
-      ipv3 = esl_sse_rightshift_ps(IMO_OA(dp3, Q-1), infv);
+  mpv4 = esl_sse_rightshift_ps(MMO_OA(dp4, Q-1), infv);
+  dpv4 = esl_sse_rightshift_ps(DMO_OA(dp4, Q-1), infv);
+  ipv4 = esl_sse_rightshift_ps(IMO_OA(dp4, Q-1), infv);
 
-      mpv4 = esl_sse_rightshift_ps(MMO_OA(dp4, Q-1), infv);
-      dpv4 = esl_sse_rightshift_ps(DMO_OA(dp4, Q-1), infv);
-      ipv4 = esl_sse_rightshift_ps(IMO_OA(dp4, Q-1), infv);
+  mpv5 = esl_sse_rightshift_ps(MMO_OA(dp5, Q-1), infv);
+  dpv5 = esl_sse_rightshift_ps(DMO_OA(dp5, Q-1), infv);
+  ipv5 = esl_sse_rightshift_ps(IMO_OA(dp5, Q-1), infv);
 
-      mpv5 = esl_sse_rightshift_ps(MMO_OA(dp5, Q-1), infv);
-      dpv5 = esl_sse_rightshift_ps(DMO_OA(dp5, Q-1), infv);
-      ipv5 = esl_sse_rightshift_ps(IMO_OA(dp5, Q-1), infv);
+  dcv = infv;
+  xEv = infv;
+  tp  = om_fs->tfv;
 
-      dcv = infv;
-      xEv = infv;
-      tp  = om_fs->tfv;
+  for (q = 0; q < Q; q++)
+    {
+      /* Read 7 transition masks per stripe: BM, MM, IM, DM, MD, MI, II */
+      bm = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      mm = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      im = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      dm = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      md = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      mi = _mm_cmpgt_ps(*tp, zerov);  tp++;
+      ii = _mm_cmpgt_ps(*tp, zerov);  tp++;
 
-      for (q = 0; q < Q; q++)
+      /* M contributions for codon lag 1 (from row i-1, k-1 access) */
+      sv1 =                _mm_and_ps(bm, xBv1);
+      sv1 = _mm_max_ps(sv1, _mm_and_ps(mm, mpv1));
+      sv1 = _mm_max_ps(sv1, _mm_and_ps(im, ipv1));
+      sv1 = _mm_max_ps(sv1, _mm_and_ps(dm, dpv1));
+      sv1 = _mm_add_ps(sv1, MMO_FS(ppc, q, p7X_FS_C1));
+
+      /* M contributions for codon lag 2 (from row i-2, k-1 access) */
+      sv2 =                _mm_and_ps(bm, xBv2);
+      sv2 = _mm_max_ps(sv2, _mm_and_ps(mm, mpv2));
+      sv2 = _mm_max_ps(sv2, _mm_and_ps(im, ipv2));
+      sv2 = _mm_max_ps(sv2, _mm_and_ps(dm, dpv2));
+      sv2 = _mm_add_ps(sv2, MMO_FS(ppc, q, p7X_FS_C2));
+
+      /* M contributions for codon lag 3 (from row i-3, k-1 access) */
+      sv3 =                _mm_and_ps(bm, xBv3);
+      sv3 = _mm_max_ps(sv3, _mm_and_ps(mm, mpv3));
+      sv3 = _mm_max_ps(sv3, _mm_and_ps(im, ipv3));
+      sv3 = _mm_max_ps(sv3, _mm_and_ps(dm, dpv3));
+      sv3 = _mm_add_ps(sv3, MMO_FS(ppc, q, p7X_FS_C3));
+
+      /* M contributions for codon lag 4 (from row i-4, k-1 access) */
+      sv4 =                _mm_and_ps(bm, xBv4);
+      sv4 = _mm_max_ps(sv4, _mm_and_ps(mm, mpv4));
+      sv4 = _mm_max_ps(sv4, _mm_and_ps(im, ipv4));
+      sv4 = _mm_max_ps(sv4, _mm_and_ps(dm, dpv4));
+      sv4 = _mm_add_ps(sv4, MMO_FS(ppc, q, p7X_FS_C4));
+
+      /* M contributions for codon lag 5 (from row i-5, k-1 access) */
+      sv5 =                _mm_and_ps(bm, xBv5);
+      sv5 = _mm_max_ps(sv5, _mm_and_ps(mm, mpv5));
+      sv5 = _mm_max_ps(sv5, _mm_and_ps(im, ipv5));
+      sv5 = _mm_max_ps(sv5, _mm_and_ps(dm, dpv5));
+      sv5 = _mm_add_ps(sv5, MMO_FS(ppc, q, p7X_FS_C5));
+
+      /* Best M(i,k) over all 5 codon lengths */
+      sv = _mm_max_ps(_mm_max_ps(sv1, sv2),
+                      _mm_max_ps(_mm_max_ps(sv3, sv4), sv5));
+
+      xEv = _mm_max_ps(xEv, sv);
+
+      /* Update prev-row ptrs from right-shifted (k-1) to current q (k access) */
+      mpv1 = MMO_OA(dp1, q);  dpv1 = DMO_OA(dp1, q);  ipv1 = IMO_OA(dp1, q);
+      mpv2 = MMO_OA(dp2, q);  dpv2 = DMO_OA(dp2, q);  ipv2 = IMO_OA(dp2, q);
+      mpv3 = MMO_OA(dp3, q);  dpv3 = DMO_OA(dp3, q);  ipv3 = IMO_OA(dp3, q);
+      mpv4 = MMO_OA(dp4, q);  dpv4 = DMO_OA(dp4, q);  ipv4 = IMO_OA(dp4, q);
+      mpv5 = MMO_OA(dp5, q);  dpv5 = DMO_OA(dp5, q);  ipv5 = IMO_OA(dp5, q);
+
+      /* C3: the codon length for an M here, from pp_C1..C5 (read above).
+       * C0, I, C4 and C5 keep the posteriors, copied when <ox> isn't <pp>. */
+      cdv = codon_argmax_fs(ppc, q);
+      if (dpc != ppc)
         {
-          /* Read 7 transition masks per stripe: BM, MM, IM, DM, MD, MI, II */
-          bm = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          mm = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          im = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          dm = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          md = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          mi = _mm_cmpgt_ps(*tp, zerov);  tp++;
-          ii = _mm_cmpgt_ps(*tp, zerov);  tp++;
-
-          /* M contributions for codon lag 1 (from row i-1, k-1 access) */
-          sv1 =                _mm_and_ps(bm, xBv1);
-          sv1 = _mm_max_ps(sv1, _mm_and_ps(mm, mpv1));
-          sv1 = _mm_max_ps(sv1, _mm_and_ps(im, ipv1));
-          sv1 = _mm_max_ps(sv1, _mm_and_ps(dm, dpv1));
-          sv1 = _mm_add_ps(sv1, MMO_FS(ppc, q, p7X_FS_C1));
-
-          /* M contributions for codon lag 2 (from row i-2, k-1 access) */
-          sv2 =                _mm_and_ps(bm, xBv2);
-          sv2 = _mm_max_ps(sv2, _mm_and_ps(mm, mpv2));
-          sv2 = _mm_max_ps(sv2, _mm_and_ps(im, ipv2));
-          sv2 = _mm_max_ps(sv2, _mm_and_ps(dm, dpv2));
-          sv2 = _mm_add_ps(sv2, MMO_FS(ppc, q, p7X_FS_C2));
-
-          /* M contributions for codon lag 3 (from row i-3, k-1 access) */
-          sv3 =                _mm_and_ps(bm, xBv3);
-          sv3 = _mm_max_ps(sv3, _mm_and_ps(mm, mpv3));
-          sv3 = _mm_max_ps(sv3, _mm_and_ps(im, ipv3));
-          sv3 = _mm_max_ps(sv3, _mm_and_ps(dm, dpv3));
-          sv3 = _mm_add_ps(sv3, MMO_FS(ppc, q, p7X_FS_C3));
-
-          /* M contributions for codon lag 4 (from row i-4, k-1 access) */
-          sv4 =                _mm_and_ps(bm, xBv4);
-          sv4 = _mm_max_ps(sv4, _mm_and_ps(mm, mpv4));
-          sv4 = _mm_max_ps(sv4, _mm_and_ps(im, ipv4));
-          sv4 = _mm_max_ps(sv4, _mm_and_ps(dm, dpv4));
-          sv4 = _mm_add_ps(sv4, MMO_FS(ppc, q, p7X_FS_C4));
-
-          /* M contributions for codon lag 5 (from row i-5, k-1 access) */
-          sv5 =                _mm_and_ps(bm, xBv5);
-          sv5 = _mm_max_ps(sv5, _mm_and_ps(mm, mpv5));
-          sv5 = _mm_max_ps(sv5, _mm_and_ps(im, ipv5));
-          sv5 = _mm_max_ps(sv5, _mm_and_ps(dm, dpv5));
-          sv5 = _mm_add_ps(sv5, MMO_FS(ppc, q, p7X_FS_C5));
-
-          /* Best M(i,k) over all 5 codon lengths */
-          sv = _mm_max_ps(_mm_max_ps(sv1, sv2),
-                          _mm_max_ps(_mm_max_ps(sv3, sv4), sv5));
-
-          xEv = _mm_max_ps(xEv, sv);
-
-          /* Update prev-row ptrs from right-shifted (k-1) to current q (k access) */
-          mpv1 = MMO_OA(dp1, q);  dpv1 = DMO_OA(dp1, q);  ipv1 = IMO_OA(dp1, q);
-          mpv2 = MMO_OA(dp2, q);  dpv2 = DMO_OA(dp2, q);  ipv2 = IMO_OA(dp2, q);
-          mpv3 = MMO_OA(dp3, q);  dpv3 = DMO_OA(dp3, q);  ipv3 = IMO_OA(dp3, q);
-          mpv4 = MMO_OA(dp4, q);  dpv4 = DMO_OA(dp4, q);  ipv4 = IMO_OA(dp4, q);
-          mpv5 = MMO_OA(dp5, q);  dpv5 = DMO_OA(dp5, q);  ipv5 = IMO_OA(dp5, q);
-
-          /* C3: the codon length for an M here, from pp_C1..C5 (read above).
-           * C0, I, C4 and C5 keep the posteriors, copied when <ox> isn't <pp>. */
-          cdv = codon_argmax_fs(ppc, q);
-          if (dpc != ppc)
-            {
-              MMO_FS(dpc, q, p7X_FS_C0) = MMO_FS(ppc, q, p7X_FS_C0);
-              MMO_FS(dpc, q, p7X_FS_C4) = MMO_FS(ppc, q, p7X_FS_C4);
-              MMO_FS(dpc, q, p7X_FS_C5) = MMO_FS(ppc, q, p7X_FS_C5);
-              IMO_FS(dpc, q)            = IMO_FS(ppc, q);
-            }
-          CODON_OA(dpc, q) = cdv;
-
-          MMO_OA(dpc, q) = sv;
-          DMO_OA(dpc, q) = dcv;
-          dcv = _mm_and_ps(md, sv);
-
-          /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
-          sv  =                _mm_and_ps(mi, mpv3);
-          sv  = _mm_max_ps(sv, _mm_and_ps(ii, ipv3));
-          IMO_OA(dpc, q) = _mm_add_ps(sv, IMO_FS(ppc, q));
+          MMO_FS(dpc, q, p7X_FS_C0) = MMO_FS(ppc, q, p7X_FS_C0);
+          MMO_FS(dpc, q, p7X_FS_C4) = MMO_FS(ppc, q, p7X_FS_C4);
+          MMO_FS(dpc, q, p7X_FS_C5) = MMO_FS(ppc, q, p7X_FS_C5);
+          IMO_FS(dpc, q)            = IMO_FS(ppc, q);
         }
+      CODONO_OA(dpc, q) = cdv;
 
-      /* I(i,M) has no I state; explicitly set to -inf */
-      imfix.v      = IMO_OA(dpc, qM);
-      imfix.p[rM]  = -eslINFINITY;
-      IMO_OA(dpc, qM) = imfix.v;
+      MMO_OA(dpc, q) = sv;
+      DMO_OA(dpc, q) = dcv;
+      dcv = _mm_and_ps(md, sv);
 
-      /* DD propagation: first pass */
+      /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
+      sv  =                _mm_and_ps(mi, mpv3);
+      sv  = _mm_max_ps(sv, _mm_and_ps(ii, ipv3));
+      IMO_OA(dpc, q) = _mm_add_ps(sv, IMO_FS(ppc, q));
+    }
+
+  /* I(i,M) has no I state; explicitly set to -inf */
+  imfix.v      = IMO_OA(dpc, qM);
+  imfix.p[rM]  = -eslINFINITY;
+  IMO_OA(dpc, qM) = imfix.v;
+
+  /* DD propagation: first pass */
+  dcv = esl_sse_rightshift_ps(dcv, infv);
+  tp  = om_fs->tfv + 7*Q;
+  for (q = 0; q < Q; q++)
+    {
+      DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
+      dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO_OA(dpc, q));  tp++;
+    }
+
+  /* DD propagation: 3 more lazy passes */
+  for (j = 1; j < 4; j++)
+    {
       dcv = esl_sse_rightshift_ps(dcv, infv);
       tp  = om_fs->tfv + 7*Q;
       for (q = 0; q < Q; q++)
         {
           DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
-          dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO_OA(dpc, q));  tp++;
+          dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dcv);  tp++;
         }
-
-      /* DD propagation: 3 more lazy passes */
-      for (j = 1; j < 4; j++)
-        {
-          dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om_fs->tfv + 7*Q;
-          for (q = 0; q < Q; q++)
-            {
-              DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
-              dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), dcv);  tp++;
-            }
-        }
-
-      /* D->E */
-      for (q = 0; q < Q; q++) xEv = _mm_max_ps(xEv, DMO_OA(dpc, q));
-
-      esl_sse_hmax_ps(xEv, &xE);
-      ox->xmx[i*p7X_NXCELLS+p7X_E] = xE;
-
-      /* N state: lag-3 */
-      if (i > 2)
-        xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_N] + pp->xmx[i*p7X_NXCELLS+p7X_N];
-      else
-        xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
-             pp->xmx[i*p7X_NXCELLS+p7X_N];
-      ox->xmx[i*p7X_NXCELLS+p7X_N] = xN;
-
-      /* J state: lag-3 */
-      if (i > 2) {
-        t1 = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_J] + pp->xmx[i*p7X_NXCELLS+p7X_J];
-        t2 = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
-        xJ = ESL_MAX(t1, t2);
-      } else {
-        xJ = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
-      }
-      ox->xmx[i*p7X_NXCELLS+p7X_J] = xJ;
-
-      /* C state: lag-3 */
-      if (i > 2) {
-        t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_C] + pp->xmx[i*p7X_NXCELLS+p7X_C];
-        t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
-        xC = ESL_MAX(t1, t2);
-      } else {
-        xC = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
-      }
-      ox->xmx[i*p7X_NXCELLS+p7X_C] = xC;
-
-      /* B state */
-      t1 = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
-      t2 = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
-      ox->xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
     }
+
+  /* D->E */
+  for (q = 0; q < Q; q++) xEv = _mm_max_ps(xEv, DMO_OA(dpc, q));
+
+  esl_sse_hmax_ps(xEv, &xE);
+  xmx[i*p7X_NXCELLS+p7X_E] = xE;
+
+  /* N state: lag-3 */
+  if (i > 2)
+    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_N] + ppx[p7X_N];
+  else
+    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+         ppx[p7X_N];
+  xmx[i*p7X_NXCELLS+p7X_N] = xN;
+
+  /* J state: lag-3 */
+  if (i > 2) {
+    t1 = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_J] + ppx[p7X_J];
+    t2 = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+    xJ = ESL_MAX(t1, t2);
+  } else {
+    xJ = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+  }
+  xmx[i*p7X_NXCELLS+p7X_J] = xJ;
+
+  /* C state: lag-3 */
+  if (i > 2) {
+    t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_C] + ppx[p7X_C];
+    t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+    xC = ESL_MAX(t1, t2);
+  } else {
+    xC = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+  }
+  xmx[i*p7X_NXCELLS+p7X_C] = xC;
+
+  /* B state */
+  t1 = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
+  t2 = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
+  xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
+}
+
+
+/* Function:  p7_OptimalAccuracy_Frameshift_sse()
+ *
+ * Purpose:   SSE implementation of the DP fill step of optimal accuracy
+ *            alignment for the frameshift model.  Five codon lengths (1-5 nt)
+ *            are supported.  The posterior decoding matrix <pp> and the
+ *            OA matrix <ox> use the 8-cell FS layout, and <ox> may be
+ *            <pp> itself; see the OA cell layout above. The caller copies
+ *            <pp->xmx> for the trace before the fill.
+ *
+ * Returns:   <eslOK> on success.
+ */
+int
+p7_OptimalAccuracy_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
+                                  P7_OMX *ox, float *ret_e)
+{
+  int    L   = pp->L;
+  int    i;
+
+  ox->M = om_fs->M;
+  ox->L = L;
+
+  p7_OptimalAccuracyRow_Frameshift_sse(om_fs, NULL, NULL, ox->xmx, ox->dpf[0], NULL, NULL, NULL, NULL, NULL, 0);
+  /* row 0 (all -inf M, I, D) stands in for rows before it */
+  for (i = 1; i <= L; i++)
+    p7_OptimalAccuracyRow_Frameshift_sse(om_fs, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i],
+              ox->dpf[i-1],
+              (i >= 2) ? ox->dpf[i-2] : ox->dpf[0],
+              (i >= 3) ? ox->dpf[i-3] : ox->dpf[0],
+              (i >= 4) ? ox->dpf[i-4] : ox->dpf[0],
+              (i >= 5) ? ox->dpf[i-5] : ox->dpf[0], i);
 
   *ret_e = ox->xmx[L    *p7X_NXCELLS+p7X_C] +
            ox->xmx[(L-1)*p7X_NXCELLS+p7X_C] +
@@ -495,7 +495,7 @@ select_codon_fs(const P7_OMX *ox, int i, int k)
   int   r = (k-1) / Q;
   union { __m128 v; float p[4]; } u;
 
-  u.v = CODON_OA(ox->dpf[i], q);
+  u.v = CODONO_OA(ox->dpf[i], q);
   return (int) u.p[r];
 }
 
@@ -560,5 +560,6 @@ p7_OATrace_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *ppx,
   tr->L = ox->L;
   return p7_trace_fs_Reverse(tr);
 }
+
 
 #endif /* eslENABLE_SSE */

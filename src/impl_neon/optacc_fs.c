@@ -10,6 +10,7 @@
 #include "p7_config.h"
 
 #include <float.h>
+#include <string.h>
 
 #include <arm_neon.h>
 
@@ -20,19 +21,6 @@
 #include "hmmer.h"
 #include "impl_neon.h"
 
-
-
-/* The OA matrix uses the frameshift (p7X_NSCELLS_FS) cell layout, so the
- * fill can write it over the posterior matrix. Each filled cell holds
- * the OA scores of M, I and D in the C1, C2 and D slots, the codon length
- * the trace takes for an M there in C3, and the posteriors pp_C0 and
- * pp_I, which the trace reports, in C0 and I. C4 and C5 keep pp_C4 and
- * pp_C5, which nothing reads after the fill.
- */
-#define MMO_OA(dp,q)   MMO_FS(dp,q,p7X_FS_C1)
-#define IMO_OA(dp,q)   MMO_FS(dp,q,p7X_FS_C2)
-#define DMO_OA(dp,q)   DMO_FS(dp,q)
-#define CODON_OA(dp,q) MMO_FS(dp,q,p7X_FS_C3)
 
 /* codon_argmax_fs()
  * For the fill: the codon length the trace takes for an M in stripe <q>
@@ -60,6 +48,243 @@ codon_argmax_fs(const float32x4_t *ppc, int q)
  * 1. Optimal accuracy alignment, DP fill
  *****************************************************************/
 
+/* p7_OptimalAccuracyRow_Frameshift()
+ * OA row <i> into <dpc> and row i of the OA special states <xmx>, from
+ * OA rows i-1..i-5 in <dp1>..<dp5> (row 0 for rows before it) and the
+ * posterior row <ppc> with its special states <ppx> (E, N, J, B, C of
+ * row i); see the OA cell layout above. Row 0 is the initialization
+ * (<ppc>, <ppx>, <dp1>..<dp5> unused). <dpc> may be <ppc>. Same
+ * calculation as each row of p7_OptimalAccuracy_Frameshift(), which calls it.
+ */
+void
+p7_OptimalAccuracyRow_Frameshift(const P7_FS_OPROFILE *om_fs, const float32x4_t *ppc, const float *ppx, float *xmx, float32x4_t *dpc,
+           const float32x4_t *dp1, const float32x4_t *dp2, const float32x4_t *dp3, const float32x4_t *dp4, const float32x4_t *dp5, int i)
+{
+  int    M   = om_fs->M;
+  int    Q   = p7O_NQF(M);
+  int    q, j;
+  int    qM  = (M-1) % Q;   /* stripe containing k=M */
+  int    rM  = (M-1) / Q;   /* lane  containing k=M */
+  float  xN, xE, xJ, xC;
+  float  t1, t2;
+  register float32x4_t mpv1, dpv1, ipv1;   /* right-shifted prev row i-1, then updated to current q */
+  register float32x4_t mpv2, dpv2, ipv2;   /* right-shifted prev row i-2 */
+  register float32x4_t mpv3, dpv3, ipv3;   /* right-shifted prev row i-3 */
+  register float32x4_t mpv4, dpv4, ipv4;   /* right-shifted prev row i-4 */
+  register float32x4_t mpv5, dpv5, ipv5;   /* right-shifted prev row i-5 */
+  register float32x4_t sv1, sv2, sv3, sv4, sv5, sv;
+  register float32x4_t xEv, xBv1, xBv2, xBv3, xBv4, xBv5;
+  register float32x4_t dcv;
+  float32x4_t cdv;
+  float32x4_t bm, mm, im, dm, md, mi, ii;
+  float32x4_t *tp;
+  float32x4_t  zerov = vdupq_n_f32(0.0f);
+  float32x4_t  infv  = vdupq_n_f32(-eslINFINITY);
+  union { float32x4_t v; float p[4]; } imfix;   /* for I(i,M) = -inf fixup */
+
+  if (i == 0)
+    {
+      for (q = 0; q < Q; q++) { MMO_OA(dpc,q) = DMO_OA(dpc,q) = IMO_OA(dpc,q) = infv; }
+      xmx[0*p7X_NXCELLS+p7X_E] = -eslINFINITY;
+      xmx[0*p7X_NXCELLS+p7X_N] =  0.0f;
+      xmx[0*p7X_NXCELLS+p7X_J] = -eslINFINITY;
+      xmx[0*p7X_NXCELLS+p7X_B] =  0.0f;
+      xmx[0*p7X_NXCELLS+p7X_C] = -eslINFINITY;
+      return;
+    }
+
+  /* B values from previous rows; -inf sentinel when lag exceeds i */
+  xBv1 = vdupq_n_f32(xmx[(i-1)*p7X_NXCELLS + p7X_B]);
+  xBv2 = (i >= 2) ? vdupq_n_f32(xmx[(i-2)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv3 = (i >= 3) ? vdupq_n_f32(xmx[(i-3)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv4 = (i >= 4) ? vdupq_n_f32(xmx[(i-4)*p7X_NXCELLS + p7X_B]) : infv;
+  xBv5 = (i >= 5) ? vdupq_n_f32(xmx[(i-5)*p7X_NXCELLS + p7X_B]) : infv;
+
+  /* Right-shift last stripe of each prev row for k=0 (k-1 access at q=0) */
+  mpv1 = vextq_f32(infv, MMO_OA(dp1, Q-1), 3);
+  dpv1 = vextq_f32(infv, DMO_OA(dp1, Q-1), 3);
+  ipv1 = vextq_f32(infv, IMO_OA(dp1, Q-1), 3);
+
+  mpv2 = vextq_f32(infv, MMO_OA(dp2, Q-1), 3);
+  dpv2 = vextq_f32(infv, DMO_OA(dp2, Q-1), 3);
+  ipv2 = vextq_f32(infv, IMO_OA(dp2, Q-1), 3);
+
+  mpv3 = vextq_f32(infv, MMO_OA(dp3, Q-1), 3);
+  dpv3 = vextq_f32(infv, DMO_OA(dp3, Q-1), 3);
+  ipv3 = vextq_f32(infv, IMO_OA(dp3, Q-1), 3);
+
+  mpv4 = vextq_f32(infv, MMO_OA(dp4, Q-1), 3);
+  dpv4 = vextq_f32(infv, DMO_OA(dp4, Q-1), 3);
+  ipv4 = vextq_f32(infv, IMO_OA(dp4, Q-1), 3);
+
+  mpv5 = vextq_f32(infv, MMO_OA(dp5, Q-1), 3);
+  dpv5 = vextq_f32(infv, DMO_OA(dp5, Q-1), 3);
+  ipv5 = vextq_f32(infv, IMO_OA(dp5, Q-1), 3);
+
+  dcv = infv;
+  xEv = infv;
+  tp  = om_fs->tfv;
+
+  for (q = 0; q < Q; q++)
+    {
+      /* Read 7 transition masks per stripe: BM, MM, IM, DM, MD, MI, II
+       * Mask: lane is all-1 if transition > 0, else all-0 */
+      bm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      mm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      im = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      dm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      md = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      mi = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+      ii = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
+
+      /* M contributions for codon lag 1 (from row i-1, k-1 access) */
+      sv1 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv1)));
+      sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv1))));
+      sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv1))));
+      sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv1))));
+      sv1 = vaddq_f32(sv1, MMO_FS(ppc, q, p7X_FS_C1));
+
+      /* M contributions for codon lag 2 (from row i-2, k-1 access) */
+      sv2 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv2)));
+      sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv2))));
+      sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv2))));
+      sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv2))));
+      sv2 = vaddq_f32(sv2, MMO_FS(ppc, q, p7X_FS_C2));
+
+      /* M contributions for codon lag 3 (from row i-3, k-1 access) */
+      sv3 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv3)));
+      sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv3))));
+      sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv3))));
+      sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv3))));
+      sv3 = vaddq_f32(sv3, MMO_FS(ppc, q, p7X_FS_C3));
+
+      /* M contributions for codon lag 4 (from row i-4, k-1 access) */
+      sv4 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv4)));
+      sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv4))));
+      sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv4))));
+      sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv4))));
+      sv4 = vaddq_f32(sv4, MMO_FS(ppc, q, p7X_FS_C4));
+
+      /* M contributions for codon lag 5 (from row i-5, k-1 access) */
+      sv5 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv5)));
+      sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv5))));
+      sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv5))));
+      sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv5))));
+      sv5 = vaddq_f32(sv5, MMO_FS(ppc, q, p7X_FS_C5));
+
+      /* Best M(i,k) over all 5 codon lengths */
+      sv = vmaxq_f32(vmaxq_f32(sv1, sv2),
+                     vmaxq_f32(vmaxq_f32(sv3, sv4), sv5));
+
+      xEv = vmaxq_f32(xEv, sv);
+
+      /* Update prev-row ptrs from right-shifted (k-1) to current q (k access),
+       * for the I-state calculation and for the next stripe's right-shift init */
+      mpv1 = MMO_OA(dp1, q);  dpv1 = DMO_OA(dp1, q);  ipv1 = IMO_OA(dp1, q);
+      mpv2 = MMO_OA(dp2, q);  dpv2 = DMO_OA(dp2, q);  ipv2 = IMO_OA(dp2, q);
+      mpv3 = MMO_OA(dp3, q);  dpv3 = DMO_OA(dp3, q);  ipv3 = IMO_OA(dp3, q);
+      mpv4 = MMO_OA(dp4, q);  dpv4 = DMO_OA(dp4, q);  ipv4 = IMO_OA(dp4, q);
+      mpv5 = MMO_OA(dp5, q);  dpv5 = DMO_OA(dp5, q);  ipv5 = IMO_OA(dp5, q);
+
+      /* C3: the codon length for an M here, from pp_C1..C5 (read above).
+       * C0, I, C4 and C5 keep the posteriors, copied when <ox> isn't <pp>. */
+      cdv = codon_argmax_fs(ppc, q);
+      if (dpc != ppc)
+        {
+          MMO_FS(dpc, q, p7X_FS_C0) = MMO_FS(ppc, q, p7X_FS_C0);
+          MMO_FS(dpc, q, p7X_FS_C4) = MMO_FS(ppc, q, p7X_FS_C4);
+          MMO_FS(dpc, q, p7X_FS_C5) = MMO_FS(ppc, q, p7X_FS_C5);
+          IMO_FS(dpc, q)            = IMO_FS(ppc, q);
+        }
+      CODONO_OA(dpc, q) = cdv;
+
+      MMO_OA(dpc, q) = sv;
+      DMO_OA(dpc, q) = dcv;
+      dcv = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(md), vreinterpretq_u32_f32(sv)));
+
+      /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
+      sv  =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mi), vreinterpretq_u32_f32(mpv3)));
+      sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(ii), vreinterpretq_u32_f32(ipv3))));
+      IMO_OA(dpc, q) = vaddq_f32(sv, IMO_FS(ppc, q));
+    }
+
+  /* I(i,M) has no I state; MI/II transitions stored as 0 cause AND(0)=0.
+   * The scalar explicitly sets IMX(i,M)=-inf; replicate that here.
+   */
+  imfix.v      = IMO_OA(dpc, qM);
+  imfix.p[rM]  = -eslINFINITY;
+  IMO_OA(dpc, qM) = imfix.v;
+
+  /* DD propagation: first pass (includes M->D carry from main loop) */
+  dcv = vextq_f32(infv, dcv, 3);
+  tp  = om_fs->tfv + 7*Q;   /* DD transitions follow the 7*Q regular transitions */
+  for (q = 0; q < Q; q++)
+    {
+      DMO_OA(dpc, q) = vmaxq_f32(dcv, DMO_OA(dpc, q));
+      dcv         = vreinterpretq_f32_u32(vandq_u32(
+                      vreinterpretq_u32_f32(vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov))),
+                      vreinterpretq_u32_f32(DMO_OA(dpc, q))));  tp++;
+    }
+
+  /* DD propagation: 3 more lazy passes */
+  for (j = 1; j < 4; j++)
+    {
+      dcv = vextq_f32(infv, dcv, 3);
+      tp  = om_fs->tfv + 7*Q;
+      for (q = 0; q < Q; q++)
+        {
+          DMO_OA(dpc, q) = vmaxq_f32(dcv, DMO_OA(dpc, q));
+          dcv         = vreinterpretq_f32_u32(vandq_u32(
+                          vreinterpretq_u32_f32(vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov))),
+                          vreinterpretq_u32_f32(dcv)));  tp++;
+        }
+    }
+
+  /* D->E */
+  for (q = 0; q < Q; q++) xEv = vmaxq_f32(xEv, DMO_OA(dpc, q));
+
+  /* E state */
+  xE = esl_neon_hmax_f32((esl_neon_128f_t){ .f32x4 = xEv });
+  xmx[i*p7X_NXCELLS+p7X_E] = xE;
+
+  /* N state: lag-3 for i>=3; for i<=2 only pp contributes (no prior N term) */
+  if (i > 2)
+    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_N] + ppx[p7X_N];
+  else
+    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+         ppx[p7X_N];
+  xmx[i*p7X_NXCELLS+p7X_N] = xN;
+
+  /* J state: lag-3 for i>=3 */
+  if (i > 2) {
+    t1 = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_J] + ppx[p7X_J];
+    t2 = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+    xJ = ESL_MAX(t1, t2);
+  } else {
+    xJ = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+  }
+  xmx[i*p7X_NXCELLS+p7X_J] = xJ;
+
+  /* C state: lag-3 for i>=3 */
+  if (i > 2) {
+    t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
+         xmx[(i-3)*p7X_NXCELLS+p7X_C] + ppx[p7X_C];
+    t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+    xC = ESL_MAX(t1, t2);
+  } else {
+    xC = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+  }
+  xmx[i*p7X_NXCELLS+p7X_C] = xC;
+
+  /* B state */
+  t1 = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
+  t2 = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
+  xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
+}
+
+
 /* Function:  p7_OptimalAccuracy_Frameshift()
  * Synopsis:  DP fill of optimal accuracy alignment, frameshift NEON version.
  *
@@ -86,248 +311,23 @@ codon_argmax_fs(const float32x4_t *ppc, int q)
  */
 int
 p7_OptimalAccuracy_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
-                                   P7_OMX *ox, float *ret_e)
+                              P7_OMX *ox, float *ret_e)
 {
-  int    M   = om_fs->M;
   int    L   = pp->L;
-  int    Q   = p7O_NQF(M);
-  int    i, q, j;
-  int    qM  = (M-1) % Q;   /* stripe containing k=M */
-  int    rM  = (M-1) / Q;   /* lane  containing k=M */
-  float  xN, xE, xJ, xC;
-  float  t1, t2;
-  register float32x4_t mpv1, dpv1, ipv1;   /* right-shifted prev row i-1, then updated to current q */
-  register float32x4_t mpv2, dpv2, ipv2;   /* right-shifted prev row i-2 */
-  register float32x4_t mpv3, dpv3, ipv3;   /* right-shifted prev row i-3 */
-  register float32x4_t mpv4, dpv4, ipv4;   /* right-shifted prev row i-4 */
-  register float32x4_t mpv5, dpv5, ipv5;   /* right-shifted prev row i-5 */
-  register float32x4_t sv1, sv2, sv3, sv4, sv5, sv;
-  register float32x4_t xEv, xBv1, xBv2, xBv3, xBv4, xBv5;
-  register float32x4_t dcv;
-  float32x4_t cdv;
-  float32x4_t bm, mm, im, dm, md, mi, ii;
-  float32x4_t *tp;
-  float32x4_t *dpc;                           /* current OA row (8-cell FS layout) */
-  float32x4_t *dp1, *dp2, *dp3, *dp4, *dp5;  /* previous OA rows                   */
-  float32x4_t *ppc;                           /* current pp row (8-cell FS layout)  */
-  float32x4_t  zerov = vdupq_n_f32(0.0f);
-  float32x4_t  infv  = vdupq_n_f32(-eslINFINITY);
-  union { float32x4_t v; float p[4]; } imfix;   /* for I(i,M) = -inf fixup */
+  int    i;
 
-  ox->M = M;
+  ox->M = om_fs->M;
   ox->L = L;
 
-  /* Initialize row 0: MDI = -inf; N=0, B=0, E/J/C = -inf */
-  dpc = ox->dpf[0];
-  for (q = 0; q < Q; q++) { MMO_OA(dpc,q) = DMO_OA(dpc,q) = IMO_OA(dpc,q) = infv; }
-  ox->xmx[0*p7X_NXCELLS+p7X_E] = -eslINFINITY;
-  ox->xmx[0*p7X_NXCELLS+p7X_N] =  0.0f;
-  ox->xmx[0*p7X_NXCELLS+p7X_J] = -eslINFINITY;
-  ox->xmx[0*p7X_NXCELLS+p7X_B] =  0.0f;
-  ox->xmx[0*p7X_NXCELLS+p7X_C] = -eslINFINITY;
-
+  p7_OptimalAccuracyRow_Frameshift(om_fs, NULL, NULL, ox->xmx, ox->dpf[0], NULL, NULL, NULL, NULL, NULL, 0);
+  /* row 0 (all -inf M, I, D) stands in for rows before it */
   for (i = 1; i <= L; i++)
-    {
-      dpc = ox->dpf[i];
-      ppc = pp->dpf[i];
-
-      /* Previous OA rows; row 0 (all -inf MDI) serves as sentinel for out-of-bounds lags */
-      dp1 = ox->dpf[i-1];
-      dp2 = (i >= 2) ? ox->dpf[i-2] : ox->dpf[0];
-      dp3 = (i >= 3) ? ox->dpf[i-3] : ox->dpf[0];
-      dp4 = (i >= 4) ? ox->dpf[i-4] : ox->dpf[0];
-      dp5 = (i >= 5) ? ox->dpf[i-5] : ox->dpf[0];
-
-      /* B values from previous rows; -inf sentinel when lag exceeds i */
-      xBv1 = vdupq_n_f32(ox->xmx[(i-1)*p7X_NXCELLS + p7X_B]);
-      xBv2 = (i >= 2) ? vdupq_n_f32(ox->xmx[(i-2)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv3 = (i >= 3) ? vdupq_n_f32(ox->xmx[(i-3)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv4 = (i >= 4) ? vdupq_n_f32(ox->xmx[(i-4)*p7X_NXCELLS + p7X_B]) : infv;
-      xBv5 = (i >= 5) ? vdupq_n_f32(ox->xmx[(i-5)*p7X_NXCELLS + p7X_B]) : infv;
-
-      /* Right-shift last stripe of each prev row for k=0 (k-1 access at q=0) */
-      mpv1 = vextq_f32(infv, MMO_OA(dp1, Q-1), 3);
-      dpv1 = vextq_f32(infv, DMO_OA(dp1, Q-1), 3);
-      ipv1 = vextq_f32(infv, IMO_OA(dp1, Q-1), 3);
-
-      mpv2 = vextq_f32(infv, MMO_OA(dp2, Q-1), 3);
-      dpv2 = vextq_f32(infv, DMO_OA(dp2, Q-1), 3);
-      ipv2 = vextq_f32(infv, IMO_OA(dp2, Q-1), 3);
-
-      mpv3 = vextq_f32(infv, MMO_OA(dp3, Q-1), 3);
-      dpv3 = vextq_f32(infv, DMO_OA(dp3, Q-1), 3);
-      ipv3 = vextq_f32(infv, IMO_OA(dp3, Q-1), 3);
-
-      mpv4 = vextq_f32(infv, MMO_OA(dp4, Q-1), 3);
-      dpv4 = vextq_f32(infv, DMO_OA(dp4, Q-1), 3);
-      ipv4 = vextq_f32(infv, IMO_OA(dp4, Q-1), 3);
-
-      mpv5 = vextq_f32(infv, MMO_OA(dp5, Q-1), 3);
-      dpv5 = vextq_f32(infv, DMO_OA(dp5, Q-1), 3);
-      ipv5 = vextq_f32(infv, IMO_OA(dp5, Q-1), 3);
-
-      dcv = infv;
-      xEv = infv;
-      tp  = om_fs->tfv;
-
-      for (q = 0; q < Q; q++)
-        {
-          /* Read 7 transition masks per stripe: BM, MM, IM, DM, MD, MI, II
-           * Mask: lane is all-1 if transition > 0, else all-0 */
-          bm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          mm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          im = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          dm = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          md = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          mi = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-          ii = vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov));  tp++;
-
-          /* M contributions for codon lag 1 (from row i-1, k-1 access) */
-          sv1 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv1)));
-          sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv1))));
-          sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv1))));
-          sv1 = vmaxq_f32(sv1, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv1))));
-          sv1 = vaddq_f32(sv1, MMO_FS(ppc, q, p7X_FS_C1));
-
-          /* M contributions for codon lag 2 (from row i-2, k-1 access) */
-          sv2 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv2)));
-          sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv2))));
-          sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv2))));
-          sv2 = vmaxq_f32(sv2, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv2))));
-          sv2 = vaddq_f32(sv2, MMO_FS(ppc, q, p7X_FS_C2));
-
-          /* M contributions for codon lag 3 (from row i-3, k-1 access) */
-          sv3 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv3)));
-          sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv3))));
-          sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv3))));
-          sv3 = vmaxq_f32(sv3, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv3))));
-          sv3 = vaddq_f32(sv3, MMO_FS(ppc, q, p7X_FS_C3));
-
-          /* M contributions for codon lag 4 (from row i-4, k-1 access) */
-          sv4 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv4)));
-          sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv4))));
-          sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv4))));
-          sv4 = vmaxq_f32(sv4, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv4))));
-          sv4 = vaddq_f32(sv4, MMO_FS(ppc, q, p7X_FS_C4));
-
-          /* M contributions for codon lag 5 (from row i-5, k-1 access) */
-          sv5 =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(bm), vreinterpretq_u32_f32(xBv5)));
-          sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mm), vreinterpretq_u32_f32(mpv5))));
-          sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(im), vreinterpretq_u32_f32(ipv5))));
-          sv5 = vmaxq_f32(sv5, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(dm), vreinterpretq_u32_f32(dpv5))));
-          sv5 = vaddq_f32(sv5, MMO_FS(ppc, q, p7X_FS_C5));
-
-          /* Best M(i,k) over all 5 codon lengths */
-          sv = vmaxq_f32(vmaxq_f32(sv1, sv2),
-                         vmaxq_f32(vmaxq_f32(sv3, sv4), sv5));
-
-          xEv = vmaxq_f32(xEv, sv);
-
-          /* Update prev-row ptrs from right-shifted (k-1) to current q (k access),
-           * for the I-state calculation and for the next stripe's right-shift init */
-          mpv1 = MMO_OA(dp1, q);  dpv1 = DMO_OA(dp1, q);  ipv1 = IMO_OA(dp1, q);
-          mpv2 = MMO_OA(dp2, q);  dpv2 = DMO_OA(dp2, q);  ipv2 = IMO_OA(dp2, q);
-          mpv3 = MMO_OA(dp3, q);  dpv3 = DMO_OA(dp3, q);  ipv3 = IMO_OA(dp3, q);
-          mpv4 = MMO_OA(dp4, q);  dpv4 = DMO_OA(dp4, q);  ipv4 = IMO_OA(dp4, q);
-          mpv5 = MMO_OA(dp5, q);  dpv5 = DMO_OA(dp5, q);  ipv5 = IMO_OA(dp5, q);
-
-          /* C3: the codon length for an M here, from pp_C1..C5 (read above).
-           * C0, I, C4 and C5 keep the posteriors, copied when <ox> isn't <pp>. */
-          cdv = codon_argmax_fs(ppc, q);
-          if (dpc != ppc)
-            {
-              MMO_FS(dpc, q, p7X_FS_C0) = MMO_FS(ppc, q, p7X_FS_C0);
-              MMO_FS(dpc, q, p7X_FS_C4) = MMO_FS(ppc, q, p7X_FS_C4);
-              MMO_FS(dpc, q, p7X_FS_C5) = MMO_FS(ppc, q, p7X_FS_C5);
-              IMO_FS(dpc, q)            = IMO_FS(ppc, q);
-            }
-          CODON_OA(dpc, q) = cdv;
-
-          MMO_OA(dpc, q) = sv;
-          DMO_OA(dpc, q) = dcv;
-          dcv = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(md), vreinterpretq_u32_f32(sv)));
-
-          /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
-          sv  =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mi), vreinterpretq_u32_f32(mpv3)));
-          sv  = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(ii), vreinterpretq_u32_f32(ipv3))));
-          IMO_OA(dpc, q) = vaddq_f32(sv, IMO_FS(ppc, q));
-        }
-
-      /* I(i,M) has no I state; MI/II transitions stored as 0 cause AND(0)=0.
-       * The scalar explicitly sets IMX(i,M)=-inf; replicate that here.
-       */
-      imfix.v      = IMO_OA(dpc, qM);
-      imfix.p[rM]  = -eslINFINITY;
-      IMO_OA(dpc, qM) = imfix.v;
-
-      /* DD propagation: first pass (includes M->D carry from main loop) */
-      dcv = vextq_f32(infv, dcv, 3);
-      tp  = om_fs->tfv + 7*Q;   /* DD transitions follow the 7*Q regular transitions */
-      for (q = 0; q < Q; q++)
-        {
-          DMO_OA(dpc, q) = vmaxq_f32(dcv, DMO_OA(dpc, q));
-          dcv         = vreinterpretq_f32_u32(vandq_u32(
-                          vreinterpretq_u32_f32(vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov))),
-                          vreinterpretq_u32_f32(DMO_OA(dpc, q))));  tp++;
-        }
-
-      /* DD propagation: 3 more lazy passes */
-      for (j = 1; j < 4; j++)
-        {
-          dcv = vextq_f32(infv, dcv, 3);
-          tp  = om_fs->tfv + 7*Q;
-          for (q = 0; q < Q; q++)
-            {
-              DMO_OA(dpc, q) = vmaxq_f32(dcv, DMO_OA(dpc, q));
-              dcv         = vreinterpretq_f32_u32(vandq_u32(
-                              vreinterpretq_u32_f32(vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov))),
-                              vreinterpretq_u32_f32(dcv)));  tp++;
-            }
-        }
-
-      /* D->E */
-      for (q = 0; q < Q; q++) xEv = vmaxq_f32(xEv, DMO_OA(dpc, q));
-
-      /* E state */
-      xE = esl_neon_hmax_f32((esl_neon_128f_t){ .f32x4 = xEv });
-      ox->xmx[i*p7X_NXCELLS+p7X_E] = xE;
-
-      /* N state: lag-3 for i>=3; for i<=2 only pp contributes (no prior N term) */
-      if (i > 2)
-        xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_N] + pp->xmx[i*p7X_NXCELLS+p7X_N];
-      else
-        xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
-             pp->xmx[i*p7X_NXCELLS+p7X_N];
-      ox->xmx[i*p7X_NXCELLS+p7X_N] = xN;
-
-      /* J state: lag-3 for i>=3 */
-      if (i > 2) {
-        t1 = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_J] + pp->xmx[i*p7X_NXCELLS+p7X_J];
-        t2 = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
-        xJ = ESL_MAX(t1, t2);
-      } else {
-        xJ = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
-      }
-      ox->xmx[i*p7X_NXCELLS+p7X_J] = xJ;
-
-      /* C state: lag-3 for i>=3 */
-      if (i > 2) {
-        t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
-             ox->xmx[(i-3)*p7X_NXCELLS+p7X_C] + pp->xmx[i*p7X_NXCELLS+p7X_C];
-        t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
-        xC = ESL_MAX(t1, t2);
-      } else {
-        xC = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
-      }
-      ox->xmx[i*p7X_NXCELLS+p7X_C] = xC;
-
-      /* B state */
-      t1 = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
-      t2 = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
-      ox->xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
-    }
+    p7_OptimalAccuracyRow_Frameshift(om_fs, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i],
+              ox->dpf[i-1],
+              (i >= 2) ? ox->dpf[i-2] : ox->dpf[0],
+              (i >= 3) ? ox->dpf[i-3] : ox->dpf[0],
+              (i >= 4) ? ox->dpf[i-4] : ox->dpf[0],
+              (i >= 5) ? ox->dpf[i-5] : ox->dpf[0], i);
 
   *ret_e = ox->xmx[L    *p7X_NXCELLS+p7X_C] +
            ox->xmx[(L-1)*p7X_NXCELLS+p7X_C] +
@@ -336,7 +336,6 @@ p7_OptimalAccuracy_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
 }
 
 /*------------------- end, OA DP fill ---------------------------*/
-
 
 
 /*****************************************************************
@@ -560,7 +559,7 @@ select_codon_fs(const P7_OMX *ox, int i, int k)
   int   r = (k-1) / Q;
   union { float32x4_t v; float p[4]; } u;
 
-  u.v = CODON_OA(ox->dpf[i], q);
+  u.v = CODONO_OA(ox->dpf[i], q);
   return (int) u.p[r];
 }
 
@@ -735,8 +734,8 @@ main(int argc, char **argv)
 
   /* Fill pipeline once to produce pp matrix in ox_fwd */
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-  p7_Forward_Frameshift (dsq, L, om_fs5, ox_fwd, ov5, &fsc);
-  p7_Backward_Frameshift(dsq, L, om_fs5, ox_fwd, ox_bck, ov5, &bsc);
+  p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, ox_fwd, ov5, &fsc);
+  p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, ox_fwd, ox_bck, ov5, &bsc);
   p7_Decoding_Frameshift(om_fs5, ox_fwd, ox_bck);  /* ox_fwd now holds pp */
 
   esl_stopwatch_Start(w);
@@ -785,6 +784,8 @@ main(int argc, char **argv)
  * 4. Unit tests
  *****************************************************************/
 #ifdef p7OPTACC_FS_TESTDRIVE
+#include <string.h>
+
 #include "esl_alphabet.h"
 #include "esl_getopts.h"
 #include "esl_gencode.h"
@@ -887,8 +888,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, seq_L, dsq);
 
       /* NEON pipeline: Forward -> Backward -> Decoding (in-place into ox_fwd) -> OA -> Trace */
-      if (p7_Forward_Frameshift (dsq, seq_L, om_fs,         ox_fwd,        ov5, &fsc) == eslERANGE) continue;
-      if (p7_Backward_Frameshift(dsq, seq_L, om_fs, ox_fwd, ox_bck, ov5, &bsc) == eslERANGE) continue;
+      if (p7_Forward_Frameshift_5Codons (dsq, seq_L, om_fs,         ox_fwd,        ov5, &fsc) == eslERANGE) continue;
+      if (p7_Backward_Frameshift_5Codons(dsq, seq_L, om_fs, ox_fwd, ox_bck, ov5, &bsc) == eslERANGE) continue;
       if (esl_FCompare_old(fsc, bsc, tol)                                        != eslOK) esl_fatal(msg);
       if (p7_Decoding_Frameshift(om_fs, ox_fwd, ox_bck)                      != eslOK) esl_fatal(msg);
       /* ox_fwd now holds the NEON posterior probability matrix */
@@ -954,6 +955,150 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
   p7_profile_fs_Destroy(gm_fs);
   p7_hmm_Destroy(hmm);
 }
+/* pp_cell_fs()
+ * Value of cell <s> (frameshift layout, e.g. p7X_FS_M + p7X_FS_C0) of
+ * model position <k> on row <i> of <ox>.
+ */
+static float
+pp_cell_fs(const P7_OMX *ox, int i, int k, int s)
+{
+  int Q = p7O_NQF(ox->M);
+  int q = (k-1) % Q;
+  int r = (k-1) / Q;
+  const float *v = (const float *) (ox->dpf[i] + q * p7X_NSCELLS_FS + s);
+  return v[r];
+}
+
+/* utest_sweep_fs()
+ * The frameshift OA sweep over a checkpointed Backward against the
+ * full-matrix path on the same Backward: p7_Forward_Frameshift_5Codons(), the
+ * checkpointed Backward filled in one block and copied into a Backward
+ * matrix, p7_Decoding_Frameshift(), p7_OptimalAccuracy_Frameshift(),
+ * p7_OATrace_Frameshift() and p7_Null2_fs_ByExpectation(). The sweep,
+ * with Backward blocks of 5..12 rows, must give the same Forward and OA
+ * scores, null2, states, k, i and codon lengths on the trace, and PP
+ * characters equal to those the posterior matrix gives. Sequences
+ * alternate random DNA and the back-translated consensus of a model
+ * with sharpened match emissions and M->M transitions between random
+ * flanks, so that rows are rescaled.
+ */
+static void
+utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode, P7_BG *bgAA, P7_BG *bgDNA,
+               int M, int L, int N)
+{
+  char           *msg  = "frameshift OA sweep unit test failed";
+  P7_CODONTABLE  *ct   = p7_codontable_Create(gcode);
+  P7_HMM         *hmm  = NULL;
+  P7_FS_PROFILE  *gm   = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
+  P7_FS_OPROFILE *om   = NULL;
+  P7_OIVX        *ov   = NULL;
+  ESL_SQ         *sq   = esl_sq_CreateDigital(abcAA);
+  ESL_DSQ        *dsq  = malloc(sizeof(ESL_DSQ) * (L+2));
+  float          *n2a  = malloc(sizeof(float) * abcAA->Kp);
+  float          *n2b  = malloc(sizeof(float) * abcAA->Kp);
+  float          *ppx  = malloc(sizeof(float) * (L+1) * p7X_NXCELLS);
+  P7_OMX         *fwd  = NULL, *bck = NULL, *oa = NULL;
+  P7_CHKOMX      *cx1  = NULL, *cx2 = NULL;
+  P7_OATMX       *ox   = p7_oatmx_Create(M, L, p7OAT_NPLANES_FS, 1);
+  P7_TRACE       *tr1  = p7_trace_fs_CreateWithPP();
+  P7_TRACE       *tr2  = p7_trace_fs_CreateWithPP();
+  int             Q    = p7O_NQF(M);
+  size_t          rowb = sizeof(float32x4_t) * p7X_NSCELLS * (size_t) Q;
+  float           fsc, fsc2, oasc1, oasc2, p;
+  int             n, Ln, blockR, i, j, k, x, z, ntested = 0;
+
+  if (p7_hmm_Sample(r, M, abcAA, &hmm) != eslOK) esl_fatal(msg);
+  for (k = 1; k <= M; k++)
+    {
+      x = esl_vec_FArgMax(hmm->mat[k], abcAA->K);
+      esl_vec_FSet(hmm->mat[k], abcAA->K, 0.15 / (abcAA->K - 1));
+      hmm->mat[k][x] = 0.85;
+      if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
+    }
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  p7_emit_SimpleConsensus(hmm, sq);
+
+  om  = p7_fs_oprofile_Create(M, abcAA, p7P_5CODONS);  p7_fs_oprofile_Convert(gm, om);
+  ov  = p7_oivx_Create(M, p7P_5CODONS);
+  fwd = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS); bck = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS); oa = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS);
+  cx1 = p7_chkomx_Create(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_BACKWARD);
+  cx2 = p7_chkomx_Create(M, L, 5,   5, p7X_NSCELLS, p7_CHK_BACKWARD);
+
+  for (n = 0; n < N; n++)
+    {
+      Ln = 15 + esl_rnd_Roll(r, L - 14);
+      esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, Ln, dsq);
+      if (n % 2 == 1 && 3*M <= L)
+        {
+          Ln = ESL_MAX(Ln, 3*M);
+          esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, Ln, dsq);
+          for (i = 1, j = 1 + esl_rnd_Roll(r, Ln - 3*M + 1); i <= M; i++, j += 3)
+            p7_codontable_GetCodon(ct, r, sq->dsq[i], dsq+j);
+        }
+      dsq[0] = dsq[Ln+1] = eslDSQ_SENTINEL;
+      blockR = 5 + esl_rnd_Roll(r, 8);
+      p7_trace_Reuse(tr1);
+      p7_trace_Reuse(tr2);
+
+      p7_fs_oprofile_ReconfigLength(om, Ln/3);
+      if (p7_Forward_Frameshift_5Codons(dsq, Ln, om, fwd, ov, &fsc)       != eslOK) continue;
+      if (p7_chkomx_GrowTo(cx1, M, Ln, Ln+1)                       != eslOK) esl_fatal(msg);
+      if (p7_BackwardChk_Frameshift_5Codons(dsq, Ln, om, cx1, ov, NULL)    != eslOK) continue;
+      for (i = 0; i <= Ln; i++) memcpy(bck->dpf[i], cx1->dpf[i], rowb);
+      memcpy(bck->xmx, cx1->xmx, sizeof(float) * (Ln+1) * p7X_NXCELLS);
+      bck->M = M; bck->L = Ln;
+
+      if (p7_Decoding_Frameshift(om, fwd, bck)                     != eslOK) esl_fatal(msg);
+      memcpy(ppx, fwd->xmx, sizeof(float) * (Ln+1) * p7X_NXCELLS);
+      p7_OptimalAccuracy_Frameshift(om, fwd, oa, &oasc1);
+      if (p7_OATrace_Frameshift(om, ppx, oa, tr1)                  != eslOK) esl_fatal(msg);
+      if (p7_chkomx_GrowTo(cx2, M, Ln, blockR)                     != eslOK) esl_fatal(msg);
+      if (p7_BackwardChk_Frameshift_5Codons(dsq, Ln, om, cx2, ov, NULL)    != eslOK) esl_fatal(msg);
+      if (p7_OptimalAccuracySweep_Frameshift(dsq, Ln, om, cx2, ov, ox, n2b, &fsc2, &oasc2) != eslOK) esl_fatal(msg);
+      if (p7_OATraceSweep_Frameshift(om, ox, tr2)                  != eslOK) esl_fatal(msg);
+
+      if (fsc2  != fsc)    esl_fatal("%s: Forward scores differ (%f %f)", msg, fsc2, fsc);
+      if (oasc2 != oasc1)  esl_fatal("%s: OA scores differ (%f %f)", msg, oasc2, oasc1);
+      if (tr1->N != tr2->N) esl_fatal("%s: trace lengths differ (%d %d)", msg, tr1->N, tr2->N);
+      for (z = 0; z < tr1->N; z++)
+        {
+          if (tr1->st[z] != tr2->st[z] || tr1->k[z] != tr2->k[z] || tr1->i[z] != tr2->i[z] || tr1->c[z] != tr2->c[z])
+            esl_fatal("%s: traces differ at %d", msg, z);
+          switch (tr1->st[z]) {
+          case p7T_M: p = pp_cell_fs(fwd, tr1->i[z], tr1->k[z], p7X_FS_M + p7X_FS_C0); break;
+          case p7T_I: p = pp_cell_fs(fwd, tr1->i[z], tr1->k[z], p7X_FS_I); break;
+          case p7T_N: case p7T_C: case p7T_J:
+            /* an N, C or J emits residue i when the state before it is the same one */
+            p = (z > 0 && tr1->st[z-1] == tr1->st[z]) ? ppx[tr1->i[z]*p7X_NXCELLS + (tr1->st[z] == p7T_N ? p7X_N : tr1->st[z] == p7T_C ? p7X_C : p7X_J)] : 0.0;
+            break;
+          default: p = 0.0; break;
+          }
+          if (p7_alidisplay_EncodePostProb(tr2->pp[z]) != p7_alidisplay_EncodePostProb(p))
+            esl_fatal("%s: PP character differs at %d (state %d, i %d, k %d)", msg, z, tr1->st[z], tr1->i[z], tr1->k[z]);
+        }
+
+      /* null2 from the full posterior matrix, which it uses as workspace, so last */
+      p7_Null2_fs_ByExpectation(om, fwd, n2a);
+      for (x = 0; x < abcAA->Kp; x++)
+        if (n2b[x] != n2a[x]) esl_fatal("%s: null2 differs for residue %d (%g %g)", msg, x, n2b[x], n2a[x]);
+      ntested++;
+    }
+  if (ntested == 0) esl_fatal("%s: no sequence was tested", msg);
+
+  free(dsq); free(n2a); free(n2b); free(ppx);
+  esl_sq_Destroy(sq);
+  p7_trace_fs_Destroy(tr1);
+  p7_trace_fs_Destroy(tr2);
+  p7_oatmx_Destroy(ox);
+  p7_omx_Destroy(fwd); p7_omx_Destroy(bck); p7_omx_Destroy(oa);
+  p7_chkomx_Destroy(cx1); p7_chkomx_Destroy(cx2);
+  p7_oivx_Destroy(ov);
+  p7_fs_oprofile_Destroy(om);
+  p7_profile_fs_Destroy(gm);
+  p7_hmm_Destroy(hmm);
+  p7_codontable_Destroy(ct);
+}
+
 #endif /*p7OPTACC_FS_TESTDRIVE*/
 /*------------------- end, unit tests ---------------------------*/
 
@@ -1003,6 +1148,8 @@ main(int argc, char **argv)
   int             N      = esl_opt_GetInteger(go, "-N");
 
   utest_optacc_fs(go, r, abcAA, abcDNA, gcode, bgAA, bgDNA, M, L, N);
+  utest_sweep_fs(r, abcAA, abcDNA, gcode, bgAA, bgDNA, M, 3*M+150, N);
+  utest_sweep_fs(r, abcAA, abcDNA, gcode, bgAA, bgDNA, 1, 60,      10);
 
   p7_bg_Destroy(bgAA);
   p7_bg_Destroy(bgDNA);

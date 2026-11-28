@@ -15,11 +15,6 @@
  * are identical to <p7_GBackward()>. The special states are kept for
  * every row in both.
  *
- * Computing posterior probabilities from Backward rows as they are
- * finished, without a full Backward matrix, follows HMMER4's Backward
- * filter; checkpointing the Backward matrix for a forward sweep is an
- * elaboration of that idea.
- *
  * The frameshift checkpointed Backward is in
  * generic_fwdback_chk_frameshift.c.
  *

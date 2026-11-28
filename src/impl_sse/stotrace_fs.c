@@ -223,7 +223,7 @@ select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHK
   double  e, mx;
   float   tw[4];
   int     cidx[6];
-  int     t, x1, x2, x3, x4, x5;
+  int     x1, x2, x3, x4, x5;
   int     c, p, z;
 
   x1 = (            dsq[i]   < p7P_MAXNUC) ? dsq[i]   : p7P_MAXCODONS5;

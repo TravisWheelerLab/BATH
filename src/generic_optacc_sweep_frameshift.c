@@ -16,12 +16,6 @@
  * given as the value its PP character stands for. The standard-model
  * version is in generic_optacc_sweep.c.
  *
- * Computing posterior probabilities from Backward rows as they are
- * finished, without a full Backward matrix, follows HMMER4's Backward
- * filter; a checkpointed Backward matrix that a forward sweep reads
- * row by row, computing Forward, posteriors and OA together, is an
- * elaboration of that idea.
- *
  * Contents:
  *   1. OA sweep and trace, frameshift model (5 codon lengths)
  *   2. Unit tests

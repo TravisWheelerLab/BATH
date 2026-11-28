@@ -17,11 +17,6 @@
  * row reads the 5 rows after it, so checkpoints save 5 rows. The values
  * are identical to <p7_GBackward_Frameshift_5Codons()>.
  *
- * Computing posterior probabilities from Backward rows as they are
- * finished, without a full Backward matrix, follows HMMER4's Backward
- * filter; checkpointing the Backward matrix for a forward sweep is an
- * elaboration of that idea.
- *
  * Contents:
  *   1. Checkpointed Forward, frameshift model
  *   2. Checkpointed Backward, frameshift model

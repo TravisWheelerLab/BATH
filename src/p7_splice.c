@@ -3206,7 +3206,7 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
   float    seq_score;
   float    oasc;
   float    domcorrection;
-  float    bwd_CL;
+  float    bwd_CL = 0.0f;
   double   logscale;
   float    null2[p7_MAXCODE];
   P7_HIT   *hit;

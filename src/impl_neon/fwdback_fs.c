@@ -1873,7 +1873,7 @@ int
 p7_Backward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc)
 {
   float32x4_t   zerov;
-  float    xN;
+  float    xN = 0.0f;
   float32x4_t  *zero_row = NULL;
   float32x4_t  *zero_mem = NULL;
   float32x4_t  *ivxf;

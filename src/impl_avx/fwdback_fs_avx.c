@@ -1622,7 +1622,7 @@ int
 p7_Backward_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc)
 {
   __m256   zerov;
-  float    xN;
+  float    xN = 0.0f;
   __m256  *zero_row = NULL;
   __m256  *zero_mem = NULL;
   __m256  *ivxf;

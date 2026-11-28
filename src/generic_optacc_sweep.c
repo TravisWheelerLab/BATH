@@ -13,12 +13,6 @@
  * the value its PP character stands for. The frameshift version is in
  * generic_optacc_sweep_frameshift.c.
  *
- * Computing posterior probabilities from Backward rows as they are
- * finished, without a full Backward matrix, follows HMMER4's Backward
- * filter; a checkpointed Backward matrix that a forward sweep reads
- * row by row, computing Forward, posteriors and OA together, is an
- * elaboration of that idea.
- *
  * Contents:
  *   1. OA sweep and trace
  *   2. Unit tests
@@ -135,6 +129,8 @@ oat_store_row(const P7_PROFILE *gm, float **dp, const float *xmx, const float *p
  *            <ox> must have been created with <p7OAT_NPLANES> planes and
  *            1 lane (the generic layout); it is grown for <gm->M> by <L>.
  *            On return <cx> has its last block loaded.
+ *
+ *            Inspired by h4_bckfilter() in the unreleased HMMER4 code.
  *
  * Args:      dsq      - sequence in digitized form, 1..L
  *            L        - length of dsq (>= 1)

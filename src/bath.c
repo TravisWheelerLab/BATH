@@ -1,7 +1,7 @@
-/* General routines used throughout HMMER.
+/* General routines used throughout BATH.
  * 
  * Contents:
- *   1. Miscellaneous functions for H3
+ *   1. Miscellaneous functions
  *   2. Unit tests
  *   3. Test driver
  *
@@ -18,45 +18,18 @@
 #include "hmmer.h"
 
 /*****************************************************************
- * 1. Miscellaneous functions for H3
+ * 1. Miscellaneous functions
  *****************************************************************/
 
 /* Function:  p7_banner()
- * Synopsis:  print standard HMMER application output header
+ * Synopsis:  print standard BATH application output header (borrowed from HMMER)
  * Incept:    SRE, Wed May 23 10:45:53 2007 [Janelia]
  *
- * Purpose:   Print the standard HMMER command line application banner
+ * Purpose:   Print the standard BATH command line application banner
  *            to <fp>, constructing it from <progname> (the name of the
  *            program) and a short one-line description <banner>.
- *            For example, 
- *            <p7_banner(stdout, "hmmsim", "collect profile HMM score distributions");>
- *            might result in:
- *            
- *            \begin{cchunk}
- *            # hmmsim :: collect profile HMM score distributions
- *            # HMMER 3.0 (May 2007)
- *            # Copyright (C) 2004-2007 HHMI Janelia Farm Research Campus
- *            # Freely licensed under the Janelia Software License.
- *            # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
- *            \end{cchunk}
- *              
- *            <progname> would typically be an application's
- *            <argv[0]>, rather than a fixed string. This allows the
- *            program to be renamed, or called under different names
- *            via symlinks. Any path in the <progname> is discarded;
- *            for instance, if <progname> is "/usr/local/bin/hmmsim",
- *            "hmmsim" is used as the program name.
- *            
- * Note:    
- *    Needs to pick up preprocessor #define's from p7_config.h,
- *    as set by ./configure:
- *            
- *    symbol          example
- *    ------          ----------------
- *    HMMER_VERSION   "3.0"
- *    HMMER_DATE      "May 2007"
- *    HMMER_COPYRIGHT "Copyright (C) 2004-2007 HHMI Janelia Farm Research Campus"
- *    HMMER_LICENSE   "Freely licensed under the Janelia Software License."
+ *            Any directory path in <progname> is dropped, so
+ *            "/usr/local/bin/bathsearch" prints as "bathsearch".
  *
  * Returns:   (void)
  */
@@ -69,7 +42,6 @@ p7_banner(FILE *fp, const char *progname, char *banner)
 
   fprintf(fp, "# %s :: %s\n", appname, banner);
   fprintf(fp, "# BATH %s (%s); %s\n", BATH_VERSION, BATH_DATE, BATH_URL);
-  //fprintf(fp, "# %s\n", HMMER_COPYRIGHT);
   fprintf(fp, "# %s\n", HMMER_LICENSE);
   fprintf(fp, "# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -\n");
 
@@ -79,12 +51,12 @@ p7_banner(FILE *fp, const char *progname, char *banner)
 
 
 /* Function:  p7_CreateDefaultApp()
- * Synopsis:  Initialize a small/simple/standard HMMER application
+ * Synopsis:  Initialize a small/simple/standard BATH application (borrowed from HMMER)
  * Incept:    SRE, Thu Oct 28 15:03:21 2010 [Janelia]
  *
- * Purpose:   Identical to <esl_getopts_CreateDefaultApp()>, but 
- *            specialized for HMMER. See documentation in 
- *            <easel/esl_getopts.c>.
+ * Purpose:   Identical to <esl_getopts_CreateDefaultApp()>, but prints
+ *            the BATH banner (<p7_banner()>) in the help output. See
+ *            documentation in <easel/esl_getopts.c>.
  *
  * Args:      options - array of <ESL_OPTIONS> structures for getopts
  *            nargs   - number of cmd line arguments expected (excl. of cmdname)
@@ -96,20 +68,12 @@ p7_banner(FILE *fp, const char *progname, char *banner)
  * Returns:   ptr to new <ESL_GETOPTS> object.
  * 
  *            On command line errors, this routine prints an error
- *            message to <stderr> then calls <exit(1)> to halt
+ *            message to <stdout> then calls <exit(1)> to halt
  *            execution with abnormal (1) status.
  *            
  *            If the standard <-h> option is seen, the routine prints
  *            the help page (using the data in the <options> structure),
  *            then calls <exit(0)> to exit with normal (0) status.
- *            
- * Xref:      J7/3
- * 
- * Note:      The only difference between this and esl_getopts_CreateDefaultApp()
- *            is to call p7_banner() instead of esl_banner(), to get HMMER
- *            versioning info into the header. There ought to be a better way
- *            (perhaps using PACKAGE_* define's instead of HMMER_* vs. EASEL_*
- *            define's in esl_banner(), thus removing the need for p7_banner).
  */
 ESL_GETOPTS *
 p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char *banner, char *usage)
@@ -296,12 +260,12 @@ p7_codontable_Destroy(P7_CODONTABLE* codon_table)
 /*****************************************************************
  * 2. Unit tests
  *****************************************************************/
-#ifdef p7HMMER_TESTDRIVE
+#ifdef p7BATH_TESTDRIVE
 
 static void
 utest_alphabet_config(int alphatype)
 {
-  char         *msg = "HMMER alphabet config unit test failed";
+  char         *msg = "BATH alphabet config unit test failed";
   ESL_ALPHABET *abc = NULL;
 
   if ((abc = esl_alphabet_Create(alphatype)) == NULL) esl_fatal(msg);
@@ -341,9 +305,9 @@ utest_codontable(ESL_GETOPTS *go, int alpha_amino, int alpha_DNA)
      codon[2] = abcDNA->Kp-1;
 
      p7_codontable_GetCodon(codon_table, r, a, codon);
-	 if(codon[0] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at postion 0");
-	 if(codon[1] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at postion 1");
-	 if(codon[2] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at postion 2");
+	 if(codon[0] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 0");
+	 if(codon[1] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 1");
+	 if(codon[2] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 2");
 
      if(gcode->basic[16*codon[0] + 4*codon[1] + codon[2]] != a)
 	   esl_fatal("P7_CODONTABLE unit test failed with wrong amino acid");
@@ -364,16 +328,16 @@ ERROR:
  return status;
 
 }
-#endif /*p7HMMER_TESTDRIVE*/
+#endif /*p7BATH_TESTDRIVE*/
 
 
 /*****************************************************************
  * 3. Test driver
  *****************************************************************/
-#ifdef p7HMMER_TESTDRIVE
+#ifdef p7BATH_TESTDRIVE
 
-/* gcc -o hmmer_utest -g -Wall -I../easel -L../easel -I. -L. -Dp7HMMER_TESTDRIVE hmmer.c -lhmmer -leasel -lm
- * ./hmmer_utest
+/* gcc -o bath_utest -g -Wall -I../easel -L../easel -I. -L. -Dp7BATH_TESTDRIVE bath.c -lhmmer -leasel -lm
+ * ./bath_utest
  */
 #include "esl_getopts.h"
 
@@ -384,7 +348,7 @@ static ESL_OPTIONS options[] = {
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 static char usage[]  = "[-options]";
-static char banner[] = "test driver for hmmer.c";
+static char banner[] = "test driver for bath.c";
 
 int
 main(int argc, char **argv)
@@ -402,7 +366,7 @@ main(int argc, char **argv)
   esl_getopts_Destroy(go);
   return 0;
 }
-#endif /*p7HMMER_TESTDRIVE*/
+#endif /*p7BATH_TESTDRIVE*/
 
 
 

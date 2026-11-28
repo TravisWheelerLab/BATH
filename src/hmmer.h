@@ -1534,7 +1534,7 @@ extern int    dmx_Visualize(FILE *fp, ESL_DMATRIX *D, double min, double max);
 /* h2_io.c */
 extern int   p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm);
 
-/* hmmer.c */
+/* bath.c */
 extern void         p7_banner(FILE *fp, const char *progname, char *banner);
 extern ESL_GETOPTS *p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char *banner, char *usage);
 extern int          p7_AminoFrequencies(float *f);

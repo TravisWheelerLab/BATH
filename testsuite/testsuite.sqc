@@ -23,7 +23,7 @@
 # Unit test drivers for each .c file
 ################################################################
 
-1 exercise hmmer              @src/hmmer_utest@
+1 exercise bath               @src/bath_utest@
 1 exercise build              @src/build_utest@
 1 exercise generic_fwdback    @src/generic_fwdback_utest@
 1 exercise generic_fwdback_fs @src/generic_fwdback_frameshift_utest@
@@ -239,7 +239,7 @@
 ###########################################################################
 
 #           xxxxxxxxxxxxxxxxxxxx
-3 valgrind  hmmer                 @src/hmmer_utest@
+3 valgrind  bath                  @src/bath_utest@
 3 valgrind  build                 @src/build_utest@
 3 valgrind  generic_fwdback       @src/generic_fwdback_utest@
 3 valgrind  generic_fwdback_fs    @src/generic_fwdback_frameshift_utest@ 

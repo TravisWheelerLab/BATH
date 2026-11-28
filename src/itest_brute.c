@@ -41,7 +41,7 @@
 #include "esl_getopts.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

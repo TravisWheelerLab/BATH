@@ -30,7 +30,7 @@
 #include "easel.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 #define IVX5(i,k)   (ivx[((k)*p7P_5CODONS) + (i)])
 /* Emission score accessors: rscN must be set to gm->rsc[cN] before the k-loop */

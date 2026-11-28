@@ -22,7 +22,7 @@
 #include "easel.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static int forward_engine_sse (int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om,                    P7_OMX *fwd, float *opt_sc);

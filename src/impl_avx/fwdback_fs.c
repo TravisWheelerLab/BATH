@@ -11,7 +11,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 
@@ -311,7 +311,7 @@ p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -1164,7 +1164,7 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

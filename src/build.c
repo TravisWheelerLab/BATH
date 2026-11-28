@@ -29,7 +29,7 @@
 #include "esl_msa.h"
 #include "esl_msafile.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static int do_modelmask( ESL_MSA *msa);
 static int matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr);
@@ -536,7 +536,7 @@ utest_fragments(void)
 #include "easel.h"
 
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)

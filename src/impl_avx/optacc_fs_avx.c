@@ -18,7 +18,7 @@
 #include "esl_avx.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* avx_rightshift_ps: right-shift a __m256 by one float lane, filling lane 0 with infv. */

@@ -28,7 +28,7 @@
 #include "esl_neon.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 /* IVX intermediate matrix access: [slot 0..p7P_5CODONS-1][stripe 0..Q-1] */
@@ -782,7 +782,7 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -1030,7 +1030,7 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

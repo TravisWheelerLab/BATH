@@ -21,7 +21,7 @@
 #include "esl_gencode.h"
 #include "esl_neon.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 

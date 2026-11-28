@@ -42,7 +42,7 @@
 #include "esl_gencode.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 /* IVX intermediate matrix access: [slot 0..p7P_xCODONS-1][stripe 0..Q-1] */
@@ -2460,7 +2460,7 @@ p7_Backward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {
@@ -3112,7 +3112,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {

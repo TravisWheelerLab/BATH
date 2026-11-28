@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "hmmer.h"
+#include "bath.h"
 #include "easel.h"
 
 static int h2_multiline(FILE *fp, const char *pfx, char *s);

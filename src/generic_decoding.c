@@ -11,7 +11,7 @@
 
 #include <math.h>
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Posterior decoding algorithms.
@@ -277,7 +277,7 @@ p7_GDomainDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, const P7_GMX *bck, P
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -391,7 +391,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 #define STYLES     "--fs,--sw,--ls,--s"	  /* Exclusive choice for alignment mode     */
 

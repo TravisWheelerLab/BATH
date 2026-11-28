@@ -17,7 +17,7 @@
 #include "esl_gumbel.h"
 
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. MSV implementation.
@@ -126,7 +126,7 @@ p7_GMSV(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, f
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -264,7 +264,7 @@ utest_msv(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_P
 #include "esl_msa.h"
 
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -329,7 +329,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

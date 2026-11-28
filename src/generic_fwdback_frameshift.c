@@ -13,7 +13,7 @@
 #include "esl_alphabet.h"
 #include "esl_gencode.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 #define IVX3(i,k) (ivx[((k)*p7P_3CODONS) + (i)])
 #define IVX5(i,k) (ivx[((k)*p7P_5CODONS) + (i)])
@@ -1283,7 +1283,7 @@ p7_GBackward_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -1607,7 +1607,7 @@ utest_fwdback_agree_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abc
 #include "esl_msa.h"
 
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

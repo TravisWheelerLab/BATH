@@ -13,7 +13,7 @@
 #include "esl_random.h"
 
 #include <arm_neon.h>   /* NEON */
-#include "hmmer.h"
+#include "bath.h"
 
 /* In calculating Q, the number of vectors we need in a row, we have
  * to make sure there's at least 2, or a striped implementation fails.
@@ -431,7 +431,7 @@ p7_omx_FSetMDI(const P7_OMX *ox, int s, int i, int k, float val)
   ox->dpf[i][q] = u.v;
 }
 
-/* OATO_*: cells of a P7_OATMX (hmmer.h) in the striped layout, where
+/* OATO_*: cells of a P7_OATMX (bath.h) in the striped layout, where
  * <ox->lanes> is the number of floats per vector. Cell k is bit
  * q*lanes + r of each plane row, q = (k-1) % Q and r = (k-1) / Q with
  * Q = p7OAT_NQ(M, lanes), the stripe count of the SIMD profile.

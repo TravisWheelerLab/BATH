@@ -8,7 +8,7 @@
  */
 #include "p7_config.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  *= 1. The <P7_GMX> object.
@@ -517,7 +517,7 @@ utest_Compare(ESL_RANDOMNESS *r, P7_PROFILE *gm, P7_BG *bg, int L, float toleran
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name  type         default  env   range togs  reqs  incomp  help                docgrp */

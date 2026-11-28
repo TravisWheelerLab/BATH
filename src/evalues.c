@@ -17,7 +17,7 @@
 #include "esl_randomseq.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. p7_Calibrate():  model calibration wrapper 
@@ -801,7 +801,7 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
 #include "esl_random.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 #define BMARKS "--msvonly,--vitonly,--fwdonly"
 
@@ -970,7 +970,7 @@ main(int argc, char **argv)
 #include "esl_getopts.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

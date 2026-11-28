@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /* Function: p7_domain_Create_empty
  * Synopsis: Creates an empty P7_DOMAIN object

@@ -10,7 +10,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 #include <string.h>
 
@@ -265,7 +265,7 @@ p7_ForwardChkLoad_Dispatcher(const ESL_DSQ *dsq, const P7_OPROFILE *om, P7_CHKOM
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 #include <string.h>
 
@@ -739,7 +739,7 @@ utest_sse_vs_avx_fwdback(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M,
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 #include <string.h>
 
@@ -849,7 +849,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 #include <string.h>
 

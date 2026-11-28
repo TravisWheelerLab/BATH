@@ -24,8 +24,8 @@
  * specific to the acceleration layer; in particular, the P7_OPROFILE
  * structure for an optimized profile.
 */
-#ifndef P7_HMMERH_INCLUDED
-#define P7_HMMERH_INCLUDED
+#ifndef P7_BATHH_INCLUDED
+#define P7_BATHH_INCLUDED
 #include "p7_config.h"
 
 #include <stdio.h>		
@@ -1968,7 +1968,7 @@ extern int p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
            ESL_DMATRIX *P, float *f, double popen, double pextend,
            P7_HMM **ret_hmm);
 
-#endif /*P7_HMMERH_INCLUDED*/
+#endif /*P7_BATHH_INCLUDED*/
 
 
 

@@ -12,7 +12,7 @@
 
 #include "easel.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. The <P7_CHKIVX> object.

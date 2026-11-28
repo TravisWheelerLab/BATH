@@ -19,7 +19,7 @@
 #include "esl_avx.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 #include "impl_avx.h"
 

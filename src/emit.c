@@ -15,7 +15,7 @@
 #include "esl_sq.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static int sample_endpoints(ESL_RANDOMNESS *r, const P7_PROFILE *gm, int *ret_kstart, int *ret_kend);
 
@@ -450,7 +450,7 @@ sample_endpoints(ESL_RANDOMNESS *r, const P7_PROFILE *gm, int *ret_kstart, int *
 #include "esl_alphabet.h"
 #include "esl_random.h"
 #include "esl_sq.h"
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)
@@ -525,7 +525,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

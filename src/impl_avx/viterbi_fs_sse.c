@@ -21,7 +21,7 @@
 #include "esl_sse.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* IVX intermediate matrix access: [slot 0..p7P_5CODONS-1][stripe 0..Q-1] */

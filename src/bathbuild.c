@@ -22,7 +22,7 @@
 #include "esl_workqueue.h"
 #endif /*HMMER_THREADS*/
 
-#include "hmmer.h"
+#include "bath.h"
 
 typedef struct {
 #ifdef HMMER_THREADS

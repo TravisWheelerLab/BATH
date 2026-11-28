@@ -8,7 +8,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 
@@ -110,7 +110,7 @@ p7_Viterbi_SplicedTrace_Dispatcher(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 #include "p7_splice.h"
 
@@ -588,7 +588,7 @@ utest_sse_vs_avx_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

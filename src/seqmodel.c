@@ -11,7 +11,7 @@
 #include "easel.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Routines in the exposed API.
@@ -123,7 +123,7 @@ p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
 #include "esl_dmatrix.h"
 #include "esl_scorematrix.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -272,7 +272,7 @@ utest_normalization(ESL_GETOPTS *go)
 
 #include "p7_config.h"
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

@@ -19,7 +19,7 @@
 #include "esl_avx.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* Same register budget as SSE: 14 bands on x86-64 (16 YMM regs,

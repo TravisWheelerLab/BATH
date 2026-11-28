@@ -22,7 +22,7 @@
 #include "easel.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /*****************************************************************
@@ -979,7 +979,7 @@ utest_occupancy(P7_HMM *hmm)
 #include "easel.h"
 
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 
 int
@@ -1035,7 +1035,7 @@ main(int argc, char **argv)
 #include "esl_random.h"
 #include "esl_sq.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range     toggles      reqs   incomp  help   docgroup*/

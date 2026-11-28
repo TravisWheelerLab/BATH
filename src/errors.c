@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#include "hmmer.h"
+#include "bath.h"
 
 /* Function:  p7_Die()
  * Synopsis:  Handle a fatal exception (something that's our fault)

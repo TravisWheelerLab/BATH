@@ -7,7 +7,7 @@
 #include "easel.h"
 #include "esl_cluster.h"
 #include "esl_vectorops.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /* Function:  p7_spensemble_Create()
  * Synopsis:  Allocates a <P7_SPENSEMBLE>
@@ -699,7 +699,7 @@ p7_spensemble_Destroy(P7_SPENSEMBLE *sp)
 #include "esl_cluster.h"
 #include "esl_vectorops.h"
 #include "esl_stopwatch.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

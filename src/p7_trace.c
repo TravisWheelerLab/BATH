@@ -21,7 +21,7 @@
 #include <stdio.h>
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 
 /*****************************************************************
@@ -3092,7 +3092,7 @@ utest_faux(ESL_MSA *msa, int *matassign, int M)
 #include "esl_msafile.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

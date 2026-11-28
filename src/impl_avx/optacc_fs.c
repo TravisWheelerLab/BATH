@@ -9,7 +9,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 
@@ -154,7 +154,7 @@ p7_OATraceSweep_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OATM
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -695,7 +695,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
 #include "esl_alphabet.h"
 #include "esl_gencode.h"
 #include "esl_getopts.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

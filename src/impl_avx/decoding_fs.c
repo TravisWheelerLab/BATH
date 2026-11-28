@@ -9,7 +9,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 
@@ -103,7 +103,7 @@ p7_DomainDecoding_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OM
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -368,7 +368,7 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

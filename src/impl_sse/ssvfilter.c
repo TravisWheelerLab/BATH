@@ -413,7 +413,7 @@
 #include "easel.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 /* Note that some ifdefs below have to be changed if these values are

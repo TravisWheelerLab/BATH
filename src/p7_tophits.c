@@ -15,7 +15,7 @@
 
 #include "esl_vectorops.h"
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 /*****************************************************************
@@ -1930,7 +1930,7 @@ p7_tophits_TabularTail(FILE *ofp, const char *progname, enum p7_pipemodes_e pipe
 #include "esl_stopwatch.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -2017,7 +2017,7 @@ main(int argc, char **argv)
 #include "esl_stopwatch.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

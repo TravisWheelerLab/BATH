@@ -22,7 +22,7 @@
 #include "esl_sse.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static inline void select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, const ESL_DSQ *dsq, int i, int k, int *ret_c, int *ret_prv);
@@ -790,7 +790,7 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {

@@ -42,7 +42,7 @@
 #include "easel.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static int forward_engine (int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om,                    P7_OMX *fwd, float *opt_sc);
@@ -834,7 +834,7 @@ backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, c
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {
@@ -1206,7 +1206,7 @@ utest_backward_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {
@@ -1289,7 +1289,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 #define STYLES     "--fs,--sw,--ls,--s"	               /* Exclusive choice for alignment mode     */

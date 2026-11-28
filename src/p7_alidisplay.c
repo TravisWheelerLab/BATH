@@ -17,7 +17,7 @@
 #include <ctype.h>
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 // Define bit-vector constants used in the _Serialize() and _Deserialize routines
@@ -4515,7 +4515,7 @@ p7_alidisplay_Compare(const P7_ALIDISPLAY *ad1, const P7_ALIDISPLAY *ad2)
 #include "esl_random.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -4986,7 +4986,7 @@ utest_Backconvert(int be_verbose, ESL_RANDOMNESS *rng, ESL_ALPHABET *abc, int nt
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
    /* name  type         default  env   range togs  reqs  incomp  help                docgrp */

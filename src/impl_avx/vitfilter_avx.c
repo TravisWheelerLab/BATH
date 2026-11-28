@@ -19,7 +19,7 @@
 #include "esl_avx.h"
 #include "esl_gumbel.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 

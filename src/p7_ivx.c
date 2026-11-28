@@ -4,7 +4,7 @@
  *   1. The <P7_IVX> frameshift aware object
  */
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. The <P7_IVX> object.

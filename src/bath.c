@@ -15,7 +15,7 @@
 
 #include "easel.h"
 #include "esl_getopts.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Miscellaneous functions

@@ -27,7 +27,7 @@
 #include "esl_neon.h"
 #include "esl_gumbel.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 
@@ -477,7 +477,7 @@ p7_ViterbiFilter_BATH(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -758,7 +758,7 @@ utest_viterbi_filter_bath(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -846,7 +846,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

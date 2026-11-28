@@ -19,7 +19,7 @@
 #include "esl_random.h"
 #include "esl_dirichlet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /*********************************************************************
@@ -436,7 +436,7 @@ utest_createScoreData(ESL_GETOPTS *go, ESL_RANDOMNESS *r )
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
    /* name  type         default  env   range togs  reqs  incomp  help                docgrp */

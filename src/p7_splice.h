@@ -8,7 +8,7 @@
 #endif /*HMMER_THREADS*/
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 
 typedef struct _splice_edge {

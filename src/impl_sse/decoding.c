@@ -17,7 +17,7 @@
 #include "easel.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 /*****************************************************************
@@ -229,7 +229,7 @@ p7_DomainDecoding(const P7_OPROFILE *om, const P7_OMX *oxf, const P7_OMX *oxb, P
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {
@@ -459,7 +459,7 @@ utest_domdecoding(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L,
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {

@@ -8,7 +8,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* Forward declaration of dispatcher */
@@ -121,7 +121,7 @@ p7_SSVFilter_BATH_Dispatcher(const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX 
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -381,7 +381,7 @@ utest_sse_vs_avx_msv(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
 #include "esl_alphabet.h"
 #include "esl_getopts.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -473,7 +473,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

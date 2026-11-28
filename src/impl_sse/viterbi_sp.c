@@ -19,7 +19,7 @@
 #include "esl_sse.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 #include "impl_sse.h"
 
@@ -926,7 +926,7 @@ p7_Viterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS benchmark_options[] = {
@@ -1269,7 +1269,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {

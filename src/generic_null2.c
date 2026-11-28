@@ -18,7 +18,7 @@
 #include "easel.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 #define MMX(i,k)      (dp[(i)][(k) * p7G_NSCELLS + p7G_M])
 #define IMX(i,k)      (dp[(i)][(k) * p7G_NSCELLS + p7G_I])
@@ -169,7 +169,7 @@ p7_GNull2_FromCounts(const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, floa
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -298,7 +298,7 @@ utest_correct_normalization(ESL_RANDOMNESS *r, P7_PROFILE *gm, P7_BG *bg, ESL_DS
 #include "esl_getopts.h"
 #include "esl_random.h"
 #include "esl_alphabet.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

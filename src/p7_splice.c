@@ -29,7 +29,7 @@
 #include "esl_threads.h"
 #endif /*HMMER_THREADS*/
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 

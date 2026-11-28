@@ -11,7 +11,7 @@
 #include "easel.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Viterbi traceback, generic version
@@ -180,7 +180,7 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

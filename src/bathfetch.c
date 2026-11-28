@@ -15,7 +15,7 @@
 #include "esl_keyhash.h"
 #include "esl_ssi.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static char banner[] = "retrieve profile HMM(s) from a file";
 static char usage1[] = "[options] <hmmfile_in> <key>         (retrieves HMM named <key>)";

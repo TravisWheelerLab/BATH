@@ -15,7 +15,7 @@
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /* Stringify p7P_FSPROB at compile time, so --fsprob's displayed default can
  * never drift out of sync with the constant it actually defaults to. */
@@ -422,7 +422,7 @@ emit_one(FILE *ofp, ESL_RANDOMNESS *r, ESL_SQ *sq, const char *name,
  * or 5-nucleotide quasicodon, and write the result into <out> (must have
  * room for 5). Returns the number of nucleotides written.
  *
- * The permitted indel placements mirror enum p7p_rsc_indels in hmmer.h:
+ * The permitted indel placements mirror enum p7p_rsc_indels in bath.h:
  * a deletion or insertion may fall at or before any internal codon
  * boundary, but never strictly after the codon's last position (that
  * placement is indistinguishable from, and is instead attributed to,

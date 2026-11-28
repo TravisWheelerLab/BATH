@@ -8,7 +8,7 @@
 #include "esl_alphabet.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /* Function:  p7_prior_CreateAmino()

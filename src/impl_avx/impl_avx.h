@@ -41,7 +41,7 @@
 #endif
 #endif
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * Q macros: number of SIMD vectors needed per DP row
@@ -475,7 +475,7 @@ extern float (*p7_omx_FGetMDI)(const P7_OMX *ox, int s, int i, int k);
 extern void  (*p7_omx_FSetMDI)(const P7_OMX *ox, int s, int i, int k, float val);
 
 
-/* OATO_*: cells of a P7_OATMX (hmmer.h) in the striped layout, where
+/* OATO_*: cells of a P7_OATMX (bath.h) in the striped layout, where
  * <ox->lanes> is the number of floats per vector. Cell k is bit
  * q*lanes + r of each plane row, q = (k-1) % Q and r = (k-1) / Q with
  * Q = p7OAT_NQ(M, lanes), the stripe count of the SIMD profile.

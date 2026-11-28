@@ -17,7 +17,7 @@
 #include "esl_gencode.h"
 #include "esl_avx.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* IVX intermediate matrix access: [slot 0..p7P_xCODONS-1][stripe 0..Q-1] */

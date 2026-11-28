@@ -20,7 +20,7 @@
 #include "esl_random.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. P7_BUILDER: allocation, initialization, destruction

@@ -10,7 +10,7 @@
 #include "easel.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Null2 estimation algorithms.
@@ -161,7 +161,7 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

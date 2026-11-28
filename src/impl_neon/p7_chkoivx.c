@@ -7,7 +7,7 @@
 #include <arm_neon.h>
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 

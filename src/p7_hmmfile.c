@@ -26,7 +26,7 @@
 #include "esl_ssi.h"     /* this gives us esl_byteswap */
 #include "esl_vectorops.h"   /* gives us esl_vec_FCopy()   */
 
-#include "hmmer.h"
+#include "bath.h"
 
 /* Magic numbers identifying binary formats.
  * Do not change the old magics! Necessary for backwards compatibility.
@@ -2334,7 +2334,7 @@ h2ascii2prob(char *s, float null)
 #include "esl_getopts.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                  docgroup*/
@@ -2536,7 +2536,7 @@ utest_io_3a(char *tmpfile, P7_HMM *hmm)
 #include "esl_alphabet.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)
@@ -2602,7 +2602,7 @@ main(int argc, char **argv)
 #include "easel.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)

@@ -24,7 +24,7 @@
 #include "esl_workqueue.h"
 #endif /*HMMER_THREADS*/
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 /* set the max residue count to 1/4 meg when reading a block */

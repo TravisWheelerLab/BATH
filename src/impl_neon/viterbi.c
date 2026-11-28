@@ -30,7 +30,7 @@
 #include "esl_neon.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 /*****************************************************************
@@ -373,7 +373,7 @@ p7_Viterbi_Trace(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX 
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -551,7 +551,7 @@ utest_viterbi(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

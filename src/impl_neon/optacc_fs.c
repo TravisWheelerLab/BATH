@@ -18,7 +18,7 @@
 #include "esl_neon.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 
@@ -666,7 +666,7 @@ p7_OATrace_Frameshift(const P7_FS_OPROFILE *om_fs, const float *ppx,
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -1118,7 +1118,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
 #include "esl_alphabet.h"
 #include "esl_gencode.h"
 #include "esl_getopts.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

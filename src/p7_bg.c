@@ -19,7 +19,7 @@
 #include "esl_hmm.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /*****************************************************************
@@ -588,7 +588,7 @@ p7_bg_fs_FilterScore(P7_BG *bg, ESL_DSQ *dna_dsq, int L, const ESL_GENCODE *gcod
 #include "esl_sq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range     toggles      reqs   incomp  help   docgroup*/
@@ -691,7 +691,7 @@ utest_ReadWrite(ESL_RANDOMNESS *rng)
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
    /* name  type         default  env   range togs  reqs  incomp  help                docgrp */
@@ -737,7 +737,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range     toggles      reqs   incomp  help   docgroup*/
@@ -815,7 +815,7 @@ main(int argc, char **argv)
 #include <stdio.h>
 #include "easel.h"
 #include "esl_alphabet.h"
-#include "hmmer.h"
+#include "bath.h"
 
 int 
 main(int argc, char **argv)

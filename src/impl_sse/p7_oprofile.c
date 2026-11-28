@@ -25,7 +25,7 @@
 #include "esl_sse.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static uint8_t unbiased_byteify(P7_OPROFILE *om, float sc);
@@ -2254,7 +2254,7 @@ p7_profile_SameAsVF(const P7_OPROFILE *om, P7_PROFILE *gm)
 #include "esl_random.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 static ESL_OPTIONS options[] = {
@@ -2348,7 +2348,7 @@ main(int argc, char **argv)
 #include "p7_config.h"
 #include <stdlib.h>
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)

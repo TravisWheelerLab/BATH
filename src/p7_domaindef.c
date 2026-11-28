@@ -18,7 +18,7 @@
 #include "esl_vectorops.h"
 #include "esl_exponential.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static int is_multidomain_region  (P7_DOMAINDEF *ddef, int i, int j);
 static int is_multidomain_region_frameshift  (P7_DOMAINDEF *ddef, int i, int j);

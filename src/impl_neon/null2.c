@@ -19,7 +19,7 @@
 #include "esl_neon.h"
 #include "esl_vectorops.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 /*****************************************************************
@@ -164,7 +164,7 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, float32x4_t *cnt, float *cntx, int Ld
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {
@@ -329,7 +329,7 @@ utest_null2_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, 
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

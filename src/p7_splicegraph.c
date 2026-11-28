@@ -16,7 +16,7 @@
 #include "esl_gumbel.h"
 #include "esl_exponential.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 

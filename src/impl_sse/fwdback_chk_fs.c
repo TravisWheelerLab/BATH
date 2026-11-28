@@ -22,7 +22,7 @@
 #include "esl_gencode.h"
 #include "esl_sse.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_sse.h"
 
 

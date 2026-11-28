@@ -18,7 +18,7 @@
 #include "esl_gumbel.h"
 #include "esl_vectorops.h"
 #include "esl_gencode.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 /* Struct used to pass a collection of useful temporary objects around
@@ -1985,7 +1985,7 @@ utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PRO
  * ./pipeline_utest
  */
 #include "p7_config.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name  type          default  env  range togs reqs incomp help                              docgroup*/

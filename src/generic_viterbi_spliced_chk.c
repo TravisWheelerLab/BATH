@@ -16,7 +16,7 @@
 #include "easel.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 #define PVX4(i,k) (acc_ivx[((k)*SPLICE_ROWS) + (i)])

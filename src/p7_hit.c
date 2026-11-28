@@ -15,7 +15,7 @@
 
 #include "easel.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Functions to manipulate P7_HIT objects

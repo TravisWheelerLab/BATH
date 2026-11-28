@@ -11,7 +11,7 @@
  */
 #include "p7_config.h"
 #include <string.h>
-#include "hmmer.h"
+#include "bath.h"
 #include "p7_splice.h"
 
 /*********************************************************************

@@ -28,7 +28,7 @@
 #include "easel.h"
 #include "esl_alphabet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /*****************************************************************

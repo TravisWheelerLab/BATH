@@ -13,7 +13,7 @@
 
 #include "easel.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 /* dp_row(): storage slot <r> of <cx->dp_mem>. */

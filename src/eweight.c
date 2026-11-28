@@ -12,7 +12,7 @@
 #include "easel.h"
 #include "esl_rootfinder.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 struct ew_param_s {
   const P7_HMM    *hmm;		/* ptr to the original count-based HMM, which remains unchanged */

@@ -8,7 +8,7 @@
 #include "easel.h"
 #include "esl_cpu.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 /* Forward declaration of dispatcher */
@@ -104,7 +104,7 @@ p7_ViterbiFilter_BATH_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OPROFILE *o
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -438,7 +438,7 @@ utest_sse_vs_avx_vitfilter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int 
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {
@@ -543,7 +543,7 @@ main(int argc, char **argv)
 #include "esl_sq.h"
 #include "esl_sqio.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 static ESL_OPTIONS options[] = {

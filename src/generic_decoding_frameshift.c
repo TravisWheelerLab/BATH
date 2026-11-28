@@ -9,7 +9,7 @@
 #include <math.h>
 #include <string.h>
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 /*****************************************************************
  * 1. Posterior decoding algorithms.
@@ -297,7 +297,7 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

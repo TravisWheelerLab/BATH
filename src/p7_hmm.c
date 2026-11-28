@@ -22,7 +22,7 @@
 #include "esl_random.h"
 #include "esl_dirichlet.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 
 
@@ -1468,7 +1468,7 @@ utest_composition(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
 #include "easel.h"
 #include "esl_alphabet.h"
 #include "esl_random.h"
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/

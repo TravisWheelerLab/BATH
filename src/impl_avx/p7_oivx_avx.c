@@ -13,7 +13,7 @@
 #include <immintrin.h>
 
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_avx.h"
 
 

@@ -413,7 +413,7 @@
 #include "easel.h"
 #include "esl_neon.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 /* NEON defines 32 vector registers, so in theory could handle up to 30-width bands before hitting register
@@ -922,7 +922,7 @@ p7_SSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, float *ret_sc)
 #include "esl_randomseq.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 #include "impl_neon.h"
 
 static ESL_OPTIONS options[] = {

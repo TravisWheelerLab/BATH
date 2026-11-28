@@ -44,7 +44,7 @@
  */
 #include "p7_config.h"
 #include <math.h>
-#include "hmmer.h"
+#include "bath.h"
 
 
 /* p7_LOGSUM_SCALE defines the precision of the calculation; the
@@ -164,7 +164,7 @@ p7_FLogsumError(float a, float b)
 #include "esl_random.h"
 #include "esl_stopwatch.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
@@ -320,7 +320,7 @@ utest_FLogsumSpecials(void)
 #include "esl_getopts.h"
 #include "esl_random.h"
 
-#include "hmmer.h"
+#include "bath.h"
 
 static ESL_OPTIONS options[] = {
   /* name  type         default  env   range togs  reqs  incomp  help                docgrp */
@@ -362,7 +362,7 @@ main(int argc, char **argv)
  */
 #include "p7_config.h"
 #include "easel.h"
-#include "hmmer.h"
+#include "bath.h"
 
 int
 main(int argc, char **argv)

@@ -1,6 +1,6 @@
 /* Defining domain number and coordinates in a significant hit by
  * posterior sampling and clustering.
- * 
+ *
  * SRE, Wed Jan  9 07:26:34 2008 [Janelia]
  */
 #include "p7_config.h"
@@ -19,18 +19,18 @@
  *            which one of a domain's (i,j,k,m) sampled endpoints
  *            falls, and <init_sigc> for the number of significant
  *            clusters (domains) that will be defined.
- *            
+ *
  *            The values of these initial allocations are only
  *            relevant to tuning memory performance, because the
  *            object is reallocated/grown as needed. You can make
  *            guesses, and the better your guess, the fewer
  *            reallocations will be needed; but everything will work
  *            fine regardless of what these initial allocations are.
- *            
+ *
  *            A <P7_SPENSEMBLE> is designed to be reused for many
  *            target sequences and/or models, to minimize alloc/free
  *            calls.
- *            
+ *
  * Args:      init_n     - initial allocation for # of sampled segment pairs
  *            init_epc   - initial allocation for maximum endpoint range
  *            init_sigc  - initial allocation for # of significant clusters, domains
@@ -82,7 +82,7 @@ p7_spensemble_Create(int init_n, int init_epc, int init_sigc)
  *
  * Returns:   <eslOK> on success.
  */
-int 
+int
 p7_spensemble_Reuse(P7_SPENSEMBLE *sp)
 {
   sp->nsamples = 0;
@@ -99,8 +99,8 @@ p7_spensemble_Reuse(P7_SPENSEMBLE *sp)
  * Purpose:   Adds a new segment pair to a growing ensemble <sp>.
  *            The segment pair is defined by start/end positions
  *            <i>,<j> on a target sequence (1..L), and start/end
- *            positions <k>,<m> on a query model (1..M). 
- *            
+ *            positions <k>,<m> on a query model (1..M).
+ *
  *            You also provide the index <sampleidx> of which sampled
  *            traceback this segment pair came from; each traceback
  *            contains one or more segment pairs. These <sampleidx>
@@ -108,7 +108,7 @@ p7_spensemble_Reuse(P7_SPENSEMBLE *sp)
  *            that is, the caller must <Add()> all the segment pairs
  *            from traceback sample 0, then <Add()> all the segment
  *            pairs from traceback sample 1, and so on.
- *            
+ *
  *            The reason to enforce sequential addition has to do with
  *            the internals of the ensemble clustering algorithm;
  *            specifically with how it calculates the posterior
@@ -143,7 +143,7 @@ int
 p7_spensemble_Add(P7_SPENSEMBLE *sp, int sampleidx, int i, int j, int k, int m)
 {
   int status;
-  
+
   if      (sampleidx > sp->nsamples)  ESL_EXCEPTION(eslEINVAL, "seg pair's <sampleidx> is out of order");
   else if (sampleidx == sp->nsamples) sp->nsamples++;
 
@@ -154,7 +154,7 @@ p7_spensemble_Add(P7_SPENSEMBLE *sp, int sampleidx, int i, int j, int k, int m)
     ESL_RALLOC(sp->assignment, p, sizeof(int)                  * sp->nalloc * 2);
     sp->nalloc *= 2;
   }
-  
+
   sp->sp[sp->n].idx = sampleidx;
   sp->sp[sp->n].i   = i;
   sp->sp[sp->n].j   = j;
@@ -170,19 +170,19 @@ p7_spensemble_Add(P7_SPENSEMBLE *sp, int sampleidx, int i, int j, int k, int m)
 
 /* struct p7_linkparam_s:
  * used just within this .c, as part of setting up the clustering problem in
- * the form that Easel's general SLC algorithm will take it. 
+ * the form that Easel's general SLC algorithm will take it.
  */
 struct p7_linkparam_s {
-  float min_overlap;	/* 0.8 means >= 80% overlap of (smaller/larger) segment is required, both in seq and hmm               */
-  int   of_smaller;	/* TRUE means overlap fraction is w.r.t. smaller segment; FALSE means w.r.t. larger segment            */
-  int   max_diagdiff;	/* 4 means either start or endpoints of two segments must be within <= 4 diagonals of each other       */
-  float min_posterior;	/* 0.25 means a cluster must occur w/ >= 25% posterior probability in the sample to be "significant"   */
-  float min_endpointp;	/* 0.02 means choose widest endpoint with post. prob. of at least 2%                                   */
+  float min_overlap;    /* 0.8 means >= 80% overlap of (smaller/larger) segment is required, both in seq and hmm               */
+  int   of_smaller;     /* TRUE means overlap fraction is w.r.t. smaller segment; FALSE means w.r.t. larger segment            */
+  int   max_diagdiff;   /* 4 means either start or endpoints of two segments must be within <= 4 diagonals of each other       */
+  float min_posterior;  /* 0.25 means a cluster must occur w/ >= 25% posterior probability in the sample to be "significant"   */
+  float min_endpointp;  /* 0.02 means choose widest endpoint with post. prob. of at least 2%                                   */
 };
 
 
 /* link_spsamples():
- * 
+ *
  * Defines the rule used for single linkage clustering of sampled
  * domain coordinates. (API is dictated by Easel's general single
  * linkage clustering routine.)
@@ -195,13 +195,13 @@ link_spsamples(const void *v1, const void *v2, const void *prm, int *ret_link)
   struct p7_linkparam_s *param = (struct p7_linkparam_s *) prm;
   int  nov, n;
   int  d1, d2;
-  
+
   /* seq overlap test */
   nov = ESL_MIN(h1->j, h2->j) - ESL_MAX(h1->i, h2->i) + 1;      /* overlap  */
   n = (param->of_smaller ? ESL_MIN(h1->j - h1->i + 1,  h2->j - h2->i + 1) :     /* min length of the two hits */
                            ESL_MAX(h1->j - h1->i + 1,  h2->j - h2->i + 1));      /* max length of the two hits */
-  if ((float) nov / (float) n  < param->min_overlap) { *ret_link = FALSE; return eslOK; }  
- 
+  if ((float) nov / (float) n  < param->min_overlap) { *ret_link = FALSE; return eslOK; }
+
 
   /* hmm overlap test */
   nov = ESL_MIN(h1->m, h2->m) - ESL_MAX(h1->k, h2->k);
@@ -210,15 +210,15 @@ link_spsamples(const void *v1, const void *v2, const void *prm, int *ret_link)
   if ((float) nov / (float)  n < param->min_overlap) { *ret_link = FALSE; return eslOK; }
 
   /* nearby diagonal test */
-  d1 = (h1->i - h1->k); d2 = (h2->i - h2->k);  if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }	
-  d1 = (h1->j - h1->m); d2 = (h2->j - h2->m);  if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }	
+  d1 = (h1->i - h1->k); d2 = (h2->i - h2->k);  if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }
+  d1 = (h1->j - h1->m); d2 = (h2->j - h2->m);  if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }
 
   *ret_link = FALSE;
   return eslOK;
 }
 
 /* link_spsamples_fs():
- * 
+ *
  * Defines the rule used for single linkage clustering of sampled
  * domain coordinates. (API is dictated by Easel's general single
  * linkage clustering routine.)
@@ -231,15 +231,15 @@ link_spsamples_fs(const void *v1, const void *v2, const void *prm, int *ret_link
   struct p7_linkparam_s *param = (struct p7_linkparam_s *) prm;
   int  nov, n;
   int  d1, d2;
-  
+
   /* seq overlap test */
   nov = ESL_MIN(h1->j, h2->j) - ESL_MAX(h1->i, h2->i) + 1;      /* overlap  */
 
   n = (param->of_smaller ? ESL_MIN(h1->j - h1->i + 1,  h2->j - h2->i + 1) :     /* min length of the two hits */
                            ESL_MAX(h1->j - h1->i + 1,  h2->j - h2->i + 1));      /* max length of the two hits */
 
-  if ((float) nov / (float) n  < param->min_overlap) { *ret_link = FALSE; return eslOK; }  
- 
+  if ((float) nov / (float) n  < param->min_overlap) { *ret_link = FALSE; return eslOK; }
+
   /* hmm overlap test */
   nov = ESL_MIN(h1->m, h2->m) - ESL_MAX(h1->k, h2->k);
   n   = (param->of_smaller ? ESL_MIN(h1->m - h1->k + 1,  h2->m - h2->k + 1) :
@@ -248,8 +248,8 @@ link_spsamples_fs(const void *v1, const void *v2, const void *prm, int *ret_link
 
   /* nearby diagonal test */
 
-  d1 = ((h1->i/3) - h1->k); d2 = ((h2->i/3) - h2->k); if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }	
-  d1 = ((h1->j/3) - h1->m); d2 = ((h2->j/3) - h2->m); if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }	
+  d1 = ((h1->i/3) - h1->k); d2 = ((h2->i/3) - h2->k); if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }
+  d1 = ((h1->j/3) - h1->m); d2 = ((h2->j/3) - h2->m); if (abs(d1-d2) <= param->max_diagdiff) { *ret_link = TRUE; return eslOK; }
 
   *ret_link = FALSE;
   return eslOK;
@@ -276,10 +276,10 @@ cluster_orderer(const void *v1, const void *v2)
  * Synopsis:  Cluster a seg pair ensemble and define domains.
  * Incept:    SRE, Wed Jan  9 11:04:07 2008 [Janelia]
  *
- * Purpose:   Given a collected segment pair ensemble <sp>, cluster it; 
+ * Purpose:   Given a collected segment pair ensemble <sp>, cluster it;
  *            identify significant clusters with high posterior probability;
  *            and define consensus endpoints for each significant cluster.
- *            
+ *
  *            Clustering is single-linkage. The linkage rule is
  *            controlled by the <min_overlap>, <of_smaller>, and
  *            <max_diagdiff> parameters. To be linked, two segments
@@ -289,38 +289,38 @@ cluster_orderer(const void *v1, const void *v2)
  *            sequence and model coords, and either the start or end of both
  *            segments must lie within $\leq$ <max_diagdiff> diagonals
  *            of each other.
- *            
+ *
  *            The threshold for cluster "significance" is controlled
  *            by the <min_posterior> parameter. Clusters with
  *            posterior probability $\geq$ this threshold are called
  *            significant.
- *            
+ *
  *            Consensus endpoint definition within a cluster is
  *            controlled by the <min_endpointp> parameter. The widest
  *            endpoint that has a posterior probability of $\geq
  *            min_endpointp> is chosen; this is done independently for
  *            each coordinate (i,j,k,m).
- *            
+ *
  *            A reasonable (and tested) parameterization is
  *            <min_overlap = 0.8>, <of_smaller = TRUE>, <max_diagdiff
  *            = 4>, <min_posterior = 0.25>, <min_endpointp = 0.02>.
- *            
+ *
  * Args:      sp            - segment pair ensemble to cluster
  *            min_overlap   - linkage requires fractional overlap >= this, in both seq and hmm segments
  *            of_smaller    - overlap fraction denominator uses either the smaller (if TRUE) or larger (if FALSE) segment
  *            max_diagdiff  - linkage requires that start, end points of both seg pairs are <= this
  *            min_posterior - clusters with posterior prob >= this are defined as significant
  *            min_endpointp - widest endpoint with post prob >= this is defined as consensus endpoint coord
- *            
+ *
  * Returns:   the number of significant clusters in <*ret_nclusters>.
  *            The caller can then obtain consensus endpoints for each cluster
  *            by making a series of <p7_spensemble_GetClusterCoords()> calls.
  *
  */
 int
-p7_spensemble_Cluster(P7_SPENSEMBLE *sp, 
-		      float min_overlap, int of_smaller, int max_diagdiff, float min_posterior, float min_endpointp,
-		      int *ret_nclusters)
+p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
+                      float min_overlap, int of_smaller, int max_diagdiff, float min_posterior, float min_endpointp,
+                      int *ret_nclusters)
 {
   struct p7_linkparam_s param;
   int status;
@@ -333,61 +333,61 @@ p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
   int imin, jmin, kmin, mmin;
   int imax, jmax, kmax, mmax;
   int best_i, best_j, best_k, best_m;
- 
+
   /* set up a single linkage clustering problem for Easel's general routine */
   param.min_overlap   = min_overlap;
   param.of_smaller    = of_smaller;
   param.max_diagdiff  = max_diagdiff;
   param.min_posterior = min_posterior;
   param.min_endpointp = min_endpointp;
-  
+
   if ((status = esl_cluster_SingleLinkage(sp->sp, sp->n, sizeof(struct p7_spcoord_s), link_spsamples, (void *) &param,
-					  sp->workspace, sp->assignment, &(sp->nc))) != eslOK) goto ERROR;
+                                          sp->workspace, sp->assignment, &(sp->nc))) != eslOK) goto ERROR;
 
   ESL_ALLOC(ninc, sizeof(int) * sp->nc);
   /* Look at each cluster in turn; most will be too small to worry about. */
   for (c = 0; c < sp->nc; c++)
-    { 
-      /* Calculate posterior probability of each cluster. 
+    {
+      /* Calculate posterior probability of each cluster.
        * The extra wrinkle here is that this probability is w.r.t the number of sampled traces;
        * but the clusters might contain more than one seg pair from a given trace.
        * That's what the idx_of_last logic is doing, avoiding double-counting.
        */
       idx_of_last = -1;
-       
+
       for (ninc[c] = 0, h = 0; h < sp->n; h++) {
-	if (sp->assignment[h] == c) {
-	  if (sp->sp[h].idx != idx_of_last) ninc[c]++;
-	  idx_of_last = sp->sp[h].idx;
-	}
+        if (sp->assignment[h] == c) {
+          if (sp->sp[h].idx != idx_of_last) ninc[c]++;
+          idx_of_last = sp->sp[h].idx;
+        }
       }
       /* Reject low probability clusters: */
       if ((float) ninc[c] / (float) sp->nsamples < min_posterior) continue;
 
       /* Find the maximum extent of all seg pairs in this cluster in i,j k,m */
-      for (imin = 0, h = 0; h < sp->n; h++) 
-	if (sp->assignment[h] == c) 
-	  {
-	    if (imin == 0) {
-	      imin = imax = sp->sp[h].i;
-	      jmin = jmax = sp->sp[h].j;
-	      kmin = kmax = sp->sp[h].k;
-	      mmin = mmax = sp->sp[h].m;
-	    } else {
-	      imin = ESL_MIN(imin, sp->sp[h].i);  imax = ESL_MAX(imax, sp->sp[h].i);
-	      jmin = ESL_MIN(jmin, sp->sp[h].j);  jmax = ESL_MAX(jmax, sp->sp[h].j);
-	      kmin = ESL_MIN(kmin, sp->sp[h].k);  kmax = ESL_MAX(kmax, sp->sp[h].k);
-	      mmin = ESL_MIN(mmin, sp->sp[h].m);  mmax = ESL_MAX(mmax, sp->sp[h].m);
-	    }
-	  }
+      for (imin = 0, h = 0; h < sp->n; h++)
+        if (sp->assignment[h] == c)
+          {
+            if (imin == 0) {
+              imin = imax = sp->sp[h].i;
+              jmin = jmax = sp->sp[h].j;
+              kmin = kmax = sp->sp[h].k;
+              mmin = mmax = sp->sp[h].m;
+            } else {
+              imin = ESL_MIN(imin, sp->sp[h].i);  imax = ESL_MAX(imax, sp->sp[h].i);
+              jmin = ESL_MIN(jmin, sp->sp[h].j);  jmax = ESL_MAX(jmax, sp->sp[h].j);
+              kmin = ESL_MIN(kmin, sp->sp[h].k);  kmax = ESL_MAX(kmax, sp->sp[h].k);
+              mmin = ESL_MIN(mmin, sp->sp[h].m);  mmax = ESL_MAX(mmax, sp->sp[h].m);
+            }
+          }
 
       /* Set up a window in which we can examine the end point distributions for i,j,k,m in turn, independently */
       cwindow_width = ESL_MAX(ESL_MAX(imax-imin+1, jmax-jmin+1),
-			      ESL_MAX(kmax-kmin+1, mmax-mmin+1));
+                              ESL_MAX(kmax-kmin+1, mmax-mmin+1));
       if (cwindow_width > sp->epc_alloc) {
-	void *p;
-	ESL_RALLOC(sp->epc, p, sizeof(int) * cwindow_width);
-	sp->epc_alloc = cwindow_width;
+        void *p;
+        ESL_RALLOC(sp->epc, p, sizeof(int) * cwindow_width);
+        sp->epc_alloc = cwindow_width;
       }
       epc_threshold = (int) ceilf((float) ninc[c] * min_endpointp); /* round up.  freq of >= epc_threshold means we're >= min_p */
 
@@ -414,18 +414,18 @@ p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
       for (h = 0; h < sp->n; h++) if (sp->assignment[h] == c) sp->epc[sp->sp[h].m-mmin]++;
       for (best_m = mmax; best_m >= mmin; best_m--) if (sp->epc[best_m-mmin] >= epc_threshold) break;
       if (best_m < mmin) best_m = mmin + esl_vec_IArgMax(sp->epc, mmax-mmin+1);
-      
+
       /* If there's no well-defined domain (say, a long stretch of biased composition),
-	 the coords above might come out inconsistent; in this case, just reject the domain.
+         the coords above might come out inconsistent; in this case, just reject the domain.
        */
       if (best_i > best_j || best_k > best_m) continue;
 
       if (sp->nsigc >= sp->nsigc_alloc) {
-	void *p;
-	ESL_RALLOC(sp->sigc, p, sizeof(struct p7_spcoord_s) * sp->nsigc_alloc * 2);
-	sp->nsigc_alloc *= 2;
+        void *p;
+        ESL_RALLOC(sp->sigc, p, sizeof(struct p7_spcoord_s) * sp->nsigc_alloc * 2);
+        sp->nsigc_alloc *= 2;
       }
-      
+
       sp->sigc[sp->nsigc].i    = best_i;
       sp->sigc[sp->nsigc].j    = best_j;
       sp->sigc[sp->nsigc].k    = best_k;
@@ -434,7 +434,7 @@ p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
       sp->sigc[sp->nsigc].prob = (float) ninc[c] / (float) sp->nsamples;
       sp->nsigc++;
     }
-   
+
   /* Now we need to make sure those domains are ordered by start point,
    * because later we're going to calculate overlaps by i_cur - j_prv
    */
@@ -453,10 +453,10 @@ p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
  * Synopsis:  Cluster a seg pair ensemble and define domains.
  * Incept:    SRE, Wed Jan  9 11:04:07 2008 [Janelia]
  *
- * Purpose:   Given a collected segment pair ensemble <sp>, cluster it; 
+ * Purpose:   Given a collected segment pair ensemble <sp>, cluster it;
  *            identify significant clusters with high posterior probability;
  *            and define consensus endpoints for each significant cluster.
- *            
+ *
  *            Clustering is single-linkage. The linkage rule is
  *            controlled by the <min_overlap>, <of_smaller>, and
  *            <max_diagdiff> parameters. To be linked, two segments
@@ -466,38 +466,38 @@ p7_spensemble_Cluster(P7_SPENSEMBLE *sp,
  *            sequence and model coords, and either the start or end of both
  *            segments must lie within $\leq$ <max_diagdiff> diagonals
  *            of each other.
- *            
+ *
  *            The threshold for cluster "significance" is controlled
  *            by the <min_posterior> parameter. Clusters with
  *            posterior probability $\geq$ this threshold are called
  *            significant.
- *            
+ *
  *            Consensus endpoint definition within a cluster is
  *            controlled by the <min_endpointp> parameter. The widest
  *            endpoint that has a posterior probability of $\geq
  *            min_endpointp> is chosen; this is done independently for
  *            each coordinate (i,j,k,m).
- *            
+ *
  *            A reasonable (and tested) parameterization is
  *            <min_overlap = 0.8>, <of_smaller = TRUE>, <max_diagdiff
  *            = 4>, <min_posterior = 0.25>, <min_endpointp = 0.02>.
- *            
+ *
  * Args:      sp            - segment pair ensemble to cluster
  *            min_overlap   - linkage requires fractional overlap >= this, in both seq and hmm segments
  *            of_smaller    - overlap fraction denominator uses either the smaller (if TRUE) or larger (if FALSE) segment
  *            max_diagdiff  - linkage requires that start, end points of both seg pairs are <= this
  *            min_posterior - clusters with posterior prob >= this are defined as significant
  *            min_endpointp - widest endpoint with post prob >= this is defined as consensus endpoint coord
- *            
+ *
  * Returns:   the number of significant clusters in <*ret_nclusters>.
  *            The caller can then obtain consensus endpoints for each cluster
  *            by making a series of <p7_spensemble_GetClusterCoords()> calls.
  *
  */
 int
-p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp, 
-		      float min_overlap, int of_smaller, int max_diagdiff, float min_posterior, float min_endpointp,
-		      int *ret_nclusters)
+p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
+                      float min_overlap, int of_smaller, int max_diagdiff, float min_posterior, float min_endpointp,
+                      int *ret_nclusters)
 {
   struct p7_linkparam_s param;
   int status;
@@ -510,23 +510,23 @@ p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
   int imin, jmin, kmin, mmin;
   int imax, jmax, kmax, mmax;
   int best_i, best_j, best_k, best_m;
- 
+
   /* set up a single linkage clustering problem for Easel's general routine */
   param.min_overlap   = min_overlap;
   param.of_smaller    = of_smaller;
   param.max_diagdiff  = max_diagdiff;
   param.min_posterior = min_posterior;
   param.min_endpointp = min_endpointp;
-  
+
   if ((status = esl_cluster_SingleLinkage(sp->sp, sp->n, sizeof(struct p7_spcoord_s), link_spsamples_fs, (void *) &param,
-					  sp->workspace, sp->assignment, &(sp->nc))) != eslOK) goto ERROR;
+                                          sp->workspace, sp->assignment, &(sp->nc))) != eslOK) goto ERROR;
 
   ESL_ALLOC(ninc, sizeof(int) * sp->nc);
   /* Look at each cluster in turn; most will be too small to worry about. */
   for (c = 0; c < sp->nc; c++)
-  {   
-   
-    /* Calculate posterior probability of each cluster. 
+  {
+
+    /* Calculate posterior probability of each cluster.
      * The extra wrinkle here is that this probability is w.r.t the number of sampled traces;
      * but the clusters might contain more than one seg pair from a given trace.
      * That's what the idx_of_last logic is doing, avoiding double-counting.
@@ -535,40 +535,40 @@ p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
 
     for (ninc[c] = 0, h = 0; h < sp->n; h++) {
 
-	  if (sp->assignment[h] == c) {
-	    if (sp->sp[h].idx != idx_of_last) ninc[c]++;
-	    idx_of_last = sp->sp[h].idx;
-	  }
+          if (sp->assignment[h] == c) {
+            if (sp->sp[h].idx != idx_of_last) ninc[c]++;
+            idx_of_last = sp->sp[h].idx;
+          }
     }
     /* Reject low probability clusters: */
-  
+
     if ((float) ninc[c] / (float) sp->nsamples < min_posterior) continue;
 
     /* Find the maximum extent of all seg pairs in this cluster in i,j k,m */
-    for (imin = -1, h = 0; h < sp->n; h++) { 
-	  if (sp->assignment[h] == c) 
-	  {
-	    if (imin == -1) {
-	      imin = imax = sp->sp[h].i;
-	      jmin = jmax = sp->sp[h].j;
-	      kmin = kmax = sp->sp[h].k;
-	      mmin = mmax = sp->sp[h].m;
-	    } else {
-	      imin = ESL_MIN(imin, sp->sp[h].i);  imax = ESL_MAX(imax, sp->sp[h].i);
-	      jmin = ESL_MIN(jmin, sp->sp[h].j);  jmax = ESL_MAX(jmax, sp->sp[h].j);
-	      kmin = ESL_MIN(kmin, sp->sp[h].k);  kmax = ESL_MAX(kmax, sp->sp[h].k);
-	      mmin = ESL_MIN(mmin, sp->sp[h].m);  mmax = ESL_MAX(mmax, sp->sp[h].m);
-	    }
-	  }
+    for (imin = -1, h = 0; h < sp->n; h++) {
+          if (sp->assignment[h] == c)
+          {
+            if (imin == -1) {
+              imin = imax = sp->sp[h].i;
+              jmin = jmax = sp->sp[h].j;
+              kmin = kmax = sp->sp[h].k;
+              mmin = mmax = sp->sp[h].m;
+            } else {
+              imin = ESL_MIN(imin, sp->sp[h].i);  imax = ESL_MAX(imax, sp->sp[h].i);
+              jmin = ESL_MIN(jmin, sp->sp[h].j);  jmax = ESL_MAX(jmax, sp->sp[h].j);
+              kmin = ESL_MIN(kmin, sp->sp[h].k);  kmax = ESL_MAX(kmax, sp->sp[h].k);
+              mmin = ESL_MIN(mmin, sp->sp[h].m);  mmax = ESL_MAX(mmax, sp->sp[h].m);
+            }
+          }
     }
- 
+
     /* Set up a window in which we can examine the end point distributions for i,j,k,m in turn, independently */
     cwindow_width = ESL_MAX(ESL_MAX(imax-imin+1, jmax-jmin+1),
-			                  ESL_MAX(kmax-kmin+1, mmax-mmin+1));
+                                          ESL_MAX(kmax-kmin+1, mmax-mmin+1));
     if (cwindow_width > sp->epc_alloc) {
-	    void *p;
-	    ESL_RALLOC(sp->epc, p, sizeof(int) * cwindow_width);
-	    sp->epc_alloc = cwindow_width;
+            void *p;
+            ESL_RALLOC(sp->epc, p, sizeof(int) * cwindow_width);
+            sp->epc_alloc = cwindow_width;
     }
     epc_threshold = (int) ceilf((float) ninc[c] * min_endpointp); /* round up.  freq of >= epc_threshold means we're >= min_p */
 
@@ -595,17 +595,17 @@ p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
     for (h = 0; h < sp->n; h++) if (sp->assignment[h] == c) sp->epc[sp->sp[h].m-mmin]++;
     for (best_m = mmax; best_m >= mmin; best_m--) if (sp->epc[best_m-mmin] >= epc_threshold) break;
     if (best_m < mmin) best_m = mmin + esl_vec_IArgMax(sp->epc, mmax-mmin+1);
-   
+
     /* If there's no well-defined domain (say, a long stretch of biased composition),
-	     the coords above might come out inconsistent; in this case, just reject the domain. */
+             the coords above might come out inconsistent; in this case, just reject the domain. */
     if (best_i > best_j || best_k > best_m) continue;
 
     if (sp->nsigc >= sp->nsigc_alloc) {
-	    void *p;
-	    ESL_RALLOC(sp->sigc, p, sizeof(struct p7_spcoord_s) * sp->nsigc_alloc * 2);
-	    sp->nsigc_alloc *= 2;
+            void *p;
+            ESL_RALLOC(sp->sigc, p, sizeof(struct p7_spcoord_s) * sp->nsigc_alloc * 2);
+            sp->nsigc_alloc *= 2;
     }
-    
+
     sp->sigc[sp->nsigc].i    = best_i;
     sp->sigc[sp->nsigc].j    = best_j;
     sp->sigc[sp->nsigc].k    = best_k;
@@ -620,7 +620,7 @@ p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
    */
   qsort((void *) sp->sigc, sp->nsigc, sizeof(struct p7_spcoord_s), cluster_orderer);
   free(ninc);
-	
+
   *ret_nclusters = sp->nsigc;
   return eslOK;
 
@@ -639,7 +639,7 @@ p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
  *            <p7_spensemble_Cluster()>.
  *
  * Returns:   <eslOK> on success, and the consensus coords are in <*opt_i>, <*opt_j>,
- *            <*opt_k>, and <*opt_m>; the (sampled) posterior probability of the 
+ *            <*opt_k>, and <*opt_m>; the (sampled) posterior probability of the
  *            cluster is in <*opt_p>. All of these returned values are optional;
  *            the caller can pass a <NULL> for any value it's not interested in
  *            retrieving.
@@ -672,7 +672,7 @@ p7_spensemble_Destroy(P7_SPENSEMBLE *sp)
   if (sp->epc        != NULL) free(sp->epc);
   if (sp->sigc       != NULL) free(sp->sigc);
   free(sp);
-}  
+}
 
 
 
@@ -681,7 +681,7 @@ p7_spensemble_Destroy(P7_SPENSEMBLE *sp)
  *****************************************************************/
 
 #ifdef p7SPENSEMBLE_EXAMPLE
-/* 
+/*
    gcc -g -I. -L. -I ../easel -L ../easel -Dp7SPENSEMBLE_EXAMPLE -o example p7_spensemble.c -lhmmer -leasel -lm
  */
 #include "p7_config.h"
@@ -711,7 +711,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example, test, benchmark of defining domains by posterior sampling";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -742,7 +742,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
-  
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_Open(seqfile, format, NULL, &sqfp);

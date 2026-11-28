@@ -1,11 +1,11 @@
 /* Calculations and simulations relevant to E-value calculations.
- * 
+ *
  * Contents:
- *   1. p7_Calibrate():  model calibration wrapper 
+ *   1. p7_Calibrate():  model calibration wrapper
  *   2. Determination of individual E-value parameters
  *   3. Statistics and specific experiment drivers
  *   4. Benchmark driver
- * 
+ *
  * SRE, Mon Aug  6 13:00:06 2007
  */
 #include "p7_config.h"
@@ -20,25 +20,25 @@
 #include "bath.h"
 
 /*****************************************************************
- * 1. p7_Calibrate():  model calibration wrapper 
- *****************************************************************/ 
+ * 1. p7_Calibrate():  model calibration wrapper
+ *****************************************************************/
 
 /* Function:  p7_Calibrate()
  * Synopsis:  Calibrate the E-value parameters of a model.
  * Incept:    SRE, Thu Dec 25 09:29:31 2008 [Magallon]
  *
- * Purpose:   Calibrate the E-value parameters of a model with 
+ * Purpose:   Calibrate the E-value parameters of a model with
  *            one calculation ($\lambda$) and two brief simulations
  *            (Viterbi $\mu$, Forward $\tau$).
- *            
+ *
  * Args:    hmm       - HMM to be calibrated
  *          cfg_b     - OPTCFG: ptr to optional build configuration;
  *                      if <NULL>, use default parameters.
  *          byp_rng   - BYPASS optimization: pass ptr to <ESL_RANDOMNESS> generator
- *                      if already known; 
+ *                      if already known;
  *                      <*byp_rng == NULL> if <rng> return is desired;
  *                      pass <NULL> to use and discard internal default.
- *          byp_bg    - BYPASS optimization: pass ptr to <P7_BG> if already known; 
+ *          byp_bg    - BYPASS optimization: pass ptr to <P7_BG> if already known;
  *                      <*byp_bg == NULL> if <bg> return is desired;
  *                      pass <NULL> to use and discard internal default.
  *          byp_gm    - BYPASS optimization: pass ptr to <gm> profile if already known;
@@ -46,13 +46,13 @@
  *                      pass <NULL> to use and discard internal default.
  *          byp_om    - BYPASS optimization: pass ptr to <om> profile if already known;
  *                      pass <*byp_om == NULL> if <om> return desired;
- *                      pass <NULL> to use and discard internal default.          
+ *                      pass <NULL> to use and discard internal default.
  *          byp_om_fs3 - BYPASS optimization: pass ptr to <om_fs3> profile if already known;
  *                      pass <*byp_om_fs3 == NULL> if <om_fs3> return desired;
  *                      pass <NULL> to use and discard internal default.
  *          byp_om_fs5 - BYPASS optimization: pass ptr to <om_fs5> profile if already known;
  *                      pass <*byp_om_fs5 == NULL> if <om_fs5> return desired;
- *                      pass <NULL> to use and discard internal default. 
+ *                      pass <NULL> to use and discard internal default.
  *
  * Returns:   <eslOK> on success.
  *
@@ -64,11 +64,11 @@
 int
 p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_FS_OPROFILE **byp_om_fs3,  P7_FS_OPROFILE **byp_om_fs5)
 {
-  P7_BG          *bg     = (esl_byp_IsProvided(byp_bg)  ? *byp_bg      : NULL); 
-  P7_PROFILE     *gm     = (esl_byp_IsProvided(byp_gm)  ? *byp_gm      : NULL); 
-  P7_OPROFILE    *om     = (esl_byp_IsProvided(byp_om)  ? *byp_om      : NULL); 
+  P7_BG          *bg     = (esl_byp_IsProvided(byp_bg)  ? *byp_bg      : NULL);
+  P7_PROFILE     *gm     = (esl_byp_IsProvided(byp_gm)  ? *byp_gm      : NULL);
+  P7_OPROFILE    *om     = (esl_byp_IsProvided(byp_om)  ? *byp_om      : NULL);
   P7_FS_OPROFILE *om_fs5 = (esl_byp_IsProvided(byp_om)  ? *byp_om_fs5  : NULL);
-  P7_FS_OPROFILE *om_fs3 = (esl_byp_IsProvided(byp_om)  ? *byp_om_fs3  : NULL); 
+  P7_FS_OPROFILE *om_fs3 = (esl_byp_IsProvided(byp_om)  ? *byp_om_fs3  : NULL);
   ESL_RANDOMNESS *r      = (esl_byp_IsProvided(byp_rng) ? *byp_rng     : NULL);
   P7_FS_PROFILE  *gm_fs5 = NULL;
   P7_FS_PROFILE  *gm_fs3 = NULL;
@@ -88,7 +88,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   int             status;
 
   /* Configure any objects we need
-   * that weren't already passed to us as a bypass optimization 
+   * that weren't already passed to us as a bypass optimization
    */
   if (r  == NULL) {
     if ((r = esl_randomness_CreateFast(42)) == NULL) ESL_XFAIL(eslEMEM, errbuf, "failed to create RNG");
@@ -114,7 +114,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
     if ((om     = p7_oprofile_Create(hmm->M, hmm->abc)) == NULL) ESL_XFAIL(eslEMEM, errbuf, "failed to create optimized profile");
     if ((status = p7_oprofile_Convert(gm, om))         != eslOK) ESL_XFAIL(status,  errbuf, "failed to convert to optimized profile");
   }
- 
+
   /* The calibration steps themselves */
   if ((status = p7_Lambda(hmm, bg, &lambda))                             != eslOK) ESL_XFAIL(status,  errbuf, "failed to determine lambda");
   //lambda is always computed: cheap, and the frameshift fits need it
@@ -136,7 +136,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
       if  ( (gm_fs5  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_5CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
       if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
       if  ( (status  = p7_fs_oprofile_Convert(gm_fs5, om_fs5))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
-    }  
+    }
     if(om_fs3 == NULL) {
       if  ( (om_fs3  = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
       if  ( (gm_fs3  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_3CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
@@ -146,7 +146,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
     if ((status = p7_fs_Tau_3codons (r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &tau_fs3)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
     if ((status = p7_fs_Tau_5codons (r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &tau_fs5)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
   }
- 
+
 
   /* Store results */
   //without calibration, evparam stays unset and p7H_STATS clear, so no STATS lines are written
@@ -160,7 +160,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   }
   hmm->evparam[p7_FTAUFS3]  = (cfg_b != NULL && cfg_b->fs) ? tau_fs3 : p7_EVPARAM_UNSET;
   hmm->evparam[p7_FTAUFS5]  = (cfg_b != NULL && cfg_b->fs) ? tau_fs5 : p7_EVPARAM_UNSET;
-  
+
   if (do_cal) hmm->flags  |= p7H_STATS;
 
   if (gm != NULL && do_cal) {
@@ -179,13 +179,13 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   if (byp_om_fs5 != NULL) *byp_om_fs5 = om_fs5; else p7_fs_oprofile_Destroy(om_fs5); /* bypass convention: no-op if om_fs5 was provided. */
   if (byp_om_fs3 != NULL) *byp_om_fs3 = om_fs3; else p7_fs_oprofile_Destroy(om_fs3); /* bypass convention: no-op if om_fs3 was provided. */
 
-  
+
   p7_profile_fs_Destroy(gm_fs5);
   p7_profile_fs_Destroy(gm_fs3);
   esl_alphabet_Destroy(abcDNA);
   esl_gencode_Destroy(gcode);
   p7_codontable_Destroy(ct);
-  
+
   return eslOK;
 
  ERROR:
@@ -193,7 +193,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   if (! esl_byp_IsProvided(byp_bg))    p7_bg_Destroy(bg);
   if (! esl_byp_IsProvided(byp_gm))    p7_profile_Destroy(gm);
   if (! esl_byp_IsProvided(byp_om))    p7_oprofile_Destroy(om);
-  if (! esl_byp_IsProvided(byp_om_fs5)) p7_fs_oprofile_Destroy(om_fs5); 
+  if (! esl_byp_IsProvided(byp_om_fs5)) p7_fs_oprofile_Destroy(om_fs5);
   if (! esl_byp_IsProvided(byp_om_fs3)) p7_fs_oprofile_Destroy(om_fs3);
 
   p7_profile_fs_Destroy(gm_fs5);
@@ -212,7 +212,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
 
 /*****************************************************************
  * 2. Determination of individual E-value parameters
- *****************************************************************/ 
+ *****************************************************************/
 
 /* Function:  p7_Lambda()
  * Synopsis:  Determines length-corrected local lambda parameter.
@@ -222,14 +222,14 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
  *            use for model <hmm>. This will be applied both to
  *            Viterbi Gumbel distributions and Forward exponential
  *            tails.
- *            
+ *
  *            The 'true' $\lambda$ is always $\log 2 = 0.693$. The effective
  *            lambda is corrected for edge effect, using the equation
- *             
+ *
  *             \[
  *                \hat{\lambda} = \lambda + \frac{1.44}{MH}
  *             \]
- *             
+ *
  *            where $M$ is the model length and $H$ is the model
  *            relative entropy. The model relative entropy is
  *            approximated by the average relative entropy of match
@@ -238,7 +238,7 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
  *            correction is based largely on \citep{Altschul01},
  *            except for the fudge factor, which we don't understand
  *            and can't theoretically justify.
- *            
+ *
  * Args:      hmm        : model to calculate corrected lambda for
  *            bg         : null model (source of background frequencies)
  *            ret_lambda : RETURN: edge-corrected lambda
@@ -251,7 +251,7 @@ int
 p7_Lambda(P7_HMM *hmm, P7_BG *bg, double *ret_lambda)
 {
   double H = p7_MeanMatchRelativeEntropy(hmm, bg);
-  
+
   *ret_lambda = eslCONST_LOG2 + 1.44 / ((double) hmm->M * H);
   return eslOK;
 }
@@ -269,24 +269,24 @@ p7_Lambda(P7_HMM *hmm, P7_BG *bg, double *ret_lambda)
  *            the random number generator <r>; scores them with <gm>
  *            and <bg> with the MSV algorithm; and fits the
  *            resulting distribution to a Gumbel of assumed <lambda>.
- *            
+ *
  *            Typical default choices are L=100, N=200, which gives
  *            $\hat{\mu}$ estimates with precision (standard
  *            deviation) of $\pm$ 0.1 bits, corresponding to an error
  *            of $\pm$ 8\% in E-value estimates. [J1/135]. (Default L
  *            was later increased to 200 to improve length dependence
  *            slightly.)
- *            
+ *
  *            This function changes the length configuration of both
  *            <om> and <bg>. The caller must remember to reconfigure
  *            both of their length models appropriately for any
  *            subsequent alignments.
- *            
+ *
  * Args:      r       :  source of random numbers
  *            om      :  score profile (length config is changed upon return!)
  *            bg      :  null model    (length config is changed upon return!)
  *            L       :  length of sequences to simulate
- *            N	      :  number of sequences to simulate		
+ *            N       :  number of sequences to simulate
  *            lambda  :  known Gumbel lambda parameter
  *            ret_mmu :  RETURN: ML estimate of location param mu
  *
@@ -294,7 +294,7 @@ p7_Lambda(P7_HMM *hmm, P7_BG *bg, double *ret_lambda)
  *            of $\mu$.
  *
  * Throws:    (no abnormal error conditions)
- * 
+ *
  * Note:      The FitCompleteLoc() function is simple, and it's tempting
  *            to inline it here and save the <xv> working memory. However,
  *            the FitCompleteLoc() function is vulnerable
@@ -322,9 +322,9 @@ p7_MSVMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lam
   for (i = 0; i < N; i++)
     {
       if ((status = esl_rsq_xfIID(r, bg->f, om->abc->K, L, dsq)) != eslOK) goto ERROR;
-      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;   
+      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;
 
-      status = p7_MSVFilter(dsq, L, om, ox, &sc); 
+      status = p7_MSVFilter(dsq, L, om, ox, &sc);
       if (status == eslERANGE) { sc = maxsc; status = eslOK; }
       if (status != eslOK)     goto ERROR;
 
@@ -351,17 +351,17 @@ p7_MSVMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lam
  * Incept:    SRE, Tue May 19 10:26:19 2009 [Janelia]
  *
  * Purpose:   Identical to p7_MSVMu(), above, except that it fits
- *            Viterbi scores instead of MSV scores. 
+ *            Viterbi scores instead of MSV scores.
  *
  *            The difference between the two mus is small, but can be
  *            up to ~1 bit or so for large, low-info models [J4/126] so
- *            decided to calibrate the two mus separately [J5/8]. 
- *            
+ *            decided to calibrate the two mus separately [J5/8].
+ *
  * Args:      r       :  source of random numbers
  *            om      :  score profile (length config is changed upon return!)
  *            bg      :  null model    (length config is changed upon return!)
  *            L       :  length of sequences to simulate
- *            N	      :  number of sequences to simulate		
+ *            N       :  number of sequences to simulate
  *            lambda  :  known Gumbel lambda parameter
  *            ret_vmu :  RETURN: ML estimate of location param mu
  *
@@ -391,9 +391,9 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
   for (i = 0; i < N; i++)
     {
       if ((status = esl_rsq_xfIID(r, bg->f, om->abc->K, L, dsq)) != eslOK) goto ERROR;
-      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;   
+      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;
 
-      status = p7_ViterbiFilter(dsq, L, om, ox, &sc); 
+      status = p7_ViterbiFilter(dsq, L, om, ox, &sc);
       if (status == eslERANGE) { sc = maxsc; status = eslOK; }
       if (status != eslOK)     goto ERROR;
 
@@ -420,13 +420,13 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
  * Incept:    SRE, Tue May 19 10:26:19 2009 [Janelia]
  *
  * Purpose:   Identical to p7_ViterbiMu(), above, except that it fits
- *            frameshift Viterbi scores. 
+ *            frameshift Viterbi scores.
  *
  * Args:      r       :  source of random numbers
  *            om      :  score profile (length config is changed upon return!)
  *            bg      :  null model    (length config is changed upon return!)
  *            L       :  length of sequences to simulate
- *            N	      :  number of sequences to simulate		
+ *            N       :  number of sequences to simulate
  *            lambda  :  known Gumbel lambda parameter
  *            ret_vmu :  RETURN: ML estimate of location param mu
  *
@@ -456,9 +456,9 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
 //  for (i = 0; i < N; i++)
 //    {
 //      if ((status = esl_rsq_xfIID(r, bg->f, om->abc->K, L, dsq)) != eslOK) goto ERROR;
-//      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;   
+//      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;
 //
-//      status = p7_ViterbiFilter(dsq, L, om, ox, &sc); 
+//      status = p7_ViterbiFilter(dsq, L, om, ox, &sc);
 //      if (status == eslERANGE) { sc = maxsc; status = eslOK; }
 //      if (status != eslOK)     goto ERROR;
 //
@@ -493,23 +493,23 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
  *            tail per se; but it's only an accurate fit in the tail
  *            of the Forward score distribution, from about $P=0.001$
  *            or so.
- *            
+ *
  *            The determination of <tau> is done by a brief simulation
  *            in which we fit a Gumbel distribution to a small number
  *            of Forward scores of random sequences, and use that to
  *            predict the location of the tail at probability <tailp>.
- *            
+ *
  *            The Gumbel is of course inaccurate, but we can use it
  *            here solely as an empirical distribution to determine
  *            the location of a reasonable <tau> more accurately on a
  *            smaller number of samples than we could do with raw
- *            order statistics. 
- *            
+ *            order statistics.
+ *
  *            Typical choices are L=100, N=200, tailp=0.04, which
  *            typically yield estimates $\hat{\mu}$ with a precision
  *            (standard deviation) of $\pm$ 0.2 bits, corresponding to
  *            a $\pm$ 15\% error in E-values. See [J1/135].
- *            
+ *
  *            The use of Gumbel fitting to a small number of $N$
  *            samples and the extrapolation of $\hat{\mu}$ from the
  *            estimated location of the 0.04 tail mass are both
@@ -520,12 +520,12 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
  *            introduced by the use of a higher tail probability than
  *            the regime in which the exponential tail is a valid
  *            approximation. See [J1/135] for discussion.
- *            
+ *
  *            This function changes the length configuration of both
  *            <om> and <bg>. The caller must remember to reconfigure
  *            both of their length models appropriately for any
  *            subsequent alignments.
- *            
+ *
  * Args:      r      : source of randomness
  *            om     : configured profile to sample sequences from
  *            bg     : null model (for background residue frequencies)
@@ -546,7 +546,7 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
   P7_OMX  *ox      = p7_omx_Create(om->M, 0, L);     /* DP matrix: for ForwardParser,  L rows */
   ESL_DSQ *dsq     = NULL;
   double  *xv      = NULL;
-  float    fsc, nullsc;		                  
+  float    fsc, nullsc;
   double   gmu, glam;
   int      status;
   int      i;
@@ -562,7 +562,7 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
     {
       if ((status = esl_rsq_xfIID(r, bg->f, om->abc->K, L, dsq)) != eslOK) goto ERROR;
       if ((status = p7_ForwardParser(dsq, L, om, ox, &fsc))      != eslOK) goto ERROR;
-      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;   
+      if ((status = p7_bg_NullOne(bg, dsq, L, &nullsc))          != eslOK) goto ERROR;
       xv[i] = (fsc - nullsc) / eslCONST_LOG2;
     }
   if ((status = esl_gumbel_FitComplete(xv, N, &gmu, &glam)) != eslOK) goto ERROR;
@@ -573,7 +573,7 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
    * instead of tailp.
    */
   *ret_tau =  esl_gumbel_invcdf(1.0-tailp, gmu, glam) + (log(tailp) / lambda);
-  
+
   free(xv);
   free(dsq);
   p7_omx_Destroy(ox);
@@ -589,13 +589,13 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
 
 
 /* Function:  p7_fs_Tau_3codons()
- * Synopsis:  Determine tau for frameshift-aware Forward with 3 possible 
+ * Synopsis:  Determine tau for frameshift-aware Forward with 3 possible
  *            codon lengths by brief simulation.
  *
  * Purpose:   Determine the <tau> parameter for an exponential tail fit
- *            to the frameshift-aware Forward score distribution for 
- *            model <gm_fs3>, on random sequences with the composition 
- *            of the background model <bg>.             
+ *            to the frameshift-aware Forward score distribution for
+ *            model <gm_fs3>, on random sequences with the composition
+ *            of the background model <bg>.
  *
  * Args:      r      : source of randomness
  *            om_fs3 : configured profile to sample sequences from
@@ -640,22 +640,22 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
   for (i = 0; i < N; i++)
     {
       if ((status = esl_rsq_xfIID(r, bg->f, om_fs3->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
-      dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;            
-     
+      dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;
+
       /* reverse translate amino acid sequence into dna sequence. */
       j = 1;
-	  for(a = 1; a <= L; a++) {
+          for(a = 1; a <= L; a++) {
         p7_codontable_GetCodon(ct, r, amino_dsq[a], dna_dsq+j);
-		j+=3;
-	  } 
-     
+                j+=3;
+          }
+
      if ((status = p7_ForwardParser_Frameshift_3Codons(dna_dsq, L*3, om_fs3, ox, ov3, &fsc)) == eslERANGE) { i--; continue; }
      if (status != eslOK) goto ERROR;
-     
-     if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;   
+
+     if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;
       xv[i] = (fsc - nullsc) / eslCONST_LOG2;
     }
-  if ((status = esl_gumbel_FitComplete(xv, N, &gmu, &glam)) != eslOK) goto ERROR; 
+  if ((status = esl_gumbel_FitComplete(xv, N, &gmu, &glam)) != eslOK) goto ERROR;
 
   /* Explanation of the eqn below: first find the x at which the Gumbel tail
    * mass is predicted to be equal to tailp. Then back up from that x
@@ -663,7 +663,7 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
    * instead of tailp.
    */
   *ret_tau =  esl_gumbel_invcdf(1.0-tailp, gmu, glam) + (log(tailp) / lambda);
-	
+
   free(xv);
   free(amino_dsq);
   free(dna_dsq);
@@ -685,13 +685,13 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
 
 
 /* Function:  p7_fs_Tau_5codons()
- * Synopsis:  Determine tau for frameshift-aware Forward with 5 possible 
+ * Synopsis:  Determine tau for frameshift-aware Forward with 5 possible
  *            codon lengths by brief simulation.
  *
  * Purpose:   Determine the <tau> parameter for an exponential tail fit
- *            to the frameshift-aware Forward score distribution for 
- *            model <gm_fs5>, on random sequences with the composition 
- *            of the background model <bg>.             
+ *            to the frameshift-aware Forward score distribution for
+ *            model <gm_fs5>, on random sequences with the composition
+ *            of the background model <bg>.
  *
  * Args:      r      : source of randomness
  *            om_fs5  : configured profile to sample sequences from
@@ -735,8 +735,8 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
   for (i = 0; i < N; i++)
     {
       if ((status = esl_rsq_xfIID(r, bg->f, om_fs5->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
-      dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;            
-     
+      dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;
+
       /* reverse translate amino acid sequence into dna sequence */
       j = 1;
       for(a = 1; a <= L; a++) {
@@ -746,11 +746,11 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
 
       if ((status = p7_ForwardParser_Frameshift_5Codons(dna_dsq, L*3, om_fs5, ox, ov5, &fsc)) == eslERANGE) { i--; continue; }
       if (status != eslOK) goto ERROR;
-       
-      if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;   
+
+      if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;
       xv[i] = (fsc - nullsc) / eslCONST_LOG2;
     }
-  if ((status = esl_gumbel_FitComplete(xv, N, &gmu, &glam)) != eslOK) goto ERROR; 
+  if ((status = esl_gumbel_FitComplete(xv, N, &gmu, &glam)) != eslOK) goto ERROR;
 
   /* Explanation of the eqn below: first find the x at which the Gumbel tail
    * mass is predicted to be equal to tailp. Then back up from that x
@@ -791,7 +791,7 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
 /* gcc -o evalues_stats -g -O2 -msse2 -I. -L. -I../easel -L../easel -Dp7EVALUES_STATS evalues.c -lhmmer -leasel -lm
  * ./evalues_stats <hmmfile>
  */
-/* The J1/135 experiment determining precision of mu, tau estimates can be done with this driver by setting Z=1000 or so. 
+/* The J1/135 experiment determining precision of mu, tau estimates can be done with this driver by setting Z=1000 or so.
  * There used to be a separate script, tagged p7EXP_J1_135, to specifically run that experiment.
  */
 #include "p7_config.h"
@@ -809,13 +809,13 @@ static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp   help                                       docgroup*/
   { "-h",         eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL,  "show brief help on version and usage",                       0 },
   { "-s",         eslARG_INT,      "0", NULL, NULL,  NULL,  NULL, NULL,  "set random number generator seed to <n>",                    0 },
-  { "--EmL",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for MSV Gumbel mu fit",                  0 },   
-  { "--EmN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for MSV Gumbel mu fit",                  0 },   
-  { "--EvL",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for Viterbi Gumbel mu fit",              0 },   
-  { "--EvN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for Viterbi Gumbel mu fit",              0 },   
-  { "--EfL",      eslARG_INT,    "100", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for Forward exp tail tau fit",           0 },   
-  { "--EfN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for Forward exp tail tau fit",           0 },   
-  { "--Eft",      eslARG_REAL,  "0.04", NULL,"0<x<1",NULL,  NULL, NULL,  "tail mass for Forward exponential tail tau fit",             0 },   
+  { "--EmL",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for MSV Gumbel mu fit",                  0 },
+  { "--EmN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for MSV Gumbel mu fit",                  0 },
+  { "--EvL",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for Viterbi Gumbel mu fit",              0 },
+  { "--EvN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for Viterbi Gumbel mu fit",              0 },
+  { "--EfL",      eslARG_INT,    "100", NULL,"n>0",  NULL,  NULL, NULL,  "length of sequences for Forward exp tail tau fit",           0 },
+  { "--EfN",      eslARG_INT,    "200", NULL,"n>0",  NULL,  NULL, NULL,  "number of sequences for Forward exp tail tau fit",           0 },
+  { "--Eft",      eslARG_REAL,  "0.04", NULL,"0<x<1",NULL,  NULL, NULL,  "tail mass for Forward exponential tail tau fit",             0 },
   { "-Z",         eslARG_INT,      "1", NULL, NULL,  NULL,  NULL, NULL,  "set number of iterations per model to <n>",                  0 },
   { "--lambda",   eslARG_REAL,    NULL, NULL, NULL,  NULL,  NULL, NULL,  "set lambda param to <x>",                                    0 },
   { "--msvonly",  eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL,BMARKS, "only run MSV mu calibration (for benchmarking)",             0 },
@@ -828,7 +828,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "collect test statistics for E-value calculations";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -878,9 +878,9 @@ main(int argc, char **argv)
     abcDNA = esl_alphabet_Create(eslDNA);
     gcode = esl_gencode_Create(abcDNA, )
 
-  } 
+  }
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
-  while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslEOF) 
+  while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslEOF)
     {
 
       if (bg == NULL) bg = p7_bg_Create(abc);
@@ -893,7 +893,7 @@ main(int argc, char **argv)
         if(abcDNA == NULL) abcDNA = esl_alphabet_Create(eslDNA);
         if(gcode  == NULL) gcode  = esl_gencode_Create(abcDNA, abc);
         if(ct     == NULL) ct     = p7_codontable_Create(gcode);
- 
+
         om_fs5 = p7_fs_oprofile_Create(hmm->M, abc, p7P_5CODONS);
         gm_fs5 = p7_profile_fs_Create(hmm->M, abc, p7P_5CODONS);
         p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, EfL, p7_LOCAL);
@@ -902,27 +902,27 @@ main(int argc, char **argv)
         om_fs3 = p7_fs_oprofile_Create(hmm->M, abc, p7P_3CODONS);
         gm_fs3 = p7_profile_fs_Create(hmm->M, abc, p7P_3CODONS);
         p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, EfL, p7_LOCAL);
-        p7_fs_oprofile_Convert(gm_fs3, om_fs3); 
+        p7_fs_oprofile_Convert(gm_fs3, om_fs3);
       }
-      
-      if (esl_opt_IsOn(go, "--lambda"))	lambda = esl_opt_GetReal(go, "--lambda"); 
-      else p7_Lambda(hmm, bg, &lambda);	  
+
+      if (esl_opt_IsOn(go, "--lambda")) lambda = esl_opt_GetReal(go, "--lambda");
+      else p7_Lambda(hmm, bg, &lambda);
 
       for (iteration = 0; iteration < Z; iteration++)
-	{
-	  if (do_msv)  p7_MSVMu     (r, om, bg, EmL, EmN, lambda,       &mmu);
-	  if (do_vit)  p7_ViterbiMu (r, om, bg, EvL, EvN, lambda,       &vmu);
-	  if (do_fwd)  p7_Tau       (r, om, bg, EfL, EfN, lambda, Eft,  &ftau);
+        {
+          if (do_msv)  p7_MSVMu     (r, om, bg, EmL, EmN, lambda,       &mmu);
+          if (do_vit)  p7_ViterbiMu (r, om, bg, EvL, EvN, lambda,       &vmu);
+          if (do_fwd)  p7_Tau       (r, om, bg, EfL, EfN, lambda, Eft,  &ftau);
       if(abc->type == eslAMINO) {
-        if (do_fwd3) p7_fs_Tau_3codons(r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &ftau3) 
+        if (do_fwd3) p7_fs_Tau_3codons(r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &ftau3)
         if (do_fwd5) p7_fs_Tau_5codons(r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &ftau5)
       }
-	  printf("%s %.4f %.4f %.4f %.4f", hmm->name, lambda, mmu, vmu, ftau);
+          printf("%s %.4f %.4f %.4f %.4f", hmm->name, lambda, mmu, vmu, ftau);
       if (abc->type == eslAMINO)  printf(" %.4f %.4f\n", ftau3, ftau5);
       else                        printf("\n");
-	}
+        }
 
-      p7_hmm_Destroy(hmm);      
+      p7_hmm_Destroy(hmm);
       p7_profile_Destroy(gm);
       p7_oprofile_Destroy(om);
       p7_fs_oprofile_Destroy(om_fs5);
@@ -957,7 +957,7 @@ main(int argc, char **argv)
  *
  *   ./evalues-benchmark <hmmfile>
  *
- *  -malign-double is needed for gcc if the rest of HMMER was compiled w/ -malign-double 
+ *  -malign-double is needed for gcc if the rest of HMMER was compiled w/ -malign-double
  *  (i.e., our default gcc optimization)
  *
  *  27 Dec 08 on wanderoo: 24 msec per RRM_1 calibration; 37 msec for Caudal_act
@@ -981,7 +981,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for E-value calibration";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);

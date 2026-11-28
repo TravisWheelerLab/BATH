@@ -15,9 +15,9 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <math.h>		/* roundf() */
+#include <math.h>               /* roundf() */
 
-#include <arm_neon.h>		/* NEON */
+#include <arm_neon.h>           /* NEON */
 
 #include "easel.h"
 #include "esl_random.h"

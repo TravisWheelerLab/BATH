@@ -88,7 +88,7 @@ p7_StochasticTraceChk_Dispatcher(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *d
 #include "esl_vectorops.h"
 #include <string.h>
 
-/* tests: 
+/* tests:
  *   1. each sampled trace must validate.
  *   2. each trace must be <= viterbi trace score
  *   3. in a large # of traces, one is "equal" to the viterbi trace score.
@@ -120,18 +120,18 @@ utest_stotrace(ESL_GETOPTS *go, ESL_RANDOMNESS *rng, ESL_ALPHABET *abc, P7_PROFI
     {
       if (p7_StochasticTrace(rng, dsq, L, om, ox, tr) != eslOK) esl_fatal("stochastic trace failed");
       if (p7_trace_Validate(tr, abc, dsq, errbuf)     != eslOK) esl_fatal("trace invalid:\n%s", errbuf);
-      if (p7_trace_Score(tr, dsq, gm, &sc)            != eslOK) esl_fatal("trace scoring failed"); 
+      if (p7_trace_Score(tr, dsq, gm, &sc)            != eslOK) esl_fatal("trace scoring failed");
 
       maxsc = ESL_MAX(sc, maxsc);
-      if (sc > vsc + 0.001){	/* need a little tolerance of floating point math here  */
-	//p7_trace_Dump(stdout, vtr, gm, dsq);
-	//p7_trace_Dump(stdout, tr,  gm, dsq);
-	esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
+      if (sc > vsc + 0.001){    /* need a little tolerance of floating point math here  */
+        //p7_trace_Dump(stdout, vtr, gm, dsq);
+        //p7_trace_Dump(stdout, tr,  gm, dsq);
+        esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
       }
       p7_trace_Reuse(tr);
     }
   if (esl_FCompare_old(maxsc, vsc, 0.1) != eslOK) esl_fatal("stochastic trace failed to sample the Viterbi path");
-  
+
   p7_trace_Destroy(tr);
   p7_trace_Destroy(vtr);
   p7_omx_Destroy(ox);
@@ -254,7 +254,7 @@ utest_stotrace_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L
 
 
 /*****************************************************************
- * 5. Test driver 
+ * 5. Test driver
  *****************************************************************/
 #ifdef p7STOTRACE_TESTDRIVE
 /* gcc -std=gnu99 -msse2 -g -Wall -o stotrace_utest -Dp7STOTRACE_TESTDRIVE -I.. -L.. -I../../easel -L../../easel stotrace.c -lhmmer -leasel -lm
@@ -318,7 +318,7 @@ main(int argc, char **argv)
 #ifdef eslENABLE_SSE
   utest_stotrace_chk(r, abc, bg, 45, 200, 15, TRUE);
 #endif
-   
+
   esl_sq_Destroy(sq);
   free(dsq);
   p7_oprofile_Destroy(om);
@@ -338,10 +338,10 @@ main(int argc, char **argv)
  * 6. Example.
  *****************************************************************/
 #ifdef p7STOTRACE_EXAMPLE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o stotrace_example -I.. -L.. -I../../easel -L../../easel -Dp7STOTRACE_EXAMPLE stotrace.c -lhmmer -leasel -lm
    ./stotrace_example <hmmfile> <seqfile>
- */ 
+ */
 
 #include "p7_config.h"
 
@@ -367,7 +367,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of stochastic backtrace (SSE version)";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -410,13 +410,13 @@ main(int argc, char **argv)
   gm = p7_profile_Create(hmm->M, abc);   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL);
   om = p7_oprofile_Create(gm->M, abc);   p7_oprofile_Convert(gm, om);
 
-  if (esl_opt_GetBoolean(go, "-p")) p7_oprofile_Dump(stdout, om);  
+  if (esl_opt_GetBoolean(go, "-p")) p7_oprofile_Dump(stdout, om);
 
   fwd = p7_omx_Create(gm->M, sq->n, sq->n);
   gx  = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
   tr  = p7_trace_Create();
 
-  if (esl_opt_GetBoolean(go, "-m") == TRUE) p7_omx_SetDumpMode(stdout, fwd, TRUE); 
+  if (esl_opt_GetBoolean(go, "-m") == TRUE) p7_omx_SetDumpMode(stdout, fwd, TRUE);
   p7_GViterbi(sq->dsq, sq->n, gm, gx,  &vsc);
   p7_Forward (sq->dsq, sq->n, om, fwd, &fsc);
 
@@ -424,7 +424,7 @@ main(int argc, char **argv)
     {
       p7_StochasticTrace(rng, sq->dsq, sq->n, om, fwd, tr);
       p7_trace_Score(tr, sq->dsq, gm, &tsc);
-  
+
       if (esl_opt_GetBoolean(go, "-t") == TRUE) p7_trace_Dump(stdout, tr, gm, sq->dsq);
       if (p7_trace_Validate(tr, abc, sq->dsq, errbuf) != eslOK)  p7_Die("trace %d fails validation:\n%s\n", i, errbuf);
 

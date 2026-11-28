@@ -1,5 +1,5 @@
 /* "null2" model: biased composition correction
- * 
+ *
  * Contents:
  *   1. Null2 estimation algorithms.
  *   2. Benchmark driver.
@@ -10,7 +10,7 @@
  * See p7_domaindef.c -- null2 correction of per-seq and per-domain
  * scores is embedded within p7_domaindef's logic; we split it out
  * to a separate file because it's so important.
- * 
+ *
  * SRE, Thu Feb 28 09:51:27 2008 [Janelia]
  */
 #include "p7_config.h"
@@ -39,17 +39,17 @@
  *            <gm>.  Return the null2 odds emission probabilities
  *            $\frac{f'{x}}{f{x}}$ in <null2>, which caller
  *            provides as space for at least <alphabet->Kp> residues.
- *            
+ *
  *            The expectation method is applied to envelopes in
  *            simple, well resolved regions (regions containing just a
  *            single envelope, where no stochastic traceback
  *            clustering was required).
- *            
+ *
  *            Make sure that the posterior probability matrix <pp> has
  *            been calculated by the caller for only the envelope; thus
  *            its rows are numbered <1..Ld>, for envelope <ienv..jenv>
  *            of length <Ld=jenv-ienv+1>.
- *            
+ *
  * Args:      gm    - profile, in any mode, target length model set to <L>
  *            pp    - posterior prob matrix, for <gm> against domain envelope <dsq+i-1> (offset)
  *            null2 - RETURN: null2 odds ratios per residue; <0..Kp-1>; caller allocated space
@@ -66,18 +66,18 @@ p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null2)
 {
   int      M      = gm->M;
   int      Ld     = pp->L;
-  int      i;			/* over offset envelope dsq positions 1..Ld  */
+  int      i;                   /* over offset envelope dsq positions 1..Ld  */
 
   /* Calculate expected # of times that each emitting state was used
    * in generating the Ld residues in this domain.
    * The 0 row in <wrk> is used to hold these numbers.
    */
-  esl_vec_FCopy(pp->dp[1],            (M+1)*p7G_NSCELLS, pp->dp[0]); 
-  esl_vec_FCopy(pp->xmx+p7G_NXCELLS,  p7G_NXCELLS,       pp->xmx);   
+  esl_vec_FCopy(pp->dp[1],            (M+1)*p7G_NSCELLS, pp->dp[0]);
+  esl_vec_FCopy(pp->xmx+p7G_NXCELLS,  p7G_NXCELLS,       pp->xmx);
   for (i = 2; i <= Ld; i++)
     {
       esl_vec_FAdd(pp->dp[0], pp->dp[i],             (M+1)*p7G_NSCELLS);
-      esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS, p7G_NXCELLS); 
+      esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS, p7G_NXCELLS);
     }
   return p7_GNull2_FromCounts(gm, pp->dp[0], pp->xmx, Ld, null2);
 }
@@ -101,17 +101,17 @@ p7_GNull2_FromCounts(const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, floa
 {
   int      M      = gm->M;
   float    xfactor;
-  int      x;			/* over symbols 0..K-1                       */
-  int      k;			/* over model M states 1..M, I states 1..M-1 */
+  int      x;                   /* over symbols 0..K-1                       */
+  int      k;                   /* over model M states 1..M, I states 1..M-1 */
 
   /* Convert those expected #'s to log frequencies; these we'll use as
    * the log posterior weights.
    */
   esl_vec_FLog(cnt,  (M+1)*p7G_NSCELLS);
-  esl_vec_FLog(cntx, p7G_NXCELLS);  
+  esl_vec_FLog(cntx, p7G_NXCELLS);
 
   esl_vec_FIncrement(cnt,  (M+1)*p7G_NSCELLS, -log((float)Ld));
-  esl_vec_FIncrement(cntx, p7G_NXCELLS,       -log((float)Ld)); 
+  esl_vec_FIncrement(cntx, p7G_NXCELLS,       -log((float)Ld));
 
   /* Calculate null2's log odds emission probabilities, by taking
    * posterior weighted sum over all emission vectors used in paths
@@ -123,12 +123,12 @@ p7_GNull2_FromCounts(const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, floa
   xfactor = p7_FLogsum(xfactor, cntx[p7G_J]);
   esl_vec_FSet(null2, gm->abc->K, -eslINFINITY);
   for (x = 0; x < gm->abc->K; x++)
-    { 
+    {
       for (k = 1; k < M; k++)
-	{
-	  null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_M] + p7P_MSC(gm, k, x));
-	  null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_I] + p7P_ISC(gm, k, x));
-	}
+        {
+          null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_M] + p7P_MSC(gm, k, x));
+          null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS + p7G_I] + p7P_ISC(gm, k, x));
+        }
       null2[x] = p7_FLogsum(null2[x], cnt[M*p7G_NSCELLS + p7G_M] + p7P_MSC(gm, k, x));
       null2[x] = p7_FLogsum(null2[x], xfactor);
     }
@@ -142,8 +142,8 @@ p7_GNull2_FromCounts(const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, floa
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
   esl_abc_FAvgScVec(gm->abc, null2); /* does not set gap, nonres, missing  */
   null2[gm->abc->K]    = 1.0;        /* gap character    */
-  null2[gm->abc->Kp-2] = 1.0;	     /* nonresidue "*"   */
-  null2[gm->abc->Kp-1] = 1.0;	     /* missing data "~" */
+  null2[gm->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[gm->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }
@@ -182,7 +182,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for posterior residue null2, generic version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -210,17 +210,17 @@ main(int argc, char **argv)
 
   bg = p7_bg_Create(abc);                 p7_bg_SetLength(bg, L);
   gm = p7_profile_Create(hmm->M, abc);    p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL);
-  gx1 = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);  
+  gx1 = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);
   gx2 = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);
 
   esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
   p7_GForward (dsq, L, gm, gx1, &fsc);
   p7_GBackward(dsq, L, gm, gx2, &bsc);
-  p7_GDecoding(gm, gx1, gx2, gx2);   
+  p7_GDecoding(gm, gx1, gx2, gx2);
 
   esl_stopwatch_Start(w);
-  for (i = 0; i < N; i++) 
-    p7_GNull2_ByExpectation(gm, gx2, null2);   
+  for (i = 0; i < N; i++)
+    p7_GNull2_ByExpectation(gm, gx2, null2);
   esl_stopwatch_Stop(w);
 
   Mcs  = (double) N * (double) L * (double) gm->M * 1e-6 / w->user;
@@ -262,10 +262,10 @@ utest_correct_normalization(ESL_RANDOMNESS *r, P7_PROFILE *gm, P7_BG *bg, ESL_DS
 
   esl_rsq_xfIID(r, bg->f, gm->abc->K, L, dsq); /* sample a random digital seq of length L */
 
-  p7_GForward (dsq, L, gm, fwd, NULL); 
-  p7_GBackward(dsq, L, gm, bck, NULL);       
+  p7_GForward (dsq, L, gm, fwd, NULL);
+  p7_GBackward(dsq, L, gm, bck, NULL);
   p7_PosteriorNull2(L, gm, fwd, bck, bck); /* <bck> now contains posterior probs */
-  p7_Null2Corrections(gm, dsq, L, 0, bck, fwd, null2, NULL, NULL);	/* use <fwd> as workspace */
+  p7_Null2Corrections(gm, dsq, L, 0, bck, fwd, null2, NULL, NULL);      /* use <fwd> as workspace */
 
   /* Convert null2 from lod score to frequencies f_d  */
   for (x = 0; x < gm->abc->K; x++)
@@ -273,7 +273,7 @@ utest_correct_normalization(ESL_RANDOMNESS *r, P7_PROFILE *gm, P7_BG *bg, ESL_DS
 
   sum = esl_vec_FSum(null2, gm->abc->K);
   if (sum < 0.99 || sum > 1.01) esl_fatal(msg);
-}  
+}
 
 
 #endif /*p7GENERIC_NULL2_TESTDRIVE*/
@@ -312,7 +312,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options]";
 static char banner[] = "unit test driver for the null2 correction calculation";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go          = p7_CreateDefaultApp(options, 0, argc, argv, banner, usage);

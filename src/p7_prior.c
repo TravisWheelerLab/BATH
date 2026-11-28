@@ -1,5 +1,5 @@
 /* Mixture Dirichlet priors for profile HMMs.
- * 
+ *
  * SRE, Sat Mar 24 09:12:44 2007 [Janelia]
  */
 #include "p7_config.h"
@@ -21,12 +21,12 @@
  *            single Dirichlets, originally trained by Graeme
  *            Mitchison in the mid-1990's. Notes have been lost, but
  *            we believe they were trained on an early version of
- *            Pfam. 
- *            
+ *            Pfam.
+ *
  *            The match emission prior is a nine-component mixture
  *            from Kimmen Sjolander, who trained it on the Blocks9
  *            database \citep{Sjolander96}.
- *            
+ *
  *            The insert emission prior is a single Dirichlet with
  *            high $|\alpha|$, such that insert emission probabilities
  *            are essentially fixed by the prior, regardless of
@@ -41,10 +41,10 @@ p7_prior_CreateAmino(void)
   P7_PRIOR *pri = NULL;
   int k;
   int status;
-				/* default match mixture coefficients: [Sjolander96] */
+                                /* default match mixture coefficients: [Sjolander96] */
   static double defmq[9] = {  0.178091, 0.056591, 0.0960191, 0.0781233, 0.0834977, 0.0904123, 0.114468, 0.0682132, 0.234585 };
 
-				/* default match mixture Dirichlet components [Sjolander96] */
+                                /* default match mixture Dirichlet components [Sjolander96] */
   static double defm[9][20] = {
     { 0.270671, 0.039848, 0.017576, 0.016415, 0.014268, 0.131916, 0.012391, 0.022599, 0.020358, 0.030727, 0.015315, 0.048298, 0.053803, 0.020662, 0.023612, 0.216147, 0.147226, 0.065438, 0.003758, 0.009621 },
     { 0.021465, 0.010300, 0.011741, 0.010883, 0.385651, 0.016416, 0.076196, 0.035329, 0.013921, 0.093517, 0.022034, 0.028593, 0.013086, 0.023011, 0.018866, 0.029156, 0.018153, 0.036100, 0.071770, 0.419641 },
@@ -60,16 +60,16 @@ p7_prior_CreateAmino(void)
   ESL_ALLOC(pri, sizeof(P7_PRIOR));
   pri->tm = pri->ti = pri->td = pri->em = pri->ei = NULL;
 
-  pri->tm = esl_mixdchlet_Create(1, 3);	 /* single component; 3 params */
-  pri->ti = esl_mixdchlet_Create(1, 2);	 /* single component; 2 params */
-  pri->td = esl_mixdchlet_Create(1, 2);	 /* single component; 2 params */
+  pri->tm = esl_mixdchlet_Create(1, 3);  /* single component; 3 params */
+  pri->ti = esl_mixdchlet_Create(1, 2);  /* single component; 2 params */
+  pri->td = esl_mixdchlet_Create(1, 2);  /* single component; 2 params */
   pri->em = esl_mixdchlet_Create(9, 20); /* 9 component; 20 params */
   pri->ei = esl_mixdchlet_Create(1, 20); /* single component; 20 params */
 
   if (pri->tm == NULL || pri->ti == NULL || pri->td == NULL || pri->em == NULL || pri->ei == NULL) goto ERROR;
 
   /* Transition priors: originally from Graeme Mitchison. Notes are lost, but we believe
-   * they were trained on an early version of Pfam. 
+   * they were trained on an early version of Pfam.
    */
   pri->tm->q[0]        = 1.0;
   pri->tm->alpha[0][0] = 0.7939; /* TMM */
@@ -86,7 +86,7 @@ p7_prior_CreateAmino(void)
 
   /* Match emission priors are from Kimmen Sjolander, trained
    * on the Blocks9 database. [Sjolander96]
-   */  
+   */
   for (k = 0; k < 9; k++)
     {
       pri->em->q[k] = defmq[k];
@@ -170,7 +170,7 @@ p7_prior_CreateNucleic(void)
          { 0.09,  0.03,  0.09,   0.04},
          { 1.29,  0.40,  6.58,   0.51},
          { 1.74,  1.49,  1.57,   1.95}
-	};
+        };
 
 
 
@@ -237,9 +237,9 @@ p7_prior_CreateLaplace(const ESL_ALPHABET *abc)
   ESL_ALLOC(pri, sizeof(P7_PRIOR));
   pri->tm = pri->ti = pri->td = pri->em = pri->ei = NULL;
 
-  pri->tm = esl_mixdchlet_Create(1, 3);	     /* single component; 3 params */
-  pri->ti = esl_mixdchlet_Create(1, 2);	     /* single component; 2 params */
-  pri->td = esl_mixdchlet_Create(1, 2);	     /* single component; 2 params */
+  pri->tm = esl_mixdchlet_Create(1, 3);      /* single component; 3 params */
+  pri->ti = esl_mixdchlet_Create(1, 2);      /* single component; 2 params */
+  pri->td = esl_mixdchlet_Create(1, 2);      /* single component; 2 params */
   pri->em = esl_mixdchlet_Create(1, abc->K); /* single component; K params */
   pri->ei = esl_mixdchlet_Create(1, abc->K); /* single component; K params */
 
@@ -309,13 +309,13 @@ p7_ParameterEstimation_MatchOnly(P7_HMM *hmm, const P7_PRIOR *pri)
  *            posterior parameter estimates for all model parameters,
  *            converting the HMM to a parameterized probabilistic
  *            model.
- *            
+ *
  *            If <pri> is <NULL>, then model parameters are calculated
  *            as frequencies, by normalization of <hmm>.
- *            
+ *
  * Args:      hmm - profile structure, containing counts.
  *            pri - mixture Dirichlet prior structure, or <NULL>.
- *            
+ *
  * Returns:   <eslOK> on success.
  */
 int
@@ -326,8 +326,8 @@ p7_ParameterEstimation(P7_HMM *hmm, const P7_PRIOR *pri)
   double p[p7_MAXABET];
 
   //  double mix[p7_MAXDCHLET];
-  
-  /* Special case of pri=NULL: convert to frequencies.*/  
+
+  /* Special case of pri=NULL: convert to frequencies.*/
   if (pri==NULL) return p7_hmm_Renormalize(hmm);
 
   /* Match transitions 0,1..M: 0 is the B state

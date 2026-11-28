@@ -1,6 +1,6 @@
 /* Input/output of HMMER3 HMMs in HMMER2 save file formats:
  * for backwards compatibility.
- * 
+ *
  * Contents:
  *    1. Writing profiles in HMMER2 format.
  */
@@ -25,14 +25,14 @@ static int printprob(FILE *fp, int fieldwidth, float p, float null);
  *
  * Purpose:   Write HMM <hmm> to stream <fp> in HMMER2 ASCII save
  *            file format.
- *            
+ *
  *            HMMER2 saved the null model and the search configuration
  *            (local vs. glocal, for example) as part of its HMM file;
  *            H3 only saves the core HMM. The HMMER2 file is created
  *            for HMMER2's default ``ls mode'' (glocal) with default
  *            null model transitions and default special state
  *            transitions (NECJ).
- *            
+ *
  *            Optional statistical calibration and alignment checksum
  *            are not written, because for these H3 and H2 differ too
  *            much.
@@ -42,23 +42,23 @@ static int printprob(FILE *fp, int fieldwidth, float p, float null);
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEMEM> on allocation error. 
+ * Throws:    <eslEMEM> on allocation error.
  *
  *            <eslEINVAL> if <hmm> can't be converted; for example, if
  *            it is not in a protein or nucleic acid alphabet (H2
  *            requires biosequence in its save files).
- * 
+ *
  *            <eslEWRITE> if any write fails; for example, if the
  *            disk fills up.
  */
 int
 p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
 {
-  P7_BG *bg;			/* H2 saves null model in HMM file   */
+  P7_BG *bg;                    /* H2 saves null model in HMM file   */
   int    k;                     /* counter for nodes                 */
   int    x;                     /* counter for symbols               */
-  int    ts;			/* counter for state transitions     */
-  float  pmove,ploop;		/* default H2 null model transitions */
+  int    ts;                    /* counter for state transitions     */
+  float  pmove,ploop;           /* default H2 null model transitions */
   int    status;
 
   if ((bg = p7_bg_Create(hmm->abc)) == NULL) { status = eslEMEM; goto ERROR; }
@@ -93,24 +93,24 @@ p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
   /* in H3, the HMM does not include NECJ; these are part of the profile.
    * for emulating H2 output, assume default LS config */
   if (fputs("XT     ", fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-  pmove = ( (hmm->abc->type == eslAMINO) ?   1./351. :    1./1001.); 
-  ploop = ( (hmm->abc->type == eslAMINO) ? 350./351. : 1000./1001.); 
-  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;	/* NB */
-  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;	/* NN */
-  if ( (status = printprob(fp, 6,   0.5, 1.0)) != eslOK) goto ERROR;	/* EC */
-  if ( (status = printprob(fp, 6,   0.5, 1.0)) != eslOK) goto ERROR;	/* EJ */
-  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;	/* CT */
-  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;	/* CC */
-  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;	/* JB */
-  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;	/* JJ */
+  pmove = ( (hmm->abc->type == eslAMINO) ?   1./351. :    1./1001.);
+  ploop = ( (hmm->abc->type == eslAMINO) ? 350./351. : 1000./1001.);
+  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;    /* NB */
+  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;    /* NN */
+  if ( (status = printprob(fp, 6,   0.5, 1.0)) != eslOK) goto ERROR;    /* EC */
+  if ( (status = printprob(fp, 6,   0.5, 1.0)) != eslOK) goto ERROR;    /* EJ */
+  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;    /* CT */
+  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;    /* CC */
+  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;    /* JB */
+  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;    /* JJ */
   if (fputc('\n', fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
 
   /* Save the default H2 null model transitions, not H3's null model transitions  */
   if (fprintf(fp, "NULT   ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;	/* 1-p1 */
-  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;	/* p1   */
+  if ( (status = printprob(fp, 6, ploop, 1.0)) != eslOK) goto ERROR;    /* 1-p1 */
+  if ( (status = printprob(fp, 6, pmove, 1.0)) != eslOK) goto ERROR;    /* p1   */
   if (fputc('\n', fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-  
+
   /* but null emissions really are the H3 null model emissions */
   if (fputs("NULE   ", fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
   for (x = 0; x < hmm->abc->K; x++)
@@ -118,14 +118,14 @@ p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
   if (fputc('\n', fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
 
   /* Don't save stats; H3 local alignment stats are different from H2 calibration */
-  
+
   /* The main model section */
   if (fprintf(fp, "HMM      ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-  for (x = 0; x < hmm->abc->K; x++) 
+  for (x = 0; x < hmm->abc->K; x++)
     { if (fprintf(fp, "  %c    ", hmm->abc->sym[x]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed"); }
   if (fprintf(fp, "\n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
   if (fprintf(fp, "       %6s %6s %6s %6s %6s %6s %6s %6s %6s\n",
-	      "m->m", "m->i", "m->d", "i->m", "i->i", "d->m", "d->d", "b->m", "m->e") < 0) 
+              "m->m", "m->i", "m->d", "i->m", "i->i", "d->m", "d->d", "b->m", "m->e") < 0)
     ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
 
   /* Print HMM parameters (main section of the save file) */
@@ -137,22 +137,22 @@ p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
 
   for (k = 1; k <= hmm->M; k++)
     {
-				/* Line 1: k, match emissions, map */
+                                /* Line 1: k, match emissions, map */
       if (fprintf(fp, " %5d ", k)              < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-      for (x = 0; x < hmm->abc->K; x++) 
-	if ( (status = printprob(fp, 6, hmm->mat[k][x], bg->f[x])) != eslOK) goto ERROR;
-      if (hmm->flags & p7H_MAP) 
-	{ if (fprintf(fp, " %5d", hmm->map[k]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed"); }
+      for (x = 0; x < hmm->abc->K; x++)
+        if ( (status = printprob(fp, 6, hmm->mat[k][x], bg->f[x])) != eslOK) goto ERROR;
+      if (hmm->flags & p7H_MAP)
+        { if (fprintf(fp, " %5d", hmm->map[k]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed"); }
       if (fputc('\n', fp)                      < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-				/* Line 2: RF and insert emissions */
+                                /* Line 2: RF and insert emissions */
       if (fprintf(fp, " %5c ", hmm->flags & p7H_RF ? hmm->rf[k] : '-') < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-      for (x = 0; x < hmm->abc->K; x++) 
-	if ( (status = printprob(fp, 6, ((k < hmm->M) ? hmm->ins[k][x] : 0.0), bg->f[x])) != eslOK) goto ERROR;
+      for (x = 0; x < hmm->abc->K; x++)
+        if ( (status = printprob(fp, 6, ((k < hmm->M) ? hmm->ins[k][x] : 0.0), bg->f[x])) != eslOK) goto ERROR;
       if (fputc('\n', fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-				/* Line 3: CS and transition probs */
+                                /* Line 3: CS and transition probs */
       if (fprintf(fp, " %5c ", hmm->flags & p7H_CS ? hmm->cs[k] : '-') < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
       for (ts = 0; ts < 7; ts++)
-	if ( (status = printprob(fp, 6, ((k < hmm->M) ? hmm->t[k][ts] : 0.0), 1.0)) != eslOK) goto ERROR;
+        if ( (status = printprob(fp, 6, ((k < hmm->M) ? hmm->t[k][ts] : 0.0), 1.0)) != eslOK) goto ERROR;
       if ( (status = printprob(fp, 6, ((k==1)     ? hmm->t[0][p7H_MM] : 0.0), 1.0)) != eslOK) goto ERROR;
       if ( (status = printprob(fp, 6, ((k<hmm->M) ? 0.0: 1.0), 1.0))                != eslOK) goto ERROR;
       if (fputc('\n', fp) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
@@ -169,16 +169,16 @@ p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
 }
 
 /* h2_multiline()
- * 
+ *
  * Used to print the command log to HMMER2 ASCII save files.
  * H3 records command numbers in brackets, as in "COM [1] hmmbuild ..."
  * H2 just records commands, as in "COM   hmmbuild ...".
  * Compare p7_hmmfile.c::multiline().
  *
- * Given a record (like the comlog) that contains 
+ * Given a record (like the comlog) that contains
  * multiple lines, print it as multiple lines with
  * a given prefix. e.g.:
- *           
+ *
  * given:   "COM   ", "foo\nbar\nbaz"
  * print:   COM   foo
  *          COM   bar
@@ -187,13 +187,13 @@ p7_h2io_WriteASCII(FILE *fp, P7_HMM *hmm)
  * If <s> is NULL, no-op. Otherwise <s> must be a <NUL>-terminated
  * string.  It does not matter if it ends in <\n> or not. <pfx>
  * must be a valid <NUL>-terminated string; it may be empty.
- *           
+ *
  * Args:     fp:   FILE to print to
  *           pfx:  prefix for each line
  *           s:    line to break up and print; tolerates a NULL
- *           
+ *
  * Returns:  <eslOK> on success.
- * 
+ *
  * Throws:   <eslEWRITE> on any write error.
  */
 static int
@@ -206,17 +206,17 @@ h2_multiline(FILE *fp, const char *pfx, char *s)
   do {
     end = strchr(sptr, '\n');
 
-    if (end != NULL) 		             /* if there's no \n left, end == NULL */
+    if (end != NULL)                         /* if there's no \n left, end == NULL */
       {
-	n = end - sptr;	                     /* n chars exclusive of \n */
-	if (fprintf(fp, "%s ", pfx)            < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
-	if (fwrite(sptr, sizeof(char), n, fp) != n) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");   /* using fwrite lets us write fixed # of chars   */
-	if (fprintf(fp, "\n")                  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");   /* while writing \n w/ printf allows newline conversion */
-	sptr += n + 1;	                     /* +1 to get past \n */
-      } 
-    else 
+        n = end - sptr;                      /* n chars exclusive of \n */
+        if (fprintf(fp, "%s ", pfx)            < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");
+        if (fwrite(sptr, sizeof(char), n, fp) != n) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");   /* using fwrite lets us write fixed # of chars   */
+        if (fprintf(fp, "\n")                  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed");   /* while writing \n w/ printf allows newline conversion */
+        sptr += n + 1;                       /* +1 to get past \n */
+      }
+    else
       {
-	if (fprintf(fp, "%s %s\n", pfx, sptr) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed"); /* last line */
+        if (fprintf(fp, "%s %s\n", pfx, sptr) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "h2 profile write failed"); /* last line */
       }
   } while (end != NULL  && *sptr != '\0');   /* *sptr == 0 if <s> terminates with a \n */
   return eslOK;
@@ -226,9 +226,9 @@ h2_multiline(FILE *fp, const char *pfx, char *s)
 /* printprob()
  * Print a probability (with a leading space), formatted
  * for an H2 ASCII save file.
- * 
+ *
  * Returns: <eslOK> on success.
- * 
+ *
  * Throws:  <eslEWRITE> on any write failure.
  */
 static int

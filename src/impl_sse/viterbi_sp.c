@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -97,9 +97,9 @@ donor_at(const ESL_DSQ *sub_dsq, int i_start, int min_intron, int iu)
  *
  * Purpose:   For finding the maximum scoring splice site between two
  *            or more exons. Aligns from position <i_start> to <i_end>
- *            on the <sub_dsq> to a restriped sub-model <om_tr>, in 
- *            either fully global, semi-global (one end only) or local 
- *            mode. The DP matrix <ox> must include room for the 
+ *            on the <sub_dsq> to a restriped sub-model <om_tr>, in
+ *            either fully global, semi-global (one end only) or local
+ *            mode. The DP matrix <ox> must include room for the
  *            standard core model states <M, I, D>. The splice <P> state
  *            is only stored temporarily in a buffer. The
  *            <P> state acts as a modified <M> state, emitting a codon
@@ -909,7 +909,7 @@ p7_Viterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
 #ifdef p7VITERBI_SP_BENCHMARK
 /*
  gcc -g -O3 -Wall -std=gnu99 -o viterbi_sp_benchmark -I. -I.. -I../../easel -L. -L.. -L../../easel -Dp7VITERBI_SP_BENCHMARK viterbi_sp.c -lhmmer -leasel -lm
- 
+
    ./viterbi_sp_benchmark <hmmfile>
  */
 
@@ -963,7 +963,7 @@ main(int argc, char **argv)
   ESL_SQ         *sq           = NULL;
   SPLICE_PIPELINE *pli         = NULL;
   P7_OMX          *ox          = NULL;
-  int             do_T         = esl_opt_GetBoolean(go, "-T"); 
+  int             do_T         = esl_opt_GetBoolean(go, "-T");
   int             N            = esl_opt_GetInteger(go, "-N");
   int             I            = esl_opt_GetInteger(go, "-I");
   int             intron_total = I + 4;
@@ -979,7 +979,7 @@ main(int argc, char **argv)
   bgAA        = p7_bg_Create(abcAA);
   gm          = p7_profile_Create(hmm->M, abcAA);
   gm_tr       = p7_profile_fs_Create(hmm->M, abcAA, 1);
-  om_tr       = p7_fs_oprofile_Create(hmm->M, abcAA, 1); 
+  om_tr       = p7_fs_oprofile_Create(hmm->M, abcAA, 1);
   codon_table = p7_codontable_Create(gcode);
   sq          = esl_sq_CreateDigital(abcAA);
 
@@ -990,7 +990,7 @@ main(int argc, char **argv)
   pli = p7_splicepipeline_Create(NULL, hmm->M, hmm->M * 3);
   ox  = p7_omx_Create_dpf(hmm->M, hmm->M * 3, hmm->M * 3, p7X_NSCELLS);
 
-  tr = p7_trace_fs_Create(); 
+  tr = p7_trace_fs_Create();
   /* Baseline: time to generate sequences alone */
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
@@ -1040,8 +1040,8 @@ main(int argc, char **argv)
 
       if(do_T)
         p7_Viterbi_SplicedTrace(dsq, ox, gm_tr, pli->signal_scores, tr, 1, L_dna_total, 1, hmm->M, pli->min_intron, NULL, NULL);
-      
-      p7_trace_Reuse(tr); 
+
+      p7_trace_Reuse(tr);
       total_cells += (int64_t) L_dna_total * hmm->M;
     }
   esl_stopwatch_Stop(w);
@@ -1147,13 +1147,13 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   while (N--)
     {
-	  k_start = k_end = 0;
-	  while(k_end <= k_start || k_end > L_amino) {
-	    k_start = esl_rnd_Roll(r, L_amino/4) + 1;
-	    k_end   = esl_rnd_Roll(r, L_amino/2) + k_start + L_amino/4;
-	  }
+          k_start = k_end = 0;
+          while(k_end <= k_start || k_end > L_amino) {
+            k_start = esl_rnd_Roll(r, L_amino/4) + 1;
+            k_end   = esl_rnd_Roll(r, L_amino/2) + k_start + L_amino/4;
+          }
       sub_M = k_end - k_start + 1;
-      
+
       L_dna_total = sub_M * 3 + intron_total;
       if (dsq != NULL) free(dsq);
       if ((dsq = malloc(sizeof(ESL_DSQ) * (L_dna_total + 2))) == NULL) esl_fatal("malloc failed");
@@ -1179,11 +1179,11 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       }
 
       /* --- Score comparison: generic Dummy and SSE Dummy must agree --- */
-	  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
+          p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
       p7_fs_oprofile_ReconfigLength_Log(om_tr, L_dna_total/3);
-	  p7_omx_GrowTo_dpf(ox, sub_M, L_dna_total, L_dna_total);
-	  p7_oivx_GrowTo(pli->acc_ov, sub_M, SPLICE_ROWS);
-	  p7_oivx_GrowTo(pli->don_ov, sub_M, SIGNAL_MEM_SIZE);
+          p7_omx_GrowTo_dpf(ox, sub_M, L_dna_total, L_dna_total);
+          p7_oivx_GrowTo(pli->acc_ov, sub_M, SPLICE_ROWS);
+          p7_oivx_GrowTo(pli->don_ov, sub_M, SIGNAL_MEM_SIZE);
 
       p7_Viterbi_Spliced(dsq, om_tr, ox, signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
       final_oC = ox->xmx[L_dna_total * p7X_NXCELLS + p7X_C];
@@ -1191,16 +1191,16 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_fs_ReconfigLength(gm_tr, L_dna_total/3);
       p7_gmx_GrowTo(gx, sub_M, L_dna_total, L_dna_total);
       p7_ivx_GrowTo(acc_iv, sub_M, SPLICE_ROWS);
-	  p7_ivx_GrowTo(don_iv, sub_M, SIGNAL_MEM_SIZE);
+          p7_ivx_GrowTo(don_iv, sub_M, SIGNAL_MEM_SIZE);
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, TRUE, TRUE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
 
-      if (fabs(final_gC - final_oC) > 0.001) 
-        esl_fatal("%s: generic %.4f != SSE %.4f", msg, final_gC, final_oC); 
+      if (fabs(final_gC - final_oC) > 0.001)
+        esl_fatal("%s: generic %.4f != SSE %.4f", msg, final_gC, final_oC);
 
-      if(final_gC == -eslINFINITY) continue;   
-      
+      if(final_gC == -eslINFINITY) continue;
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -1212,7 +1212,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, TRUE, FALSE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
-       
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -1224,7 +1224,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, FALSE, TRUE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
-      
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -1278,7 +1278,7 @@ static ESL_OPTIONS options[] = {
   { "-s",  eslARG_INT,     "42", NULL, NULL, NULL, NULL, NULL, "set random number seed to <n>",                  0 },
   { "-M",  eslARG_INT,    "200", NULL,"n>=5",NULL,NULL, NULL, "size of random models to sample",                0 },
   { "-N",  eslARG_INT,     "20", NULL, NULL, NULL, NULL, NULL, "number of random sequences to sample",           0 },
-  { "-I",  eslARG_INT,    "500", NULL,"n>0", NULL, NULL, NULL, "simulated intron length",                        0 }, 
+  { "-I",  eslARG_INT,    "500", NULL,"n>0", NULL, NULL, NULL, "simulated intron length",                        0 },
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 static char usage[]  = "[-options]";

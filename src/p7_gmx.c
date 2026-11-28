@@ -18,9 +18,9 @@
  * Synopsis:  Allocate a new <P7_GMX>.
  *
  * Purpose:   Allocate a reusable, resizeable <P7_GMX> for models up to
- *            size <allocM>, core matrix length of <allocL> with nscells 
+ *            size <allocM>, core matrix length of <allocL> with nscells
  *            states, and special state length of <allocLx>.
- *            
+ *
  *            We've set this up so it should be easy to allocate
  *            aligned memory, though we're not doing this yet.
  *
@@ -51,18 +51,18 @@ p7_gmx_Create (int allocM, int allocL, int allocLx, int nscells)
   ESL_ALLOC(gx->dp_mem,  sizeof(float)   * (allocL+1)  * (allocM+1) * nscells);
 
   /* Set the row pointers. */
-  for (i = 0; i <= allocL; i++) 
+  for (i = 0; i <= allocL; i++)
     gx->dp[i] = gx->dp_mem + (ptrdiff_t) i * (ptrdiff_t) (allocM+1) * (ptrdiff_t) nscells;
 
   /* Initialize memory that's allocated but unused, only to keep
    * valgrind and friends happy.
    */
-  for (i = 0; i <= allocL; i++) 
+  for (i = 0; i <= allocL; i++)
     {
-	  for(s = 0; s < nscells; s++)
+          for(s = 0; s < nscells; s++)
         gx->dp[i][0      * nscells + s] = -eslINFINITY; /* 0 row*/
-      
-	  gx->dp[i][1      * nscells + p7G_D] = -eslINFINITY; /* D_1 */
+
+          gx->dp[i][1      * nscells + p7G_D] = -eslINFINITY; /* D_1 */
       gx->dp[i][allocM * nscells + p7G_I] = -eslINFINITY; /* I_M */
     }
 
@@ -85,16 +85,16 @@ p7_gmx_Create (int allocM, int allocL, int allocLx, int nscells)
  * Synopsis:  Assure that DP matrix is big enough.
  *
  * Purpose:   Assures that a DP matrix <gx> is allocated
- *            for a model of size up to <M>, core matrix 
- *            length of <L> with ns states, and special 
+ *            for a model of size up to <M>, core matrix
+ *            length of <L> with ns states, and special
  *            state length of <Lx>; reallocates if necessary.
- *            
+ *
  *            This function does not respect the configured
  *            <RAMLIMIT>; it will allocate what it's told to
- *            allocate. 
+ *            allocate.
  *
  * Returns:   <eslOK> on success, and <gx> may be reallocated upon
- *            return; any data that may have been in <gx> must be 
+ *            return; any data that may have been in <gx> must be
  *            assumed to be invalidated.
  *
  * Throws:    <eslEMEM> on allocation failure, and any data that may
@@ -123,7 +123,7 @@ p7_gmx_GrowTo(P7_GMX *gx, int M, int L, int Lx)
    * while shrinking in another?)
    */
   ncells = (uint64_t) (M+1) * (uint64_t) (L+1);
-  if (ncells > gx->ncells) 
+  if (ncells > gx->ncells)
     {
       ESL_RALLOC(gx->dp_mem, p, sizeof(float) * ncells * gx->nscells);
       gx->ncells = ncells;
@@ -134,28 +134,28 @@ p7_gmx_GrowTo(P7_GMX *gx, int M, int L, int Lx)
   if (Lx >= gx->allocR)
     {
       ESL_RALLOC(gx->xmx, p, sizeof(float)   * (Lx+1) * p7G_NXCELLS);
-      gx->allocR = Lx+1;		/* allocW will also get set, in the do_reset block */
+      gx->allocR = Lx+1;                /* allocW will also get set, in the do_reset block */
       do_reset   = TRUE;
     }
 
   /* must we widen the rows? */
   if (M >= gx->allocW) {
-	 gx->allocW = M+1;
+         gx->allocW = M+1;
      do_reset = TRUE;
   }
 
   /* must we set some more valid row pointers? */
   if (L >= gx->validR) {
-	 ESL_RALLOC(gx->dp,  p, sizeof(float *) * (L+1));
-	 gx->validR = ESL_MIN(gx->ncells / gx->allocW, gx->allocR);
+         ESL_RALLOC(gx->dp,  p, sizeof(float *) * (L+1));
+         gx->validR = ESL_MIN(gx->ncells / gx->allocW, gx->allocR);
      do_reset = TRUE;
   }
 
   /* resize the rows and reset all the valid row pointers.*/
   if (do_reset) {
     gx->validR = ESL_MIN(gx->ncells / gx->allocW, gx->allocR);
-    for (i = 0; i < gx->validR; i++) 
-	  gx->dp[i] = gx->dp_mem + (ptrdiff_t) i * (ptrdiff_t) (gx->allocW) * (ptrdiff_t) gx->nscells;
+    for (i = 0; i < gx->validR; i++)
+          gx->dp[i] = gx->dp_mem + (ptrdiff_t) i * (ptrdiff_t) (gx->allocW) * (ptrdiff_t) gx->nscells;
   }
 
   gx->M      = 0;
@@ -169,14 +169,14 @@ p7_gmx_GrowTo(P7_GMX *gx, int M, int L, int Lx)
 /* Function:  p7_gmx_Sizeof()
  * Synopsis:  Returns the allocation size of DP matrix, in bytes.
  */
-size_t 
+size_t
 p7_gmx_Sizeof(P7_GMX *gx)
 {
   size_t n = 0;
-  
+
   n += sizeof(P7_GMX);
   n += gx->ncells * gx->nscells * sizeof(float); /* main dp cells: gx->dp_mem */
-  n += gx->allocR * sizeof(float *);	    	 /* row ptrs:      gx->dp[]   */
+  n += gx->allocR * sizeof(float *);             /* row ptrs:      gx->dp[]   */
   n += gx->allocR * p7G_NXCELLS * sizeof(float); /* specials:      gx->xmx    */
   return n;
 }
@@ -231,7 +231,7 @@ p7_gmx_Destroy(P7_GMX *gx)
  *            <esl_FCompare_old()> and relative epsilon <tolerance>. If any
  *            value pairs differ by more than the acceptable <tolerance>
  *            return <eslFAIL>.  If all value pairs are identical within
- *            tolerance, return <eslOK>. 
+ *            tolerance, return <eslOK>.
  */
 int
 p7_gmx_Compare(P7_GMX *gx1, P7_GMX *gx2, float tolerance)
@@ -246,13 +246,13 @@ p7_gmx_Compare(P7_GMX *gx1, P7_GMX *gx2, float tolerance)
   {
       for (k = 1; k <= gx1->M; k++) /* k=0 is a boundary; doesn't need to be checked */
       {
-		for(s = 0; s < gx1->nscells; s++)
+                for(s = 0; s < gx1->nscells; s++)
           if (esl_FCompare_old(gx1->dp[i][k * gx1->nscells + s],  gx2->dp[i][k * gx2->nscells + s], tolerance) != eslOK) return eslFAIL;
       }
       for (x = 0; x < p7G_NXCELLS; x++)
-	if (esl_FCompare_old(gx1->xmx[i * p7G_NXCELLS + x], gx2->xmx[i * p7G_NXCELLS + x], tolerance) != eslOK) return eslFAIL;
+        if (esl_FCompare_old(gx1->xmx[i * p7G_NXCELLS + x], gx2->xmx[i * p7G_NXCELLS + x], tolerance) != eslOK) return eslFAIL;
   }
-  return eslOK;	
+  return eslOK;
 }
 
 
@@ -278,14 +278,14 @@ p7_gmx_Dump(FILE *ofp, P7_GMX *gx, int flags)
  *
  * Purpose:   Dump a window of matrix <gx> to stream <fp> for diagnostics,
  *            from row <istart> to <iend>, from column <kstart> to <kend>.
- *            
+ *
  *            Asking for <0..L,0..M> with <flags=p7_DEFAULT> is the
  *            same as <p7_gmx_Dump()>.
- *            
+ *
  *            <flags> control some optional output behaviors, as follows:
  *              | <p7_HIDE_SPECIALS> | don't show scores for <ENJBC> states  |
  *              | <p7_SHOW_LOG>      | <gx> is in probs; show as log probs   |
- *  
+ *
  * Returns:   <eslOK> on success.
  */
 int
@@ -302,21 +302,21 @@ p7_gmx_DumpWindow(FILE *ofp, P7_GMX *gx, int istart, int iend, int kstart, int k
   if (! (flags & p7_HIDE_SPECIALS)) fprintf(ofp, "%*s %*s %*s %*s %*s\n", width, "E", width, "N", width, "J", width, "B", width, "C");
   fprintf(ofp, "      ");
   for (k = kstart; k <= kend; k++)  fprintf(ofp, "%*.*s ", width, width, "----------");
-  if (! (flags & p7_HIDE_SPECIALS)) 
+  if (! (flags & p7_HIDE_SPECIALS))
     for (x = 0; x < 5; x++) fprintf(ofp, "%*.*s ", width, width, "----------");
   fprintf(ofp, "\n");
-  
+
   /* DP matrix data */
   for (i = istart; i <= iend; i++)
   {
     if(gx->nscells == p7G_NSCELLS) {
       fprintf(ofp, "%3d M ", i);
-      for (k = kstart; k <= kend;        k++)  
-	  {
-	    val = gx->dp[i][k * p7G_NSCELLS + p7G_M];
-	    if (flags & p7_SHOW_LOG) val = log(val);
-	    fprintf(ofp, "%*.*f ", width, precision, val);
-	  } 
+      for (k = kstart; k <= kend;        k++)
+          {
+            val = gx->dp[i][k * p7G_NSCELLS + p7G_M];
+            if (flags & p7_SHOW_LOG) val = log(val);
+            fprintf(ofp, "%*.*f ", width, precision, val);
+          }
       if (! (flags & p7_HIDE_SPECIALS))
       {
         for (x = 0;  x <  p7G_NXCELLS; x++)
@@ -349,26 +349,26 @@ p7_gmx_DumpWindow(FILE *ofp, P7_GMX *gx, int istart, int iend, int kstart, int k
         fprintf(ofp, "\n");
       }
     }
-    else ESL_EXCEPTION(eslFAIL, "Unrecognized number of states in P7_GMX"); 
+    else ESL_EXCEPTION(eslFAIL, "Unrecognized number of states in P7_GMX");
 
     fprintf(ofp, "%3d I ", i);
-    for (k = kstart; k <= kend;        k++) 
-	{
-	  val = gx->dp[i][k * gx->nscells + p7G_I];
-	  if (flags & p7_SHOW_LOG) val = log(val);
-	  fprintf(ofp, "%*.*f ", width, precision, val);
-	}
+    for (k = kstart; k <= kend;        k++)
+        {
+          val = gx->dp[i][k * gx->nscells + p7G_I];
+          if (flags & p7_SHOW_LOG) val = log(val);
+          fprintf(ofp, "%*.*f ", width, precision, val);
+        }
       fprintf(ofp, "\n");
 
       fprintf(ofp, "%3d D ", i);
-      for (k = kstart; k <= kend;        k++) 
-	{
-	  val =  gx->dp[i][k * gx->nscells + p7G_D];
-	  if (flags & p7_SHOW_LOG) val = log(val);
-	  fprintf(ofp, "%*.*f ", width, precision, val);
-	}
-	fprintf(ofp, "\n");
-  
+      for (k = kstart; k <= kend;        k++)
+        {
+          val =  gx->dp[i][k * gx->nscells + p7G_D];
+          if (flags & p7_SHOW_LOG) val = log(val);
+          fprintf(ofp, "%*.*f ", width, precision, val);
+        }
+        fprintf(ofp, "\n");
+
     fprintf(ofp, "\n");
   }
   return eslOK;
@@ -399,7 +399,7 @@ gmx_testpattern(P7_GMX *gx, int M, int L)
   int64_t i;      // among other things, i counts thru gx->ncells, which is int64_t
   int64_t n,n2;   // test pattern counts cells, so n and n2 also have to be int64_t
   int     k,s;
-  int     maxL      = 16777216 / (3 * (M+1));        
+  int     maxL      = 16777216 / (3 * (M+1));
   int64_t start_row = (L > maxL ? L-maxL+1 : 0);
 
   /* Write a test pattern, via the dp[i] pointers */
@@ -407,18 +407,18 @@ gmx_testpattern(P7_GMX *gx, int M, int L)
   for (i = start_row; i <= L; i++)
     for (k = 0; k <= M; k++)
       for (s = 0; s < p7G_NSCELLS; s++)
-	gx->dp[i][k*p7G_NSCELLS+s] = (float) n++;
+        gx->dp[i][k*p7G_NSCELLS+s] = (float) n++;
 
   /* Read it back, via the dp[i] pointers */
   n = 0;
   for (i = start_row; i <= L; i++)
     for (k = 0; k <= M; k++)
       for (s = 0; s < p7G_NSCELLS; s++)
-	{
-	  if ((int) gx->dp[i][k*p7G_NSCELLS+s] != n) esl_fatal("gmx unit test failed: test pattern corrupted");
-	  n++;
-	}
-  
+        {
+          if ((int) gx->dp[i][k*p7G_NSCELLS+s] != n) esl_fatal("gmx unit test failed: test pattern corrupted");
+          n++;
+        }
+
   /* Reading it back via the dp_mem vector itself ought to be the same */
   if (gx->allocR == gx->validR
       && gx->ncells == (int64_t) gx->validR * (int64_t) gx->allocW
@@ -427,11 +427,11 @@ gmx_testpattern(P7_GMX *gx, int M, int L)
     {
       n2 = 0;
       for (i = start_row * gx->allocW; i < gx->ncells; i++)
-	for (s = 0; s < p7G_NSCELLS; s++)
-	  {
-	    if (gx->dp_mem[i*p7G_NSCELLS+s] != n2) esl_fatal("gmx unit test failed: test pattern corrupted (2nd test)");
-	    n2++;
-	  }
+        for (s = 0; s < p7G_NSCELLS; s++)
+          {
+            if (gx->dp_mem[i*p7G_NSCELLS+s] != n2) esl_fatal("gmx unit test failed: test pattern corrupted (2nd test)");
+            n2++;
+          }
       /* and the number of cells ought to match too */
       if (n != n2) esl_fatal("gmx unit test failed: unexpected # of cells");
     }
@@ -452,7 +452,7 @@ utest_GrowTo(void)
   M = 10;    L = 80;    p7_gmx_GrowTo(gx, M, L, L);  gmx_testpattern(gx, M, L);  /* grow in L, but with enough ncells */
   M = 100;   L = 100;   p7_gmx_GrowTo(gx, M, L, L);  gmx_testpattern(gx, M, L);  /* grow in both L and M */
 
- /* The next two calls are carefully constructed to exercise bug #h79. 
+ /* The next two calls are carefully constructed to exercise bug #h79.
   * GrowTo() must shrink allocW, if M shrinks and L grows enough to force increase in allocR, with sufficient ncells.
   */
   M = 179;   L = 55;    p7_gmx_GrowTo(gx, M, L, L);  gmx_testpattern(gx, M, L);
@@ -463,12 +463,12 @@ utest_GrowTo(void)
   nbytes = (int64_t) (M+1) * (int64_t) (L+1) * (int64_t) p7G_NSCELLS * (int64_t) sizeof(float);
   if ( nbytes < SIZE_MAX / 2)
     {
-      void *p = malloc(nbytes);  // check that the allocation succeeds at all                                              
+      void *p = malloc(nbytes);  // check that the allocation succeeds at all
       if (p != NULL)
-	{
-	  free(p);
-	  p7_gmx_GrowTo(gx, M, L, L);  gmx_testpattern(gx, M, L);
-	}
+        {
+          free(p);
+          p7_gmx_GrowTo(gx, M, L, L);  gmx_testpattern(gx, M, L);
+        }
     }
 
   p7_gmx_Destroy(gx);
@@ -488,8 +488,8 @@ utest_Compare(ESL_RANDOMNESS *r, P7_PROFILE *gm, P7_BG *bg, int L, float toleran
   if (p7_gmx_GrowTo(gx2, gm->M, L, L) != eslOK) esl_fatal(msg);
   if (p7_GForward(dsq, L, gm, gx1, &fsc)           != eslOK) esl_fatal(msg);
   if (p7_GForward(dsq, L, gm, gx2, &fsc)           != eslOK) esl_fatal(msg);
-  if (p7_gmx_Compare(gx1, gx2, tolerance)          != eslOK) esl_fatal(msg);   
-  
+  if (p7_gmx_Compare(gx1, gx2, tolerance)          != eslOK) esl_fatal(msg);
+
   p7_gmx_Destroy(gx1);
   p7_gmx_Destroy(gx2);
   free(dsq);
@@ -531,7 +531,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options]";
 static char banner[] = "test driver for p7_gmx.c";
 
-int 
+int
 main(int argc, char **argv)
 {
   char           *msg  = "p7_gmx unit test driver failed";

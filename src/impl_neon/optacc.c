@@ -248,9 +248,9 @@ static inline int select_b(const P7_OPROFILE *om,                   const P7_OMX
 int
 p7_OATrace(const P7_OPROFILE *om, const P7_OMX *ox, P7_TRACE *tr)
 {
-  int   i   = ox->L;		/* position in sequence 1..L */
-  int   k   = 0;		/* position in model 1..M */
-  int   s0, s1;			/* choice of a state */
+  int   i   = ox->L;            /* position in sequence 1..L */
+  int   k   = 0;                /* position in model 1..M */
+  int   s0, s1;                 /* choice of a state */
   float postprob;
   int   status;
 
@@ -299,9 +299,9 @@ static inline float
 get_postprob(const P7_OPROFILE *om, const P7_OMX *ox, int scur, int sprv, int k, int i)
 {
   int     Q     = p7O_NQF(ox->M);
-  int     q     = (k-1) % Q;		/* (q,r) is the position of cell (i,k)    */
+  int     q     = (k-1) % Q;            /* (q,r) is the position of cell (i,k)    */
   int     r     = (k-1) / Q;
-  int     qp    = (k-2) % Q;		/* (qp,rp) is the position of cell (i,k-1) */
+  int     qp    = (k-2) % Q;            /* (qp,rp) is the position of cell (i,k-1) */
   int     rp    = (k-2) / Q;
   float32x4_t  *tp    = om->tfv + 7*q;
   union { float32x4_t v; float p[4]; } u, tv;
@@ -339,9 +339,9 @@ static inline int
 select_m(const P7_OPROFILE *om, const P7_OMX *ox, int i, int k)
 {
   int          Q     = p7O_NQF(ox->M);
-  int          q     = (k-1) % Q;		/* (q,r) is position of the current DP cell M(i,k) */
+  int          q     = (k-1) % Q;               /* (q,r) is position of the current DP cell M(i,k) */
   int          r     = (k-1) / Q;
-  float32x4_t *tp    = om->tfv + 7*q;       	/* *tp now at start of transitions to cur cell M(i,k) */
+  float32x4_t *tp    = om->tfv + 7*q;           /* *tp now at start of transitions to cur cell M(i,k) */
   float32x4_t  xBv   = vmovq_n_f32(ox->xmx[(i-1)*p7X_NXCELLS+p7X_B]);
   float32x4_t  zerov = vmovq_n_f32(0.0);
   float32x4_t  mpv, dpv, ipv;
@@ -373,7 +373,7 @@ static inline int
 select_d(const P7_OPROFILE *om, const P7_OMX *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
-  int     q     = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int     q     = (k-1) % Q;            /* (q,r) is position of the current DP cell D(i,k) */
   int     r     = (k-1) / Q;
   float32x4_t  zerov = vmovq_n_f32(0.0);
   union { float32x4_t v; float p[4]; } mpv, dpv, tmdv, tddv;
@@ -401,7 +401,7 @@ static inline int
 select_i(const P7_OPROFILE *om, const P7_OMX *ox, int i, int k)
 {
   int          Q   = p7O_NQF(ox->M);
-  int          q   = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int          q   = (k-1) % Q;         /* (q,r) is position of the current DP cell D(i,k) */
   int          r   = (k-1) / Q;
   float32x4_t *tp  = om->tfv + 7*q + p7O_MI;
   union { float32x4_t v; float p[4]; } tv, mpv, ipv;
@@ -584,10 +584,10 @@ main(int argc, char **argv)
       p7_OptimalAccuracy(om, ox2, ox1, &accscore);
 
       if (! esl_opt_GetBoolean(go, "--notrace"))
-	{
-	  p7_OATrace(om, ox1, tr);
-	  p7_trace_Reuse(tr);
-	}
+        {
+          p7_OATrace(om, ox1, tr);
+          p7_trace_Reuse(tr);
+        }
     }
   esl_stopwatch_Stop(w);
 
@@ -728,11 +728,11 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
       if (p7_trace_SetPP(tro, gx2)                        != eslOK) esl_fatal(msg);
 
       if (esl_opt_GetBoolean(go, "--traces"))
-	{
-	  p7_trace_Dump(stdout, tro, gm, sq->dsq);
-	  p7_trace_Dump(stdout, tr,  gm, sq->dsq);
-	  p7_trace_Dump(stdout, trg, gm, sq->dsq);
-	}
+        {
+          p7_trace_Dump(stdout, tro, gm, sq->dsq);
+          p7_trace_Dump(stdout, tr,  gm, sq->dsq);
+          p7_trace_Dump(stdout, trg, gm, sq->dsq);
+        }
 
       if (p7_trace_Validate(tr,  abc, sq->dsq, NULL)      != eslOK) esl_fatal(msg);
       if (p7_trace_Validate(trg, abc, sq->dsq, NULL)      != eslOK) esl_fatal(msg);
@@ -1185,7 +1185,7 @@ main(int argc, char **argv)
   p7_Forward (sq->dsq, sq->n, om, ox1,      &fsc);
   p7_Backward(sq->dsq, sq->n, om, ox1, ox2, &bsc);
   p7_Decoding(om, ox1, ox2, ox2);                   /* <gx2> is now the posterior decoding matrix */
-  p7_OptimalAccuracy(om, ox2, ox1, &accscore);	    /* <gx1> is now the OA matrix */
+  p7_OptimalAccuracy(om, ox2, ox1, &accscore);      /* <gx1> is now the OA matrix */
   p7_OATrace(om, ox1, tr);
 
   if (esl_opt_GetBoolean(go, "-d")) { p7_omx_FDeconvert(ox2, gx);  p7_gmx_Dump(stdout, gx, p7_DEFAULT); }

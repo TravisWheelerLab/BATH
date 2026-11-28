@@ -1,5 +1,5 @@
 /* General routines used throughout BATH.
- * 
+ *
  * Contents:
  *   1. Miscellaneous functions
  *   2. Unit tests
@@ -66,11 +66,11 @@ p7_banner(FILE *fp, const char *progname, char *banner)
  *            usage   - optional one-line usage hint (or NULL)
  *
  * Returns:   ptr to new <ESL_GETOPTS> object.
- * 
+ *
  *            On command line errors, this routine prints an error
  *            message to <stdout> then calls <exit(1)> to halt
  *            execution with abnormal (1) status.
- *            
+ *
  *            If the standard <-h> option is seen, the routine prints
  *            the help page (using the data in the <options> structure),
  *            then calls <exit(0)> to exit with normal (0) status.
@@ -82,14 +82,14 @@ p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char
 
   go = esl_getopts_Create(options);
   if (esl_opt_ProcessCmdline(go, argc, argv) != eslOK ||
-      esl_opt_VerifyConfig(go)               != eslOK) 
+      esl_opt_VerifyConfig(go)               != eslOK)
     {
       printf("Failed to parse command line: %s\n", go->errbuf);
       if (usage != NULL) esl_usage(stdout, argv[0], usage);
       printf("\nTo see more help on available options, do %s -h\n\n", argv[0]);
       exit(1);
     }
-  if (esl_opt_GetBoolean(go, "-h") == TRUE) 
+  if (esl_opt_GetBoolean(go, "-h") == TRUE)
     {
       if (banner != NULL) p7_banner(stdout, argv[0], banner);
       if (usage  != NULL) esl_usage (stdout, argv[0], usage);
@@ -97,7 +97,7 @@ p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char
       esl_opt_DisplayHelp(stdout, go, 0, 2, 80);
       exit(0);
     }
-  if (esl_opt_ArgNumber(go) != nargs) 
+  if (esl_opt_ArgNumber(go) != nargs)
     {
       puts("Incorrect number of command line arguments.");
       esl_usage(stdout, argv[0], usage);
@@ -115,7 +115,7 @@ p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char
  *            in [A..Y] alphabetic order, same order that Easel digital
  *            alphabet uses. Caller must provide <f> allocated for at
  *            least 20 floats.
- *            
+ *
  *            These were updated 4 Sept 2007, from Swiss-Prot 50.8,
  *            (Oct 2006), counting over 85956127 (86.0M) residues.
  *
@@ -124,34 +124,34 @@ p7_CreateDefaultApp(ESL_OPTIONS *options, int nargs, int argc, char **argv, char
 int
 p7_AminoFrequencies(float *f)
 {
-  f[0] = 0.0787945;		/* A */
-  f[1] = 0.0151600;		/* C */
-  f[2] = 0.0535222;		/* D */
-  f[3] = 0.0668298;		/* E */
-  f[4] = 0.0397062;		/* F */
-  f[5] = 0.0695071;		/* G */
-  f[6] = 0.0229198;		/* H */
-  f[7] = 0.0590092;		/* I */
-  f[8] = 0.0594422;		/* K */
-  f[9] = 0.0963728;		/* L */
-  f[10]= 0.0237718;		/* M */
-  f[11]= 0.0414386;		/* N */
-  f[12]= 0.0482904;		/* P */
-  f[13]= 0.0395639;		/* Q */
-  f[14]= 0.0540978;		/* R */
-  f[15]= 0.0683364;		/* S */
-  f[16]= 0.0540687;		/* T */
-  f[17]= 0.0673417;		/* V */
-  f[18]= 0.0114135;		/* W */
-  f[19]= 0.0304133;		/* Y */
+  f[0] = 0.0787945;             /* A */
+  f[1] = 0.0151600;             /* C */
+  f[2] = 0.0535222;             /* D */
+  f[3] = 0.0668298;             /* E */
+  f[4] = 0.0397062;             /* F */
+  f[5] = 0.0695071;             /* G */
+  f[6] = 0.0229198;             /* H */
+  f[7] = 0.0590092;             /* I */
+  f[8] = 0.0594422;             /* K */
+  f[9] = 0.0963728;             /* L */
+  f[10]= 0.0237718;             /* M */
+  f[11]= 0.0414386;             /* N */
+  f[12]= 0.0482904;             /* P */
+  f[13]= 0.0395639;             /* Q */
+  f[14]= 0.0540978;             /* R */
+  f[15]= 0.0683364;             /* S */
+  f[16]= 0.0540687;             /* T */
+  f[17]= 0.0673417;             /* V */
+  f[18]= 0.0114135;             /* W */
+  f[19]= 0.0304133;             /* Y */
   return eslOK;
 }
 
 /* Function:  p7_codontable_Create()
  * Synopsis:  Allocate a new <P7_CODONTABLE>.
  *
- * Purpose:   Allocate a codon lookup table for reverse translating 
- *            amino acids to codons using the alphabets and the NCBI 
+ * Purpose:   Allocate a codon lookup table for reverse translating
+ *            amino acids to codons using the alphabets and the NCBI
  *            translation table specified by the <ESL_GENCODE>.
  *
  * Returns:   a pointer to the new <P7_CODONTABLE>.
@@ -160,7 +160,7 @@ p7_AminoFrequencies(float *f)
  */
 P7_CODONTABLE*
 p7_codontable_Create(ESL_GENCODE *gcode) {
- 
+
   ESL_DSQ a, x, y, z;
   P7_CODONTABLE *codon_table = NULL;
   int status;
@@ -178,26 +178,26 @@ p7_codontable_Create(ESL_GENCODE *gcode) {
 
   /* Set all nucleotides to "missing" and number of codons per amino to 0*/
   for(a = 0; a < codon_table->K; a++) {
-	for(x = 0; x < 18; x++)
+        for(x = 0; x < 18; x++)
       codon_table->table[(a * 18) + x] = gcode->nt_abc->Kp-1;
 
-	codon_table->num_codons[a] = 0;
+        codon_table->num_codons[a] = 0;
   }
 
   for(x = 0; x < gcode->nt_abc->K; x++) {
     for(y = 0; y < gcode->nt_abc->K; y++) {
-	  for(z = 0; z < gcode->nt_abc->K; z++) {
-	    a = gcode->basic[16*x + 4*y + z];
-		if(a < codon_table->K) {
-		  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3)]     = x;
-		  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3) + 1] = y;
-		  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3) + 2] = z;
-		  codon_table->num_codons[a]++;
-		}
-	  }
-	}
+          for(z = 0; z < gcode->nt_abc->K; z++) {
+            a = gcode->basic[16*x + 4*y + z];
+                if(a < codon_table->K) {
+                  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3)]     = x;
+                  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3) + 1] = y;
+                  codon_table->table[(a * 18) + (codon_table->num_codons[a] * 3) + 2] = z;
+                  codon_table->num_codons[a]++;
+                }
+          }
+        }
   }
-   
+
   return codon_table;
 
 ERROR:
@@ -208,8 +208,8 @@ ERROR:
 /* Function:  p7_codontable_GetCodon()
  * Synopsis:  Get a randomly selected codon that translates to the specified amino acid
  *
- * Purpose:   Randomly select one of the codons that translates to 
- *            <amino> and record it in <codon>. <codon> must be 
+ * Purpose:   Randomly select one of the codons that translates to
+ *            <amino> and record it in <codon>. <codon> must be
  *            allocated for at least 3 <ESL_DSQ>
  *
  * Returns:   <eslOK> on success
@@ -218,7 +218,7 @@ ERROR:
  *            <eslEINVAL> for an amino with no codons
  *
  */
-int 
+int
 p7_codontable_GetCodon(P7_CODONTABLE* codon_table, ESL_RANDOMNESS *r, ESL_DSQ amino, ESL_DSQ *codon)
 {
   int x;
@@ -233,7 +233,7 @@ p7_codontable_GetCodon(P7_CODONTABLE* codon_table, ESL_RANDOMNESS *r, ESL_DSQ am
   codon[2] = codon_table->table[(amino * 18) + (x * 3) + 2];
 
   return eslOK;
-	
+
 }
 
 /* Function:  p7_codontable_Destroy()
@@ -243,14 +243,14 @@ p7_codontable_GetCodon(P7_CODONTABLE* codon_table, ESL_RANDOMNESS *r, ESL_DSQ am
  * Returns:   (void)
  */
 void
-p7_codontable_Destroy(P7_CODONTABLE* codon_table) 
+p7_codontable_Destroy(P7_CODONTABLE* codon_table)
 {
 
   if(codon_table == NULL) return;
 
   if(codon_table->table != NULL)      free(codon_table->table);
   if(codon_table->num_codons != NULL) free(codon_table->num_codons);
-  
+
   free(codon_table);
 
   return;
@@ -275,7 +275,7 @@ utest_alphabet_config(int alphatype)
 }
 
 static int
-utest_codontable(ESL_GETOPTS *go, int alpha_amino, int alpha_DNA) 
+utest_codontable(ESL_GETOPTS *go, int alpha_amino, int alpha_DNA)
 {
 
  int i;
@@ -305,13 +305,13 @@ utest_codontable(ESL_GETOPTS *go, int alpha_amino, int alpha_DNA)
      codon[2] = abcDNA->Kp-1;
 
      p7_codontable_GetCodon(codon_table, r, a, codon);
-	 if(codon[0] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 0");
-	 if(codon[1] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 1");
-	 if(codon[2] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 2");
+         if(codon[0] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 0");
+         if(codon[1] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 1");
+         if(codon[2] >= abcDNA->K) esl_fatal("P7_CODONTABLE unit test failed with non-nucleotide at position 2");
 
      if(gcode->basic[16*codon[0] + 4*codon[1] + codon[2]] != a)
-	   esl_fatal("P7_CODONTABLE unit test failed with wrong amino acid");
-	
+           esl_fatal("P7_CODONTABLE unit test failed with wrong amino acid");
+
    }
  }
 

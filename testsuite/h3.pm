@@ -27,9 +27,9 @@ sub ParseTbl {
     if (! open(TBLFILE, $tblfile)) { print "FAIL: couldn't open table file"; exit 1 ; }
     while (<TBLFILE>)
     {
-	if (/^\#/) { next; }
-	chop;
-	@fields = split(' ', $_, 16);
+        if (/^\#/) { next; }
+        chop;
+        @fields = split(' ', $_, 16);
 
     $tname[$ntbl]     = $fields[1];
     $tacc[$ntbl]      = $fields[2];
@@ -136,30 +136,30 @@ sub ParseExonTbl {
     if (! open(TBLFILE, $tblfile)) { print "FAIL: couldn't open exon table file"; exit 1 ; }
     while (<TBLFILE>)
     {
-	if (/^\#/) { next; }
-	s/\s+$//;
-	@fields = split(' ', $_, 19);
+        if (/^\#/) { next; }
+        s/\s+$//;
+        @fields = split(' ', $_, 19);
 
-	$exhit[$nex]      = $fields[0];
-	$extname[$nex]    = $fields[1];
-	$extacc[$nex]     = $fields[2];
-	$exqname[$nex]    = $fields[3];
-	$exqacc[$nex]     = $fields[4];
-	$exhmmlen[$nex]   = $fields[5];
-	$exseqlen[$nex]   = $fields[6];
-	$exfullE[$nex]    = $fields[7];
-	$exfullsc[$nex]   = $fields[8];
-	$exfullbias[$nex] = $fields[9];
-	$exnum[$nex]      = $fields[10];
-	$exof[$nex]       = $fields[11];
-	$exhmmfrom[$nex]  = $fields[12];
-	$exhmmto[$nex]    = $fields[13];
-	$exalifrom[$nex]  = $fields[14];
-	$exalito[$nex]    = $fields[15];
-	$exP[$nex]        = $fields[16];
-	$expid[$nex]      = $fields[17];
-	$exsplice[$nex]   = $fields[18];
-	$nex++;
+        $exhit[$nex]      = $fields[0];
+        $extname[$nex]    = $fields[1];
+        $extacc[$nex]     = $fields[2];
+        $exqname[$nex]    = $fields[3];
+        $exqacc[$nex]     = $fields[4];
+        $exhmmlen[$nex]   = $fields[5];
+        $exseqlen[$nex]   = $fields[6];
+        $exfullE[$nex]    = $fields[7];
+        $exfullsc[$nex]   = $fields[8];
+        $exfullbias[$nex] = $fields[9];
+        $exnum[$nex]      = $fields[10];
+        $exof[$nex]       = $fields[11];
+        $exhmmfrom[$nex]  = $fields[12];
+        $exhmmto[$nex]    = $fields[13];
+        $exalifrom[$nex]  = $fields[14];
+        $exalito[$nex]    = $fields[15];
+        $exP[$nex]        = $fields[16];
+        $expid[$nex]      = $fields[17];
+        $exsplice[$nex]   = $fields[18];
+        $nex++;
     }
     close TBLFILE;
     1;

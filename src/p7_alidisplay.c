@@ -1,6 +1,6 @@
  /* Formatting, transmitting, and printing single alignments to a
  * profile.
- * 
+ *
  * Contents:
  *   1. The P7_ALIDISPLAY object.
  *   2. The P7_ALIDISPLAY API.
@@ -29,14 +29,14 @@
 #define NTSEQ_PRESENT (1 << 5)
 
 /*Find the codon index for BATH alignments */
-static int get_codon_index(const ESL_ALPHABET *abc, int codon_len, int c1, int c2, int c3, int c4, int c5, int *ret_idx) 
+static int get_codon_index(const ESL_ALPHABET *abc, int codon_len, int c1, int c2, int c3, int c4, int c5, int *ret_idx)
 {
 
   int codon_idx;
   int status;
 
-  switch (codon_len) {  
-    case 1: 
+  switch (codon_len) {
+    case 1:
       if(c1 < p7P_MAXNUC)
         codon_idx = p7P_CODON1_FS5(c1);
       else
@@ -66,7 +66,7 @@ static int get_codon_index(const ESL_ALPHABET *abc, int codon_len, int c1, int c
       else
         codon_idx = p7P_DEGEN5_QC1;
       break;
-    case 5: 
+    case 5:
       if(c1 < p7P_MAXNUC &&
          c2 < p7P_MAXNUC &&
          c3 < p7P_MAXNUC &&
@@ -76,30 +76,30 @@ static int get_codon_index(const ESL_ALPHABET *abc, int codon_len, int c1, int c
       else
         codon_idx = p7P_DEGEN5_QC2;
       break;
-    default: ESL_XEXCEPTION(eslEINVAL, "invalid codon length"); 
+    default: ESL_XEXCEPTION(eslEINVAL, "invalid codon length");
   }
 
   *ret_idx = codon_idx;
 
   return eslOK;
-    
+
   ERROR:
-    return status; 
-} 
+    return status;
+}
 
 /* Find the first character in a BATH alignment codon string */
 static char nuc_one(int codon_len, int indel, int c1, char *alphaDNA) {
 
   char n1;
 
-  if(codon_len < 4) 
+  if(codon_len < 4)
     n1 = ' ';
   else if (indel == p7P_xXXX || indel == p7P_xxXXX || indel == p7P_xxx)
     n1 = tolower(alphaDNA[c1]);
   else
     n1 = alphaDNA[c1];
 
-  return n1; 
+  return n1;
 }
 
 /* Find the second character in a BATH alignment codon string */
@@ -114,7 +114,7 @@ static char nuc_two(int codon_len, int indel, int c1, int c2, char *alphaDNA) {
       n2 = tolower(alphaDNA[c1]);
     else
      n2 = alphaDNA[c1];
-  } 
+  }
   else if (indel == p7P_XXxX || indel == p7P_xXXX || indel == p7P_XXxxX )
     n2 = alphaDNA[c2];
   else
@@ -128,7 +128,7 @@ static char nuc_three(int codon_len, int indel, int c1, int c2, int c3, char *al
 
   char n3;
 
-  if (codon_len == 1 || indel == p7P_X_X) 
+  if (codon_len == 1 || indel == p7P_X_X)
     n3 = '-';
   else if (indel == p7P__XX)
     n3 = alphaDNA[c1];
@@ -141,8 +141,8 @@ static char nuc_three(int codon_len, int indel, int c1, int c2, int c3, char *al
   else if (indel == p7P_XxXX || indel == p7P_xXXX || indel == p7P_xxXXX)
     n3 = alphaDNA[c3];
   else
-    n3 = tolower(alphaDNA[c3]);   
-  
+    n3 = tolower(alphaDNA[c3]);
+
   return n3;
 }
 
@@ -192,31 +192,31 @@ static char nuc_five(int codon_len, int indel, int c5, char *alphaDNA) {
  * 1. The P7_ALIDISPLAY object
  *****************************************************************/
 
-/* A P7_ALIDISPLAY structure originally had two possible states: 
+/* A P7_ALIDISPLAY structure originally had two possible states:
  * "serialized", in which all of the variable-length fields of the structure
  * were pointers into one block of allocated memory, which was pointed to by the
  * structure's "mem" field, and
  * "deserialized", in which each of the variable-length fields of the structure
- * were separate regions of allocated memory.  The intent of this was that 
+ * were separate regions of allocated memory.  The intent of this was that
  * "serialized" structures would be faster to create, as they only require one
  * memory allocation, and easier to send over sockets, but that "deserialized"
  * structures would be easier to modify and/or reuse.  However, HMMER currently
  * does not ever modify or reuse P7_ALIDISPLAY structures.
- * 
- * P7_ALIDISPLAY structures are created in "serialized" mode. The only time they 
+ *
+ * P7_ALIDISPLAY structures are created in "serialized" mode. The only time they
  * were ever converted into "deserialized" mode was in hmmpgmd2msa, and this was
- * somewhat unnecessary. 
+ * somewhat unnecessary.
  *
  * Now, we have added _Serialize() and _Deserialize() functions that have the more
- * traditional behavior of converting P7_ALIDISPLAY structures to and from 
+ * traditional behavior of converting P7_ALIDISPLAY structures to and from
  * contiguous blocks of bytes for transmission over sockets.  With this change,
- * P7_ALIDISPLAY structures will always be in "serialized" mode, and will never be 
+ * P7_ALIDISPLAY structures will always be in "serialized" mode, and will never be
  * converted to their "deserialized" mode.  (Yes, this terminology is confusing.)
- * 
+ *
  * For H3, we will leave the existing code to handle the "serialized" and "deserialized"
  * modes in place.  HMMER's output code is being heavily revised for H4, and we will
  * revisit how these modes are handled in H4 once that portion of the code stabilizes.
- */ 
+ */
 
 /* Function:  p7_alidisplay_Create()
  * Synopsis:  Create an alignment display, from trace and oprofile.
@@ -226,13 +226,13 @@ static char nuc_five(int codon_len, int indel, int c5, char *alphaDNA) {
  *            corresponds to an alignment of optimized profile <om> to digital sequence
  *            <dsq>, and the unique name of that target
  *            sequence <dsq> is <sqname>. The <which> index starts at 0.
- *            
+ *
  *            It will be a little faster if the trace is indexed with
  *            <p7_trace_Index()> first. The number of domains is then
  *            in <tr->ndom>. If the caller wants to create alidisplays
  *            for all of these, it would loop <which> from
  *            <0..tr->ndom-1>.
- *           
+ *
  *            However, even without an index, the routine will work fine.
  *
  * Args:      tr       - traceback
@@ -243,7 +243,7 @@ static char nuc_five(int codon_len, int indel, int c5, char *alphaDNA) {
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <NULL> on allocation failure, or if something's internally corrupt 
+ * Throws:    <NULL> on allocation failure, or if something's internally corrupt
  *            in the data.
  */
 P7_ALIDISPLAY *
@@ -262,15 +262,15 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
 
   ESL_SQ         *ntorfseqtxt = NULL;
 
-  /* First figure out which piece of the trace (from first match to last match) 
+  /* First figure out which piece of the trace (from first match to last match)
    * we're going to represent, and how big it is.
    */
-  if (tr->ndom > 0) {		/* if we have an index, this is a little faster: */
+  if (tr->ndom > 0) {           /* if we have an index, this is a little faster: */
     for (z1 = tr->tfrom[which]; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;  /* find next M state      */
     if (z1 == tr->N) return NULL;                                                  /* no M? corrupt trace    */
     for (z2 = tr->tto[which];   z2 >= 0 ;   z2--) if (tr->st[z2] == p7T_M) break;  /* find prev M state      */
     if (z2 == -1) return NULL;                                                     /* no M? corrupt trace    */
-  } else {			/* without an index, we can still do it fine:    */
+  } else {                      /* without an index, we can still do it fine:    */
     for (z1 = 0; which >= 0 && z1 < tr->N; z1++) if (tr->st[z1] == p7T_B) which--; /* find the right B state */
     if (z1 == tr->N) return NULL;                                                  /* no such domain <which> */
     for (; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;                       /* find next M state      */
@@ -286,10 +286,10 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
    * M, D, or I, so there's a 1:1 correspondence of trace positions
    * with alignment display positions.  We also know the display
    * starts and ends with M states.
-   * 
+   *
    * So now let's allocate. The alidisplay is packed into a single
    * memory space, so this appears to be intricate, but it's just
-   * bookkeeping.  
+   * bookkeeping.
    */
   n = (z2-z1+2) * 3;                     /* model, mline, aseq mandatory         */
   if (ntsq != NULL)       n += 3*(z2-z1+1)+1; /* nucleotide sequence                  */
@@ -301,7 +301,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
   hmm_acclen  = (om->acc  != NULL ? strlen(om->acc)  : 0);  n += hmm_acclen  + 1;
   hmm_desclen = (om->desc != NULL ? strlen(om->desc) : 0);  n += hmm_desclen + 1;
 
-  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;	  
+  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;
   sq_acclen   = strlen(sq->acc);                            n += sq_acclen   + 1; /* sq->acc is "\0" when unset */
   sq_desclen  = strlen(sq->desc);                           n += sq_desclen  + 1; /* same for desc              */
   orf_namelen = strlen(sq->orfid);                          n += orf_namelen + 1; /* same for orfname          */
@@ -309,7 +309,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
   ESL_ALLOC(ad, sizeof(P7_ALIDISPLAY));
   ad->mem = NULL;
 
-  pos = 0; 
+  pos = 0;
   ad->memsize = sizeof(char) * n;
   ESL_ALLOC(ad->mem, ad->memsize);
   if (om->rf[0]  != 0) { ad->rfline = ad->mem + pos; pos += z2-z1+2; } else { ad->rfline = NULL; }
@@ -345,7 +345,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
   ad->exon_seq_starts = NULL;
   ad->exon_seq_ends   = NULL;
   ad->exon_hmm_starts = NULL;
-  ad->exon_hmm_ends   = NULL; 
+  ad->exon_hmm_ends   = NULL;
   ad->exon_lnP        = NULL;
   ad->exon_pid        = NULL;
   ad->exon_anchor     = NULL;
@@ -358,11 +358,11 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
   ad->hmmfrom = tr->k[z1];
   ad->hmmto   = tr->k[z2];
   ad->M       = om->M;
-  
+
   ad->sqfrom  = tr->i[z1];
-  ad->sqto    = tr->i[z2];		 
+  ad->sqto    = tr->i[z2];
   ad->L       = sq->n;
-  
+
   ad->frameshifts = -1;
   ad->stops = -1;
 
@@ -389,59 +389,59 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
     for (z = z1; z <= z2; z++) ad->ppline[z-z1] = ( (tr->st[z] == p7T_D) ? '.' : p7_alidisplay_EncodePostProb(tr->pp[z]));
     ad->ppline[z-z1] = '\0';
   }
-  
+
   /* mandatory three alignment display lines: model, mline, aseq */
-  for (z = z1; z <= z2; z++) 
+  for (z = z1; z <= z2; z++)
     {
-      
+
       k = tr->k[z];
       i = tr->i[z];
       x = sq->dsq[i];
       s = tr->st[z];
 
-      if (ntsq != NULL)    { 
+      if (ntsq != NULL)    {
          /*
-          * if there is a nucleotide sequence then we want to record the location 
-          * of the hit in that sequence and not the location of the hit in the ORF 
+          * if there is a nucleotide sequence then we want to record the location
+          * of the hit in that sequence and not the location of the hit in the ORF
           * provided by esl_gencode_ProcessOrf (esl_gencode.c) used in p7_alidisplay_Create
           * in p7_alidisplay.c.
           * The ORF has already been saved in ntorfseqtxt and converted into
           * a reverse complement if the hit was found in the reverse complement of the
-          * query sequence.		  
-          * sq->start is the start location of the ORF in the nucleotide sequence and 
+          * query sequence.
+          * sq->start is the start location of the ORF in the nucleotide sequence and
           * ad->sqfrom is the start of the hit in the ORF in amino acid locations
-          *           
+          *
           *     tr->i[z1]=sqfrom=3   tr->i[z2]=sqto=8
-                       |------hit-----|  	       
-                 E  Y  H  A  G  f  G  H  F  H  W  H 
+                       |------hit-----|
+                 E  Y  H  A  G  f  G  H  F  H  W  H
                 GAGTACCACGCGGGCTTTGGCCACTTTCACTGGCAT
-	            |------------ORF----------|	 
-           sq->start=4 		            sq->end=30 
+                    |------------ORF----------|
+           sq->start=4                      sq->end=30
           *
           *
           *
-          * digitized sequence [1..n], or NULL if text 
-          * char seq index [0..n-1] so nucleotide text seq index 
-          * is 3*(i-1)		 
+          * digitized sequence [1..n], or NULL if text
+          * char seq index [0..n-1] so nucleotide text seq index
+          * is 3*(i-1)
           */
          n1 = n2 = n3 = 78; /* use a capital 'N' for a don't know character instead of a sentinel byte used in ad->aseq */
-        
+
          if(i > 0)
-		 {
+                 {
             if (sq->start < sq->end) {
-	   
+
                 n1 = ntsq->seq[  sq->start-1 + 3*(i-1)];
-           
+
                 n2 = ntsq->seq[  sq->start-1 + 3*(i-1) + 1];
                 n3 = ntsq->seq[  sq->start-1 + 3*(i-1) + 2];
             }
             else
             {
-                
+
                 n1 = ntsq->seq[  sq->start-1 - 3*(i-1)] ;
                 n2 = ntsq->seq[  sq->start-1 - ( 3*(i-1) + 1) ] ;
                 n3 = ntsq->seq[  sq->start-1 - ( 3*(i-1) + 2) ] ;
-	
+
                 n1 = ntsq->abc->sym [ ntsq->abc->complement[ ntsq->abc->inmap[(int)n1] ] ];
                 n2 = ntsq->abc->sym [ ntsq->abc->complement[ ntsq->abc->inmap[(int)n2] ] ];
                 n3 = ntsq->abc->sym [ ntsq->abc->complement[ ntsq->abc->inmap[(int)n3] ] ];
@@ -449,7 +449,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
             }
          }
         }
-      
+
       switch (s) {
       case p7T_M:
         ad->model[z-z1] = om->consensus[k];
@@ -457,33 +457,33 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
         else if (p7_oprofile_FGetEmission(om, k, x) > 1.0)               ad->mline[z-z1] = '+'; /* >1 not >0; om has odds ratios, not scores */
         else                                                             ad->mline[z-z1] = ' ';
         ad->aseq  [z-z1] = toupper(Alphabet[x]);
-        if (ntsq != NULL)    { 
+        if (ntsq != NULL)    {
            ad->ntseq [3*(z-z1)] = toupper(n1);
            ad->ntseq [3*(z-z1)+1] = toupper(n2);
            ad->ntseq [3*(z-z1)+2] = toupper(n3);
-		}
+                }
         break;
-	
+
       case p7T_I:
         ad->model [z-z1] = '.';
         ad->mline [z-z1] = ' ';
         ad->aseq  [z-z1] = tolower(Alphabet[x]);
-        if (ntsq != NULL)    { 
+        if (ntsq != NULL)    {
            ad->ntseq [3*(z-z1)] = toupper(n1);
            ad->ntseq [3*(z-z1)+1] = toupper(n2);
            ad->ntseq [3*(z-z1)+2] = toupper(n3);
-		}
+                }
         break;
-	
+
       case p7T_D:
         ad->model [z-z1] = om->consensus[k];
         ad->mline [z-z1] = ' ';
         ad->aseq  [z-z1] = '-';
-        if (ntsq != NULL)    { 
+        if (ntsq != NULL)    {
            ad->ntseq [3*(z-z1)] = '-';
            ad->ntseq [3*(z-z1)+1] = '-';
            ad->ntseq [3*(z-z1)+2] = '-';
-		}
+                }
         break;
 
       default: ESL_XEXCEPTION(eslEINVAL, "invalid state in trace: not M,D,I");
@@ -496,7 +496,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
   if (ntsq != NULL)
      ad->ntseq  [3*(z2-z1+1)] = '\0';
   ad->N = z2-z1+1;
-  esl_sq_Destroy(ntorfseqtxt);  
+  esl_sq_Destroy(ntorfseqtxt);
   return ad;
 
  ERROR:
@@ -507,19 +507,19 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
 /* Function:  p7_alidisplay_fs_Create() - BATH
  * Synopsis:  Create an alignment display, from trace and fs_profile.
  *
- * Purpose:   Creates and returns a BATH formatted alignment display 
- *            for domain number <which> in traceback <tr> from the fs 
- *            pipeline, where the traceback corresponds to an alignment 
- *            of optimized profile <gm_fs> to digital sequence <dsq>, and 
- *            the unique name of that target sequence <dsq> is <sqname>. 
+ * Purpose:   Creates and returns a BATH formatted alignment display
+ *            for domain number <which> in traceback <tr> from the fs
+ *            pipeline, where the traceback corresponds to an alignment
+ *            of optimized profile <gm_fs> to digital sequence <dsq>, and
+ *            the unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
- *            
+ *
  *            It will be a little faster if the trace is indexed with
  *            <p7_trace_Index()> first. The number of domains is then
  *            in <tr->ndom>. If the caller wants to create alidisplays
  *            for all of these, it would loop <which> from
  *            <0..tr->ndom-1>.
- *           
+ *
  *            However, even without an index, the routine will work fine.
  *
  * Args:      tr       - traceback
@@ -529,7 +529,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <NULL> on allocation failure, or if something's internally corrupt 
+ * Throws:    <NULL> on allocation failure, or if something's internally corrupt
  *            in the data.
  */
 P7_ALIDISPLAY *
@@ -547,7 +547,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   int            hmm_namelen, hmm_acclen, hmm_desclen;
   int            sq_namelen,  sq_acclen,  sq_desclen;
   int            orf_namelen; /* used for translated search only */
-  int            exact; 
+  int            exact;
   int            n_count;
   int            tot_cigar_length;
   int            cur_cigar_length;
@@ -556,19 +556,19 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   int            status;
   char           n1,n2,n3,n4,n5;
 
-  /* First figure out which piece of the trace (from first match to last match) 
+  /* First figure out which piece of the trace (from first match to last match)
    * we're going to represent, and how big it is.
    */
-  if (tr->ndom > 0) {		/* if we have an index, this is a little faster: */
+  if (tr->ndom > 0) {           /* if we have an index, this is a little faster: */
     for (z1 = tr->tfrom[which]; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;  /* find next M state      */
     if (z1 == tr->N) return NULL;                                                  /* no M? corrupt trace    */
     for (z2 = tr->tto[which];   z2 >= 0 ;   z2--) if (tr->st[z2] == p7T_M) break;  /* find prev M state      */
     if (z2 == -1) return NULL;                                                     /* no M? corrupt trace    */
-  } else {			/* without an index, we can still do it fine:    */
-    
-    for (z1 = 0; which >= 0 && z1 < tr->N; z1++) 
-      if (tr->st[z1] == p7T_B) which--; 					   /* find the right B state */
-    
+  } else {                      /* without an index, we can still do it fine:    */
+
+    for (z1 = 0; which >= 0 && z1 < tr->N; z1++)
+      if (tr->st[z1] == p7T_B) which--;                                            /* find the right B state */
+
     if (z1 == tr->N) return NULL;                                                  /* no such domain <which> */
     for (; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;            /* find next M state      */
     if (z1 == tr->N) return NULL;                                                 /* no M? corrupt trace    */
@@ -583,14 +583,14 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
    * M, D, or I, so there's a 1:1 correspondence of trace positions
    * with alignment display positions.  We also know the display
    * starts and ends with M states.
-   * 
+   *
    * So now let's allocate. The alidisplay is packed into a single
    * memory space, so this appears to be intricate, but it's just
-   * bookkeeping.  
+   * bookkeeping.
    */
   n = (z2-z1+2) * 3;                          /* model, mline, aseq mandatory         */
   n += 5*(z2-z1+1)+1;                     /* nucleotide sequence                  */
-  n += (z2-z1+2);			   /* codon lengths       */
+  n += (z2-z1+2);                          /* codon lengths       */
   if (gm_fs->rf[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (gm_fs->mm[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (gm_fs->cs[0]  != 0)    n += (z2-z1+2);   /* optional structure line              */
@@ -598,18 +598,18 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   hmm_namelen = strlen(gm_fs->name);                           n += hmm_namelen + 1;
   hmm_acclen  = (gm_fs->acc  != NULL ? strlen(gm_fs->acc)  : 0);  n += hmm_acclen  + 1;
   hmm_desclen = (gm_fs->desc != NULL ? strlen(gm_fs->desc) : 0);  n += hmm_desclen + 1;
-  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;	  
+  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;
   sq_acclen   = strlen(sq->acc);                            n += sq_acclen   + 1; /* sq->acc is "\0" when unset */
   sq_desclen  = strlen(sq->desc);                           n += sq_desclen  + 1; /* same for desc              */
   orf_namelen = strlen(sq->orfid);                          n += orf_namelen + 1; /* same for orfname          */
 
   ESL_ALLOC(ad, sizeof(P7_ALIDISPLAY));
   ad->mem = NULL;
-  
-  pos = 0; 
+
+  pos = 0;
   ad->memsize = sizeof(char) * n;
   ESL_ALLOC(ad->mem, ad->memsize);
- 
+
   if (gm_fs->rf[0]  != 0) { ad->rfline = ad->mem + pos; pos += z2-z1+2; } else { ad->rfline = NULL; }
   ad->mmline = NULL;
   if (gm_fs->cs[0]  != 0) { ad->csline = ad->mem + pos; pos += z2-z1+2; } else { ad->csline = NULL; }
@@ -625,7 +625,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   ad->sqname  = ad->mem + pos;  pos += sq_namelen +1;
   ad->sqacc   = ad->mem + pos;  pos += sq_acclen +1;
   ad->sqdesc  = ad->mem + pos;  pos += sq_desclen +1;
-  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;  
+  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;
 
   strcpy(ad->hmmname, gm_fs->name);
   if (gm_fs->acc  != NULL) strcpy(ad->hmmacc,  gm_fs->acc);  else ad->hmmacc[0]  = 0;
@@ -657,15 +657,15 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   ad->hmmto      = tr->k[z2];
   ad->M          = gm_fs->M;
 
-  ad->frameshifts = 0; 
+  ad->frameshifts = 0;
   ad->stops = 0;
   if(sq->start < sq->end) {
     ad->sqfrom  = tr->i[z1] - (tr->c[z1] - 1);
-    ad->sqto    = tr->i[z2];		 
+    ad->sqto    = tr->i[z2];
   } else {
     ad->sqto    = tr->i[z1];
-    ad->sqfrom  = tr->i[z2];	
-  }	 
+    ad->sqfrom  = tr->i[z2];
+  }
   ad->L       = sq->L;
 
   if(show_cigar) {
@@ -690,9 +690,9 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
     for (z = z1; z <= z2; z++) ad->csline[z-z1] = ((tr->st[z] == p7T_I) ? '.' : gm_fs->cs[tr->k[z]]);
     ad->csline[z-z1] = '\0';
   }
- 
+
   if (ad->ppline != NULL) {
-    for (z = z1; z <= z2; z++)  
+    for (z = z1; z <= z2; z++)
        ad->ppline[z-z1] = ( (tr->st[z] == p7T_D) ? '.' : p7_alidisplay_EncodePostProb(tr->pp[z]));
     ad->ppline[z-z1] = '\0';
   }
@@ -701,17 +701,17 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   exact = 0;
   y = 0;
   n_count = 0;
-  for (z = z1; z <= z2; z++) 
+  for (z = z1; z <= z2; z++)
   {
     k = tr->k[z];
     i = tr->i[z];
     s = tr->st[z];
     c = tr->c[z];
-  
+
     switch (s) {
       case p7T_M:
         ad->model[z-z1] = gm_fs->consensus[k];
-	    ad->codon[y] = c;
+            ad->codon[y] = c;
 
         if(c == 3) {
           n1 = sq->dsq[i-2];
@@ -748,18 +748,18 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           n4 = sq->dsq[i-1];
           n5 = sq->dsq[i];
         }
-        
+
         get_codon_index(sq->abc, c, n1, n2, n3, n4, n5, &codon_idx);
         aa = p7P_AMINO(gm_fs, k, codon_idx);
         indel = p7P_INDEL(gm_fs, k, codon_idx);
-        
+
         ad->ntseq [5*(z-z1)]   = nuc_one(c, indel, n1, alphaDNA);
         ad->ntseq [5*(z-z1)+1] = nuc_two(c, indel, n1, n2, alphaDNA);
         ad->ntseq [5*(z-z1)+2] = nuc_three(c, indel, n1, n2, n3, alphaDNA);
         ad->ntseq [5*(z-z1)+3] = nuc_four(c, indel, n1, n2, n3, n4, alphaDNA);
         ad->ntseq [5*(z-z1)+4] = nuc_five(c, indel, n5, alphaDNA);
- 
-  	    if      (aa == esl_abc_DigitizeSymbol(gm_fs->abc, gm_fs->consensus[k])) { ad->mline[z-z1] = ad->model[z-z1]; exact++; }
+
+            if      (aa == esl_abc_DigitizeSymbol(gm_fs->abc, gm_fs->consensus[k])) { ad->mline[z-z1] = ad->model[z-z1]; exact++; }
         /* >1 not >0; om has odds ratios, not scores */
         else if (expf(p7P_MSC_AMINO5(gm_fs, k, aa)) > 1.0)                       ad->mline[z-z1] = '+';
         else                                                                    ad->mline[z-z1] = ' ';
@@ -773,7 +773,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
 
         /* Append to cigar string if the next state is another M or the state has a frameshift)*/
         if(show_cigar && (tr->st[z+1] != p7T_M || c != 3)) {
-          
+
           if      (c == 3)                                                                           n_count += 3;
           else if (indel == p7P_XX_ || indel == p7P_XXxX || indel == p7P_XXxxX)                      n_count += 2;
           else if (indel == p7P_X_X || indel == p7P_X__  || indel == p7P_XxXX || indel == p7P_XxxXX) n_count += 1;
@@ -782,7 +782,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
             cigar_alloc_length *= 2;
             ESL_REALLOC(ad->cigar, sizeof(char) * (cigar_alloc_length+1));
-          }  
+          }
 
           tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", n_count, 'M');
           n_count = 0;
@@ -790,7 +790,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           if(tot_cigar_length + 2 > cigar_alloc_length) {
             cigar_alloc_length *= 2;
             ESL_REALLOC(ad->cigar, sizeof(char) * (cigar_alloc_length+1));
-          }    
+          }
 
           if      (c == 1)
             tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 2, 'B');
@@ -799,7 +799,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           else if (c == 4)
             tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'F');
           else if (c == 5)
-            tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 2, 'F'); 
+            tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 2, 'F');
 
           if(indel == p7P___X  || indel == p7P_X_X  || indel == p7P_XXxX || indel == p7P_XXxxX) n_count = 1;
           if(indel == p7P__XX  || indel == p7P_XxXX || indel == p7P_XxxXX)                      n_count = 2;
@@ -811,17 +811,17 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
               ESL_REALLOC(ad->cigar, sizeof(char) * (cigar_alloc_length+1));
             }
             tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", n_count, 'M');
-            n_count = 0;   
-          } 
-           
+            n_count = 0;
+          }
+
         }
         else n_count += 3;
 
         break;
-	
+
       case p7T_I:
         ad->codon[y] = 3;
-      	ad->model [z-z1] = '.';
+        ad->model [z-z1] = '.';
         ad->mline [z-z1] = ' ';
 
         get_codon_index(sq->abc, 3, sq->dsq[i-2], sq->dsq[i-1], sq->dsq[i], -1, -1, &codon_idx);
@@ -833,14 +833,14 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
         }
         else aa = p7P_AMINO(gm_fs, k, codon_idx);
 
-	    ad->aseq  [z-z1] = tolower(alphaAmino[aa]);
+            ad->aseq  [z-z1] = tolower(alphaAmino[aa]);
         ad->ntseq [5*(z-z1)] = ' ';
         ad->ntseq [5*(z-z1)+1] = alphaDNA[sq->dsq[i-2]];
         ad->ntseq [5*(z-z1)+2] = alphaDNA[sq->dsq[i-1]];
         ad->ntseq [5*(z-z1)+3] = alphaDNA[sq->dsq[i]];
         ad->ntseq [5*(z-z1)+4] = ' ';
-       
-	    if(show_cigar && tr->st[z+1] != p7T_I) {
+
+            if(show_cigar && tr->st[z+1] != p7T_I) {
           n_count += 3;
           cur_cigar_length = sprintf (buffer, "%d%c", n_count,  'I');
           if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
@@ -851,12 +851,12 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           n_count = 0;
         }
         else n_count += 3;
-        
+
         break;
-	
+
       case p7T_D:
         ad->codon[y] = 0;
-	    ad->model [z-z1] = gm_fs->consensus[k];
+            ad->model [z-z1] = gm_fs->consensus[k];
         ad->mline [z-z1] = ' ';
         ad->aseq  [z-z1] = '-';
         ad->ntseq [5*(z-z1)] = ' ';
@@ -865,7 +865,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
         ad->ntseq [5*(z-z1)+3] = '-';
         ad->ntseq [5*(z-z1)+4] = ' ';
 
-		if(show_cigar && tr->st[z+1] != p7T_D) {
+                if(show_cigar && tr->st[z+1] != p7T_D) {
           n_count += 3;
           cur_cigar_length = sprintf (buffer, "%d%c", n_count, 'D');
           if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
@@ -876,14 +876,14 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
           n_count = 0;
         }
         else n_count += 3;
-        
+
         break;
 
       default: ESL_XEXCEPTION(eslEINVAL, "invalid state in trace: not M,D,I");
     }
     y++;
   }
- 
+
   ad->model [z2-z1+1] = '\0';
   ad->mline [z2-z1+1] = '\0';
   ad->aseq  [z2-z1+1] = '\0';
@@ -891,9 +891,9 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
   ad->N = z2-z1+1;
   ad->pid = ((float) exact / ad->N) * 100;
 
-  if(show_cigar) 
+  if(show_cigar)
     ad->cigar[tot_cigar_length] = '\0';
-   
+
   return ad;
 
   ERROR:
@@ -904,19 +904,19 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
 /* Function:  p7_alidisplay_nonfs_Create() - BATH
  * Synopsis:  Create an alignment display, from trace and oprofile.
  *
- * Purpose:   Creates and returns a BATH formatted  alignment display 
+ * Purpose:   Creates and returns a BATH formatted  alignment display
  *            for domain number <which> in traceback <tr> from the std
- *            pipeline, where the traceback corresponds to an alignment 
- *            of optimized profile <om> to digital sequence<dsq>, and 
- *            the unique name of that target sequence <dsq> is <sqname>. 
+ *            pipeline, where the traceback corresponds to an alignment
+ *            of optimized profile <om> to digital sequence<dsq>, and
+ *            the unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
- *            
+ *
  *            It will be a little faster if the trace is indexed with
  *            <p7_trace_Index()> first. The number of domains is then
  *            in <tr->ndom>. If the caller wants to create alidisplays
  *            for all of these, it would loop <which> from
  *            <0..tr->ndom-1>.
- *           
+ *
  *            However, even without an index, the routine will work fine.
  *
  * Args:      tr       - traceback
@@ -927,7 +927,7 @@ p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_f
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <NULL> on allocation failure, or if something's internally corrupt 
+ * Throws:    <NULL> on allocation failure, or if something's internally corrupt
  *            in the data.
  */
 P7_ALIDISPLAY *
@@ -951,16 +951,16 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   char           buffer[26];
   int            status;
 
-  /* First figure out which piece of the trace (from first match to last match) 
+  /* First figure out which piece of the trace (from first match to last match)
    * we're going to represent, and how big it is.
    */
-  if (tr->ndom > 0) {		/* if we have an index, this is a little faster: */
+  if (tr->ndom > 0) {           /* if we have an index, this is a little faster: */
     for (z1 = tr->tfrom[which]; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;  /* find next M state    */
     if (z1 == tr->N) return NULL;                                                  /* no M? corrupt trace    */
     for (z2 = tr->tto[which];   z2 >= 0 ;   z2--) if (tr->st[z2] == p7T_M) break;  /* find prev M state      */
     if (z2 == -1) return NULL;                                                     /* no M? corrupt trace    */
-  } else {			/* without an index, we can still do it fine:    */
-    
+  } else {                      /* without an index, we can still do it fine:    */
+
     for (z1 = 0; which >= 0 && z1 < tr->N; z1++) if (tr->st[z1] == p7T_B) which--; /* find the right B state */
     if (z1 == tr->N) return NULL;                                                  /* no such domain <which> */
     for (; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;                       /* find next M state      */
@@ -969,21 +969,21 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
     for (; z2 >= 0;    z2--) if (tr->st[z2] == p7T_M) break;                       /* find prev M state      */
     if (z2 == -1) return NULL;                                                     /* no M? corrupt trace    */
   }
-    
+
   /* Now we know that z1..z2 in the trace will be represented in the
    * alidisplay; that's z2-z1+1 positions. We need a \0 trailer on all
    * our display lines, so allocate z2-z1+2. We know each position is
    * M, D, or I, so there's a 1:1 correspondence of trace positions
    * with alignment display positions.  We also know the display
    * starts and ends with M states.
-   * 
+   *
    * So now let's allocate. The alidisplay is packed into a single
    * memory space, so this appears to be intricate, but it's just
-   * bookkeeping.  
+   * bookkeeping.
    */
   n = (z2-z1+2) * 3;                          /* model, mline, aseq mandatory         */
   n += 5*(z2-z1+1)+1;                     /* nucleotide sequence                  */
-  n += (z2-z1+2);			   /* codon lengths       */
+  n += (z2-z1+2);                          /* codon lengths       */
   if (om->rf[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (om->mm[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (om->cs[0]  != 0)    n += (z2-z1+2);   /* optional structure line              */
@@ -991,18 +991,18 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   hmm_namelen = strlen(om->name);                           n += hmm_namelen + 1;
   hmm_acclen  = (om->acc  != NULL ? strlen(om->acc)  : 0);  n += hmm_acclen  + 1;
   hmm_desclen = (om->desc != NULL ? strlen(om->desc) : 0);  n += hmm_desclen + 1;
-  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;	  
+  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;
   sq_acclen   = strlen(sq->acc);                            n += sq_acclen   + 1; /* sq->acc is "\0" when unset */
   sq_desclen  = strlen(sq->desc);                           n += sq_desclen  + 1; /* same for desc              */
   orf_namelen = strlen(sq->orfid);                          n += orf_namelen + 1; /* same for orfname          */
 
   ESL_ALLOC(ad, sizeof(P7_ALIDISPLAY));
   ad->mem = NULL;
-  
-  pos = 0; 
+
+  pos = 0;
   ad->memsize = sizeof(char) * n;
   ESL_ALLOC(ad->mem, ad->memsize);
- 
+
   if (om->rf[0]  != 0) { ad->rfline = ad->mem + pos; pos += z2-z1+2; } else { ad->rfline = NULL; }
   ad->mmline = NULL;
   if (om->cs[0]  != 0) { ad->csline = ad->mem + pos; pos += z2-z1+2; } else { ad->csline = NULL; }
@@ -1018,7 +1018,7 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   ad->sqname  = ad->mem + pos;  pos += sq_namelen +1;
   ad->sqacc   = ad->mem + pos;  pos += sq_acclen +1;
   ad->sqdesc  = ad->mem + pos;  pos += sq_desclen +1;
-  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;  
+  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;
 
   strcpy(ad->hmmname, om->name);
   if (om->acc  != NULL) strcpy(ad->hmmacc,  om->acc);  else ad->hmmacc[0]  = 0;
@@ -1037,7 +1037,7 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   ad->exon_seq_ends   = NULL;
   ad->exon_hmm_starts = NULL;
   ad->exon_hmm_ends   = NULL;
-  ad->exon_lnP        = NULL; 
+  ad->exon_lnP        = NULL;
   ad->exon_pid        = NULL;
   ad->exon_anchor     = NULL;
   ad->exon_extend     = NULL;
@@ -1050,17 +1050,17 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   ad->hmmto      = tr->k[z2];
   ad->M          = om->M;
 
-  ad->frameshifts = 0; 
+  ad->frameshifts = 0;
   ad->stops = 0;
   if(sq->start < sq->end) {
     ad->sqfrom  = tr->i[z1] - (tr->c[z1] - 1);
-    ad->sqto    = tr->i[z2];		 
+    ad->sqto    = tr->i[z2];
   } else {
     ad->sqto    = tr->i[z1];
-    ad->sqfrom  = tr->i[z2];	
-  }	 
+    ad->sqfrom  = tr->i[z2];
+  }
   ad->L       = sq->L;
-  
+
   if(show_cigar) {
     tot_cigar_length = 0;
     cigar_alloc_length = (z2-z1+2) * 5;
@@ -1078,9 +1078,9 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
     for (z = z1; z <= z2; z++) ad->csline[z-z1] = ((tr->st[z] == p7T_I) ? '.' : om->cs[tr->k[z]]);
     ad->csline[z-z1] = '\0';
   }
- 
+
   if (ad->ppline != NULL) {
-    for (z = z1; z <= z2; z++) 
+    for (z = z1; z <= z2; z++)
        ad->ppline[z-z1] = ( (tr->st[z] == p7T_D) ? '.' : p7_alidisplay_EncodePostProb(tr->pp[z]));
     ad->ppline[z-z1] = '\0';
   }
@@ -1089,32 +1089,32 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   y = 0;
   exact = 0;
   n_count = 0;
-  for (z = z1; z <= z2; z++) 
+  for (z = z1; z <= z2; z++)
   {
     k = tr->k[z];
     i = tr->i[z];
     s = tr->st[z];
     c = tr->c[z];
-  
+
     switch (s) {
       case p7T_M:
         ad->model[z-z1] = om->consensus[k];
-	    ad->codon[y] = c;
+            ad->codon[y] = c;
         ad->aseq[z-z1] = toupper(alphaAmino[orfsq->dsq[orf_pos]]);
-          
+
         ad->ntseq [5*(z-z1)]   = ' ';
         ad->ntseq [5*(z-z1)+1] = toupper(alphaDNA[sq->dsq[i-2]]);
         ad->ntseq [5*(z-z1)+2] = toupper(alphaDNA[sq->dsq[i-1]]);
         ad->ntseq [5*(z-z1)+3] = toupper(alphaDNA[sq->dsq[i]]);
         ad->ntseq [5*(z-z1)+4] = ' ';
-          	   	    
+
         if      (orfsq->dsq[orf_pos] == esl_abc_DigitizeSymbol(om->abc, om->consensus[k])) {
           ad->mline[z-z1] = ad->model[z-z1];
           exact++;
         }
-        else if (p7_oprofile_FGetEmission(om, k, orfsq->dsq[orf_pos]) > 1.0)               
+        else if (p7_oprofile_FGetEmission(om, k, orfsq->dsq[orf_pos]) > 1.0)
           ad->mline[z-z1] = '+'; /* >1 not >0; om has odds ratios, not scores */
-        else                                                  
+        else
          ad->mline[z-z1] = ' ';
         orf_pos++;
 
@@ -1129,12 +1129,12 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
           n_count = 0;
         }
         else n_count += 3;
-		
+
         break;
-	
+
       case p7T_I:
         ad->codon[y] = 3;
-      	ad->model [z-z1] = '.';
+        ad->model [z-z1] = '.';
         ad->aseq[z-z1] = toupper(alphaAmino[orfsq->dsq[orf_pos]]);
 
         ad->ntseq [5*(z-z1)]   = ' ';
@@ -1144,7 +1144,7 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
         ad->ntseq [5*(z-z1)+4] = ' ';
 
         ad->mline [z-z1] = ' ';
-        orf_pos++; 
+        orf_pos++;
 
         if(show_cigar && tr->st[z+1] != p7T_I) {
           n_count += 3;
@@ -1157,12 +1157,12 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
           n_count = 0;
         }
         else n_count += 3;
-		
+
         break;
-	
+
       case p7T_D:
         ad->codon[y] = 0;
-	    ad->model [z-z1] = om->consensus[k];
+            ad->model [z-z1] = om->consensus[k];
         ad->mline [z-z1] = ' ';
         ad->aseq  [z-z1] = '-';
         ad->ntseq [5*(z-z1)] = ' ';
@@ -1182,7 +1182,7 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
           n_count = 0;
         }
         else n_count += 3;
-		
+
         break;
 
       default: ESL_XEXCEPTION(eslEINVAL, "invalid state in trace: not M,D,I");
@@ -1196,9 +1196,9 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
   ad->N = z2-z1+1;
   ad->pid = ((float)exact/ad->N) * 100;
 
- if(show_cigar) 
+ if(show_cigar)
    ad->cigar[tot_cigar_length] = '\0';
-  
+
   return ad;
 
   ERROR:
@@ -1348,11 +1348,11 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
   ESL_ALLOC(ad->exon_hmm_ends,   sizeof(int)     * (splice_cnt+1));
   ESL_ALLOC(ad->exon_lnP,        sizeof(double)  * (splice_cnt+1));
   ESL_ALLOC(ad->exon_pid,        sizeof(float)   * (splice_cnt+1));
-  ESL_ALLOC(ad->exon_anchor,     sizeof(int)     * (splice_cnt+1)); 
+  ESL_ALLOC(ad->exon_anchor,     sizeof(int)     * (splice_cnt+1));
   ESL_ALLOC(ad->exon_extend,     sizeof(int)     * (splice_cnt+1));
   ESL_ALLOC(ad->exon_tmp,        sizeof(int)     * (splice_cnt+1));
-  ESL_ALLOC(ad->exon_splice,     sizeof(int)     * (splice_cnt+1)); 
- 
+  ESL_ALLOC(ad->exon_splice,     sizeof(int)     * (splice_cnt+1));
+
   /* Determine hit coords */
   ad->hmmfrom     = tr->k[z1];
   ad->hmmto       = tr->k[z2];
@@ -1374,7 +1374,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
     ad->sqto    = tr->i[z2];
     ad->exon_seq_starts[0] =        ad->sqfrom + target_seq->start - 1;
   }
-  
+
   ad->exon_hmm_starts[0] = ad->hmmfrom;
   ad->exon_pid[0]        = 0.;
 
@@ -1405,7 +1405,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
     for (z = z1; z <= z2; z++) {
       if      (tr->st[z] == p7T_I || tr->st[z] == p7T_RI) ad->mmline[z-z1] = '.';
       else if (tr->st[z] == p7T_A)                        ad->mmline[z-z1] = ' ';
-      else                                                ad->mmline[z-z1] = om->mm[tr->k[z]];  
+      else                                                ad->mmline[z-z1] = om->mm[tr->k[z]];
     }
     ad->mmline[z-z1] = '\0';
   }
@@ -1419,13 +1419,13 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
     }
     ad->csline[z-z1] = '\0';
   }
- 
+
   if (ad->ppline != NULL) {
-    for (z = z1; z <= z2; z++) { 
+    for (z = z1; z <= z2; z++) {
       if      (tr->st[z] == p7T_D)                        ad->ppline[z-z1] = '.';
       else if (tr->st[z] == p7T_A)                        ad->ppline[z-z1] = ' ';
-      else                                                ad->ppline[z-z1] = p7_alidisplay_EncodePostProb(tr->pp[z]);       
-    }      
+      else                                                ad->ppline[z-z1] = p7_alidisplay_EncodePostProb(tr->pp[z]);
+    }
     ad->ppline[z-z1] = '\0';
   }
 
@@ -1558,41 +1558,8 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
         else if (p7_oprofile_FGetEmission(om, k, amino_sq->dsq[amino_pos]) > 1.0)
           ad->mline[z-z1] = '+'; /* >1 not >0; om has odds ratios, not scores */
         else
-          ad->mline[z-z1] = ' '; 
-        ad->aseq[z-z1]  = alphaAmino[amino_sq->dsq[amino_pos]];  
-
-        ad->ntseq [5*(z-z1)]   = ' ';
-        ad->ntseq [5*(z-z1)+1] = alphaDNA[target_seq->dsq[prev_i+1]];
-        if (p == p7S_AxxyyBC) {
-          ad->ntseq [5*(z-z1)+2] = ' ';
-          ad->codon [z-z1] = 1;
-          n_count += 1;
-        }
-        else if(p == p7S_ABxxyyC) {
-          ad->ntseq [5*(z-z1)+2] = alphaDNA[target_seq->dsq[prev_i+2]];  
-          ad->codon [z-z1] = 2;
-          n_count += 2;
-        }
-        ad->ntseq [5*(z-z1)+3] = ' ';
-        ad->ntseq [5*(z-z1)+4] = ' ';
-        amino_pos++; 
-
-        if(show_cigar) {
-          cur_cigar_length = sprintf (buffer, "%d%c", n_count, 'M');
-          if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
-            cigar_alloc_length *= 2;
-            ESL_REALLOC(ad->cigar, sizeof(char) * (cigar_alloc_length+1));
-          }
-          tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", n_count, 'M');
-          n_count = 0;
-        }
-
-        break;       
-      case p7T_RI:
-        exonN++;
-        ad->model [z-z1] = '.';
-        ad->mline[z-z1]  = ' ';
-        ad->aseq[z-z1]   = tolower(alphaAmino[amino_sq->dsq[amino_pos]]);       
+          ad->mline[z-z1] = ' ';
+        ad->aseq[z-z1]  = alphaAmino[amino_sq->dsq[amino_pos]];
 
         ad->ntseq [5*(z-z1)]   = ' ';
         ad->ntseq [5*(z-z1)+1] = alphaDNA[target_seq->dsq[prev_i+1]];
@@ -1609,7 +1576,40 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
         ad->ntseq [5*(z-z1)+3] = ' ';
         ad->ntseq [5*(z-z1)+4] = ' ';
         amino_pos++;
-        
+
+        if(show_cigar) {
+          cur_cigar_length = sprintf (buffer, "%d%c", n_count, 'M');
+          if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
+            cigar_alloc_length *= 2;
+            ESL_REALLOC(ad->cigar, sizeof(char) * (cigar_alloc_length+1));
+          }
+          tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", n_count, 'M');
+          n_count = 0;
+        }
+
+        break;
+      case p7T_RI:
+        exonN++;
+        ad->model [z-z1] = '.';
+        ad->mline[z-z1]  = ' ';
+        ad->aseq[z-z1]   = tolower(alphaAmino[amino_sq->dsq[amino_pos]]);
+
+        ad->ntseq [5*(z-z1)]   = ' ';
+        ad->ntseq [5*(z-z1)+1] = alphaDNA[target_seq->dsq[prev_i+1]];
+        if (p == p7S_AxxyyBC) {
+          ad->ntseq [5*(z-z1)+2] = ' ';
+          ad->codon [z-z1] = 1;
+          n_count += 1;
+        }
+        else if(p == p7S_ABxxyyC) {
+          ad->ntseq [5*(z-z1)+2] = alphaDNA[target_seq->dsq[prev_i+2]];
+          ad->codon [z-z1] = 2;
+          n_count += 2;
+        }
+        ad->ntseq [5*(z-z1)+3] = ' ';
+        ad->ntseq [5*(z-z1)+4] = ' ';
+        amino_pos++;
+
         if(show_cigar) {
           cur_cigar_length = sprintf (buffer, "%d%c", n_count, 'I');
           if(tot_cigar_length + cur_cigar_length > cigar_alloc_length) {
@@ -1659,7 +1659,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
 
           don_plus  = 2;
           acc_minus = 0;
-          
+
         }
 
         ad->ntseq [5*(z-z1)]   = tolower(alphaDNA[don1]);
@@ -1667,7 +1667,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
         ad->ntseq [5*(z-z1)+2] = '$';
         ad->ntseq [5*(z-z1)+3] = tolower(alphaDNA[acc1]);
         ad->ntseq [5*(z-z1)+4] = tolower(alphaDNA[acc2]);
-        
+
         if(don1 == 2 && don2 == 3 && acc1 == 0 && acc2 == 2)
           ad->exon_splice[x] = p7S_GTAG;
         else if(don1 == 2 && don2 == 1 && acc1 == 0 && acc2 == 2)
@@ -1714,7 +1714,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
       case p7T_A:
         P_A_cnt++;
         ad->model[z-z1] = ' ';
-      
+
         ad->ntseq [5*(z-z1)]   = ' ';
         ad->ntseq [5*(z-z1)+1] = ' ';
         if (p == p7S_AxxyyBC) {
@@ -1765,9 +1765,9 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
   else
     ad->exon_seq_ends[x] = i + target_seq->start - 1;
 
-  if(exonN > 0) ad->exon_pid[x] = (ad->exon_pid[x] / exonN) * 100; 
+  if(exonN > 0) ad->exon_pid[x] = (ad->exon_pid[x] / exonN) * 100;
   else          ad->exon_pid[x] = 0.;
-  
+
   ad->exon_splice[x] = -1;
 
   ad->model [z2-z1+1] = '\0';
@@ -1775,7 +1775,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
   ad->aseq  [z2-z1+1] = '\0';
   ad->ntseq [5*(z2-z1+1)] = '\0';
   ad->N = z2-z1+1;
-  ad->pid = ((float)exact/(ad->N-P_A_cnt)) * 100;  
+  ad->pid = ((float)exact/(ad->N-P_A_cnt)) * 100;
 
   return ad;
 
@@ -1789,19 +1789,19 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
 /* Function:  p7_alidisplay_splice_fs_Create() - BATH
  * Synopsis:  Create a spliced alignment display, from trace and fs_profile.
  *
- * Purpose:   Creates and returns a BATH formatted spliced alignment display 
- *            for domain number <which> in traceback <tr> from the fs 
- *            pipeline, where the traceback corresponds to an alignment 
- *            of optimized profile <gm_fs> to digital sequence <dsq>, and 
- *            the unique name of that target sequence <dsq> is <sqname>. 
+ * Purpose:   Creates and returns a BATH formatted spliced alignment display
+ *            for domain number <which> in traceback <tr> from the fs
+ *            pipeline, where the traceback corresponds to an alignment
+ *            of optimized profile <gm_fs> to digital sequence <dsq>, and
+ *            the unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
- *            
+ *
  *            It will be a little faster if the trace is indexed with
  *            <p7_trace_Index()> first. The number of domains is then
  *            in <tr->ndom>. If the caller wants to create alidisplays
  *            for all of these, it would loop <which> from
  *            <0..tr->ndom-1>.
- *           
+ *
  *            However, even without an index, the routine will work fine.
  *
  * Args:      tr       - traceback
@@ -1811,7 +1811,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <NULL> on allocation failure, or if something's internally corrupt 
+ * Throws:    <NULL> on allocation failure, or if something's internally corrupt
  *            in the data.
  */
 P7_ALIDISPLAY *
@@ -1834,7 +1834,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   int            hmm_namelen, hmm_acclen, hmm_desclen;
   int            sq_namelen,  sq_acclen,  sq_desclen;
   int            orf_namelen; /* used for translated search only */
-  int            exact; 
+  int            exact;
   int            rc, rindel;
   int            n_count;
   int            tot_cigar_length;
@@ -1848,18 +1848,18 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
 
   if (gm_fs5->codon_lengths != 5)  ESL_XEXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths");
 
-  /* First figure out which piece of the trace (from first match to last match) 
+  /* First figure out which piece of the trace (from first match to last match)
    * we're going to represent, and how big it is.
    */
-  if (tr->ndom > 0) {		/* if we have an index, this is a little faster: */
+  if (tr->ndom > 0) {           /* if we have an index, this is a little faster: */
     for (z1 = tr->tfrom[which]; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;  /* find next M state      */
     if (z1 == tr->N) return NULL;                                                  /* no M? corrupt trace    */
     for (z2 = tr->tto[which];   z2 >= 0 ;   z2--) if (tr->st[z2] == p7T_M) break;  /* find prev M state      */
     if (z2 == -1) return NULL;                                                     /* no M? corrupt trace    */
-  } else {			/* without an index, we can still do it fine:    */
-    
-    for (z1 = 0; which >= 0 && z1 < tr->N; z1++) 
-      if (tr->st[z1] == p7T_B) which--; 					   /* find the right B state */
+  } else {                      /* without an index, we can still do it fine:    */
+
+    for (z1 = 0; which >= 0 && z1 < tr->N; z1++)
+      if (tr->st[z1] == p7T_B) which--;                                            /* find the right B state */
     if (z1 == tr->N) return NULL;                                                  /* no such domain <which> */
     for (; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;            /* find next M state      */
     if (z1 == tr->N) return NULL;                                                 /* no M? corrupt trace    */
@@ -1874,14 +1874,14 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
    * M, D, or I, so there's a 1:1 correspondence of trace positions
    * with alignment display positions.  We also know the display
    * starts and ends with M states.
-   * 
+   *
    * So now let's allocate. The alidisplay is packed into a single
    * memory space, so this appears to be intricate, but it's just
-   * bookkeeping.  
+   * bookkeeping.
    */
   n = (z2-z1+2) * 3;                          /* model, mline, aseq mandatory         */
   n += 5*(z2-z1+1)+1;                     /* nucleotide sequence                  */
-  n += (z2-z1+2);			   /* codon lengths       */
+  n += (z2-z1+2);                          /* codon lengths       */
   if (gm_fs5->rf[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (gm_fs5->mm[0]  != 0)    n += (z2-z1+2);   /* optional reference line              */
   if (gm_fs5->cs[0]  != 0)    n += (z2-z1+2);   /* optional structure line              */
@@ -1889,18 +1889,18 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   hmm_namelen = strlen(gm_fs5->name);                           n += hmm_namelen + 1;
   hmm_acclen  = (gm_fs5->acc  != NULL ? strlen(gm_fs5->acc)  : 0);  n += hmm_acclen  + 1;
   hmm_desclen = (gm_fs5->desc != NULL ? strlen(gm_fs5->desc) : 0);  n += hmm_desclen + 1;
-  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;	  
+  sq_namelen  = strlen(sq->name);                           n += sq_namelen  + 1;
   sq_acclen   = strlen(sq->acc);                            n += sq_acclen   + 1; /* sq->acc is "\0" when unset */
   sq_desclen  = strlen(sq->desc);                           n += sq_desclen  + 1; /* same for desc              */
   orf_namelen = strlen(sq->orfid);                          n += orf_namelen + 1; /* same for orfname          */
 
   ESL_ALLOC(ad, sizeof(P7_ALIDISPLAY));
   ad->mem = NULL;
-  
-  pos = 0; 
+
+  pos = 0;
   ad->memsize = sizeof(char) * n;
   ESL_ALLOC(ad->mem, ad->memsize);
- 
+
   if (gm_fs5->rf[0]  != 0) { ad->rfline = ad->mem + pos; pos += z2-z1+2; } else { ad->rfline = NULL; }
   ad->mmline = NULL;
   if (gm_fs5->cs[0]  != 0) { ad->csline = ad->mem + pos; pos += z2-z1+2; } else { ad->csline = NULL; }
@@ -1916,7 +1916,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   ad->sqname  = ad->mem + pos;  pos += sq_namelen +1;
   ad->sqacc   = ad->mem + pos;  pos += sq_acclen +1;
   ad->sqdesc  = ad->mem + pos;  pos += sq_desclen +1;
-  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;  
+  ad->orfname = ad->mem + pos;  pos += orf_namelen +1;
 
   strcpy(ad->hmmname, gm_fs5->name);
   if (gm_fs5->acc  != NULL) strcpy(ad->hmmacc,  gm_fs5->acc);  else ad->hmmacc[0]  = 0;
@@ -1941,13 +1941,13 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   ESL_ALLOC(ad->exon_extend,     sizeof(int)     * (splice_cnt+1));
   ESL_ALLOC(ad->exon_tmp,        sizeof(int)     * (splice_cnt+1));
   ESL_ALLOC(ad->exon_splice,     sizeof(int)     * (splice_cnt+1));
-    
+
   /* Determine hit coords */
   ad->hmmfrom    = tr->k[z1];
   ad->hmmto      = tr->k[z2];
   ad->M          = gm_fs5->M;
 
-  ad->frameshifts = 0; 
+  ad->frameshifts = 0;
   ad->stops       = 0;
   ad->exon_cnt    = 1;
 
@@ -1967,7 +1967,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
 
   ad->exon_hmm_starts[0] = ad->hmmfrom;
   ad->exon_pid[0]        = 0.;
-	 
+
   ad->L       = sq->L;
 
   n_count = 0;
@@ -1992,7 +1992,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
     for (z = z1; z <= z2; z++) {
       if      (tr->st[z] == p7T_I || tr->st[z] == p7T_RI) ad->mmline[z-z1] = '.';
       else if (tr->st[z] == p7T_A)                        ad->mmline[z-z1] = ' ';
-      else                                                ad->mmline[z-z1] = gm_fs5->mm[tr->k[z]];  
+      else                                                ad->mmline[z-z1] = gm_fs5->mm[tr->k[z]];
     }
 
     ad->mmline[z-z1] = '\0';
@@ -2007,13 +2007,13 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
     }
     ad->csline[z-z1] = '\0';
   }
- 
+
   if (ad->ppline != NULL) {
-    for (z = z1; z <= z2; z++) { 
+    for (z = z1; z <= z2; z++) {
       if      (tr->st[z] == p7T_D)                        ad->ppline[z-z1] = '.';
       else if (tr->st[z] == p7T_A)                        ad->ppline[z-z1] = ' ';
-      else                                                ad->ppline[z-z1] = p7_alidisplay_EncodePostProb(tr->pp[z]);       
-    }      
+      else                                                ad->ppline[z-z1] = p7_alidisplay_EncodePostProb(tr->pp[z]);
+    }
     ad->ppline[z-z1] = '\0';
   }
 
@@ -2056,7 +2056,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   exonN = 0;
   x = y = 0;
   P_A_cnt = 0;
-  for (z = z1; z <= z2; z++) 
+  for (z = z1; z <= z2; z++)
   {
     k = tr->k[z];
     s = tr->st[z];
@@ -2064,38 +2064,38 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
     p = tr->sp[z];
     switch (s) {
       case p7T_M:
-        exonN++;                                    
-        ad->model[z-z1] = gm_fs5->consensus[k];      
-	    ad->codon[y] = c;
+        exonN++;
+        ad->model[z-z1] = gm_fs5->consensus[k];
+            ad->codon[y] = c;
 
-  	    if(c == 3) {
+            if(c == 3) {
           n1 = sq->dsq[nuc_index[nuc_pos]];
           n2 = sq->dsq[nuc_index[nuc_pos+1]];
           n3 = sq->dsq[nuc_index[nuc_pos+2]];
           n4 = -1;
           n5 = -1;
         }
-	    else if(c == 1) {
+            else if(c == 1) {
           n1 = sq->dsq[nuc_index[nuc_pos]];
-          n2 = -1; 
+          n2 = -1;
           n3 = -1;
           n4 = -1;
           n5 = -1;
         }
-	    else if(c == 2) {
+            else if(c == 2) {
           n1 = sq->dsq[nuc_index[nuc_pos]];
           n2 = sq->dsq[nuc_index[nuc_pos+1]];
           n3 = -1;
           n4 = -1;
           n5 = -1;
-   	    }
-	    else if(c == 4) {
+            }
+            else if(c == 4) {
           n1 = sq->dsq[nuc_index[nuc_pos]];
           n2 = sq->dsq[nuc_index[nuc_pos+1]];
           n3 = sq->dsq[nuc_index[nuc_pos+2]];
-          n4 = sq->dsq[nuc_index[nuc_pos+3]];      
-          n5 = -1;    
-       	}	
+          n4 = sq->dsq[nuc_index[nuc_pos+3]];
+          n5 = -1;
+        }
         else if (c == 5) {
           n1 = sq->dsq[nuc_index[nuc_pos]];
           n2 = sq->dsq[nuc_index[nuc_pos+1]];
@@ -2103,8 +2103,8 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           n4 = sq->dsq[nuc_index[nuc_pos+3]];
           n5 = sq->dsq[nuc_index[nuc_pos+4]];
         }
-       
-        get_codon_index(sq->abc, c, n1, n2, n3, n4, n5, &codon_idx); 
+
+        get_codon_index(sq->abc, c, n1, n2, n3, n4, n5, &codon_idx);
         aa = p7P_AMINO(gm_fs5, k, codon_idx);
         indel = p7P_INDEL(gm_fs5, k, codon_idx);
 
@@ -2112,12 +2112,12 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         ad->ntseq [5*(z-z1)+1] = nuc_two(c, indel, n1, n2, alphaDNA);
         ad->ntseq [5*(z-z1)+2] = nuc_three(c, indel, n1, n2, n3, alphaDNA);
         ad->ntseq [5*(z-z1)+3] = nuc_four(c, indel, n1, n2, n3, n4, alphaDNA);
-        ad->ntseq [5*(z-z1)+4] = nuc_five(c, indel, n5, alphaDNA);	
+        ad->ntseq [5*(z-z1)+4] = nuc_five(c, indel, n5, alphaDNA);
 
-	    if      (aa == esl_abc_DigitizeSymbol(gm_fs5->abc, gm_fs5->consensus[k])) { 
-           ad->mline[z-z1] = ad->model[z-z1]; 
+            if      (aa == esl_abc_DigitizeSymbol(gm_fs5->abc, gm_fs5->consensus[k])) {
+           ad->mline[z-z1] = ad->model[z-z1];
            ad->exon_pid[x] += 1.;
-           exact++; 
+           exact++;
         }
         /* >1 not >0; om has odds ratios, not scores */
         else if (expf(p7P_MSC_AMINO5(gm_fs5, k, aa)) > 1.0)                       ad->mline[z-z1] = '+';
@@ -2178,13 +2178,13 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         else n_count += 3;
 
         break;
-	
+
       case p7T_I:
         exonN++;
         ad->codon[y] = 3;
-      	ad->model [z-z1] = '.';
+        ad->model [z-z1] = '.';
         ad->mline [z-z1] = ' ';
-       
+
         get_codon_index(sq->abc, 3, sq->dsq[nuc_index[nuc_pos]], sq->dsq[nuc_index[nuc_pos+1]], sq->dsq[nuc_index[nuc_pos+2]], -1, -1, &codon_idx);
         indel = p7P_INDEL(gm_fs5, k, codon_idx);
         if(indel == p7P_XXx || indel == p7P_XxX || indel == p7P_xXX) {
@@ -2192,9 +2192,9 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->stops++;
           aa = 27;
         }
-        else aa = p7P_AMINO(gm_fs5, k, codon_idx); 
-        
-	    ad->aseq  [z-z1] = tolower(alphaAmino[aa]);
+        else aa = p7P_AMINO(gm_fs5, k, codon_idx);
+
+            ad->aseq  [z-z1] = tolower(alphaAmino[aa]);
         ad->ntseq [5*(z-z1)] = ' ';
         ad->ntseq [5*(z-z1)+1] = alphaDNA[sq->dsq[nuc_index[nuc_pos]]];
         ad->ntseq [5*(z-z1)+2] = toupper(alphaDNA[sq->dsq[nuc_index[nuc_pos+1]]]);
@@ -2216,12 +2216,12 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         else n_count += 3;
 
         break;
-	
+
       case p7T_D:
         exonN++;
         ad->codon[y] = 0;
 
-	    ad->model [z-z1] = gm_fs5->consensus[k];
+            ad->model [z-z1] = gm_fs5->consensus[k];
         ad->mline [z-z1] = ' ';
         ad->aseq  [z-z1] = '-';
         ad->ntseq [5*(z-z1)] = ' ';
@@ -2229,7 +2229,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         ad->ntseq [5*(z-z1)+2] = '-';
         ad->ntseq [5*(z-z1)+3] = '-';
         ad->ntseq [5*(z-z1)+4] = ' ';
-  
+
         if(show_cigar && tr->st[z+1] != p7T_D) {
           n_count += 3;
           cur_cigar_length = sprintf (buffer, "%d%c", n_count, 'D');
@@ -2245,24 +2245,24 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         break;
 
       case p7T_R:
-        exonN++;                                    
-        ad->model[z-z1] = gm_fs5->consensus[k];      
+        exonN++;
+        ad->model[z-z1] = gm_fs5->consensus[k];
 
-        /* Store next five nucleotides. Unlike the M state we know these nucleotides 
-         * exist because R states are always followed by a P and then an A state */      
-        n1 = sq->dsq[nuc_index[nuc_pos]]; 
+        /* Store next five nucleotides. Unlike the M state we know these nucleotides
+         * exist because R states are always followed by a P and then an A state */
+        n1 = sq->dsq[nuc_index[nuc_pos]];
         n2 = sq->dsq[nuc_index[nuc_pos+1]];
         n3 = sq->dsq[nuc_index[nuc_pos+2]];
         n4 = sq->dsq[nuc_index[nuc_pos+3]];
         n5 = sq->dsq[nuc_index[nuc_pos+4]];
-        
-        get_codon_index(sq->abc, c, n1, n2, n3, n4, n5, &codon_idx); 
+
+        get_codon_index(sq->abc, c, n1, n2, n3, n4, n5, &codon_idx);
         aa        = p7P_AMINO(gm_fs5, k, codon_idx);
         indel     = p7P_INDEL(gm_fs5, k, codon_idx);
-       
+
         rc = c;
         rindel = indel;
- 
+
         c1 = nuc_one(c, indel, n1, alphaDNA);
         c2 = nuc_two(c, indel, n1, n2, alphaDNA);
         c3 = nuc_three(c, indel, n1, n2, n3, alphaDNA);
@@ -2270,16 +2270,16 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         c5 = nuc_five(c, indel, n5, alphaDNA);
         if (p == p7S_AxxyyBC) {
           ad->codon [z-z1] = 1;
-          ad->ntseq [5*(z-z1)]   = c1; 
+          ad->ntseq [5*(z-z1)]   = c1;
           if (c == 2) {
             ad->ntseq [5*(z-z1)+1] = c2;
             if(indel == p7P__XX || indel == p7P_X_X)
-              ad->ntseq [5*(z-z1)+2] = c3; 
+              ad->ntseq [5*(z-z1)+2] = c3;
             else
                ad->ntseq [5*(z-z1)+2] = ' ';
           }
           else if(c == 3) {
-            ad->ntseq [5*(z-z1)+1] = c2; 
+            ad->ntseq [5*(z-z1)+1] = c2;
             ad->ntseq [5*(z-z1)+2] = ' ';
           }
           else if(c >= 4) {
@@ -2289,15 +2289,15 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->ntseq [5*(z-z1)+3] = ' ';
           ad->ntseq [5*(z-z1)+4] = ' ';
           nuc_pos += 1; //move to start of A state
-          if(c == 3 || indel == p7P_X__ || indel == p7P_XX_ || indel == p7P_XXxX || indel == p7P_XxXX || indel == p7P_XXxxX || indel == p7P_XxxXX) 
+          if(c == 3 || indel == p7P_X__ || indel == p7P_XX_ || indel == p7P_XXxX || indel == p7P_XxXX || indel == p7P_XXxxX || indel == p7P_XxxXX)
             n_count += 1;
         }
         else if(p == p7S_ABxxyyC) {
           ad->codon [z-z1] = 2;
-          ad->ntseq [5*(z-z1)]   = c1; 
-          ad->ntseq [5*(z-z1)+1] = c2; 
+          ad->ntseq [5*(z-z1)]   = c1;
+          ad->ntseq [5*(z-z1)+1] = c2;
           if(c == 3) {
-            ad->ntseq [5*(z-z1)+2] = c3; 
+            ad->ntseq [5*(z-z1)+2] = c3;
           }
           else if(c >= 4) {
             ad->ntseq [5*(z-z1)+2] = ' ';
@@ -2305,17 +2305,17 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->ntseq [5*(z-z1)+3] = ' ';
           ad->ntseq [5*(z-z1)+4] = ' ';
           nuc_pos += 2; //move to start of A state
-       
+
           if(c == 3 || indel == p7P_XX_ || indel == p7P_XXxX || indel == p7P_XXxxX)
             n_count += 2;
           else if(indel == p7P_X__ || indel == p7P_X_X || indel == p7P_XxXX || indel == p7P_XxxXX)
-            n_count += 1; 
+            n_count += 1;
         }
         else if(p == p7S_ABCxxyyD) {
           ad->codon [z-z1] = 3;
-          ad->ntseq [5*(z-z1)]   = c1; 
-          ad->ntseq [5*(z-z1)+1] = c2; 
-          ad->ntseq [5*(z-z1)+2] = c3; 
+          ad->ntseq [5*(z-z1)]   = c1;
+          ad->ntseq [5*(z-z1)+1] = c2;
+          ad->ntseq [5*(z-z1)+2] = c3;
           ad->ntseq [5*(z-z1)+3] = ' ';
           ad->ntseq [5*(z-z1)+4] = ' ';
 
@@ -2330,9 +2330,9 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->codon [z-z1] = 4;
 
           ad->ntseq [5*(z-z1)]   = c1;
-          ad->ntseq [5*(z-z1)+1] = c2; 
-          ad->ntseq [5*(z-z1)+2] = c3; 
-          ad->ntseq [5*(z-z1)+3] = c4; 
+          ad->ntseq [5*(z-z1)+1] = c2;
+          ad->ntseq [5*(z-z1)+2] = c3;
+          ad->ntseq [5*(z-z1)+3] = c4;
           ad->ntseq [5*(z-z1)+4] = ' ';
 
           nuc_pos += 4; //move to start of A state
@@ -2345,10 +2345,10 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         if      (aa == esl_abc_DigitizeSymbol(gm_fs5->abc, gm_fs5->consensus[k])) { ad->mline[z-z1] = ad->model[z-z1]; exact++; }
         /* >1 not >0; om has odds ratios, not scores */
         else if (expf(p7P_MSC_AMINO5(gm_fs5, k, aa)) > 1.0)                       ad->mline[z-z1] = '+';
-        else                                                                    ad->mline[z-z1] = ' ';            
+        else                                                                    ad->mline[z-z1] = ' ';
 
         ad->aseq[z-z1] = alphaAmino[aa];
-        
+
         if(c != 3) ad->frameshifts++;
         else if(indel == p7P_XXx || indel == p7P_XxX || indel == p7P_xXX) {
           ad->codon[y] = 6;
@@ -2385,7 +2385,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
             if     ( p == p7S_AxxyyBC && indel == p7P__XX)
               tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');
             else if( p == p7S_ABxxyyC && (indel == p7P__XX || indel == p7P_X_X))
-              tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B'); 
+              tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');
           }
           else if(c == 4) {
             if     ( p == p7S_AxxyyBC && indel == p7P_xXXX)
@@ -2409,13 +2409,13 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
             else if( p == p7S_ABCDxxyyE)
               tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 2, 'F');
           }
-          
+
           /* Append any M nucs after the frameshift but before the donor site */
           if     ( p == p7S_ABxxyyC   && (indel == p7P__XX  || indel == p7P_xXXX))  n_count = 1;
           else if( p == p7S_ABCxxyyD  && (indel == p7P_XxXX || indel == p7P_xxXXX)) n_count = 1;
           else if( p == p7S_ABCxxyyD  &&  indel == p7P_xXXX)                        n_count = 2;
           else if( p == p7S_ABCDxxyyE &&  indel == p7P_XxxXX)                       n_count = 1;
-          else if( p == p7S_ABCDxxyyE &&  indel == p7P_xxXXX)                       n_count = 2;                 
+          else if( p == p7S_ABCDxxyyE &&  indel == p7P_xxXXX)                       n_count = 2;
 
           if(n_count > 0) {
             if(tot_cigar_length + 2 > cigar_alloc_length) {
@@ -2428,7 +2428,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         }
 
         break;
- 
+
       case p7T_RI:
         ad->model [z-z1] = '.';
         exonN++;
@@ -2444,22 +2444,22 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->stops++;
           aa = 27;
         }
-        else  aa = p7P_AMINO(gm_fs5, k, codon_idx); 
+        else  aa = p7P_AMINO(gm_fs5, k, codon_idx);
 
         ad->ntseq [5*(z-z1)]   = ' ';
         ad->ntseq [5*(z-z1)+1] = alphaDNA[n1];
         if (p == p7S_AxxyyBC) {
           ad->codon [z-z1] = 1;
-          ad->ntseq [5*(z-z1)+2] = ' '; 
+          ad->ntseq [5*(z-z1)+2] = ' ';
           nuc_pos += 1;
           n_count += 1;
         }
-        else { //p7S_ABxxyyC 
+        else { //p7S_ABxxyyC
           ad->codon [z-z1] = 2;
           ad->ntseq [5*(z-z1)+2] = alphaDNA[n2];
            nuc_pos += 2;
           n_count += 2;
-        }     
+        }
         ad->ntseq [5*(z-z1)+3] = ' ';
         ad->ntseq [5*(z-z1)+4] = ' ';
 
@@ -2483,18 +2483,18 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         ad->aseq  [z-z1] = ' ';
 
         ad->codon[y] = 4;
-   
+
         don1 = sq->dsq[nuc_index[nuc_pos-1]+1];
         don2 = sq->dsq[nuc_index[nuc_pos-1]+2];
         acc1 = sq->dsq[nuc_index[nuc_pos]-2];
         acc2 = sq->dsq[nuc_index[nuc_pos]-1];
- 
+
         ad->ntseq [5*(z-z1)]   = tolower(alphaDNA[don1]);
         ad->ntseq [5*(z-z1)+1] = tolower(alphaDNA[don2]);
         ad->ntseq [5*(z-z1)+2] = '$';
         ad->ntseq [5*(z-z1)+3] = tolower(alphaDNA[acc1]);
         ad->ntseq [5*(z-z1)+4] = tolower(alphaDNA[acc2]);
-        
+
         if(don1 == 2 && don2 == 3 && acc1 == 0 && acc2 == 2)
           ad->exon_splice[x] = p7S_GTAG;
         else if(don1 == 2 && don2 == 1 && acc1 == 0 && acc2 == 2)
@@ -2503,7 +2503,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->exon_splice[x] = p7S_ATAC;
         else
           ESL_XEXCEPTION(eslEINVAL, "invalid splice site in trace: not GTAG,GCAG,ATAC");
- 
+
         /* End of exon bookkeeping */
         if(revcomp) {
           ad->exon_seq_ends[x]     = sq->n - nuc_index[nuc_pos-1] + sq->end;
@@ -2557,7 +2557,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
             ad->ntseq [5*(z-z1)+2] = c3;
           }
           ad->ntseq [5*(z-z1)+3] = c4;
-          nuc_pos += (c-1); 
+          nuc_pos += (c-1);
           if     (tr->st[z-2] == p7T_RI || rc == 3)
             n_count = 2;
           else if(rindel == p7P_XX_ || rindel == p7P_XXxX || rindel == p7P_XXxxX)
@@ -2568,9 +2568,9 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
         else if(p == p7S_ABxxyyC) {
           ad->codon [z-z1] = (c-2);
           ad->ntseq [5*(z-z1)+1] = ' ';
-          if(c == 3) 
+          if(c == 3)
             ad->ntseq [5*(z-z1)+2] = ' ';
-          else if(c >= 4) 
+          else if(c >= 4)
             ad->ntseq [5*(z-z1)+2] = c3;
           ad->ntseq [5*(z-z1)+3] = c4;
           nuc_pos += (c-2); //move to start of A state
@@ -2602,7 +2602,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
           ad->ntseq [5*(z-z1)+2] = ' ';
           ad->ntseq [5*(z-z1)+3] = ' ';
           nuc_pos += 1; //move to start of A state
-       
+
           n_count = 1;
         }
         ad->ntseq [5*(z-z1)+4] = c5;
@@ -2625,8 +2625,8 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
 
             /* append frameshift nucs that come after the donor site */
             if     (rc == 1) {
-              if     ( p == p7S_AxxyyBC && rindel == p7P___X)    
-                tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');          
+              if     ( p == p7S_AxxyyBC && rindel == p7P___X)
+                tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');
               else if( p == p7S_AxxyyBC && rindel == p7P_X__)
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 2, 'B');
               else if( p == p7S_ABxxyyC && rindel == p7P_X__)
@@ -2637,13 +2637,13 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');
               else if( p == p7S_ABxxyyC && rindel == p7P_XX_)
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'B');
-            }           
+            }
             else if(rc == 4) {
               if     ( p == p7S_AxxyyBC && (rindel == p7P_XXxX || rindel == p7P_XxXX))
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'F');
               else if( p == p7S_ABxxyyC && rindel == p7P_XXxX)
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'F');
-            } 
+            }
             else if(rc == 5) {
               if     ( p == p7S_AxxyyBC && rindel == p7P_xxXXX)
                 tot_cigar_length += sprintf (ad->cigar + tot_cigar_length, "%d%c", 1, 'F');
@@ -2664,7 +2664,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
             else if( p == p7S_ABxxyyC   && (rindel == p7P_XXxX || rindel == p7P_XXxxX))                       n_count = 1;
             else if( p == p7S_ABxxyyC   &&  rindel == p7P_XxxXX)                                              n_count = 2;
             else if( p == p7S_ABCxxyyD  &&  rindel == p7P_XXxxX)                                              n_count = 1;
-            
+
             if(tr->st[z+1] != p7T_M && n_count > 0) {
               if(tot_cigar_length + 2 > cigar_alloc_length) {
                 cigar_alloc_length *= 2;
@@ -2708,7 +2708,7 @@ p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFIL
   ad->ntseq  [5*(z2-z1+1)] = '\0';
   ad->N = z2-z1+1;
   ad->pid = ((float)exact/(ad->N-P_A_cnt)) * 100;
- 
+
   return ad;
 
   ERROR:
@@ -2741,7 +2741,7 @@ extern P7_ALIDISPLAY *p7_alidisplay_Create_empty()
   new_obj->rfline = NULL;
   new_obj->mmline = NULL;
   new_obj->csline = NULL;
-  new_obj->model = NULL; 
+  new_obj->model = NULL;
   new_obj->mline = NULL;
   new_obj->aseq = NULL;
   new_obj->ntseq = NULL;
@@ -2763,7 +2763,7 @@ extern P7_ALIDISPLAY *p7_alidisplay_Create_empty()
   new_obj->exon_splice     = NULL;
   new_obj->exon_cnt        = 0;
 
-  new_obj->hmmname = NULL; 
+  new_obj->hmmname = NULL;
   new_obj->hmmacc = NULL;
   new_obj->hmmdesc = NULL;
   new_obj->hmmfrom = 0;
@@ -2815,7 +2815,7 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
   ad2->mem     = NULL;
   ad2->memsize = 0;
 
-  if (ad->memsize) 		/* serialized */
+  if (ad->memsize)              /* serialized */
     {
       ESL_ALLOC(ad2->mem, sizeof(char) * ad->memsize);
       ad2->memsize = ad->memsize;
@@ -2850,7 +2850,7 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
       ad2->orffrom = ad->orffrom;
       ad2->orfto   = ad->orfto;
     }
-    else				/* deserialized */
+    else                                /* deserialized */
     {
       if ( esl_strdup(ad->rfline, -1, &(ad2->rfline)) != eslOK) goto ERROR;
       if ( esl_strdup(ad->mmline, -1, &(ad2->mmline)) != eslOK) goto ERROR;
@@ -2874,7 +2874,7 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
       if ( esl_strdup(ad->sqdesc,  -1, &(ad2->sqdesc)) != eslOK) goto ERROR;
       ad2->sqfrom  = ad->sqfrom;
       ad2->sqto    = ad->sqto;
-      ad2->L       = ad->L;      
+      ad2->L       = ad->L;
 
       ad2->pid     = ad->pid;
 
@@ -2887,7 +2887,7 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
 
     /* Used for splice alignments only */
     if(ad->exon_cnt) {
-	
+
       ESL_ALLOC(ad2->exon_seq_starts, sizeof(int64_t) * ad->exon_cnt);
       ESL_ALLOC(ad2->exon_seq_ends,   sizeof(int64_t) * ad->exon_cnt);
       ESL_ALLOC(ad2->exon_hmm_starts, sizeof(int)     * ad->exon_cnt);
@@ -2898,9 +2898,9 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
       ESL_ALLOC(ad2->exon_extend,     sizeof(int)     * ad->exon_cnt);
       ESL_ALLOC(ad2->exon_tmp,        sizeof(int)     * ad->exon_cnt);
       ESL_ALLOC(ad2->exon_splice,     sizeof(int)     * ad->exon_cnt);
- 
+
       memcpy(ad2->exon_seq_starts, ad->exon_seq_starts, ad->exon_cnt * sizeof(int64_t));
-      memcpy(ad2->exon_seq_ends,   ad->exon_seq_ends,   ad->exon_cnt * sizeof(int64_t)); 
+      memcpy(ad2->exon_seq_ends,   ad->exon_seq_ends,   ad->exon_cnt * sizeof(int64_t));
       memcpy(ad2->exon_hmm_starts, ad->exon_hmm_starts, ad->exon_cnt * sizeof(int));
       memcpy(ad2->exon_hmm_ends,   ad->exon_hmm_ends,   ad->exon_cnt * sizeof(int));
       memcpy(ad2->exon_lnP,        ad->exon_lnP,        ad->exon_cnt * sizeof(double));
@@ -2914,7 +2914,7 @@ p7_alidisplay_Clone(const P7_ALIDISPLAY *ad)
 
    if(ad->cigar)
      if ( esl_strdup(ad->cigar, -1, &(ad2->cigar)) != eslOK) goto ERROR;
-  
+
   return ad2;
 
  ERROR:
@@ -2943,19 +2943,19 @@ p7_alidisplay_Sizeof(const P7_ALIDISPLAY *ad)
 
   if (ad->rfline) n += ad->N+1; /* +1 for \0 */
   if (ad->mmline) n += ad->N+1;
-  if (ad->csline) n += ad->N+1; 
-  if (ad->ppline) n += ad->N+1; 
-  n += 3 * (ad->N+1);	          /* model, mline, aseq */
-  if (ad->ntseq)  n += (5 * ad->N) + 1;	          /* ntseq */
-  n += 1 + strlen(ad->hmmname);	  
-  n += 1 + strlen(ad->hmmacc);	  /* optional acc, desc fields: when not present, just "" ("\0") */
+  if (ad->csline) n += ad->N+1;
+  if (ad->ppline) n += ad->N+1;
+  n += 3 * (ad->N+1);             /* model, mline, aseq */
+  if (ad->ntseq)  n += (5 * ad->N) + 1;           /* ntseq */
+  n += 1 + strlen(ad->hmmname);
+  n += 1 + strlen(ad->hmmacc);    /* optional acc, desc fields: when not present, just "" ("\0") */
   n += 1 + strlen(ad->hmmdesc);
   n += 1 + strlen(ad->sqname);
-  n += 1 + strlen(ad->sqacc);  
+  n += 1 + strlen(ad->sqacc);
   n += 1 + strlen(ad->sqdesc);
 
   n += 1 + strlen(ad->orfname);  /* optional field: when not present, just "" ("\0") */
- 
+
   return n;
 }
 
@@ -2983,11 +2983,11 @@ p7_alidisplay_Sizeof(const P7_ALIDISPLAY *ad)
  *            buf: Handle to the buffer that the object should be serialized into.  If *buf is NULL,
  *                 a new buffer will be allocated.  buf == NULL is not allowed.
  *            n:   Offset (in bytes) from the start of the buffer to where the serialized object should start.
- *            nalloc: size (in bytes) of the buffer passed in buf 
+ *            nalloc: size (in bytes) of the buffer passed in buf
  *
  *Returns:    On success: returns eslOK, sets *buf to the base of the buffer containing the object
  *            if allocation or re-allocation was required, sets *n to the offset from the start of the buffer
- *            to the first position after the serialized object and sets *nalloc to the new size of the buffer 
+ *            to the first position after the serialized object and sets *nalloc to the new size of the buffer
  *            if allocation or re-allocation was required.
  *
  * Throws:    Returns eslEMEM if unable to allocate or re-allocate memory.  Returns eslEINVAL if obj == NULL, n == NULL, or buf == NULL
@@ -3004,7 +3004,7 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   uint8_t presence_flags = 0; // Bit-vector that records presence or absence of optional strings
   uint32_t hmmname_length, hmmacc_length, hmmdesc_length, sqname_length, sqacc_length, sqdesc_length, orfname_length;
 
-  // check to make sure we were passed a valid pointer 
+  // check to make sure we were passed a valid pointer
   if(obj == NULL || buf == NULL || n == NULL){ // no object to serialize or nowhere to put a buffer pointer
     return(eslEINVAL);
   }
@@ -3012,12 +3012,12 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   // Pass 1: Compute size of the serialized data structure
   /* 11 ints: 4 int fields in P7_ALIDISPLAY + lengths of 6 variable-length strings + total length of serialized structure
      5 int64_t fields in P7_ALIDISPLAY
-     1 byte for presence/absence bit vector for rfline, mmline, csline, ppline, aseq, ntseq 
+     1 byte for presence/absence bit vector for rfline, mmline, csline, ppline, aseq, ntseq
     */
-  ser_size = SER_BASE_SIZE; 
+  ser_size = SER_BASE_SIZE;
 
   // This method will work regardless of whether the object is in "serialized" or "deserialized" format
-  // it's also blatantly stolen from the _Sizeof() routine.  
+  // it's also blatantly stolen from the _Sizeof() routine.
   // Note that we can't just call _Sizeof() to figure out how big the serialized data structure will be because
   // the serialized structure has some fields that differ from the base P7_ALIDISPLAY structure
 
@@ -3025,7 +3025,7 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
     presence_flags += RFLINE_PRESENT;
     ser_size += obj->N+1; /* +1 for \0 */
   }
-  
+
   if (obj->mmline) {
     presence_flags += MMLINE_PRESENT;
     ser_size += obj->N+1;
@@ -3033,11 +3033,11 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
 
   if (obj->csline){
     presence_flags += CSLINE_PRESENT;
-    ser_size += obj->N+1; 
+    ser_size += obj->N+1;
   }
 
   ser_size += 2 * (obj->N+1);           /* model, mline */
-  
+
   if (obj->aseq){
     presence_flags += ASEQ_PRESENT;
     ser_size += obj->N+1;
@@ -3056,7 +3056,7 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   hmmname_length = strlen(obj->hmmname);
   ser_size += 1 + hmmname_length;
 
-  hmmacc_length = strlen(obj->hmmacc);   
+  hmmacc_length = strlen(obj->hmmacc);
   ser_size += 1 + hmmacc_length;    /* optional acc, desc fields: when not present, just "" ("\0") */
 
   hmmdesc_length = strlen(obj->hmmdesc);
@@ -3066,10 +3066,10 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   ser_size += 1 + sqname_length;
 
   sqacc_length = strlen(obj->sqacc);
-  ser_size += 1 + sqacc_length;  
+  ser_size += 1 + sqacc_length;
 
   sqdesc_length = strlen(obj->sqdesc);
-  ser_size += 1 + sqdesc_length; 
+  ser_size += 1 + sqdesc_length;
 
   if (obj->orfname != NULL) {
       orfname_length = strlen(obj->orfname);
@@ -3101,7 +3101,7 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   network_32bit = esl_hton32(obj->N);
   memcpy(ptr, &network_32bit, sizeof(uint32_t));
   ptr += sizeof(uint32_t);
- 
+
   // Field 3: Hmmfrom field
   network_32bit = esl_hton32(obj->hmmfrom);
   memcpy(ptr, &network_32bit, sizeof(uint32_t));
@@ -3170,7 +3170,7 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
   // Field 15: Model
   strcpy((char *) ptr, obj->model);
   ptr += obj->N + 1;
-  
+
   // Field 16: Mline
   strcpy((char *) ptr, obj->mline);
   ptr += obj->N + 1;
@@ -3240,14 +3240,14 @@ int p7_alidisplay_Serialize(const P7_ALIDISPLAY *obj, uint8_t **buf, uint32_t *n
  *            a valid data structure
  *
  * Purpose:   Deserializes a serialized P7_ALIDISPLAY object from
- *            buf starting at position *n.  
+ *            buf starting at position *n.
  *
  * Inputs:    buf: the buffer that the object should be de-serialized from
  *            n: a pointer to the offset from the start of buf to the beginning of the object
- *            ret_obj: a P7_ALIDISPLAY structure to deserialize the object into.  May not be NULL. May either be an 
+ *            ret_obj: a P7_ALIDISPLAY structure to deserialize the object into.  May not be NULL. May either be an
  *            "empty" object created with p7_alidisplay_Create_empty, or a P7_ALIDISPLAY object containing valid data
  *
- * Returns:   On success: returns eslOK, deserializes the P7_ALIDISPLAY object into ret_obj, and updates 
+ * Returns:   On success: returns eslOK, deserializes the P7_ALIDISPLAY object into ret_obj, and updates
  *            n to point to the position after the end of the P7_ALIDISPLAY object.
  *
  * Throws:    Returns eslEINVAL if ret_obj == NULL, buf == NULL, or n == NULL.  Returns eslEMEM if unable to increase
@@ -3259,8 +3259,8 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
 
   uint8_t *ptr;
   char *mem_ptr;
-  uint64_t network_64bit; // holds 64-bit values in network order 
-  uint32_t network_32bit; // holds 64-bit values in network order 
+  uint64_t network_64bit; // holds 64-bit values in network order
+  uint32_t network_32bit; // holds 64-bit values in network order
   uint32_t obj_size; // How much space does the variable-length portion of the serialized object take up?
   uint8_t presence_flags; // bit-vector that tells us which strings are present in the object
   int string_length; // used to hold the length of strings copied out of serialized object
@@ -3271,7 +3271,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
 
   mem_ptr = NULL; // set this for safety
   ptr = (uint8_t *) buf + *n; // Get pointer to start of the object
-  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to 
+  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to
   // host machine order
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
   obj_size = esl_ntoh32(network_32bit);
@@ -3293,27 +3293,27 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
   ptr += sizeof(uint32_t);
 
   // Field 3: Hmmfrom
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   ret_obj->hmmfrom = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Field 4: Hmmto
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   ret_obj->hmmto = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Field 5: M
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   ret_obj->M = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Field 6: sqfrom
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->sqfrom = esl_ntoh64(network_64bit);
   ptr += sizeof(uint64_t);
 
   // Field 7: sqto
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->sqto = esl_ntoh64(network_64bit);
   ptr += sizeof(uint64_t);
 
@@ -3328,7 +3328,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
   ptr += sizeof(uint64_t);
 
   // Field 10: L
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->L = esl_ntoh64(network_64bit);
   ptr += sizeof(uint64_t);
 
@@ -3337,7 +3337,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
   ptr += sizeof(uint8_t);
 
   // Bulk copy the strings into the alidisplay's mem field
-  memcpy(ret_obj->mem, ptr, (obj_size - SER_BASE_SIZE)); 
+  memcpy(ret_obj->mem, ptr, (obj_size - SER_BASE_SIZE));
   mem_ptr = ret_obj->mem;
   ptr += (obj_size - SER_BASE_SIZE);
 
@@ -3352,7 +3352,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length +1; // + 1 to account for end-of-string character
   }
   else{ // not present
-    ret_obj->rfline = NULL; 
+    ret_obj->rfline = NULL;
   }
 
   // Field 13: mmline, if present
@@ -3362,7 +3362,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length + 1;
   }
   else{ // not present
-    ret_obj->mmline = NULL; 
+    ret_obj->mmline = NULL;
   }
 
   // Field 14: csline, if present
@@ -3372,7 +3372,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length + 1;
   }
   else{ // not present
-    ret_obj->csline = NULL; 
+    ret_obj->csline = NULL;
   }
 
   // Field 15: model
@@ -3392,7 +3392,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length + 1;
   }
   else{ // not present
-    ret_obj->aseq = NULL; 
+    ret_obj->aseq = NULL;
   }
 
   // Field 18: ntseq, if present
@@ -3402,7 +3402,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length + 1;
   }
   else{ // not present
-    ret_obj->ntseq = NULL; 
+    ret_obj->ntseq = NULL;
   }
 
   // Field 19: ppline, if present
@@ -3412,7 +3412,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
     mem_ptr+= string_length + 1;
   }
   else{ // not present
-    ret_obj->ppline = NULL; 
+    ret_obj->ppline = NULL;
   }
 
   // Field 20: hmmname
@@ -3455,7 +3455,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
   if(mem_ptr - ret_obj->mem != (obj_size - SER_BASE_SIZE)){
     ESL_EXCEPTION(eslFAIL, "At end of p7_alidisplay_Deserialize, found strings to be of size %ld, expected %ld.\n", (long)(mem_ptr - ret_obj->mem), (long)(obj_size - SER_BASE_SIZE));
   }
-  *n += obj_size; 
+  *n += obj_size;
   return eslOK;  // as usual, if we get to the end of the routine without failing, return success
 
   ERROR: // only get here if we can't allocate memory
@@ -3469,7 +3469,7 @@ extern int p7_alidisplay_Deserialize(const uint8_t *buf, uint32_t *n, P7_ALIDISP
  *            all its variable-length allocations to a single
  *            contiguous memory allocation. Serialization aids
  *            interprocess communication.
- *            
+ *
  *            If <ad> is already serialized, do nothing.
  *
  * Args:      ad  - alidisplay to serialize
@@ -3487,7 +3487,7 @@ p7_alidisplay_Serialize_old(P7_ALIDISPLAY *ad)
   int n;
   int status;
 
-  if (ad->mem) return eslOK;	/* already serialized, so no-op */
+  if (ad->mem) return eslOK;    /* already serialized, so no-op */
   ad->memsize = p7_alidisplay_Sizeof(ad) - sizeof(P7_ALIDISPLAY);
   ESL_ALLOC(ad->mem, ad->memsize);
 
@@ -3497,10 +3497,10 @@ p7_alidisplay_Serialize_old(P7_ALIDISPLAY *ad)
   if (ad->rfline) { memcpy(ad->mem+pos, ad->rfline, ad->N+1); free(ad->rfline); ad->rfline = ad->mem+pos;  pos += ad->N+1; }
   if (ad->mmline) { memcpy(ad->mem+pos, ad->mmline, ad->N+1); free(ad->mmline); ad->mmline = ad->mem+pos;  pos += ad->N+1; }
   if (ad->csline) { memcpy(ad->mem+pos, ad->csline, ad->N+1); free(ad->csline); ad->csline = ad->mem+pos;  pos += ad->N+1; }
-  memcpy(ad->mem+pos, ad->model,  ad->N+1); free(ad->model); ad->model = ad->mem+pos; pos += ad->N+1; 
-  memcpy(ad->mem+pos, ad->mline,  ad->N+1); free(ad->mline); ad->mline = ad->mem+pos; pos += ad->N+1; 
-  memcpy(ad->mem+pos, ad->aseq,   ad->N+1); free(ad->aseq);  ad->aseq  = ad->mem+pos; pos += ad->N+1; 
-  if (ad->ntseq)  { memcpy(ad->mem+pos, ad->ntseq, (3*ad->N)+1); free(ad->ntseq);  ad->ntseq  = ad->mem+pos; pos += (3*ad->N)+1; } 
+  memcpy(ad->mem+pos, ad->model,  ad->N+1); free(ad->model); ad->model = ad->mem+pos; pos += ad->N+1;
+  memcpy(ad->mem+pos, ad->mline,  ad->N+1); free(ad->mline); ad->mline = ad->mem+pos; pos += ad->N+1;
+  memcpy(ad->mem+pos, ad->aseq,   ad->N+1); free(ad->aseq);  ad->aseq  = ad->mem+pos; pos += ad->N+1;
+  if (ad->ntseq)  { memcpy(ad->mem+pos, ad->ntseq, (3*ad->N)+1); free(ad->ntseq);  ad->ntseq  = ad->mem+pos; pos += (3*ad->N)+1; }
   if (ad->ppline) { memcpy(ad->mem+pos, ad->ppline, ad->N+1); free(ad->ppline); ad->ppline = ad->mem+pos;  pos += ad->N+1; }
   n = 1 + strlen(ad->hmmname);  memcpy(ad->mem + pos, ad->hmmname, n); free(ad->hmmname); ad->hmmname = ad->mem+pos; pos += n;
   n = 1 + strlen(ad->hmmacc);   memcpy(ad->mem + pos, ad->hmmacc,  n); free(ad->hmmacc);  ad->hmmacc  = ad->mem+pos; pos += n;
@@ -3509,7 +3509,7 @@ p7_alidisplay_Serialize_old(P7_ALIDISPLAY *ad)
   n = 1 + strlen(ad->sqacc);    memcpy(ad->mem + pos, ad->sqacc,   n); free(ad->sqacc);   ad->sqacc   = ad->mem+pos; pos += n;
   n = 1 + strlen(ad->sqdesc);   memcpy(ad->mem + pos, ad->sqdesc,  n); free(ad->sqdesc);  ad->sqdesc  = ad->mem+pos; pos += n;
   n = 1 + strlen(ad->orfname);  memcpy(ad->mem + pos, ad->orfname, n); free(ad->orfname); ad->orfname = ad->mem+pos; pos += n;
- 
+
   return eslOK;
 
  ERROR:
@@ -3522,9 +3522,9 @@ p7_alidisplay_Serialize_old(P7_ALIDISPLAY *ad)
  *
  * Purpose:   Deserialize the <P7_ALIDISPLAY> <ad>, converting its internal
  *            allocations from a single contiguous memory chunk to individual
- *            variable-length allocations. Deserialization facilitates 
+ *            variable-length allocations. Deserialization facilitates
  *            reallocation/editing of individual elements of the display.
- *            
+ *
  *            If <ad> is already deserialized, do nothing.
  *
  * Args:      ad - alidisplay to deserialize
@@ -3547,9 +3547,9 @@ p7_alidisplay_Deserialize_old(P7_ALIDISPLAY *ad)
   if (ad->rfline) { ESL_ALLOC(ad->rfline, sizeof(char) * ad->N+1); memcpy(ad->rfline, ad->mem+pos, ad->N+1); pos += ad->N+1; }
   if (ad->mmline) { ESL_ALLOC(ad->mmline, sizeof(char) * ad->N+1); memcpy(ad->mmline, ad->mem+pos, ad->N+1); pos += ad->N+1; }
   if (ad->csline) { ESL_ALLOC(ad->csline, sizeof(char) * ad->N+1); memcpy(ad->csline, ad->mem+pos, ad->N+1); pos += ad->N+1; }
-  ESL_ALLOC(ad->model, sizeof(char) * ad->N+1); memcpy(ad->model, ad->mem+pos, ad->N+1); pos += ad->N+1; 
-  ESL_ALLOC(ad->mline, sizeof(char) * ad->N+1); memcpy(ad->mline, ad->mem+pos, ad->N+1); pos += ad->N+1; 
-  ESL_ALLOC(ad->aseq,  sizeof(char) * ad->N+1); memcpy(ad->aseq,  ad->mem+pos, ad->N+1); pos += ad->N+1; 
+  ESL_ALLOC(ad->model, sizeof(char) * ad->N+1); memcpy(ad->model, ad->mem+pos, ad->N+1); pos += ad->N+1;
+  ESL_ALLOC(ad->mline, sizeof(char) * ad->N+1); memcpy(ad->mline, ad->mem+pos, ad->N+1); pos += ad->N+1;
+  ESL_ALLOC(ad->aseq,  sizeof(char) * ad->N+1); memcpy(ad->aseq,  ad->mem+pos, ad->N+1); pos += ad->N+1;
   if (ad->ntseq)  { ESL_ALLOC(ad->ntseq,  sizeof(char) * (3*ad->N)+1); memcpy(ad->ntseq,  ad->mem+pos, (3*ad->N)+1); pos += (3*ad->N)+1; }
   if (ad->ppline) { ESL_ALLOC(ad->ppline, sizeof(char) * ad->N+1); memcpy(ad->ppline, ad->mem+pos, ad->N+1); pos += ad->N+1; }
   n = 1 + strlen(ad->mem+pos);  ESL_ALLOC(ad->hmmname,  sizeof(char) * n); memcpy(ad->hmmname,  ad->mem+pos, n); pos += n;
@@ -3563,7 +3563,7 @@ p7_alidisplay_Deserialize_old(P7_ALIDISPLAY *ad)
   ad->mem     = NULL;
   ad->memsize = 0;
   return eslOK;
-  
+
  ERROR:
   /* restore serialized state, if an alloc fails. tedious, if not nontrivial. */
   /* the pointers are non-NULL whether we just allocated them or if they're pointing into mem, so we have to check against mem+pos */
@@ -3571,9 +3571,9 @@ p7_alidisplay_Deserialize_old(P7_ALIDISPLAY *ad)
   if (ad->rfline) { if (ad->rfline != ad->mem+pos) { free(ad->rfline); ad->rfline = ad->mem+pos; }  pos += ad->N+1; }
   if (ad->mmline) { if (ad->mmline != ad->mem+pos) { free(ad->mmline); ad->mmline = ad->mem+pos; }  pos += ad->N+1; }
   if (ad->csline) { if (ad->csline != ad->mem+pos) { free(ad->csline); ad->csline = ad->mem+pos; }  pos += ad->N+1; }
-  if (ad->model != ad->mem+pos) { free(ad->model); ad->model = ad->mem+pos; }  pos += ad->N+1; 
-  if (ad->mline != ad->mem+pos) { free(ad->mline); ad->mline = ad->mem+pos; }  pos += ad->N+1; 
-  if (ad->aseq  != ad->mem+pos) { free(ad->aseq);  ad->aseq  = ad->mem+pos; }  pos += ad->N+1; 
+  if (ad->model != ad->mem+pos) { free(ad->model); ad->model = ad->mem+pos; }  pos += ad->N+1;
+  if (ad->mline != ad->mem+pos) { free(ad->mline); ad->mline = ad->mem+pos; }  pos += ad->N+1;
+  if (ad->aseq  != ad->mem+pos) { free(ad->aseq);  ad->aseq  = ad->mem+pos; }  pos += ad->N+1;
   if (ad->ntseq)  { if (ad->ntseq  != ad->mem+pos) { free(ad->ntseq);  ad->ntseq  = ad->mem+pos; }  pos += (5*ad->N)+1; }
   if (ad->ppline) { if (ad->ppline != ad->mem+pos) { free(ad->ppline); ad->ppline = ad->mem+pos; }  pos += ad->N+1; }
 
@@ -3596,7 +3596,7 @@ p7_alidisplay_Destroy(P7_ALIDISPLAY *ad)
 
   if (ad == NULL) return;
   if (ad->mem)
-    {	/* serialized form */
+    {   /* serialized form */
       free(ad->mem);
       if(ad->exon_seq_starts) free(ad->exon_seq_starts);
       if(ad->exon_seq_ends)   free(ad->exon_seq_ends);
@@ -3611,7 +3611,7 @@ p7_alidisplay_Destroy(P7_ALIDISPLAY *ad)
       if(ad->cigar)           free(ad->cigar);
     }
   else
-    {	/* deserialized form */
+    {   /* deserialized form */
       if (ad->rfline)          free(ad->rfline);
       if (ad->mmline)          free(ad->mmline);
       if (ad->csline)          free(ad->csline);
@@ -3631,7 +3631,7 @@ p7_alidisplay_Destroy(P7_ALIDISPLAY *ad)
       if (ad->exon_seq_ends)   free(ad->exon_seq_ends);
       if (ad->exon_hmm_starts) free(ad->exon_hmm_starts);
       if (ad->exon_hmm_ends)   free(ad->exon_hmm_ends);
-      if (ad->exon_lnP)        free(ad->exon_lnP); 
+      if (ad->exon_lnP)        free(ad->exon_lnP);
       if (ad->exon_pid)        free(ad->exon_pid);
       if (ad->exon_anchor)     free(ad->exon_anchor);
       if (ad->exon_extend)     free(ad->exon_extend);
@@ -3666,7 +3666,7 @@ integer_textwidth(long n)
  *            <#=GC PP_cons> and <#=GR seqname PP> annotation
  *            lines. HMMER uses the same codes in alignment
  *            output.
- *            
+ *
  *            Characters <0-9*> are used; $0.0 \leq p < 0.05$
  *            is coded as 0, $0.05 \leq p < 0.15$ is coded as
  *            1, ... and so on ..., $0.85 \leq p < 0.95$ is
@@ -3686,9 +3686,9 @@ p7_alidisplay_EncodePostProb(float p)
  *
  * Purpose:   Convert posterior probability code <pc>, which
  *            is [0-9*], to an approximate floating point probability.
- *            
+ *
  *            The result is crude, because <pc> has already been discretized
- *            with loss of precision. We require that 
+ *            with loss of precision. We require that
  *            <p7_alidisplay_EncodePostProb(p7_alidisplay_DecodePostProb(pc)) == pc>,
  *            and that <pc=='0'> decodes to a nonzero probability just to
  *            avoid any possible absorbing-zero artifacts.
@@ -3728,14 +3728,14 @@ p7_alidiplay_frame(int nuc_from, int nuc_to)
 * Synopsis:  Human readable output of <P7_ALIDISPLAY> for BATH
 *
 * Purpose:   Prints alignment <ad> to stream <fp>.
-*            
+*
 *            Put at least <min_aliwidth> alignment characters per
 *            line; try to make lines no longer than <linewidth>
 *            characters, including name, coords, and spacing.  The
 *            width of lines may exceed <linewidth>, if that's what it
 *            takes to put a name, coords, and <min_aliwidth>
 *            characters of alignment on a line.
-*            
+*
 *            As a special case, if <linewidth> is negative or 0, then
 *            alignments are formatted in a single block of unlimited
 *            line length.
@@ -3777,29 +3777,29 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
 
   /* dynamically size the output lines */
   namewidth  = ESL_MAX(strlen(show_hmmname), strlen(show_seqname));
-  
+
   while(namewidth > max_namewidth+3) {
-	if(strlen(show_hmmname) > strlen(show_seqname)) {
+        if(strlen(show_hmmname) > strlen(show_seqname)) {
       show_hmmname[max_namewidth]   = '.';
       show_hmmname[max_namewidth+1] = '.';
-	  show_hmmname[max_namewidth+2] = '.';
-	  show_hmmname[max_namewidth+3] = '\0';
+          show_hmmname[max_namewidth+2] = '.';
+          show_hmmname[max_namewidth+3] = '\0';
     }
-	else {
+        else {
       show_seqname[max_namewidth]   = '.';
       show_seqname[max_namewidth+1] = '.';
       show_seqname[max_namewidth+2] = '.';
       show_seqname[max_namewidth+3] = '\0';
-	}
-	
+        }
+
     namewidth  = ESL_MAX(strlen(show_hmmname), strlen(show_seqname));
   }
 
   namewidth  = ESL_MAX(namewidth, 8);
 
   coordwidth = ESL_MAX(
- 	       ESL_MAX(integer_textwidth(ad->hmmfrom), integer_textwidth(ad->hmmto)),
-	       ESL_MAX(integer_textwidth(ad->sqfrom), integer_textwidth(ad->sqto)));
+               ESL_MAX(integer_textwidth(ad->hmmfrom), integer_textwidth(ad->hmmto)),
+               ESL_MAX(integer_textwidth(ad->sqfrom), integer_textwidth(ad->sqto)));
 
   max_aliwidth   = (linewidth > 0) ? linewidth - namewidth - 2*coordwidth - 5 : ad->N;
 
@@ -3810,9 +3810,9 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
 
   ESL_ALLOC(buf, sizeof(char) * (max_aliwidth+1));
   buf[max_aliwidth] = 0;
-	
+
   if(pli->show_frameline) ESL_ALLOC(frameline, sizeof(int) * (max_aliwidth+1));
- 
+
    /* Break the alignment into multiple blocks of width max_aliwidth for printing */
   i1 = ad->sqfrom;
   if(ad->sqfrom < ad->sqto) i2 = i1 - 1;
@@ -3822,19 +3822,19 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
 
   ESL_ALLOC(exon_name, sizeof(char)*10);
   if(ad->exon_seq_starts == NULL) spliced_ali = FALSE;
-  else                            spliced_ali = TRUE; 
+  else                            spliced_ali = TRUE;
 
 
   exon_cnt = 1;
   pos = 0;
   was_splice_line = FALSE;
   while(pos < ad->N)
-  {   
+  {
 
     if (pos > 0) { if (fprintf(fp, "\n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); } /* blank line between blocks */
     cur_aliwidth = max_aliwidth;
     is_splice_line = FALSE;
-    
+
     if( spliced_ali ) {
       /* Determine if the line we are about to print contains a splice boundary */
       for (z = pos; z < pos + max_aliwidth + 1 && z < ad->N; z++) {
@@ -3845,12 +3845,12 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
           is_splice_line = TRUE;
           cur_aliwidth    = z-pos;
           break;
-        } 
+        }
       }
     }
-    
-    ni = nk = 0; 
-    for (z = pos; z < pos + cur_aliwidth && z < ad->N; z++) 
+
+    ni = nk = 0;
+    for (z = pos; z < pos + cur_aliwidth && z < ad->N; z++)
     {
       if (ad->model[z] != '.' && ad->model[z] != ' ') nk++; /* k advances except on insert states and splice states*/
       if (ad->aseq[z]  != '-')                        ni++; /* i advances except on delete states */
@@ -3858,68 +3858,68 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     k2 = k1+nk-1;
 
     /* Optional CS Line */
-    if (ad->csline != NULL) 
+    if (ad->csline != NULL)
     {
-      if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, " ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
-     
+      if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, " ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
+
       /* Print spaces at begining of line to make room for splice signal */
       if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       for (i = 0; i < cur_aliwidth; i++)
       {
-        if (ad->csline[pos+i] == 0) break; 
-        if (fprintf(fp,  "  %c  ", ad->csline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+        if (ad->csline[pos+i] == 0) break;
+        if (fprintf(fp,  "  %c  ", ad->csline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       }
       /* Print spaces at end of line to make room for splice signal */
       if (fprintf(fp,  "  \n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
 
     /* Optional RF Line */
-    if (ad->rfline != NULL) 
+    if (ad->rfline != NULL)
     {
-      if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, " ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+      if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, " ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
 
       /* Print spaces at begining of line to make room for splice signal */
-      if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+      if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       for (i = 0; i < cur_aliwidth; i++)
       {
-        if (ad->rfline[pos+i] == 0) break; 
-        if (fprintf(fp, "  %c  ",  ad->rfline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+        if (ad->rfline[pos+i] == 0) break;
+        if (fprintf(fp, "  %c  ",  ad->rfline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       }
       /* Print spaces at end of line to make room for splice signal */
       if (fprintf(fp,  "   RF\n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
 
     /*  Mandatory Model Line */
-    if (fprintf(fp, "  %*s %*d ", namewidth,  show_hmmname, coordwidth, k1) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
-   
+    if (fprintf(fp, "  %*s %*d ", namewidth,  show_hmmname, coordwidth, k1) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
+
      /* Print spaces at begining of line to make room for splice signal */
-    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");  
-    
+    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
+
     for (i = 0; i < cur_aliwidth; i++)
     {
-      if (ad->model[pos+i] == 0) break; 
+      if (ad->model[pos+i] == 0) break;
       if (fprintf(fp, "  %c  ", ad->model[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
     /* Print spaces at end of line to make room for splice signal */
     if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
-    if (fprintf(fp, " %-*d\n", coordwidth, k2) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
-   
+    if (fprintf(fp, " %-*d\n", coordwidth, k2) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
+
     /* Mandatory Match Line */
     if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, " ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
 
     /* Print spaces at begining of line to make room for splice signal */
-    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");  
+    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     for (i = 0; i < cur_aliwidth; i++)
     {
-      if (ad->mline[pos+i] == 0) break; 
-      if (fprintf(fp,  "  %c  ", ad->mline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+      if (ad->mline[pos+i] == 0) break;
+      if (fprintf(fp,  "  %c  ", ad->mline[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
     /* Print spaces at end of line to make room for splice signal */
     if (fprintf(fp,  "  \n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
 
     /* Print Mandatory Translation Line */
     if(pli->spliced ) {
-      if (sprintf(exon_name, "%s %d", "exon", exon_cnt) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+      if (sprintf(exon_name, "%s %d", "exon", exon_cnt) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       if (fprintf(fp, "  %*s", namewidth, exon_name)      < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       if (fprintf(fp, " %*s ", coordwidth, "") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
@@ -3928,16 +3928,16 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     }
 
     /* Print spaces at begining of line to make room for splice signal */
-    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");  
+    if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     for (i = 0, y = 0; i < cur_aliwidth; i++, y++)
     {
-      if (ad->aseq[pos+i] == 0) break; 
-      if (fprintf(fp, "  %c  ", ad->aseq[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+      if (ad->aseq[pos+i] == 0) break;
+      if (fprintf(fp, "  %c  ", ad->aseq[pos+i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
     /* Print spaces at end of line to make room for splice signal */
     if (fprintf(fp,  "  \n") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
- 
-    /* Print Mandatory Target Line */ 
+
+    /* Print Mandatory Target Line */
     if (fprintf(fp, "  %*s", namewidth, show_seqname)    < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     if (ni > 0) { if (fprintf(fp, " %*ld ", coordwidth, i1) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
     else        { if (fprintf(fp, " %*s ", coordwidth, "-") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
@@ -3956,18 +3956,18 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     for (i = 0, j = 0; j < cur_aliwidth; i+=5, j++)
     {
       if (ad->ntseq[npos+i] ==  0)  break;
-      if (fprintf(fp, "%c%c%c%c%c", ad->ntseq[npos+i],ad->ntseq[npos+i+1],ad->ntseq[npos+i+2],ad->ntseq[npos+i+3],ad->ntseq[npos+i+4]) < 0) 
+      if (fprintf(fp, "%c%c%c%c%c", ad->ntseq[npos+i],ad->ntseq[npos+i+1],ad->ntseq[npos+i+2],ad->ntseq[npos+i+3],ad->ntseq[npos+i+4]) < 0)
         ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
         /* codon length of 6 denotes stop codon */
-        
-	    if(ad->sqfrom < ad->sqto)       { c1 = i2;     i2 += (ad->codon[pos+j] == 6 ? 3 : ad->codon[pos+j]); } 
-	    else                            { c1 = i2 - 1; i2 -= (ad->codon[pos+j] == 6 ? 3 : ad->codon[pos+j]); }
+
+            if(ad->sqfrom < ad->sqto)       { c1 = i2;     i2 += (ad->codon[pos+j] == 6 ? 3 : ad->codon[pos+j]); }
+            else                            { c1 = i2 - 1; i2 -= (ad->codon[pos+j] == 6 ? 3 : ad->codon[pos+j]); }
 
       /* Get info for optional frame line */
-	    if(frameline != NULL) 
-	    {
-	      if(ad->codon[pos+j] == 0 || ad->codon[pos+j] == 6 ) frame = 0;
-	      else                      frame = p7_alidiplay_frame(c1, i2);
+            if(frameline != NULL)
+            {
+              if(ad->codon[pos+j] == 0 || ad->codon[pos+j] == 6 ) frame = 0;
+              else                      frame = p7_alidiplay_frame(c1, i2);
         frameline[j] = frame;
       }
     }
@@ -3976,12 +3976,12 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
       if (fprintf(fp, "%c%c", ad->ntseq[npos+i],ad->ntseq[npos+i+1]) < 0)
         ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       if (ad->sqfrom < ad->sqto) i2 += 2;
-      else                       i2 -= 2; 
-    } 
+      else                       i2 -= 2;
+    }
     else {
       if (fprintf(fp, "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
-   
+
     if (ni > 0) { if (fprintf(fp, " %-*ld\n", coordwidth, i2)  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
     else        { if (fprintf(fp, " %*s\n",   coordwidth, "-") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
 
@@ -3989,15 +3989,15 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     if(frameline != NULL)
     {
       if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, "")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
-      /* Print space at begining of line to make room for splice signal */ 
-      if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");  
+      /* Print space at begining of line to make room for splice signal */
+      if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       for (i = 0; i < cur_aliwidth; i++)
       {
-	      if (ad->aseq[pos+i] == 0) break;
-	      if(frameline[i] > 0)            { if (fprintf(fp, "  %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
-	      else if(frameline[i] < 0)       { if (fprintf(fp, " %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
-          else if(ad->codon[pos+i] == 6) { if (fprintf(fp, "  %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); } 
-	      else                            { if (fprintf(fp, "  .  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
+              if (ad->aseq[pos+i] == 0) break;
+              if(frameline[i] > 0)            { if (fprintf(fp, "  %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
+              else if(frameline[i] < 0)       { if (fprintf(fp, " %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
+          else if(ad->codon[pos+i] == 6) { if (fprintf(fp, "  %d  ", frameline[i]) < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
+              else                            { if (fprintf(fp, "  .  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
       }
       if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
       if (fprintf(fp, " FRAME\n")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
@@ -4006,9 +4006,9 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     /* Print Mandatory Post Prob Line */
 
     if (fprintf(fp, "  %*s ", namewidth+coordwidth+1, "")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
-    
-    if (was_splice_line) { 
-      if (fprintf(fp, "||") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); 
+
+    if (was_splice_line) {
+      if (fprintf(fp, "||") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
     else { if (fprintf(fp, "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
 
@@ -4030,34 +4030,34 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
     }
     else { if (fprintf(fp,  "  ") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed"); }
 
-    if (fprintf(fp, " PP\n")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");  
+    if (fprintf(fp, " PP\n")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
 
     k1 += nk;
     if   (ad->sqfrom < ad->sqto)  i1 = i2 + 1;
     else                          i1 = i2 - 1;
- 
-    pos += cur_aliwidth; 
+
+    pos += cur_aliwidth;
     if(is_splice_line) {
       pos++;                          // pass over splice pos with '$'
 
       /* Get the nucleotide state coord for next exon */
-	  if(ad->sqfrom < ad->sqto) {
-        i1 = ad->exon_seq_starts[exon_cnt] - 2; 
+          if(ad->sqfrom < ad->sqto) {
+        i1 = ad->exon_seq_starts[exon_cnt] - 2;
         i2 = i1 - 1;
       }
-	  else {
+          else {
         i1 = ad->exon_seq_starts[exon_cnt] + 2;
         i2 = i1 + 1;
       }
-      
+
       exon_cnt++;
       if (fprintf(fp, "\n")  < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "alignment display write failed");
     }
-     
+
     was_splice_line = is_splice_line;
   if(cur_aliwidth == -1) break;
   }
-  
+
   fflush(fp);
   free(buf);
   free(exon_name);
@@ -4076,11 +4076,11 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
  *
  * Purpose:   Convert alignment display object <ad> to a faux subsequence
  *            and faux subsequence trace, returning them in <ret_sq> and
- *            <ret_tr>. 
- *            
+ *            <ret_tr>.
+ *
  *            The subsequence <*ret_sq> is digital; ascii residues in
  *            <ad> are digitized using digital alphabet <abc>.
- *            
+ *
  *            The subsequence and trace are suitable for passing as
  *            array elements to <p7_tracealign_Seqs>. This is the
  *            main purpose of backconversion. Results of a profile
@@ -4089,7 +4089,7 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
  *            reduce space and to reduce communication overhead in
  *            parallelized search implementations. After reduction
  *            to a final hit list, a master may want to construct a
- *            multiple alignment of all the significant hits. 
+ *            multiple alignment of all the significant hits.
  *
  * Returns:   <eslOK> on success.
  *
@@ -4102,13 +4102,13 @@ p7_alidisplay_Print_BATH(FILE *fp, P7_ALIDISPLAY *ad, int max_namewidth, int min
 int
 p7_alidisplay_Backconvert(const P7_ALIDISPLAY *ad, const ESL_ALPHABET *abc, ESL_SQ **ret_sq, P7_TRACE **ret_tr)
 {
-  ESL_SQ   *sq   = NULL;	/* RETURN: faux subsequence          */
-  P7_TRACE *tr   = NULL;	/* RETURN: faux trace                */
-  int       subL = 0;		/* subsequence length in the <ad>    */
-  int       a, i, k;        	/* coords for <ad>, <sq->dsq>, model */
-  char      s;   	        /* current state type: MDI           */
+  ESL_SQ   *sq   = NULL;        /* RETURN: faux subsequence          */
+  P7_TRACE *tr   = NULL;        /* RETURN: faux trace                */
+  int       subL = 0;           /* subsequence length in the <ad>    */
+  int       a, i, k;            /* coords for <ad>, <sq->dsq>, model */
+  char      s;                  /* current state type: MDI           */
   int       status;
-  
+
   /* Make a first pass over <ad> just to calculate subseq length */
   for (a = 0; a < ad->N; a++)
     if (! esl_abc_CIsGap(abc, ad->aseq[a])) subL++;
@@ -4119,7 +4119,7 @@ p7_alidisplay_Backconvert(const P7_ALIDISPLAY *ad, const ESL_ALPHABET *abc, ESL_
 
   if ((tr = (ad->ppline == NULL) ?  p7_trace_Create() : p7_trace_CreateWithPP()) == NULL) { status = eslEMEM; goto ERROR; }
   if ((status = p7_trace_GrowTo(tr, subL+6)) != eslOK) goto ERROR;   /* +6 is for SNB/ECT */
-  
+
   /* Construction of dsq, trace */
   sq->dsq[0] = eslDSQ_SENTINEL;
   if ((status = ((ad->ppline == NULL) ? p7_trace_Append(tr, p7T_S, 0, 0) : p7_trace_AppendWithPP(tr, p7T_S, 0, 0, 0.0))) != eslOK) goto ERROR;
@@ -4136,7 +4136,7 @@ p7_alidisplay_Backconvert(const P7_ALIDISPLAY *ad, const ESL_ALPHABET *abc, ESL_
        * [xref iss#135]
        */
       if   (! esl_abc_CIsGap(abc, ad->model[a])) { k++; s = (! esl_abc_CIsGap(abc, ad->aseq[a]) ? p7T_M : p7T_D); }
-      else s = p7T_I; 
+      else s = p7T_I;
 
       if ((status = ((ad->ppline == NULL) ? p7_trace_Append(tr, s, k, i) : p7_trace_AppendWithPP(tr, s, k, i, p7_alidisplay_DecodePostProb(ad->ppline[a])))) != eslOK) goto ERROR;
 
@@ -4167,7 +4167,7 @@ p7_alidisplay_Backconvert(const P7_ALIDISPLAY *ad, const ESL_ALPHABET *abc, ESL_
   sq->C     = 0;
   sq->W     = subL;
   sq->L     = ad->L;
-  
+
   tr->M     = ad->M;
   tr->L     = ad->L;
 
@@ -4194,13 +4194,13 @@ p7_alidisplay_Backconvert(const P7_ALIDISPLAY *ad, const ESL_ALPHABET *abc, ESL_
  * Synopsis:  Sample a random, ugly <P7_ALIDISPLAY> for test purposes
  * Incept:    SRE, Wed Feb 28 14:22:12 2018 [Caravan Palace, Dragons]
  *
- * Purpose:   Sample a random, dirty <P7_ALIDISPLAY> of length <N> for 
+ * Purpose:   Sample a random, dirty <P7_ALIDISPLAY> of length <N> for
  *            testing purposes, using random number generator <rng>.
  *            Return it through <ret_ad>. Caller frees.
- *            
+ *
  *            P7_ALIDISPLAY is assumed to be a _local_ alignment.
  *            Must start with M, and end with M|D.
- *            
+ *
  * Args:      rng    - random number generator
  *            N      - length of alignment
  *            ret_ad - RETURN: random sampled <P7_ALIDISPLAY>
@@ -4214,7 +4214,7 @@ int
 p7_alidisplay_Sample(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
 {
   P7_ALIDISPLAY *ad            = NULL;
-  char          *guidestring   = NULL;	/* string [0..N-1] composed of MDI */
+  char          *guidestring   = NULL;  /* string [0..N-1] composed of MDI */
   int            nM            = 0;
   int            nD            = 0;
   int            nI            = 0;
@@ -4227,42 +4227,42 @@ p7_alidisplay_Sample(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   guidestring[0] = 'M'; nM++; last_st = p7T_M; /* local alignments must start with M */
   for (pos = 1; pos < N-1; pos++)
     {
-      switch (last_st) 
-	{
-	case p7T_M:
-	  switch (esl_rnd_Roll(rng, 3)) 
-	    {
-	    case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
-	    case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
-	    case 2: guidestring[pos] = 'I'; nI++; last_st = p7T_I; break;
-	    }
-	  break;
+      switch (last_st)
+        {
+        case p7T_M:
+          switch (esl_rnd_Roll(rng, 3))
+            {
+            case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
+            case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
+            case 2: guidestring[pos] = 'I'; nI++; last_st = p7T_I; break;
+            }
+          break;
 
-	case p7T_I: 
-	  switch (esl_rnd_Roll(rng, 2))
-	    {
-	    case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
-	    case 1: guidestring[pos] = 'I'; nI++; last_st = p7T_I; break;
-	    }
-	  break;
+        case p7T_I:
+          switch (esl_rnd_Roll(rng, 2))
+            {
+            case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
+            case 1: guidestring[pos] = 'I'; nI++; last_st = p7T_I; break;
+            }
+          break;
 
-	case p7T_D: 
-	  switch (esl_rnd_Roll(rng, 2)) 
-	    {
-	    case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
-	    case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
-	    }
-	  break;
-	  
-	default:
-	  break;
-	}
+        case p7T_D:
+          switch (esl_rnd_Roll(rng, 2))
+            {
+            case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
+            case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
+            }
+          break;
+
+        default:
+          break;
+        }
     }
   /* local alignments can end on M or D. (optimal local alignments can only end on M) */
   switch (last_st) {
   case p7T_I:
     guidestring[N-1] = 'M';  nM++;  break;
-  default:   
+  default:
     switch (esl_rnd_Roll(rng, 2)) {
     case 0: guidestring[N-1] = 'M'; nM++; break;
     case 1: guidestring[N-1] = 'D'; nD++; break;
@@ -4283,12 +4283,12 @@ p7_alidisplay_Sample(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   ad->exon_seq_ends   = NULL;
   ad->exon_hmm_starts = NULL;
   ad->exon_hmm_ends   = NULL;
-  ad->exon_lnP        = NULL; 
+  ad->exon_lnP        = NULL;
   ad->exon_pid        = NULL;
   ad->exon_anchor     = NULL;
   ad->exon_extend     = NULL;
   ad->exon_tmp        = NULL;
-  ad->exon_splice     = NULL; 
+  ad->exon_splice     = NULL;
 
   /* Optional lines are added w/ 50% chance */
   if (esl_rnd_Roll(rng, 2) == 0)  ESL_ALLOC(ad->rfline, sizeof(char) * (N+1));
@@ -4339,39 +4339,39 @@ p7_alidisplay_Sample(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
       ad->csline[pos] = (guidestring[pos] == 'I' ? '.' : 'X');
     ad->csline[pos] = '\0';
   }
-  
+
   /* the mandatory three-line alignment display:
    *
    *   guidestring:    MMMDI
    *   model:          XXXX.
-   *   mline:          A+   
+   *   mline:          A+
    *   aseq:           AAA-a
    */
   for (pos = 0; pos < N; pos++)
     {
       switch (guidestring[pos]) {
       case 'M':
-	ad->model[pos] = 'X';
-	switch (esl_rnd_Roll(rng, 3)) {
-	case 0: ad->mline[pos] = 'A';    
-	case 1: ad->mline[pos] = '+';
-	case 2: ad->mline[pos] = ' ';
-	}
-	if (ad->mline[pos] == ' ' && esl_rnd_Roll(rng, 50) == 0) ad->aseq[pos] = '*';  // dirty aligned sequence up with nasty * stop codons, about 1/(3*50) of the time.
-	else                                                     ad->aseq[pos] = 'A';  // ... they would only be aligned to ' ' on an mline.
-	break;                                                                         // ... they might appear aligned to a match or insert state (see iss#135)
+        ad->model[pos] = 'X';
+        switch (esl_rnd_Roll(rng, 3)) {
+        case 0: ad->mline[pos] = 'A';
+        case 1: ad->mline[pos] = '+';
+        case 2: ad->mline[pos] = ' ';
+        }
+        if (ad->mline[pos] == ' ' && esl_rnd_Roll(rng, 50) == 0) ad->aseq[pos] = '*';  // dirty aligned sequence up with nasty * stop codons, about 1/(3*50) of the time.
+        else                                                     ad->aseq[pos] = 'A';  // ... they would only be aligned to ' ' on an mline.
+        break;                                                                         // ... they might appear aligned to a match or insert state (see iss#135)
 
       case 'D':
-	ad->model[pos] = 'X';
-	ad->mline[pos] = ' ';
-	ad->aseq[pos]  = '-';
-	break;
+        ad->model[pos] = 'X';
+        ad->mline[pos] = ' ';
+        ad->aseq[pos]  = '-';
+        break;
 
       case 'I':
-	ad->model[pos] = '.';
-	ad->mline[pos] = ' ';
-	ad->aseq[pos]  = 'a';
-	break;
+        ad->model[pos] = '.';
+        ad->mline[pos] = ' ';
+        ad->aseq[pos]  = 'a';
+        break;
       }
     }
   ad->model[pos] = '\0';
@@ -4386,7 +4386,7 @@ p7_alidisplay_Sample(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   }
 
   free(guidestring);
-  *ret_ad = ad; 
+  *ret_ad = ad;
   return eslOK;
 
  ERROR:
@@ -4448,10 +4448,10 @@ p7_alidisplay_Dump(FILE *fp, const P7_ALIDISPLAY *ad)
 /* Function:  p7_alidisplay_Compare()
  * Synopsis:  Compare two <P7_ALIDISPLAY> objects for equality
  *
- * Purpose:   Compare alignment displays <ad1> and <ad2> for 
- *            equality. Return <eslOK> if they have identical 
+ * Purpose:   Compare alignment displays <ad1> and <ad2> for
+ *            equality. Return <eslOK> if they have identical
  *            contents; <eslFAIL> if not.
- *            
+ *
  *            Only contents matter, not serialization status;
  *            a serialized and deserialized version of the same
  *            alidisplay will compare identical.
@@ -4459,12 +4459,12 @@ p7_alidisplay_Dump(FILE *fp, const P7_ALIDISPLAY *ad)
 int
 p7_alidisplay_Compare(const P7_ALIDISPLAY *ad1, const P7_ALIDISPLAY *ad2)
 {
-  if (ad1->mem && ad2->mem)	/* both objects serialized */
+  if (ad1->mem && ad2->mem)     /* both objects serialized */
     {
       if (ad1->memsize != ad2->memsize)                  return eslFAIL;
       if (memcmp(ad1->mem, ad2->mem, ad1->memsize) != 0) return eslFAIL;
     }
-  
+
   if (esl_strcmp(ad1->rfline,  ad2->rfline)  != eslOK) return eslFAIL;
   if (esl_strcmp(ad1->mmline,  ad2->mmline)  != eslOK) return eslFAIL;
   if (esl_strcmp(ad1->csline,  ad2->csline)  != eslOK) return eslFAIL;
@@ -4488,7 +4488,7 @@ p7_alidisplay_Compare(const P7_ALIDISPLAY *ad1, const P7_ALIDISPLAY *ad2)
   if (ad1->sqfrom != ad2->sqfrom)                      return eslFAIL;
   if (ad1->sqto   != ad2->sqto)                        return eslFAIL;
   if (ad1->M      != ad2->M)                           return eslFAIL;
-  
+
   return eslOK;
 }
 
@@ -4502,7 +4502,7 @@ p7_alidisplay_Compare(const P7_ALIDISPLAY *ad1, const P7_ALIDISPLAY *ad2)
  *****************************************************************/
 #ifdef p7ALIDISPLAY_BENCHMARK
 /*
-   gcc -o benchmark-alidisplay -std=gnu99 -g -Wall -O2 -I. -L. -I../easel -L../easel -Dp7ALIDISPLAY_BENCHMARK p7_alidisplay.c -lhmmer -leasel -lm 
+   gcc -o benchmark-alidisplay -std=gnu99 -g -Wall -O2 -I. -L. -I../easel -L../easel -Dp7ALIDISPLAY_BENCHMARK p7_alidisplay.c -lhmmer -leasel -lm
 
    ./benchmark-alidisplay <hmmfile>     runs benchmark
    ./benchmark-alidisplay -b <hmmfile>  gets baseline time to subtract: just random trace generation
@@ -4529,7 +4529,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for P7_ALIDISPLAY";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -4539,7 +4539,7 @@ main(int argc, char **argv)
   ESL_RANDOMNESS *r       = esl_randomness_CreateFast(esl_opt_GetInteger(go, "-s"));
   ESL_ALPHABET   *abcAA   = NULL;
   ESL_ALPHABET   *abcDNA  = NULL;
-  ESL_GENCODE    *gcode   = NULL; 
+  ESL_GENCODE    *gcode   = NULL;
   P7_CODONTABLE  *ct      = NULL;
   P7_HMMFILE     *hfp     = NULL;
   P7_HMM         *hmm     = NULL;
@@ -4558,7 +4558,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abcAA, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
-  
+
   ESL_ALLOC(pli, sizeof(P7_PIPELINE));
   pli->show_accessions = FALSE;
 
@@ -4597,7 +4597,7 @@ main(int argc, char **argv)
         p7_codontable_GetCodon(ct, r, sq->dsq[x], sqDNA->dsq+y);
         y+=3;
       }
-      
+
       p7_trace_fs_Convert(tr, 1, 1);
       if (! esl_opt_GetBoolean(go, "-b"))
     {
@@ -4646,7 +4646,7 @@ ERROR:
 /*Testing function that generates a P7_ALIDISPLAY containing a nucleotide sequence string rather than an amino
   *sequence string.  This function should only be used for testing the serialization/deserialization code.  No attempt
   *is made to make the nucleotide string be reasonable or even valid -- it's just a valid C string of the correct length
-  * Like p7_alidisplay_Sample, which it is based on, it randomly selects which of the optional fields should be present in the 
+  * Like p7_alidisplay_Sample, which it is based on, it randomly selects which of the optional fields should be present in the
   * alidisplay */
 static int
 alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
@@ -4665,10 +4665,10 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   guidestring[0] = 'M'; nM++; last_st = p7T_M; /* local alignments must start with M */
   for (pos = 1; pos < N-1; pos++)
     {
-      switch (last_st) 
+      switch (last_st)
   {
   case p7T_M:
-    switch (esl_rnd_Roll(rng, 3)) 
+    switch (esl_rnd_Roll(rng, 3))
       {
       case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
       case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
@@ -4676,7 +4676,7 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
       }
     break;
 
-  case p7T_I: 
+  case p7T_I:
     switch (esl_rnd_Roll(rng, 2))
       {
       case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
@@ -4684,14 +4684,14 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
       }
     break;
 
-  case p7T_D: 
-    switch (esl_rnd_Roll(rng, 2)) 
+  case p7T_D:
+    switch (esl_rnd_Roll(rng, 2))
       {
       case 0: guidestring[pos] = 'M'; nM++; last_st = p7T_M; break;
       case 1: guidestring[pos] = 'D'; nD++; last_st = p7T_D; break;
       }
     break;
-    
+
   default:
     break;
   }
@@ -4700,7 +4700,7 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   switch (last_st) {
   case p7T_I:
     guidestring[N-1] = 'M';  nM++;  break;
-  default:   
+  default:
     switch (esl_rnd_Roll(rng, 2)) {
     case 0: guidestring[N-1] = 'M'; nM++; break;
     case 1: guidestring[N-1] = 'D'; nD++; break;
@@ -4747,7 +4747,7 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
 
   esl_strdup("orf1234", -1, &(ad->orfname));
   ad->cigar = NULL;
-  
+
   /* model, seq coords must look valid. */
   ad->hmmfrom = 100;
   ad->hmmto   = ad->hmmfrom + nM + nD - 1;
@@ -4780,12 +4780,12 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
       ad->csline[pos] = (guidestring[pos] == 'I' ? '.' : 'X');
     ad->csline[pos] = '\0';
   }
-  
+
   /* the mandatory three-line alignment display:
    *
    *   guidestring:    MMMDI
    *   model:          XXXX.
-   *   mline:          A+   
+   *   mline:          A+
    *   ntseq:           AAA-a
    */
   for (pos = 0; pos < N; pos++)
@@ -4794,7 +4794,7 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
       case 'M':
   ad->model[pos] = 'X';
   switch (esl_rnd_Roll(rng, 3)) {
-  case 0: ad->mline[pos] = 'A';    
+  case 0: ad->mline[pos] = 'A';
   case 1: ad->mline[pos] = '+';
   case 2: ad->mline[pos] = ' ';
   }
@@ -4833,7 +4833,7 @@ alidisplay_SampleFake_ntseq(ESL_RANDOMNESS *rng, int N, P7_ALIDISPLAY **ret_ad)
   }
 
   free(guidestring);
-  *ret_ad = ad; 
+  *ret_ad = ad;
   return eslOK;
 
  ERROR:
@@ -4864,15 +4864,15 @@ utest_Serialize(ESL_RANDOMNESS *rng, int ntrials)
       // Create random alignment to serialize
       alignment_length = (esl_random_uint32(rng) %300) + 50;
       if (esl_rnd_Roll(rng, 2) == 0)
-	{ // 50% chance of alidisplay with an amino sequence, 50% chance of alidisplay with nucleotide seq.
-	  if (p7_alidisplay_Sample(rng, alignment_length, &(serial[i])) != eslOK) esl_fatal(msg);
-	}
+        { // 50% chance of alidisplay with an amino sequence, 50% chance of alidisplay with nucleotide seq.
+          if (p7_alidisplay_Sample(rng, alignment_length, &(serial[i])) != eslOK) esl_fatal(msg);
+        }
       else
-	{
-	  if (alidisplay_SampleFake_ntseq(rng, alignment_length, &(serial[i])) != eslOK) esl_fatal(msg);
-	}
+        {
+          if (alidisplay_SampleFake_ntseq(rng, alignment_length, &(serial[i])) != eslOK) esl_fatal(msg);
+        }
       if (p7_alidisplay_Serialize(serial[i], buf, &n, &nalloc) != eslOK) esl_fatal(msg);
-    } 
+    }
 
   n = 0; // reset to start of buffer
   for (i = 0; i < ntrials; i++)
@@ -4903,7 +4903,7 @@ utest_serialize_error_conditions(ESL_RANDOMNESS *rng)
 {
   char msg[]            = "utest_serialize_error_conditions failed";
   P7_ALIDISPLAY *foo    = NULL;
-  uint8_t      **buf    = malloc(sizeof(uint8_t *)); 
+  uint8_t      **buf    = malloc(sizeof(uint8_t *));
   uint32_t       n      = 0;
   uint32_t       nalloc = 0;
 

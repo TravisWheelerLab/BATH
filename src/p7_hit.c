@@ -1,4 +1,4 @@
-/* Functions to manipulate P7_HIT objects.  
+/* Functions to manipulate P7_HIT objects.
  * Contents: 1) Functions to manipulate P7_HIT objects
  *           2) Debugging Functions
  *           3) Unit Tests
@@ -23,13 +23,13 @@
 
 
 /* Function: p7_hit_Create_empty
- * Synopsis: Creates an empty P7_HIT object 
+ * Synopsis: Creates an empty P7_HIT object
  *
  * Purpose:  Creates an empty P7_HIT object (all internal values 0, all internal pointers NULL).
  *           This is mostly useful as a way of creating a structure that a P7_HIT can be deserialized into
- * 
+ *
  * Inputs:   none
- * 
+ *
  * Returns:  The created object
  *
  * Throws:   Returns NULL if unable to allocate memory
@@ -61,7 +61,7 @@ extern P7_HIT *p7_hit_Create_empty()
   the_hit->nenvelopes = 0;
   the_hit->ndom = 0;
   the_hit->flags = 0;
-  the_hit->nreported = 0; 
+  the_hit->nreported = 0;
   the_hit->nincluded = 0;
   the_hit->best_domain = 0;
   the_hit->frameshift = FALSE;
@@ -79,9 +79,9 @@ ERROR:
  * Synopsis: Frees all of the memory in a P7_HIT object
  *
  * Purpose:  Frees all of the memory in a P7_HIT object, including memory in its internal data structures
- * 
+ *
  * Inputs:   obj: A pointer to the object to be destroyed
- * 
+ *
  * Returns:  Nothing
  *
  * Throws:   Nothing
@@ -129,7 +129,7 @@ extern void p7_hit_Destroy(P7_HIT *the_hit)
       }
     }
   }
-  
+
   if(the_hit->dcl != NULL){
     free(the_hit->dcl);
   }
@@ -155,11 +155,11 @@ extern void p7_hit_Destroy(P7_HIT *the_hit)
  *            buf: Handle to the buffer that the object should be serialized into.  If *buf is NULL,
  *                 a new buffer will be allocated.  buf == NULL is not allowed.
  *            n:   Offset (in bytes) from the start of the buffer to where the serialized object should start.
- *            nalloc: size (in bytes) of the buffer passed in buf 
+ *            nalloc: size (in bytes) of the buffer passed in buf
  *
  *Returns:    On success: returns eslOK, sets *buf to the base of the buffer containing the object
  *            if allocation or re-allocation was required, sets *n to the offset from the start of the buffer
- *            to the first position after the serialized object and sets *nalloc to the new size of the buffer 
+ *            to the first position after the serialized object and sets *nalloc to the new size of the buffer
  *            if allocation or re-allocation was required.
  *
  * Throws:    Returns eslEMEM if unable to allocate or re-allocate memory.  Returns eslEINVAL if obj == NULL, n == NULL, buf == NULL,
@@ -167,7 +167,7 @@ extern void p7_hit_Destroy(P7_HIT *the_hit)
  */
 
 // base size is 1 int (serialized size) + 1 byte (presence flags) longer than the sum of the fixed-width elements in the structure
-#define SER_BASE_SIZE (10 * sizeof(int)) + (4 * sizeof(double)) + (4 * sizeof(float)) + sizeof(uint32_t) + (2 * sizeof(int64_t)) + 1 
+#define SER_BASE_SIZE (10 * sizeof(int)) + (4 * sizeof(double)) + (4 * sizeof(float)) + sizeof(uint32_t) + (2 * sizeof(int64_t)) + 1
 #define ACC_PRESENT (1 << 0)
 #define DESC_PRESENT (1 << 1)
 #define ORFID_PRESENT (1 << 2)
@@ -184,8 +184,8 @@ extern int p7_hit_Serialize(const P7_HIT *obj, uint8_t **buf, uint32_t *n, uint3
   uint8_t presence_flags = 0;
   int i;
 
-  // check to make sure we were passed a valid pointer 
-  if(obj == NULL || buf == NULL || n == NULL || ((*buf == NULL) && ((*n != 0) || (*nalloc != 0)))) { 
+  // check to make sure we were passed a valid pointer
+  if(obj == NULL || buf == NULL || n == NULL || ((*buf == NULL) && ((*n != 0) || (*nalloc != 0)))) {
   // no object to serialize, nowhere to put a buffer pointer, or NULL buffer and non-zero offset or buffer size
     return(eslEINVAL);
   }
@@ -224,7 +224,7 @@ extern int p7_hit_Serialize(const P7_HIT *obj, uint8_t **buf, uint32_t *n, uint3
   }
 
 
-  // Note: dcl array isn't considered part of the base object for purposes of serializing.  Each of its P7_DOMAIN objects 
+  // Note: dcl array isn't considered part of the base object for purposes of serializing.  Each of its P7_DOMAIN objects
   // is serialized as separate objects after the serialized base object
 
   // Now that we know how big the serialized data structure will be, determine if we have enough buffer space to hold it
@@ -251,42 +251,42 @@ extern int p7_hit_Serialize(const P7_HIT *obj, uint8_t **buf, uint32_t *n, uint3
   ptr += sizeof(int32_t);
 
   // Field 3: sortkey
-  network_64bit = esl_hton64(*((uint64_t *) &(obj->sortkey)));  
+  network_64bit = esl_hton64(*((uint64_t *) &(obj->sortkey)));
   memcpy((void *) ptr, (void *) &network_64bit, sizeof(obj->sortkey));
   ptr += sizeof(obj->sortkey);
 
   // Field 4: score
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->score)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->score)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->score));
   ptr += sizeof(obj->score);
 
   // Field 5: pre_score
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->pre_score)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->pre_score)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->pre_score));
   ptr += sizeof(obj->pre_score);
 
   // Field 6: sum_score
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->sum_score)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->sum_score)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->sum_score));
   ptr += sizeof(obj->sum_score);
 
   // Field 7: lnP
-  network_64bit = esl_hton64(*((uint64_t *) &(obj->lnP)));  
+  network_64bit = esl_hton64(*((uint64_t *) &(obj->lnP)));
   memcpy((void *) ptr, (void *) &network_64bit, sizeof(obj->lnP));
   ptr += sizeof(obj->lnP);
 
   // Field 8: pre_lnP
-  network_64bit = esl_hton64(*((uint64_t *) &(obj->pre_lnP)));  
+  network_64bit = esl_hton64(*((uint64_t *) &(obj->pre_lnP)));
   memcpy((void *) ptr, (void *) &network_64bit, sizeof(obj->pre_lnP));
   ptr += sizeof(obj->pre_lnP);
 
   // Field 9: sum_lnP
-  network_64bit = esl_hton64(*((uint64_t *) &(obj->sum_lnP)));  
+  network_64bit = esl_hton64(*((uint64_t *) &(obj->sum_lnP)));
   memcpy((void *) ptr, (void *) &network_64bit, sizeof(obj->sum_lnP));
   ptr += sizeof(obj->sum_lnP);
 
   // Field 10: nexpected
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->nexpected)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->nexpected)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->nexpected));
   ptr += sizeof(obj->nexpected);
 
@@ -339,7 +339,7 @@ extern int p7_hit_Serialize(const P7_HIT *obj, uint8_t **buf, uint32_t *n, uint3
   network_64bit = esl_hton64(obj->seqidx);
   memcpy(ptr, &network_64bit, sizeof(int64_t));
   ptr += sizeof(int64_t);
-  
+
   // Field 21: subseq_start;
   network_64bit = esl_hton64(obj->subseq_start);
   memcpy(ptr, &network_64bit, sizeof(int64_t));
@@ -396,37 +396,37 @@ ERROR:
  *            a valid data structure
  *
  * Purpose:   Deserializes a serialized P7_HIT object from
- *            buf starting at position *n.  
+ *            buf starting at position *n.
  *
  * Inputs:    buf: the buffer that the object should be de-serialized from
  *            n: a pointer to the offset from the start of buf to the beginning of the object
- *            ret_obj: a P7_HIT structure to deserialize the object into.  May not be NULL. May either be an 
+ *            ret_obj: a P7_HIT structure to deserialize the object into.  May not be NULL. May either be an
  *            "empty" object created with p7_hit_Create_empty, or a P7_HIT object containing valid data
  *
- * Returns:   On success: returns eslOK, deserializes the P7_HIT object into ret_obj, and updates 
+ * Returns:   On success: returns eslOK, deserializes the P7_HIT object into ret_obj, and updates
  *            n to point to the position after the end of the P7_HIT object.
  *
  * Throws:    Returns eslEINVAL if ret_obj == NULL, buf == NULL, or n == NULL.  Returns eslEMEM if unable to allocate
- *            required memory in ret_obj. Returns eslFAIL if a consistency check fails.         
+ *            required memory in ret_obj. Returns eslFAIL if a consistency check fails.
  */
 extern int p7_hit_Deserialize(const uint8_t *buf, uint32_t *n, P7_HIT *ret_obj)
 {
   int i;
   uint8_t *ptr;
-  uint64_t network_64bit; // holds 64-bit values in network order 
+  uint64_t network_64bit; // holds 64-bit values in network order
   uint64_t host_64bit; //variable to hold 64-bit values after conversion to host order
-  uint32_t network_32bit; // holds 64-bit values in network order 
+  uint32_t network_32bit; // holds 64-bit values in network order
   uint32_t host_32bit; //variable to hold 64-bit values after conversion to host order
   uint32_t obj_size; // How much space does the variable-length portion of the serialized object take up?
-  int status, string_length; 
-  uint8_t presence_flags; 
+  int status, string_length;
+  uint8_t presence_flags;
   if(ret_obj == NULL || buf == NULL || n == NULL){
     return eslEINVAL;
-  }   
+  }
 
   ptr = (uint8_t *) buf + *n;
-  
-  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to 
+
+  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to
   // host machine order
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
   obj_size = esl_ntoh32(network_32bit);
@@ -498,7 +498,7 @@ extern int p7_hit_Deserialize(const uint8_t *buf, uint32_t *n, P7_HIT *ret_obj)
   //Field 13: noverlaps
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
   ret_obj->noverlaps = esl_ntoh32(network_32bit);
-  ptr += sizeof(uint32_t); 
+  ptr += sizeof(uint32_t);
 
   //Field 14: nenvelopes
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
@@ -546,7 +546,7 @@ extern int p7_hit_Deserialize(const uint8_t *buf, uint32_t *n, P7_HIT *ret_obj)
 
   //Field 23: name string
   string_length = strlen((char *) ptr) +1;
-  
+
   if(ret_obj->name != NULL){
     free(ret_obj->name);
   }
@@ -566,7 +566,7 @@ extern int p7_hit_Deserialize(const uint8_t *buf, uint32_t *n, P7_HIT *ret_obj)
     ESL_ALLOC(ret_obj->acc, string_length);
 
     strcpy(ret_obj->acc, (char *) ptr);
-    ptr += string_length; 
+    ptr += string_length;
   }
   else{
     ret_obj->acc = NULL;
@@ -576,14 +576,14 @@ extern int p7_hit_Deserialize(const uint8_t *buf, uint32_t *n, P7_HIT *ret_obj)
   if(ret_obj->desc != NULL){
     free(ret_obj->desc);
   }
-  
+
   if(presence_flags & DESC_PRESENT){
     string_length = strlen((char *) ptr) +1;
 
     ESL_ALLOC(ret_obj->desc, string_length);
 
     strcpy(ret_obj->desc, (char *) ptr);
-    ptr += string_length; 
+    ptr += string_length;
   }
   else{
     ret_obj->desc = NULL;
@@ -632,15 +632,15 @@ ERROR:
 
 /*****************************************************************
  * 2. Debugging Functions
- *****************************************************************/      
+ *****************************************************************/
 
 /* Function:  p7_hit_TestSample
  * Synopsis:  Creates a P7_HIT object that contains random data.
  *
- * Purpose:   Creates a P7_HIT object that contains random data.  This data will be syntactically correct, 
+ * Purpose:   Creates a P7_HIT object that contains random data.  This data will be syntactically correct,
  *            but is not intended to be in any way a "reasonable" hit.  For example, the number of P7_DOMAIN
- *            objects in the P7_HIT objects will match the value of the object's ndom field, but the values of the 
- *            object's score, pre_score, and sum_score fields may not be consistent with each other.  
+ *            objects in the P7_HIT objects will match the value of the object's ndom field, but the values of the
+ *            object's score, pre_score, and sum_score fields may not be consistent with each other.
  *
  * Inputs:    rng: the random-number generator to use in creating this object.
  *            ret_obj: pointer that is used to return the created object
@@ -729,10 +729,10 @@ extern int p7_hit_TestSample(ESL_RAND64 *rng, P7_HIT **ret_obj)
   the_obj->nclustered = (int) esl_rand64(rng);
   the_obj->noverlaps = (int) esl_rand64(rng);
   the_obj->nenvelopes = (int) esl_rand64(rng);
-  the_obj->ndom = (esl_rand64(rng) % 10) + 1; // limit this to small positive numbers to keep the size of the dcl array 
+  the_obj->ndom = (esl_rand64(rng) % 10) + 1; // limit this to small positive numbers to keep the size of the dcl array
   // under control
 
-  the_obj->flags = (esl_rand64_Roll(rng, 31)); // This field has limited range, keep values within that range 
+  the_obj->flags = (esl_rand64_Roll(rng, 31)); // This field has limited range, keep values within that range
   the_obj->nreported = (int) esl_rand64(rng);
   the_obj->nincluded = (int) esl_rand64(rng);
   the_obj->best_domain = esl_rand64(rng) % the_obj->ndom; // keep this value within the set of domains in this hit
@@ -742,7 +742,7 @@ extern int p7_hit_TestSample(ESL_RAND64 *rng, P7_HIT **ret_obj)
 
   ESL_ALLOC(the_obj->dcl, the_obj->ndom *sizeof(P7_DOMAIN));
 
-  P7_DOMAIN **handle, *ptr; 
+  P7_DOMAIN **handle, *ptr;
   handle = &ptr;
   for(i = 0; i < the_obj->ndom; i++){
     ptr = &(the_obj->dcl[i]);
@@ -760,7 +760,7 @@ ERROR:
 /* Function:  p7_hit_Compare
  * Synopsis:  Compares two P7_HIT objects for equality within the specified tolerances
  *
- * Purpose:   Compares two P7_HIT objects.  Integer fields are compared for equality. Floating-point fields are 
+ * Purpose:   Compares two P7_HIT objects.  Integer fields are compared for equality. Floating-point fields are
  *            compared for equality within the specified relative and absolute tolerances
  *
  * Inputs:    first: The first object to be compared
@@ -771,7 +771,7 @@ ERROR:
  * Returns:   eslOK if the P7_HIT inputs match, eslFAIL otherwise
  *
  * Throws:    Nothing
- */ 
+ */
 extern int p7_hit_Compare(P7_HIT *first, P7_HIT *second, double atol, double rtol)
 {
   int i;
@@ -890,7 +890,7 @@ extern int p7_hit_Compare(P7_HIT *first, P7_HIT *second, double atol, double rto
 }
 /*****************************************************************
  * 3. Unit tests
- *****************************************************************/      
+ *****************************************************************/
 
 
 
@@ -907,7 +907,7 @@ static void utest_Serialize_error_conditions(){
 
   char msg[] = "utest_Serialize_error_conditions failed";
   rng = esl_rand64_Create(0);
-  n = 0; 
+  n = 0;
   nalloc = 0;
   foo = p7_hit_Create_empty();
   // Test 1: _Serialize returns error if passed NULL buffer
@@ -962,7 +962,7 @@ static void utest_Serialize_error_conditions(){
     free(*buf);
   }
   if(buf != NULL){
-    free(buf); 
+    free(buf);
   }
 
   p7_hit_Destroy(foo);
@@ -978,7 +978,7 @@ static void utest_Serialize_error_conditions(){
       free(*buf);
     }
     if(buf != NULL){
-      free(buf); 
+      free(buf);
     }
     esl_fatal(msg);
 }
@@ -1040,7 +1040,7 @@ static void utest_Serialize(int ntrials){
 
   ESL_ALLOC(buf, sizeof(uint8_t *));
   *buf = NULL;
-  n = 0; 
+  n = 0;
   nalloc = 0;
 
   ESL_ALLOC(serial, ntrials * sizeof(P7_HIT *));
@@ -1114,7 +1114,7 @@ static void utest_Serialize(int ntrials){
 
 /*****************************************************************
  * 4. Test Driver
- *****************************************************************/      
+ *****************************************************************/
 #ifdef p7HIT_TESTDRIVE
 
 int

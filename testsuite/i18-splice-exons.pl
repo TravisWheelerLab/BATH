@@ -54,29 +54,29 @@ sub check_exons {
     if ($h3::nex != scalar(@$expected)) { printf("FAIL: %s: expected %d exons in table; saw %d\n", $label, scalar(@$expected), $h3::nex); exit 1; }
 
     for ($i = 0; $i < $h3::nex; $i++) {
-	@got = ($h3::exhit[$i],   $h3::extname[$i],    $h3::extacc[$i],   $h3::exqname[$i],   $h3::exqacc[$i],
-		$h3::exhmmlen[$i], $h3::exseqlen[$i],  $h3::exfullE[$i],  $h3::exfullsc[$i], $h3::exfullbias[$i],
-		$h3::exnum[$i],   $h3::exof[$i],       $h3::exhmmfrom[$i], $h3::exhmmto[$i],  $h3::exalifrom[$i],
-		$h3::exalito[$i], $h3::exP[$i],        $h3::expid[$i],    $h3::exsplice[$i]);
-	@want = @{$expected->[$i]};
+        @got = ($h3::exhit[$i],   $h3::extname[$i],    $h3::extacc[$i],   $h3::exqname[$i],   $h3::exqacc[$i],
+                $h3::exhmmlen[$i], $h3::exseqlen[$i],  $h3::exfullE[$i],  $h3::exfullsc[$i], $h3::exfullbias[$i],
+                $h3::exnum[$i],   $h3::exof[$i],       $h3::exhmmfrom[$i], $h3::exhmmto[$i],  $h3::exalifrom[$i],
+                $h3::exalito[$i], $h3::exP[$i],        $h3::expid[$i],    $h3::exsplice[$i]);
+        @want = @{$expected->[$i]};
 
-	# column index => [ column name, tolerance type ]
-	%fuzzy = ( 7 => ["full-hit E-value", "rel"], 8 => ["full-hit score", "abs"], 9 => ["full-hit bias", "abs"], 16 => ["exon P-value", "rel"] );
+        # column index => [ column name, tolerance type ]
+        %fuzzy = ( 7 => ["full-hit E-value", "rel"], 8 => ["full-hit score", "abs"], 9 => ["full-hit bias", "abs"], 16 => ["exon P-value", "rel"] );
 
-	for ($c = 0; $c < scalar(@want); $c++) {
-	    if (exists $fuzzy{$c}) {
-		($name, $type) = @{$fuzzy{$c}};
-		if ($type eq "rel") { $ok = (abs($got[$c] - $want[$c]) <= 0.1 * abs($want[$c])); }
-		else                { $ok = (abs($got[$c] - $want[$c]) <= 0.2); }
-	    }
-	    else {
-		$name = ("hit ID", "target name", "target accession", "query name", "query accession", "hmm len", "seq len",
-			 "", "", "", "exon number", "number of exons", "exon hmm from", "exon hmm to", "exon ali from",
-			 "exon ali to", "", "exon PID", "splice signal")[$c];
-		$ok = ($got[$c] eq $want[$c]);
-	    }
-	    if (! $ok) { printf("FAIL: %s: exon %d: expected %s of %s; saw %s\n", $label, $i+1, $name, $want[$c], $got[$c]); exit 1; }
-	}
+        for ($c = 0; $c < scalar(@want); $c++) {
+            if (exists $fuzzy{$c}) {
+                ($name, $type) = @{$fuzzy{$c}};
+                if ($type eq "rel") { $ok = (abs($got[$c] - $want[$c]) <= 0.1 * abs($want[$c])); }
+                else                { $ok = (abs($got[$c] - $want[$c]) <= 0.2); }
+            }
+            else {
+                $name = ("hit ID", "target name", "target accession", "query name", "query accession", "hmm len", "seq len",
+                         "", "", "", "exon number", "number of exons", "exon hmm from", "exon hmm to", "exon ali from",
+                         "exon ali to", "", "exon PID", "splice signal")[$c];
+                $ok = ($got[$c] eq $want[$c]);
+            }
+            if (! $ok) { printf("FAIL: %s: exon %d: expected %s of %s; saw %s\n", $label, $i+1, $name, $want[$c], $got[$c]); exit 1; }
+        }
     }
 }
 

@@ -408,7 +408,7 @@
 
 #include <math.h>
 
-#include <arm_neon.h>		/* NEON  */
+#include <arm_neon.h>           /* NEON  */
 
 #include "easel.h"
 #include "esl_neon.h"
@@ -423,7 +423,7 @@ pressure.  Worry about that optimization later */
 #define STEP_SINGLE(sv, xEv)                                                                    \
   sv = vqsubq_s8(sv, vreinterpretq_s8_u8(*rsc));                                           \
   rsc++;                                                                                    \
-  xEv = vreinterpretq_s8_u8(vmaxq_u8(vreinterpretq_u8_s8(xEv), vreinterpretq_u8_s8(sv))); 
+  xEv = vreinterpretq_s8_u8(vmaxq_u8(vreinterpretq_u8_s8(xEv), vreinterpretq_u8_s8(sv)));
 
 #define LENGTH_CHECK(label)                     \
   if (i >= L) goto label;
@@ -793,10 +793,10 @@ int8x16_t
 uint8_t
 get_xE(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om)
 {
-  register int8x16_t xEv0, xEv1, xEv2, xEv3, xEv4, xEv5;		           /* E state: keeps max for Mk->E as we go                     */
+  register int8x16_t xEv0, xEv1, xEv2, xEv3, xEv4, xEv5;                           /* E state: keeps max for Mk->E as we go                     */
   register int8x16_t beginv;            /* begin scores                                              */
 
-  int q;			   /* counter over vectors 0..nq-1                              */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQB(om->M);   /* segment length: # of vectors                              */
 
   int bands;                       /* the number of bands (rounds) to use                       */

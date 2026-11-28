@@ -20,7 +20,7 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <arm_neon.h>		/* NEON  */
+#include <arm_neon.h>           /* NEON  */
 
 #include "easel.h"
 #include "esl_neon.h"
@@ -73,17 +73,17 @@ int
 p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
   register uint8x16_t mpv;         /* previous row values                                       */
-  register uint8x16_t xEv;		     /* E state: keeps max for Mk->E as we go                     */
-  register uint8x16_t xBv;		     /* B state: splatted vector of B[i-1] for B->Mk calculations */
-  register uint8x16_t sv;		       /* temp storage of 1 curr row value in progress              */
-  register uint8x16_t biasv;	     /* emission bias in a vector                                 */
+  register uint8x16_t xEv;                   /* E state: keeps max for Mk->E as we go                     */
+  register uint8x16_t xBv;                   /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  register uint8x16_t sv;                      /* temp storage of 1 curr row value in progress              */
+  register uint8x16_t biasv;         /* emission bias in a vector                                 */
   register uint8x16_t zerov;       /* zero vector                                               */
   uint8_t  xJ;                     /* special states' scores                                    */
-  int i;			   /* counter over sequence positions 1..L                      */
-  int q;			   /* counter over vectors 0..nq-1                              */
+  int i;                           /* counter over sequence positions 1..L                      */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQB(om->M);   /* segment length: # of vectors                              */
-  uint8x16_t *dp  = ox->dpb[0];	   /* we're going to use dp[0][0..q..Q-1], not {MDI}MX(q) macros*/
-  uint8x16_t *rsc;			   /* will point at om->rbv[x] for residue x[i]                 */
+  uint8x16_t *dp  = ox->dpb[0];    /* we're going to use dp[0][0..q..Q-1], not {MDI}MX(q) macros*/
+  uint8x16_t *rsc;                         /* will point at om->rbv[x] for residue x[i]                 */
 
   uint8x16_t xJv;                     /* vector for states score                                   */
   uint8x16_t tjbmv;                   /* vector for cost of moving from either J or N through B to an M state */
@@ -150,8 +150,8 @@ p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float
         sv   = vqsubq_u8(sv, *rsc);   rsc++;
         xEv  = vmaxq_u8(xEv, sv);
 
-        mpv   = dp[q];   	  /* Load {MDI}(i-1,q) into mpv */
-        dp[q] = sv;       	  /* Do delayed store of M(i,q) now that memory is usable */
+        mpv   = dp[q];            /* Load {MDI}(i-1,q) into mpv */
+        dp[q] = sv;               /* Do delayed store of M(i,q) now that memory is usable */
       }
 
       /* test for the overflow condition */
@@ -213,7 +213,7 @@ p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float
  *            required to be significant in the eyes of the calling function,
  *            which depends on the <bg> and <P> (usually P=0.02 for nhmmer).
  *            Note that this variant performs only SSV computations, never
- *            passing through the J state. 
+ *            passing through the J state.
  *
  *            Used in frameshift search to build DNA windows around ORFs and
  *            in spliced search to store seeds of potential exons for the
@@ -246,15 +246,15 @@ p7_SSVFilter_BATH(const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const 
 {
 
   register uint8x16_t mpv;       /* previous row values                                       */
-  register uint8x16_t xEv;		   /* E state: keeps max for Mk->E for a single iteration       */
-  register uint8x16_t xBv;		   /* B state: splatted vector of B[i-1] for B->Mk calculations */
-  register uint8x16_t sv;		     /* temp storage of 1 curr row value in progress              */
-  register uint8x16_t biasv;	   /* emission bias in a vector                                 */
-  int i;			   /* counter over sequence positions 1..L                      */
-  int q;			   /* counter over vectors 0..nq-1                              */
+  register uint8x16_t xEv;                 /* E state: keeps max for Mk->E for a single iteration       */
+  register uint8x16_t xBv;                 /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  register uint8x16_t sv;                    /* temp storage of 1 curr row value in progress              */
+  register uint8x16_t biasv;       /* emission bias in a vector                                 */
+  int i;                           /* counter over sequence positions 1..L                      */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQB(om->M); /* segment length: # of vectors                              */
-  uint8x16_t *dp  = ox->dpb[0];	 /* we're going to use dp[0][0..q..Q-1], not {MDI}MX(q) macros*/
-  uint8x16_t *rsc;			         /* will point at om->rbv[x] for residue x[i]                 */
+  uint8x16_t *dp  = ox->dpb[0];  /* we're going to use dp[0][0..q..Q-1], not {MDI}MX(q) macros*/
+  uint8x16_t *rsc;                               /* will point at om->rbv[x] for residue x[i]                 */
   uint8x16_t tjbmv;              /* vector for J->B move cost + B->M move costs               */
   uint8x16_t basev;              /* offset for scores                                         */
   uint8x16_t ceilingv;           /* saturated simd value used to test for overflow           */
@@ -338,8 +338,8 @@ p7_SSVFilter_BATH(const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const 
         sv   = vqsubq_u8(sv, *rsc);   rsc++;
         xEv  = vmaxq_u8(xEv, sv);
 
-        mpv   = dp[q];   	  /* Load {MDI}(i-1,q) into mpv */
-        dp[q] = sv;       	  /* Do delayed store of M(i,q) now that memory is usable */
+        mpv   = dp[q];            /* Load {MDI}(i-1,q) into mpv */
+        dp[q] = sv;               /* Do delayed store of M(i,q) now that memory is usable */
       }
 
       /* test if the pthresh significance threshold has been reached;
@@ -408,12 +408,12 @@ p7_SSVFilter_BATH(const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const 
         ret_sc -= 3.0; // that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ
 
         p7_hmmwindow_new(  windowlist,
-                           0,             
+                           0,
                            target_start,       // position in the target at which the diagonal starts
                            end,                // position in the model at which the diagonal ends
                            end-start+1 ,       // length of diagonal
                            ret_sc,             // score of diagonal
-                           p7_NOCOMPLEMENT,    
+                           p7_NOCOMPLEMENT,
                            L
                            );
 
@@ -833,24 +833,24 @@ main(int argc, char **argv)
       gP       = esl_gumbel_surv(gscore,  gm->evparam[p7_MMU],  gm->evparam[p7_MLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s  %-20s  %9.2g  %7.2f  %9.2g  %7.2f\n", sq->name, hmm->name, P, msvscore, gP, gscore);
-	}
+        {
+          printf("%-30s  %-20s  %9.2g  %7.2f  %9.2g  %7.2f\n", sq->name, hmm->name, P, msvscore, gP, gscore);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g  %.2f  %s  %s\n", P, msvscore, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g  %.2f  %s  %s\n", P, msvscore, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("msv filter raw score: %.2f nats\n", msvraw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", msvscore);
-	  printf("P-value:              %g\n",        P);
-	  printf("GMSV raw score:       %.2f nats\n", graw);
-	  printf("GSMV per-seq score:   %.2f bits\n", gscore);
-	  printf("GSMV P-value:         %g\n",        gP);
-	}
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("msv filter raw score: %.2f nats\n", msvraw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", msvscore);
+          printf("P-value:              %g\n",        P);
+          printf("GMSV raw score:       %.2f nats\n", graw);
+          printf("GSMV per-seq score:   %.2f bits\n", gscore);
+          printf("GSMV P-value:         %g\n",        gP);
+        }
 
       esl_sq_Reuse(sq);
     }

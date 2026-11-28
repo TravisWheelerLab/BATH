@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <immintrin.h>		/* AVX2 */
+#include <immintrin.h>          /* AVX2 */
 
 #include "easel.h"
 #include "esl_avx.h"

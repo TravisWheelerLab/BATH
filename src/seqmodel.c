@@ -1,5 +1,5 @@
 /* Creating profile HMMs from single sequences.
- * 
+ *
  * Contents:
  *   1. Routines in the exposed API.
  *   2. Experiment driver: generating HMMs for hmmsim tests
@@ -23,10 +23,10 @@
  *
  * Purpose:   Make a profile HMM from a single sequence, for
  *            probabilistic Smith/Waterman alignment, HMMER3-style.
- *            
+ *
  *            The query is digital sequence <dsq> of length <M>
- *            residues in alphabet <abc>, named <name>. 
- *            
+ *            residues in alphabet <abc>, named <name>.
+ *
  *            The scoring system is given by <Q>, <f>, <popen>, and
  *            <pextend>. <Q> is a $K \times K$ matrix giving
  *            conditional residue probabilities $P(a \mid b)}$; these
@@ -36,18 +36,18 @@
  *            probabilities assigned to gap-open ($t_{MI}$ and
  *            $t_{MD}$) and gap-extend ($t_{II}$ and $t_{DD}$)
  *            transitions.
- *            
- * Args:      
+ *
+ * Args:
  *
  * Returns:   <eslOK> on success, and a newly allocated HMM is returned
- *            in <ret_hmm>. 
+ *            in <ret_hmm>.
  *
  * Throws:    <eslEMEM> on allocation error, and <*ret_hmm> is <NULL>.
  */
 int
 p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
-	    ESL_DMATRIX *Q, float *f, double popen, double pextend,
-	    P7_HMM **ret_hmm)
+            ESL_DMATRIX *Q, float *f, double popen, double pextend,
+            P7_HMM **ret_hmm)
 {
   int     status;
   P7_HMM *hmm    = NULL;
@@ -55,7 +55,7 @@ p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
   int     k;
 
   if ((hmm = p7_hmm_Create(M, abc)) == NULL) { status = eslEMEM; goto ERROR; }
-  
+
   for (k = 0; k <= M; k++)
     {
       /* Use rows of P matrix as source of match emission vectors */
@@ -74,13 +74,13 @@ p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
     }
 
   /* Deal w/ special stuff at node M, overwriting a little of what we
-   * just did. 
+   * just did.
    */
   hmm->t[M][p7H_MM] = 1.0 - popen;
   hmm->t[M][p7H_MD] = 0.;
   hmm->t[M][p7H_DM] = 1.0;
   hmm->t[M][p7H_DD] = 0.;
-  
+
   /* Add mandatory annotation
    */
   p7_hmm_SetName(hmm, name);
@@ -91,7 +91,7 @@ p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
 
   *ret_hmm = hmm;
   return eslOK;
-  
+
  ERROR:
   if (hmm != NULL) p7_hmm_Destroy(hmm);
   *ret_hmm = NULL;
@@ -108,8 +108,8 @@ p7_Seqmodel(const ESL_ALPHABET *abc, ESL_DSQ *dsq, int M, char *name,
  * still follow expected score distributions. This program creates
  * HMMs from one or more random sequences, and the HMMs can then
  * be tested in hmmsim.
- * 
- * gcc -o seq2hmm -g -Wall -Dp7EXP_J2_1 -L../easel -I ../easel -L. -I. seqmodel.c -lhmmer -leasel -lm 
+ *
+ * gcc -o seq2hmm -g -Wall -Dp7EXP_J2_1 -L../easel -I ../easel -L. -I. seqmodel.c -lhmmer -leasel -lm
  * ./seq2hmm <hmmfile> <seqfile>
  */
 #include "p7_config.h"
@@ -137,7 +137,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <query FASTA file> <target FASTA file>";
 static char banner[] = "collect histograms of probabilistic S/W for E-value calculations";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go    = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -149,7 +149,7 @@ main(int argc, char **argv)
   FILE           *hmmfp = NULL;
   ESL_SCOREMATRIX *S    = esl_scorematrix_Create(abc);
   ESL_DMATRIX     *Q    = NULL;
-  P7_BG           *bg   = p7_bg_Create(abc);		
+  P7_BG           *bg   = p7_bg_Create(abc);
   P7_HMM          *hmm  = NULL;
   double          *fa   = NULL;
   double          popen   = esl_opt_GetReal  (go, "-q");
@@ -181,7 +181,7 @@ main(int argc, char **argv)
   esl_vec_F2D(bg->f, bg->abc->K, fa);
 
   /* Backcalculate joint probabilities Q, given score matrix S and background frequencies fa */
-  status = esl_scorematrix_ProbifyGivenBG(S, fa, fa, &slambda, &Q); 
+  status = esl_scorematrix_ProbifyGivenBG(S, fa, fa, &slambda, &Q);
   if      (status == eslEINVAL)  esl_fatal("built-in score matrix %s has no valid solution for lambda", matrix);
   else if (status == eslENOHALT) esl_fatal("failed to solve score matrix %s for lambda", matrix);
   else if (status != eslOK)      esl_fatal("unexpected error in solving score matrix %s for probability parameters", matrix);
@@ -198,7 +198,7 @@ main(int argc, char **argv)
   /* Open the output HMM file */
   if ((hmmfp = fopen(hmmfile, "w")) == NULL) esl_fatal("Failed to open output HMM file %s", hmmfile);
 
-  /* For each sequence, build a model and save it. 
+  /* For each sequence, build a model and save it.
    */
   while ((status = esl_sqio_Read(qfp, qsq)) == eslOK)
     {
@@ -209,10 +209,10 @@ main(int argc, char **argv)
       p7_hmm_Destroy(hmm);
     }
   if      (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s line %" PRId64 "):\n%s\n",
-					    qfp->filename, qfp->linenumber, qfp->errbuf);     
+                                            qfp->filename, qfp->linenumber, qfp->errbuf);
   else if (status != eslEOF)     esl_fatal("Unexpected error %d reading sequence file %s",
-					    status, qfp->filename);
-  
+                                            status, qfp->filename);
+
   esl_dmatrix_Destroy(Q);
   esl_scorematrix_Destroy(S);
   free(fa);
@@ -233,7 +233,7 @@ main(int argc, char **argv)
 #ifdef p7SEQMODEL_TESTDRIVE
 #include <string.h>
 
-static void 
+static void
 utest_normalization(ESL_GETOPTS *go)
 {
   char         *msg     = "seqmodel normalization utest failed";
@@ -250,7 +250,7 @@ utest_normalization(ESL_GETOPTS *go)
 
   if ( esl_abc_CreateDsq(abc, seq, &dsq)                                                 != eslOK) esl_fatal(msg);
   if ( (bld = p7_builder_Create(NULL, abc))                                              == NULL)  esl_fatal(msg);
-  if ( p7_builder_LoadScoreSystem(bld, "BLOSUM62", popen, pextend, bg)                   != eslOK) esl_fatal(msg); 
+  if ( p7_builder_LoadScoreSystem(bld, "BLOSUM62", popen, pextend, bg)                   != eslOK) esl_fatal(msg);
   if ( p7_Seqmodel(abc, dsq, L, "aatest", bld->Q, bg->f, bld->popen, bld->pextend, &hmm) != eslOK) esl_fatal(msg);
 
   if (p7_hmm_Validate(hmm, errbuf, 0.0001) != eslOK) esl_fatal("normalization utest failed\n%s\n", errbuf);

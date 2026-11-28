@@ -123,32 +123,32 @@ p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
       ipv = vextq_f32(infv, IMO(dpp, Q-1), 3);
 
       for (q = 0; q < Q; q++)
-	{
-	  /* Calculate M(i,q); hold in sv (not yet stored). */
-	  sv   =                vaddq_f32(xBv, *tsc);  tsc++;  /* B->Mk    */
-	  sv   = vmaxq_f32(sv,  vaddq_f32(mpv, *tsc)); tsc++;  /* Mk-1->Mk */
-	  sv   = vmaxq_f32(sv,  vaddq_f32(ipv, *tsc)); tsc++;  /* Ik-1->Mk */
-	  sv   = vmaxq_f32(sv,  vaddq_f32(dpv, *tsc)); tsc++;  /* Dk-1->Mk */
-	  sv   = vaddq_f32(sv, *rsc);                  rsc++;  /* + emission */
-	  xEv  = vmaxq_f32(xEv, sv);                           /* Mk->E    */
+        {
+          /* Calculate M(i,q); hold in sv (not yet stored). */
+          sv   =                vaddq_f32(xBv, *tsc);  tsc++;  /* B->Mk    */
+          sv   = vmaxq_f32(sv,  vaddq_f32(mpv, *tsc)); tsc++;  /* Mk-1->Mk */
+          sv   = vmaxq_f32(sv,  vaddq_f32(ipv, *tsc)); tsc++;  /* Ik-1->Mk */
+          sv   = vmaxq_f32(sv,  vaddq_f32(dpv, *tsc)); tsc++;  /* Dk-1->Mk */
+          sv   = vaddq_f32(sv, *rsc);                  rsc++;  /* + emission */
+          xEv  = vmaxq_f32(xEv, sv);                           /* Mk->E    */
 
-	  /* Load {MDI}(i-1,q) before we overwrite anything at q. */
-	  mpv = MMO(dpp, q);
-	  dpv = DMO(dpp, q);
-	  ipv = IMO(dpp, q);
+          /* Load {MDI}(i-1,q) before we overwrite anything at q. */
+          mpv = MMO(dpp, q);
+          dpv = DMO(dpp, q);
+          ipv = IMO(dpp, q);
 
-	  /* Store M(i,q) and D(i,q) [D value came from dcv of prior q]. */
-	  MMO(dp, q) = sv;
-	  DMO(dp, q) = dcv;
+          /* Store M(i,q) and D(i,q) [D value came from dcv of prior q]. */
+          MMO(dp, q) = sv;
+          DMO(dp, q) = dcv;
 
-	  /* Partially compute D(i,q+1): M->D transition only; D->D added below. */
-	  dcv = vaddq_f32(sv, *tsc); tsc++;  /* Mk->Dk+1 */
+          /* Partially compute D(i,q+1): M->D transition only; D->D added below. */
+          dcv = vaddq_f32(sv, *tsc); tsc++;  /* Mk->Dk+1 */
 
-	  /* Calculate and store I(i,q). Insert emission = log(1) = 0 (background freq). */
-	  sv        =                vaddq_f32(mpv, *tsc);  tsc++;  /* Mk->Ik   */
-	  sv        = vmaxq_f32(sv,  vaddq_f32(ipv, *tsc)); tsc++;  /* Ik->Ik   */
-	  IMO(dp,q) = sv;
-	}
+          /* Calculate and store I(i,q). Insert emission = log(1) = 0 (background freq). */
+          sv        =                vaddq_f32(mpv, *tsc);  tsc++;  /* Mk->Ik   */
+          sv        = vmaxq_f32(sv,  vaddq_f32(ipv, *tsc)); tsc++;  /* Ik->Ik   */
+          IMO(dp,q) = sv;
+        }
 
       /* Special states (E must be done; B must follow N,J). */
       xE = esl_neon_hmax_f32((esl_neon_128f_t){ .f32x4 = xEv });
@@ -173,22 +173,22 @@ p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
       dcv = vextq_f32(infv, dcv, 3);
       tsc = om->tfv + 7*Q;    /* DD transition block starts after 7*Q main transitions */
       for (q = 0; q < Q; q++)
-	{
-	  DMO(dp,q) = vmaxq_f32(dcv, DMO(dp,q));
-	  dcv       = vaddq_f32(DMO(dp,q), *tsc); tsc++;
-	}
+        {
+          DMO(dp,q) = vmaxq_f32(dcv, DMO(dp,q));
+          dcv       = vaddq_f32(DMO(dp,q), *tsc); tsc++;
+        }
 
       /* Additional passes: D->D paths may cross one segment boundary. */
       do {
-	dcv = vextq_f32(infv, dcv, 3);
-	tsc = om->tfv + 7*Q;
-	for (q = 0; q < Q; q++)
-	  {
-	    if (! esl_neon_any_gt_float((esl_neon_128f_t){ .f32x4 = dcv },
+        dcv = vextq_f32(infv, dcv, 3);
+        tsc = om->tfv + 7*Q;
+        for (q = 0; q < Q; q++)
+          {
+            if (! esl_neon_any_gt_float((esl_neon_128f_t){ .f32x4 = dcv },
                                        (esl_neon_128f_t){ .f32x4 = DMO(dp,q) })) break;
-	    DMO(dp,q) = vmaxq_f32(dcv, DMO(dp,q));
-	    dcv       = vaddq_f32(DMO(dp,q), *tsc); tsc++;
-	  }
+            DMO(dp,q) = vmaxq_f32(dcv, DMO(dp,q));
+            dcv       = vaddq_f32(DMO(dp,q), *tsc); tsc++;
+          }
       } while (q == Q);
 
     } /* end loop over sequence residues 1..L */

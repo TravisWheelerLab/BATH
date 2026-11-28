@@ -6,7 +6,7 @@
  * Contents:
  *   1. The P7_HMMWINDOW object: allocation, initialization, destruction.
  *   2. Splicing Specific Functions
- *   3. Debugging tools 
+ *   3. Debugging tools
  *
  */
 #include "p7_config.h"
@@ -21,7 +21,7 @@
 /* Function:  p7_hmmwindow_CreateList()
  * Synopsis:  Allocates a P7_HMM_WINDOWLIST with windows.
  *
- * Returns:   a pointer to the new <P7_HMM_WINDOWLIST> 
+ * Returns:   a pointer to the new <P7_HMM_WINDOWLIST>
  *            structure on success.
  *
  * Throws:    <NULL> on allocation error.
@@ -32,7 +32,7 @@ p7_hmmwindow_CreateList(void)
 
   P7_HMM_WINDOWLIST *hw = NULL;
   int status;
-  
+
   ESL_ALLOC(hw, sizeof(P7_HMM_WINDOWLIST));
 
   hw->windows = NULL;
@@ -101,9 +101,9 @@ p7_hmmwindow_new (P7_HMM_WINDOWLIST *list, uint32_t id, uint32_t pos, uint32_t k
   window->pass_forward     = FALSE;
   window->is_seed          = FALSE;
   list->count++;
- 
+
   list->sorted = FALSE;
-  
+
   return window;
 
 ERROR:
@@ -189,7 +189,7 @@ p7_hmmwindow_SortBySeq(P7_HMM_WINDOWLIST *w)
 {
   if(w->sorted) return eslOK;
 
-  if (w->count > 1) qsort(w->windows, w->count, sizeof(P7_HMM_WINDOW), window_seq_sorter); 
+  if (w->count > 1) qsort(w->windows, w->count, sizeof(P7_HMM_WINDOW), window_seq_sorter);
 
   w->sorted = TRUE;
 
@@ -205,7 +205,7 @@ p7_hmmwindow_SortBySeq(P7_HMM_WINDOWLIST *w)
  * Synopsis:  Merge two hmm window lists.
  *
  * Purpose:   Merge <hw2> into <hw1>. Upon return, <hw1>
- *            contains the sorted, merged list. 
+ *            contains the sorted, merged list.
  *
  * Returns:   <eslOK> on success.
  *
@@ -220,7 +220,7 @@ p7_hmmwindow_Merge(P7_HMM_WINDOWLIST *hw1, P7_HMM_WINDOWLIST *hw2)
   int status;
 
   if(hw2->count == 0) return eslOK;
- 
+
    if(hw1->count + hw2->count > hw1->size) {
      hw1->size += hw2->size;
      ESL_REALLOC(hw1->windows, sizeof(P7_HMM_WINDOW) * hw1->size);
@@ -246,19 +246,19 @@ p7_hmmwindow_Merge(P7_HMM_WINDOWLIST *hw1, P7_HMM_WINDOWLIST *hw2)
  *
  * Purpose:   Find any duplicate (ie overlapping) hmm window
  *            and "remove" the shorter one by setting duplicate
- *            to TRUE. Also check for overlaps with hits in the 
+ *            to TRUE. Also check for overlaps with hits in the
  *            P7_TOPHITS, and set those as window as duplicate.
  *
  * Returns:   <eslOK> on success.
  *
  */
 int
-p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3) 
+p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
 {
 
   int     i, j;
   int     j_start;
-  int64_t s_i, s_j, e_i, e_j;  
+  int64_t s_i, s_j, e_i, e_j;
   int     len_i, len_j;
   int64_t intersect_alistart, intersect_aliend;
   int     intersect_alilen;
@@ -268,13 +268,13 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
 
   j = 0;
   for (i = 1; i < hw->count; i++) {
-    
+
     if(hw->windows[j].id != hw->windows[i].id ||
        hw->windows[j].complementarity != hw->windows[i].complementarity) {
       j = i;
       continue;
     }
- 
+
     s_j = hw->windows[j].n;
     e_j = hw->windows[j].n + hw->windows[j].length - 1;
 
@@ -282,7 +282,7 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
     len_j = e_j - s_j + 1;
 
     s_i = hw->windows[i].n;
-    e_i = hw->windows[i].n + hw->windows[i].length - 1;   
+    e_i = hw->windows[i].n + hw->windows[i].length - 1;
     len_i = e_i - s_i + 1;
 
     intersect_alistart  = ESL_MAX(s_i, s_j);
@@ -305,7 +305,7 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
     else j = i;
   }
 
-  j_start = 0; 
+  j_start = 0;
   for (i = 0; i < th->N; i++)
   {
     if ((th->hit[i]->flags & p7_IS_DUPLICATE)) continue;
@@ -317,7 +317,7 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
     strand = (s_i < e_i ? p7_NOCOMPLEMENT : p7_COMPLEMENT);
     if (strand) ESL_SWAP(s_i, e_i, int);
     len_i = e_i - s_i + 1 ;
-    
+
      while(j_start < hw->count &&
           (hw->windows[j_start].id != th->hit[i]->seqidx ||
            hw->windows[j_start].complementarity != strand)) j_start++;
@@ -332,7 +332,7 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
 
       s_j = hw->windows[j].n;
       e_j = hw->windows[j].n + hw->windows[j].length - 1;
-      len_j = e_j - s_j + 1; 
+      len_j = e_j - s_j + 1;
 
       intersect_alistart = ESL_MAX(s_i, s_j);
       intersect_aliend   = ESL_MIN(e_i, e_j);
@@ -361,8 +361,8 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
 /* Function:  p7_hmmwindow_GetSeedHits()
  * Synopsis:  Find seed hits in P7_HMM_WINDOWLIST and transfer to P7_TOPHITS
  *
- * Purpose:   Find any hmm windows in <hw> that are upstream or 
- *            downstream of a hit in the <th> and sdd them to 
+ * Purpose:   Find any hmm windows in <hw> that are upstream or
+ *            downstream of a hit in the <th> and sdd them to
  *            the <seed_hits>.
  *
  * Returns:   <eslOK> on success.
@@ -510,7 +510,7 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
     }
 
     window_min = hw->windows[i].n;
-    window_max = hw->windows[i].n + hw->windows[i].length - 1;    
+    window_max = hw->windows[i].n + hw->windows[i].length - 1;
     /* Fetch the next window until it contains the current window */
     while(status == eslOK && window_max > seq_max) {
       status = esl_sqio_ReadWindow(dbfp, gm->max_length*3, window_len, dbsq_dna);
@@ -519,7 +519,7 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
       if(window_max <= seq_max && hw->windows[i].complementarity)
         esl_sq_ReverseComplement(dbsq_dna);
     }
-   
+
     /* handle errors */
     switch(status) {
       case eslEFORMAT:

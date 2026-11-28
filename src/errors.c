@@ -1,5 +1,5 @@
 /* error handling.
- * 
+ *
  * HMMER's fatal error messages distinguish between user errors
  * ("failure", with p7_Fail()) and internal faults ("death", with
  * p7_Die()). For now, though, there is no difference between the two
@@ -7,7 +7,7 @@
  * apology, or provide some help on how to report bugs to us;
  * p7_Fail() might provide some pointers on where to read more
  * documentation.
- * 
+ *
  * SRE, Fri Jan 12 08:46:02 2007
  */
 
@@ -54,5 +54,5 @@ p7_Fail(char *format, ...)
   exit(1);
 }
 
-  
+
 

@@ -14,7 +14,7 @@
 #include <math.h>
 #include <string.h>
 
-#include <arm_neon.h>		/* NEON */
+#include <arm_neon.h>           /* NEON */
 
 #include "easel.h"
 #include "esl_alphabet.h"

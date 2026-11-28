@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <arm_neon.h>		/* NEON  */
+#include <arm_neon.h>           /* NEON  */
 
 #include "easel.h"
 #include "esl_random.h"
@@ -111,10 +111,10 @@ sto_step(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *fx, P7_TRAC
  */
 int
 p7_StochasticTrace(ESL_RANDOMNESS *rng, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *ox,
-		   P7_TRACE *tr)
+                   P7_TRACE *tr)
 {
-  int   i;			/* position in sequence 1..L */
-  int   k;			/* position in model 1..M */
+  int   i;                      /* position in sequence 1..L */
+  int   k;                      /* position in model 1..M */
   int   s0;
   STO_ROWS fx;
   int   status;
@@ -245,10 +245,10 @@ p7_StochasticTraceChk(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, 
 static inline int
 select_m(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
-  int     		 Q     = p7O_NQF(ox->M);
-  int  				 q     = (k-1) % Q;		/* (q,r) is position of the current DP cell M(i,k) */
-  int     		 r     = (k-1) / Q;
-  float32x4_t *tp    = om->tfv + 7*q;       	/* *tp now at start of transitions to cur cell M(i,k) */
+  int                    Q     = p7O_NQF(ox->M);
+  int                            q     = (k-1) % Q;             /* (q,r) is position of the current DP cell M(i,k) */
+  int                    r     = (k-1) / Q;
+  float32x4_t *tp    = om->tfv + 7*q;           /* *tp now at start of transitions to cur cell M(i,k) */
   float32x4_t  xBv   = vmovq_n_f32(ox->xmx[(i-1)*p7X_NXCELLS+p7X_B]);
   float32x4_t  zerov = vmovq_n_f32(0.0);
   float32x4_t  mpv, dpv, ipv;
@@ -261,7 +261,7 @@ select_m(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, 
     dpv = ox->dpf[i-1][(q-1)*3 + p7X_D];
     ipv = ox->dpf[i-1][(q-1)*3 + p7X_I];
   } else {
-		mpv = esl_neon_rightshift_float((esl_neon_128f_t) ox->dpf[i-1][(Q-1)*3 + p7X_M], (esl_neon_128f_t) zerov).f32x4;
+                mpv = esl_neon_rightshift_float((esl_neon_128f_t) ox->dpf[i-1][(Q-1)*3 + p7X_M], (esl_neon_128f_t) zerov).f32x4;
     dpv = esl_neon_rightshift_float((esl_neon_128f_t) ox->dpf[i-1][(Q-1)*3 + p7X_D], (esl_neon_128f_t) zerov).f32x4;
     ipv = esl_neon_rightshift_float((esl_neon_128f_t) ox->dpf[i-1][(Q-1)*3 + p7X_I], (esl_neon_128f_t) zerov).f32x4;
   }
@@ -279,7 +279,7 @@ static inline int
 select_d(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
   int          Q     = p7O_NQF(ox->M);
-  int          q     = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int          q     = (k-1) % Q;               /* (q,r) is position of the current DP cell D(i,k) */
   int          r     = (k-1) / Q;
   float32x4_t  zerov = vmovq_n_f32(0.0);
   float32x4_t  mpv, dpv;
@@ -311,7 +311,7 @@ static inline int
 select_i(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
   int          Q     = p7O_NQF(ox->M);
-  int          q    = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int          q    = (k-1) % Q;                /* (q,r) is position of the current DP cell D(i,k) */
   int          r    = (k-1) / Q;
   float32x4_t  mpv  = ox->dpf[i-1][q*3 + p7X_M];
   float32x4_t  ipv  = ox->dpf[i-1][q*3 + p7X_I];
@@ -381,17 +381,17 @@ select_e(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, 
   while (1) {
     for (q = 0; q < Q; q++)
       {
-	u.v = vmulq_f32(ox->dpf[i][q*3 + p7X_M], xEv);
-	for (r = 0; r < 4; r++) {
-	  sum += u.p[r];
-	  if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_M;}
-	}
+        u.v = vmulq_f32(ox->dpf[i][q*3 + p7X_M], xEv);
+        for (r = 0; r < 4; r++) {
+          sum += u.p[r];
+          if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_M;}
+        }
 
-	u.v = vmulq_f32(ox->dpf[i][q*3 + p7X_D], xEv);
-	for (r = 0; r < 4; r++) {
-	  sum += u.p[r];
-	  if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_D;}
-	}
+        u.v = vmulq_f32(ox->dpf[i][q*3 + p7X_D], xEv);
+        for (r = 0; r < 4; r++) {
+          sum += u.p[r];
+          if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_D;}
+        }
       }
     ESL_DASSERT1((sum > 0.99));
   }
@@ -562,10 +562,10 @@ utest_stotrace(ESL_GETOPTS *go, ESL_RANDOMNESS *rng, ESL_ALPHABET *abc, P7_PROFI
       if (p7_trace_Score(tr, dsq, gm, &sc)            != eslOK) esl_fatal("trace scoring failed");
 
       maxsc = ESL_MAX(sc, maxsc);
-      if (sc > vsc + 0.001){	/* need a little tolerance of floating point math here  */
-	//p7_trace_Dump(stdout, vtr, gm, dsq);
-	//p7_trace_Dump(stdout, tr,  gm, dsq);
-	esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
+      if (sc > vsc + 0.001){    /* need a little tolerance of floating point math here  */
+        //p7_trace_Dump(stdout, vtr, gm, dsq);
+        //p7_trace_Dump(stdout, tr,  gm, dsq);
+        esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
       }
       p7_trace_Reuse(tr);
     }

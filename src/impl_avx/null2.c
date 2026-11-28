@@ -81,7 +81,7 @@ utest_null2_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, 
       if (p7_Backward      (dsq, L, om, fwd, bck, &bsc1) != eslOK) esl_fatal(msg);
       if (p7_Decoding(om, fwd, bck, pp)                  != eslOK) esl_fatal(msg);
       if (p7_Null2_ByExpectation(om, pp, on2)            != eslOK) esl_fatal(msg);
-      
+
       if (p7_GForward (dsq, L, gm, gxf, &fsc2)           != eslOK) esl_fatal(msg);
       if (p7_GBackward(dsq, L, gm, gxb, &bsc2)           != eslOK) esl_fatal(msg);
       if (p7_GDecoding(gm, gxf, gxb, gpp)                != eslOK) esl_fatal(msg);
@@ -113,7 +113,7 @@ utest_null2_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, 
  * 4. Test driver
  *****************************************************************/
 #ifdef p7NULL2_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o null2_utest -I.. -L.. -I../../easel -L../../easel -Dp7NULL2_TESTDRIVE null2.c -lhmmer -leasel -lm
    ./null2_utest
  */

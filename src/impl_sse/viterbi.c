@@ -24,8 +24,8 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -66,20 +66,20 @@ int
 p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
   register __m128 mpv, dpv, ipv;   /* previous row values                                       */
-  register __m128 sv;		   /* temp storage of 1 curr row value in progress              */
-  register __m128 dcv;		   /* delayed storage of D(i,q+1)                               */
-  register __m128 xEv;		   /* E state: keeps max for Mk->E as we go                     */
-  register __m128 xBv;		   /* B state: splatted vector of B[i-1] for B->Mk calculations */
-  __m128  infv;			   /* -eslINFINITY in a vector                                  */
-  float    xN, xE, xB, xC, xJ;	   /* special states' scores                                    */
-  int i;			   /* counter over sequence positions 1..L                      */
-  int q;			   /* counter over vectors 0..nq-1                              */
+  register __m128 sv;              /* temp storage of 1 curr row value in progress              */
+  register __m128 dcv;             /* delayed storage of D(i,q+1)                               */
+  register __m128 xEv;             /* E state: keeps max for Mk->E as we go                     */
+  register __m128 xBv;             /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  __m128  infv;                    /* -eslINFINITY in a vector                                  */
+  float    xN, xE, xB, xC, xJ;     /* special states' scores                                    */
+  int i;                           /* counter over sequence positions 1..L                      */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q       = p7O_NQF(om->M);   /* segment length: # of vectors                              */
-  __m128 *dpp;			   /* pointer to previous DP row ox->dpf[i-1]                  */
-  __m128 *dp;			   /* pointer to current  DP row ox->dpf[i]                    */
-  __m128 *rsc;			   /* will point at om->rfv[x] for residue x[i]                */
-  __m128 *tsc;			   /* will point into (and step thru) om->tfv                  */
-  float  *xmx = ox->xmx;	   /* special state scores [0..L][p7X_NXCELLS]                 */
+  __m128 *dpp;                     /* pointer to previous DP row ox->dpf[i-1]                  */
+  __m128 *dp;                      /* pointer to current  DP row ox->dpf[i]                    */
+  __m128 *rsc;                     /* will point at om->rfv[x] for residue x[i]                */
+  __m128 *tsc;                     /* will point into (and step thru) om->tfv                  */
+  float  *xmx = ox->xmx;           /* special state scores [0..L][p7X_NXCELLS]                 */
 
   /* Check that the DP matrix is large enough. */
   if (Q > ox->allocQ4)  ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (Q)");
@@ -114,8 +114,8 @@ p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
       xEv  = infv;
       xBv  = _mm_set1_ps(xB);
 
-      dpp  = ox->dpf[i-1];	/* previous row (read-only) */
-      dp   = ox->dpf[i];	/* current row  (write)     */
+      dpp  = ox->dpf[i-1];      /* previous row (read-only) */
+      dp   = ox->dpf[i];        /* current row  (write)     */
 
       /* Shift the last vector of the previous row into the initial mpv/dpv/ipv.
        * Right-shift by one float position (4 bytes), padding with -inf at left. */
@@ -124,32 +124,32 @@ p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
       ipv = esl_sse_rightshift_ps(IMO(dpp, Q-1), infv);
 
       for (q = 0; q < Q; q++)
-	{
-	  /* Calculate M(i,q); hold in sv (not yet stored). */
-	  sv   =                _mm_add_ps(xBv, *tsc);  tsc++;  /* B->Mk  */
-	  sv   = _mm_max_ps(sv, _mm_add_ps(mpv, *tsc)); tsc++;  /* Mk-1->Mk */
-	  sv   = _mm_max_ps(sv, _mm_add_ps(ipv, *tsc)); tsc++;  /* Ik-1->Mk */
-	  sv   = _mm_max_ps(sv, _mm_add_ps(dpv, *tsc)); tsc++;  /* Dk-1->Mk */
-	  sv   = _mm_add_ps(sv, *rsc);                  rsc++;  /* + emission */
-	  xEv  = _mm_max_ps(xEv, sv);		                 /* Mk->E    */
+        {
+          /* Calculate M(i,q); hold in sv (not yet stored). */
+          sv   =                _mm_add_ps(xBv, *tsc);  tsc++;  /* B->Mk  */
+          sv   = _mm_max_ps(sv, _mm_add_ps(mpv, *tsc)); tsc++;  /* Mk-1->Mk */
+          sv   = _mm_max_ps(sv, _mm_add_ps(ipv, *tsc)); tsc++;  /* Ik-1->Mk */
+          sv   = _mm_max_ps(sv, _mm_add_ps(dpv, *tsc)); tsc++;  /* Dk-1->Mk */
+          sv   = _mm_add_ps(sv, *rsc);                  rsc++;  /* + emission */
+          xEv  = _mm_max_ps(xEv, sv);                            /* Mk->E    */
 
-	  /* Load {MDI}(i-1,q) before we overwrite anything at q. */
-	  mpv = MMO(dpp, q);
-	  dpv = DMO(dpp, q);
-	  ipv = IMO(dpp, q);
+          /* Load {MDI}(i-1,q) before we overwrite anything at q. */
+          mpv = MMO(dpp, q);
+          dpv = DMO(dpp, q);
+          ipv = IMO(dpp, q);
 
-	  /* Store M(i,q) and D(i,q) [D value came from dcv of prior q]. */
-	  MMO(dp, q) = sv;
-	  DMO(dp, q) = dcv;
+          /* Store M(i,q) and D(i,q) [D value came from dcv of prior q]. */
+          MMO(dp, q) = sv;
+          DMO(dp, q) = dcv;
 
-	  /* Partially compute D(i,q+1): M->D transition only; D->D added below. */
-	  dcv = _mm_add_ps(sv, *tsc); tsc++;  /* Mk->Dk+1 */
+          /* Partially compute D(i,q+1): M->D transition only; D->D added below. */
+          dcv = _mm_add_ps(sv, *tsc); tsc++;  /* Mk->Dk+1 */
 
-	  /* Calculate and store I(i,q). Insert emission = log(1) = 0 (background freq). */
-	  sv        =                _mm_add_ps(mpv, *tsc);  tsc++;  /* Mk->Ik   */
-	  sv        = _mm_max_ps(sv, _mm_add_ps(ipv, *tsc)); tsc++;  /* Ik->Ik   */
-	  IMO(dp,q) = sv;
-	}
+          /* Calculate and store I(i,q). Insert emission = log(1) = 0 (background freq). */
+          sv        =                _mm_add_ps(mpv, *tsc);  tsc++;  /* Mk->Ik   */
+          sv        = _mm_max_ps(sv, _mm_add_ps(ipv, *tsc)); tsc++;  /* Ik->Ik   */
+          IMO(dp,q) = sv;
+        }
 
       /* Special states (E must be done; B must follow N,J). */
       esl_sse_hmax_ps(xEv, &xE);
@@ -172,23 +172,23 @@ p7_Viterbi(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
        * value improves (handles paths that cross a segment boundary).
        */
       dcv = esl_sse_rightshift_ps(dcv, infv);
-      tsc = om->tfv + 7*Q;	/* DD transition block starts after 7*Q main transitions */
+      tsc = om->tfv + 7*Q;      /* DD transition block starts after 7*Q main transitions */
       for (q = 0; q < Q; q++)
-	{
-	  DMO(dp,q) = _mm_max_ps(dcv, DMO(dp,q));
-	  dcv       = _mm_add_ps(DMO(dp,q), *tsc); tsc++;
-	}
+        {
+          DMO(dp,q) = _mm_max_ps(dcv, DMO(dp,q));
+          dcv       = _mm_add_ps(DMO(dp,q), *tsc); tsc++;
+        }
 
       /* Additional passes: D->D paths may cross one segment boundary. */
       do {
-	dcv = esl_sse_rightshift_ps(dcv, infv);
-	tsc = om->tfv + 7*Q;
-	for (q = 0; q < Q; q++)
-	  {
-	    if (! esl_sse_any_gt_ps(dcv, DMO(dp,q))) break;
-	    DMO(dp,q) = _mm_max_ps(dcv, DMO(dp,q));
-	    dcv       = _mm_add_ps(DMO(dp,q), *tsc); tsc++;
-	  }
+        dcv = esl_sse_rightshift_ps(dcv, infv);
+        tsc = om->tfv + 7*Q;
+        for (q = 0; q < Q; q++)
+          {
+            if (! esl_sse_any_gt_ps(dcv, DMO(dp,q))) break;
+            DMO(dp,q) = _mm_max_ps(dcv, DMO(dp,q));
+            dcv       = _mm_add_ps(DMO(dp,q), *tsc); tsc++;
+          }
       } while (q == Q);
 
     } /* end loop over sequence residues 1..L */
@@ -441,11 +441,11 @@ main(int argc, char **argv)
       esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
       p7_Viterbi(dsq, L, om, ox, &sc);
 
-	  if (! esl_opt_GetBoolean(go, "--notrace"))
-	  {
-        p7_Viterbi_Trace(dsq, L, om, ox, tr);  
-	    p7_trace_Reuse(tr);
-	  }
+          if (! esl_opt_GetBoolean(go, "--notrace"))
+          {
+        p7_Viterbi_Trace(dsq, L, om, ox, tr);
+            p7_trace_Reuse(tr);
+          }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;

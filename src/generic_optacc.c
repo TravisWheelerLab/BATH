@@ -1,5 +1,5 @@
 /* Optimal accuracy alignment; generic version.
- * 
+ *
  * Contents:
  *   1. Optimal alignment accuracy fill.
  *   2. Optimal alignment accuracy traceback.
@@ -7,7 +7,7 @@
  *   4. Unit tests
  *   5. Test driver
  *   6. Example
- * 
+ *
  * SRE, Fri Feb 29 12:48:46 2008 [Janelia]
  */
 #include "p7_config.h"
@@ -36,7 +36,7 @@
  * log prob is -eslINFINITY). But we can't do that easily, when we're
  * in log space, because 0 * -eslINFINITY = NaN. Instead, we use a
  * tiny number (FLT_MIN, ~1e-37).
- * 
+ *
  * A side concern is that we don't want to put a bunch of if-else
  * branches in the code; compilers should be able to generate more
  * efficient code from the TSCDELTA() construction.
@@ -122,27 +122,27 @@ p7_GOptimalAccuracyRow(const P7_PROFILE *gm, const float *pp, const float *ppx, 
 
 
 /* Function:  p7_GOptimalAccuracy()
- * Synopsis:  Optimal accuracy decoding: fill. 
+ * Synopsis:  Optimal accuracy decoding: fill.
  * Incept:    SRE, Fri Feb 29 11:56:49 2008 [Janelia]
  *
  * Purpose:   Calculates the fill step of the optimal accuracy decoding
  *            algorithm \citep{Kall05}.
- *            
+ *
  *            Caller provides the posterior decoding matrix <pp>,
  *            which was calculated by Forward/Backward on a target sequence
  *            of length <L> using the query model <gm>.
- *            
+ *
  *            Caller also provides a DP matrix <gx>, allocated for the
  *            <gm->M> by <pp->L> comparison. The routine fills this in
  *            with OA scores. <gx> may be <pp> itself: each cell's
  *            posterior is read before the cell's OA score is written,
  *            and no other posterior is read, so the OA matrix can
  *            overwrite the posterior matrix.
- *            
- * Args:      gm    - query profile      
+ *
+ * Args:      gm    - query profile
  *            pp    - posterior decoding matrix created by <p7_GDecoding()>
- *            gx    - RESULT: caller provided DP matrix for <gm->M> by <L>; may be <pp> 
- *            ret_e - RETURN: expected number of correctly decoded positions 
+ *            gx    - RESULT: caller provided DP matrix for <gm->M> by <L>; may be <pp>
+ *            ret_e - RETURN: expected number of correctly decoded positions
  *
  * Returns:   <eslOK> on success, and <*ret_e> contains the final OA
  *            score, which is the expected number of correctly decoded
@@ -189,7 +189,7 @@ static inline int select_b(const P7_PROFILE *gm,                   const P7_GMX 
  *
  * Purpose:   The traceback stage of the optimal accuracy decoding algorithm
  *            \citep{Kall05}.
- *            
+ *
  *            Caller provides the OA DP matrix <gx> that was just
  *            calculated by <p7_GOptimalAccuracy()> for a target
  *            sequence of length <L> and the query model <gm>. The
@@ -199,14 +199,14 @@ static inline int select_b(const P7_PROFILE *gm,                   const P7_GMX 
  *            <gx> as the difference between the OA score of its cell
  *            and the OA score of the predecessor that the fill chose,
  *            which equals the posterior up to float rounding.
- *            
+ *
  *            Caller provides an empty traceback structure <tr> to
  *            hold the result, allocated to hold optional posterior
  *            probability annotation on residues (with
  *            <p7_trace_CreateWithPP()>, generally).  This will be
  *            internally reallocated as needed for larger traces.
  *
- * Args:      gm    - query profile      
+ * Args:      gm    - query profile
  *            gx    - OA DP matrix calculated by  <p7_GOptimalAccuracy()>
  *            tr    - RESULT: OA traceback, allocated with posterior probs
  *
@@ -217,8 +217,8 @@ static inline int select_b(const P7_PROFILE *gm,                   const P7_GMX 
 int
 p7_GOATrace(const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr)
 {
-  int           i   = gx->L;	/* position in seq (1..L)         */
-  int           k   = 0;	/* position in model (1..M)       */
+  int           i   = gx->L;    /* position in seq (1..L)         */
+  int           k   = 0;        /* position in model (1..M)       */
   float        postprob;
   int          sprv, scur;
   int          status;
@@ -231,7 +231,7 @@ p7_GOATrace(const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr)
   if ((status = p7_trace_AppendWithPP(tr, p7T_C, k, i, 0.0)) != eslOK) return status;
 
   sprv = p7T_C;
-  while (sprv != p7T_S) 
+  while (sprv != p7T_S)
     {
       switch (sprv) {
       case p7T_M: scur = select_m(gm,     gx, i, k);  k--; i--; break;
@@ -267,9 +267,9 @@ p7_GOATrace(const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr)
 static inline float
 get_postprob(const P7_PROFILE *gm, const P7_GMX *gx, int scur, int sprv, int k, int i)
 {
-  float      **dp   = gx->dp;	/* so {MDI}MX() macros work       */
-  float       *xmx  = gx->xmx;	/* so XMX() macro works           */
-  float const *tsc  = gm->tsc;	/* so TSCDELTA() macro works */
+  float      **dp   = gx->dp;   /* so {MDI}MX() macros work       */
+  float       *xmx  = gx->xmx;  /* so XMX() macro works           */
+  float const *tsc  = gm->tsc;  /* so TSCDELTA() macro works */
   float        prv;
 
   switch (scur) {
@@ -293,9 +293,9 @@ get_postprob(const P7_PROFILE *gm, const P7_GMX *gx, int scur, int sprv, int k, 
 static inline int
 select_m(const P7_PROFILE *gm, const P7_GMX *gx, int i, int k)
 {
-  float      **dp   = gx->dp;	/* so {MDI}MX() macros work       */
-  float       *xmx  = gx->xmx;	/* so XMX() macro works           */
-  float const *tsc  = gm->tsc;	/* so TSCDELTA() macro works */
+  float      **dp   = gx->dp;   /* so {MDI}MX() macros work       */
+  float       *xmx  = gx->xmx;  /* so XMX() macro works           */
+  float const *tsc  = gm->tsc;  /* so TSCDELTA() macro works */
   float path[4];
   int   state[4] = { p7T_M, p7T_I, p7T_D, p7T_B };
 
@@ -309,20 +309,20 @@ select_m(const P7_PROFILE *gm, const P7_GMX *gx, int i, int k)
 static inline int
 select_d(const P7_PROFILE *gm, const P7_GMX *gx, int i, int k)
 {
-  float      **dp   = gx->dp;	/* so {MDI}MX() macros work       */
-  float const *tsc  = gm->tsc;	/* so TSCDELTA() macro works */
+  float      **dp   = gx->dp;   /* so {MDI}MX() macros work       */
+  float const *tsc  = gm->tsc;  /* so TSCDELTA() macro works */
   float        path[2];
 
   path[0] = TSCDELTA(p7P_MD, k-1) * MMX(i, k-1);
   path[1] = TSCDELTA(p7P_DD, k-1) * DMX(i, k-1);
   return ((path[0] >= path[1]) ? p7T_M : p7T_D);
 }
-	
+
 static inline int
 select_i(const P7_PROFILE *gm, const P7_GMX *gx, int i, int k)
 {
-  float      **dp   = gx->dp;	/* so {MDI}MX() macros work       */
-  float const *tsc  = gm->tsc;	/* so TSCDELTA() macro works */
+  float      **dp   = gx->dp;   /* so {MDI}MX() macros work       */
+  float const *tsc  = gm->tsc;  /* so TSCDELTA() macro works */
   float        path[2];
 
   path[0] = TSCDELTA(p7P_MI, k) * MMX(i-1,k);
@@ -345,7 +345,7 @@ static inline int
 select_c(const P7_PROFILE *gm, const P7_GMX *gx, int i)
 {
   float  t2   =  ( (gm->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float *xmx  = gx->xmx;	/* so XMX() macro works           */
+  float *xmx  = gx->xmx;        /* so XMX() macro works           */
 
   return  ((XMX(i,p7G_C) > t2 * XMX(i,p7G_E)) ? p7T_C : p7T_E);
 }
@@ -354,17 +354,17 @@ static inline int
 select_j(const P7_PROFILE *gm, const P7_GMX *gx, int i)
 {
   float  t2   = ( (gm->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float *xmx  = gx->xmx;	/* so XMX() macro works           */
+  float *xmx  = gx->xmx;        /* so XMX() macro works           */
 
   return  ((XMX(i,p7G_J) > t2 * XMX(i,p7G_E)) ? p7T_J : p7T_E);
 }
-  
+
 static inline int
 select_e(const P7_PROFILE *gm, const P7_GMX *gx, int i, int *ret_k)
 {
-  float **dp   = gx->dp;	/* so {MDI}MX() macros work       */
+  float **dp   = gx->dp;        /* so {MDI}MX() macros work       */
   float   max  = -eslINFINITY;
-  int     smax = -1;		/* will be returned as "error code" if no max found */
+  int     smax = -1;            /* will be returned as "error code" if no max found */
   int     kmax = -1;
   int     k;
 
@@ -388,7 +388,7 @@ select_b(const P7_PROFILE *gm, const P7_GMX *gx, int i)
 {
   float t1 = ( (gm->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
   float t2 = ( (gm->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float *xmx  = gx->xmx;	/* so XMX() macro works           */
+  float *xmx  = gx->xmx;        /* so XMX() macro works           */
   float path[2];
 
   path[0] = t1 * XMX(i, p7G_N);
@@ -437,7 +437,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for optimal accuracy alignment, generic version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -480,13 +480,13 @@ main(int argc, char **argv)
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
     {
-      p7_GOptimalAccuracy(gm, gx2, gx1, &accscore);	     /* <gx1> is now the OA matrix */
+      p7_GOptimalAccuracy(gm, gx2, gx1, &accscore);          /* <gx1> is now the OA matrix */
 
       if (! esl_opt_GetBoolean(go, "--notrace"))
-	{
-	  p7_GOATrace(gm, gx1, tr);
-	  p7_trace_Reuse(tr);
-	}
+        {
+          p7_GOATrace(gm, gx1, tr);
+          p7_trace_Reuse(tr);
+        }
     }
   esl_stopwatch_Stop(w);
   Mcs        = (double) N * (double) L * (double) gm->M * 1e-6 / w->user;
@@ -664,7 +664,7 @@ main(int argc, char **argv)
  * 6. Example
  *****************************************************************/
 #ifdef p7GENERIC_OPTACC_EXAMPLE
-/* 
+/*
    gcc -g -Wall -o generic_optacc_example -Dp7GENERIC_OPTACC_EXAMPLE -I. -I../easel -L. -L../easel generic_optacc.c -lhmmer -leasel -lm
    ./generic_optacc_example <hmmfile> <seqfile>
 */
@@ -688,7 +688,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of optimal accuracy alignment, generic implementation";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -714,7 +714,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_OpenDigital(abc, seqfile, format, NULL, &sqfp);
@@ -724,13 +724,13 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
   if  (esl_sqio_Read(sqfp, sq) != eslOK) p7_Fail("Failed to read sequence");
   esl_sqfile_Close(sqfp);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);
   p7_bg_SetLength(bg, sq->n);
   gm = p7_profile_Create(hmm->M, abc);
   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL); /* multihit local: H3 default */
-  
+
   /* Allocations */
   gx1 = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
   gx2 = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
@@ -741,7 +741,7 @@ main(int argc, char **argv)
   p7_GForward (sq->dsq, sq->n, gm, gx1, &fsc);
   p7_GBackward(sq->dsq, sq->n, gm, gx2, &bsc);
   p7_GDecoding(gm, gx1, gx2, gx2);                   /* <gx2> is now the posterior decoding matrix */
-  p7_GOptimalAccuracy(gm, gx2, gx1, &accscore);	     /* <gx1> is now the OA matrix */
+  p7_GOptimalAccuracy(gm, gx2, gx1, &accscore);      /* <gx1> is now the OA matrix */
   p7_GOATrace(gm, gx1, tr);
 
   if (esl_opt_GetBoolean(go, "-d")) p7_gmx_Dump(stdout, gx2, p7_DEFAULT);

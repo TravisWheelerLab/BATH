@@ -1,5 +1,5 @@
 /* Posterior decoding algorithms; generic versions.
- * 
+ *
  * Contents:
  *   1. Posterior decoding algorithms.
  *   2. Benchmark driver.
@@ -78,7 +78,7 @@ p7_GDecodingRow(const P7_PROFILE *gm, const float *fdp, const float *fxp, const 
  *            decoding is stored in a DP matrix <pp>, provided by the
  *            caller. The posteriors are normalized by the Backward
  *            score, as the SIMD decodings and the OA sweeps do.
- *            
+ *
  *            Each residue <i> must have been emitted by match state
  *            <1..M>, insert state <1..M-1>, or an NN, CC, or JJ loop
  *            transition.  For <dp = pp->dp>, <xmx = pp->xmx>,
@@ -91,14 +91,14 @@ p7_GDecodingRow(const P7_PROFILE *gm, const float *fdp, const float *fxp, const 
  *
  *            Thus the only nonzero entries in a posterior decoding matrix
  *            <pp> are <M_{1..M}>, <I_{1..M-1}>, <N_{1..L-1}> (residue L
- *            can't be emitted by N), <C_{2..L}> (residue 1 can't be 
+ *            can't be emitted by N), <C_{2..L}> (residue 1 can't be
  *            emitted by C), and <J_{2..L-1}> (residues 1,L can't be
  *            emitted by J).
- *            
+ *
  *            In particular, row i=0 is unused (all zeros) in a pp
  *            matrix; the null2 calculation will take advantage of
  *            this by using the zero row for workspace.
- *            
+ *
  *            The caller may pass the Backward matrix <bck> as <pp>,
  *            in which case <bck> will be overwritten with
  *            <pp>. However, the caller may \emph{not} overwrite <fwd>
@@ -106,7 +106,7 @@ p7_GDecodingRow(const P7_PROFILE *gm, const float *fdp, const float *fxp, const 
  *            NN, CC, JJ transitions prevents this.
  *
  * Args:      gm   - profile (must be the same that was used to fill <fwd>, <bck>).
- *            fwd  - filled Forward matrix 
+ *            fwd  - filled Forward matrix
  *            bck  - filled Backward matrix
  *            pp   - RESULT: posterior decoding matrix.
  *
@@ -123,7 +123,7 @@ p7_GDecodingRow(const P7_PROFILE *gm, const float *fdp, const float *fxp, const 
  *            implementation is more accurate, and unit tests that try
  *            to compare SSE and generic results will see differences,
  *            some sufficient to alter the choice of OA traceback.
- *    
+ *
  */
 int
 p7_GDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, P7_GMX *bck, P7_GMX *pp)
@@ -134,18 +134,18 @@ p7_GDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, P7_GMX *bck, P7_GMX *pp)
   int          M    = gm->M;
   int          i,k;
   float        overall_sc = bck->xmx[p7G_N];   /* Backward score */
-  
+
   pp->M = M;
   pp->L = L;
 
   XMX(0, p7G_E) = 0.0;
-  XMX(0, p7G_N) = 0.0;		
-  XMX(0, p7G_J) = 0.0;		
+  XMX(0, p7G_N) = 0.0;
+  XMX(0, p7G_J) = 0.0;
   XMX(0, p7G_B) = 0.0;
   XMX(0, p7G_C) = 0.0;
   for (k = 0; k <= M; k++)
     MMX(0,k) = IMX(0,k) = DMX(0,k) = 0.0;
-  
+
   for (i = 1; i <= L; i++)
     p7_GDecodingRow(gm, fwd->dp[i], fwd->xmx + (i-1)*p7G_NXCELLS, bck->dp[i], bck->xmx + i*p7G_NXCELLS, overall_sc, dp[i], xmx + i*p7G_NXCELLS);
   return eslOK;
@@ -158,37 +158,37 @@ p7_GDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, P7_GMX *bck, P7_GMX *pp)
  *            <fwd> and <bck> for model <gm> aligned to a target
  *            sequence. (The target sequence doesn't need to be
  *            provided, because all we need to know is its length
- *            <L>, and that's available in either of the two DP 
+ *            <L>, and that's available in either of the two DP
  *            matrices.)
- * 
+ *
  *            We use this information to calculate the posterior
  *            probabilities that we're in a begin state B, end state
  *            E, or any core model state {M,D,I} at each target
  *            sequence position <i = 1..L>, normalized by the Backward
  *            score.
- * 
+ *
  *            This information is stored in three arrays in
  *            <ddef>. This routine expects that this storage has
  *            already been (re)allocated appropriately for a target
  *            seq of length <L>.
- * 
+ *
  *            <ddef->btot[i]> stores the cumulative expectation
  *            $\sum_1^i$ of the number of i's that were emitted (by an
  *            Mk state) immediately after a B : i.e., the expected
  *            number of times domains have started at or before
  *            position i.
- * 
+ *
  *            <ddef->etot[i]> stores the cumulative expectation
  *            $\sum_1^i$ of the number of i's that were emitted (by
  *            an Mk or Dk state) and immediately followed by an end
  *            transition to E : i.e., the expected number of times
  *            domains have ended at or before position i.
- * 
+ *
  *            <ddef->mocc[i]> stores the probability that residue i is
  *            emitted by the core model, as opposed to the flanking
  *            N,C,J states : i.e., the probability that i is in a
  *            domain.
- * 
+ *
  *            Upon return, each of these arrays has been made, and
  *            <ddef->L> has been set.
  *
@@ -200,21 +200,21 @@ p7_GDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, P7_GMX *bck, P7_GMX *pp)
  * Returns:   <eslOK> on success.
  *
  * Throws:    (no abnormal error conditions)
- * 
+ *
  * Notes:    Ideas for future optimization:
- * 
+ *
  *           - The calculations only need to access the xmx[CNJBE][i] special
  *             states in the fwd, bck matrices, so we could use
  *             streamlined (checkpointed?) matrices that only maintain
  *             this info over all i. This would be a step in letting
  *             us do domain parses in linear memory.
- *   
+ *
  *           - indeed, the <btot>, <etot>, and <mocc> arrays could be made
  *             sparse; on long target sequences, we expect long
  *             stretches of negligible posterior probability that
  *             we're in the model or using a begin or end
  *             transition.
- *   
+ *
  *           - indeed indeed, we don't really need to store the <btot>, <etot>,
  *             and <mocc> arrays at all. We can define regions in a
  *             single pass in O(1) extra memory, straight from the
@@ -227,7 +227,7 @@ p7_GDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, P7_GMX *bck, P7_GMX *pp)
  *             posterior decoding of the domain structure of a target
  *             sequence will be useful. Also, it's a lot easier to
  *             implement the <is_multidomain_region()> trigger if
- *             these arrays are available.  
+ *             these arrays are available.
  */
 int
 p7_GDomainDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef)
@@ -290,7 +290,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for posterior residue decoding, generic version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -318,7 +318,7 @@ main(int argc, char **argv)
 
   bg = p7_bg_Create(abc);                 p7_bg_SetLength(bg, L);
   gm = p7_profile_Create(hmm->M, abc);    p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL);
-  fwd = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);  
+  fwd = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);
   bck = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);
   pp  = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS);
 
@@ -327,8 +327,8 @@ main(int argc, char **argv)
   p7_GBackward(dsq, L, gm, bck, &bsc);
 
   esl_stopwatch_Start(w);
-  for (i = 0; i < N; i++) 
-    p7_GDecoding(gm, fwd, bck, pp);   
+  for (i = 0; i < N; i++)
+    p7_GDecoding(gm, fwd, bck, pp);
   esl_stopwatch_Stop(w);
 
   Mcs  = (double) N * (double) L * (double) gm->M * 1e-6 / w->user;
@@ -393,7 +393,7 @@ main(int argc, char **argv)
 
 #include "bath.h"
 
-#define STYLES     "--fs,--sw,--ls,--s"	  /* Exclusive choice for alignment mode     */
+#define STYLES     "--fs,--sw,--ls,--s"   /* Exclusive choice for alignment mode     */
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range  toggles reqs incomp  help                                       docgroup*/
@@ -409,7 +409,7 @@ static char banner[] = "example of posterior decoding, generic implementation";
 
 static void dump_matrix_csv(FILE *fp, P7_GMX *pp, int istart, int iend, int kstart, int kend);
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -432,13 +432,13 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one target sequence */
   sq     = esl_sq_CreateDigital(abc);
   if (esl_sqfile_Open(seqfile, format, NULL, &sqfp) != eslOK) p7_Fail("Failed to open sequence file %s", seqfile);
   if (esl_sqio_Read(sqfp, sq)                       != eslOK) p7_Fail("Failed to read sequence");
   esl_sqfile_Close(sqfp);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);
   gm = p7_profile_Create(hmm->M, abc);
@@ -448,7 +448,7 @@ main(int argc, char **argv)
   else if (esl_opt_GetBoolean(go, "--sw"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_UNILOCAL);
   else if (esl_opt_GetBoolean(go, "--ls"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_GLOCAL);
   else if (esl_opt_GetBoolean(go, "--s"))   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_UNIGLOCAL);
-  
+
   /* Allocate matrices */
   fwd = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
   bck = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
@@ -495,15 +495,15 @@ dump_matrix_csv(FILE *fp, P7_GMX *pp, int istart, int iend, int kstart, int kend
     {
       printf("%-d,", i);
       for (k = kstart; k <= kend; k++)
-	{
-	  val = pp->dp[i][k * p7G_NSCELLS + p7G_M] + 
-	    pp->dp[i][k * p7G_NSCELLS + p7G_I] + 
-	    pp->dp[i][k * p7G_NSCELLS + p7G_D];
+        {
+          val = pp->dp[i][k * p7G_NSCELLS + p7G_M] +
+            pp->dp[i][k * p7G_NSCELLS + p7G_I] +
+            pp->dp[i][k * p7G_NSCELLS + p7G_D];
 
-	  fprintf(fp, "%*.*f%s", width, precision, val, k==kend ? "\n" : ", ");
-	}
+          fprintf(fp, "%*.*f%s", width, precision, val, k==kend ? "\n" : ", ");
+        }
     }
-}  
+}
 #endif /*p7GENERIC_DECODING_EXAMPLE*/
 /*------------------------ example ------------------------------*/
 

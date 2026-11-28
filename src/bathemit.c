@@ -94,7 +94,7 @@ main(int argc, char **argv)
   char            *hmmfile     = NULL;             /* file to read HMM(s) from                */
   P7_HMMFILE      *hfp         = NULL;             /* open hmmfile                            */
   P7_HMM          *hmm         = NULL;             /* HMM to emit from                        */
-  FILE            *ofp         = NULL;	            /* output stream                           */
+  FILE            *ofp         = NULL;              /* output stream                           */
   int              do_dna      = 0;
   int              nhmms       = 0;
   int              status;
@@ -127,7 +127,7 @@ main(int argc, char **argv)
       else if (status == eslEINCOMPAT)  esl_fatal("HMM in %s is not in the expected %s alphabet\n", hfp->fname, esl_abc_DecodeType(abc->type));
       else if (status != eslOK)         esl_fatal("Unexpected error in reading HMMs from %s\n",     hfp->fname);
 
-      if (nhmms == 0 && do_dna) { 	/* first time initialization, now that alphabet known */
+      if (nhmms == 0 && do_dna) {       /* first time initialization, now that alphabet known */
         if (abc->type != eslAMINO) esl_fatal("--dna requires a protein HMM; %s is %s, not amino\n", hfp->fname, esl_abc_DecodeType(abc->type));
         if ((abcDNA = esl_alphabet_Create(eslDNA))          == NULL) esl_fatal("failed to create DNA alphabet");
         if ((gcode  = esl_gencode_Create(abcDNA, abc))      == NULL) esl_fatal("failed to create genetic code");

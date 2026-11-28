@@ -209,9 +209,9 @@ static inline float
 oa_get_postprob(const P7_OPROFILE *om, const P7_OMX *ox, int scur, int sprv, int k, int i)
 {
   int     Q     = p7O_NQF_AVX(ox->M);
-  int     q     = (k-1) % Q;		/* (q,r) is the position of cell (i,k)    */
+  int     q     = (k-1) % Q;            /* (q,r) is the position of cell (i,k)    */
   int     r     = (k-1) / Q;
-  int     qp    = (k-2) % Q;		/* (qp,rp) is the position of cell (i,k-1) */
+  int     qp    = (k-2) % Q;            /* (qp,rp) is the position of cell (i,k-1) */
   int     rp    = (k-2) / Q;
   __m256  *tp    = om->tfv_avx + 7*q;
   union { __m256 v; float p[8]; } u, tv;

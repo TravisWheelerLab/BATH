@@ -1,5 +1,5 @@
 /* "null2" frameshift model, biased composition correction; SSE implementations.
- * 
+ *
  * Contents:
  *   1. Null2 estimation algorithms.
  *   2. Benchmark driver.
@@ -12,8 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -158,7 +158,7 @@ p7_Null2_fs_FromCounts(const P7_FS_OPROFILE *om_fs, __m128 *cnt, float *cntx, fl
         }
       esl_sse_hsum_ps(sv, &(null2[x]));
       null2[x] += xfactor;
-      
+
     }
   /* now null2[x] = \frac{f_d(x)}{f_0(x)} for all x in alphabet,
    * 0..K-1, where f_d(x) are the ad hoc "null2" residue frequencies

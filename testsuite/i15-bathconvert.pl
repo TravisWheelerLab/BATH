@@ -88,8 +88,8 @@ sub check_no_fs_stats
     my ($bhmmfile, $label) = @_;
     open(BHMM, $bhmmfile) || die "FAIL: couldn't open $bhmmfile\n";
     while (<BHMM>) {
-	if (/^STATS LOCAL FS/)   { die "FAIL: $label: unexpected frameshift STATS line: $_"; }
-	if (/^FRAMESHIFT PROB/)  { die "FAIL: $label: unexpected FRAMESHIFT PROB line: $_"; }
+        if (/^STATS LOCAL FS/)   { die "FAIL: $label: unexpected frameshift STATS line: $_"; }
+        if (/^FRAMESHIFT PROB/)  { die "FAIL: $label: unexpected FRAMESHIFT PROB line: $_"; }
     }
     close BHMM;
 }
@@ -99,9 +99,9 @@ sub check_no_stats
     my ($bhmmfile, $label) = @_;
     open(BHMM, $bhmmfile) || die "FAIL: couldn't open $bhmmfile\n";
     while (<BHMM>) {
-	if (/^STATS LOCAL/)      { die "FAIL: $label: unexpected STATS line: $_"; }
-	if (/^FRAMESHIFT PROB/)  { die "FAIL: $label: unexpected FRAMESHIFT PROB line: $_"; }
-	if (/^CODON TABLE/)      { die "FAIL: $label: unexpected CODON TABLE line: $_"; }
+        if (/^STATS LOCAL/)      { die "FAIL: $label: unexpected STATS line: $_"; }
+        if (/^FRAMESHIFT PROB/)  { die "FAIL: $label: unexpected FRAMESHIFT PROB line: $_"; }
+        if (/^CODON TABLE/)      { die "FAIL: $label: unexpected CODON TABLE line: $_"; }
     }
     close BHMM;
 }
@@ -112,9 +112,9 @@ sub check_has_base_stats
     my ($msv, $vit, $fwd) = (0, 0, 0);
     open(BHMM, $bhmmfile) || die "FAIL: couldn't open $bhmmfile\n";
     while (<BHMM>) {
-	if (/^STATS LOCAL MSV/)     { $msv = 1; }
-	if (/^STATS LOCAL VITERBI/) { $vit = 1; }
-	if (/^STATS LOCAL FORWARD/) { $fwd = 1; }
+        if (/^STATS LOCAL MSV/)     { $msv = 1; }
+        if (/^STATS LOCAL VITERBI/) { $vit = 1; }
+        if (/^STATS LOCAL FORWARD/) { $fwd = 1; }
     }
     close BHMM;
     if (! $msv || ! $vit || ! $fwd) { die "FAIL: $label: missing base MSV/VITERBI/FORWARD stats\n"; }
@@ -126,8 +126,8 @@ sub get_fs_taus
     my ($fs3, $fs5);
     open(BHMM, $bhmmfile) || die "FAIL: couldn't open $bhmmfile\n";
     while (<BHMM>) {
-	if (/^STATS LOCAL FS3 FORWARD\s+(\S+)/) { $fs3 = $1; }
-	if (/^STATS LOCAL FS5 FORWARD\s+(\S+)/) { $fs5 = $1; }
+        if (/^STATS LOCAL FS3 FORWARD\s+(\S+)/) { $fs3 = $1; }
+        if (/^STATS LOCAL FS5 FORWARD\s+(\S+)/) { $fs5 = $1; }
     }
     close BHMM;
     return ($fs3, $fs5);

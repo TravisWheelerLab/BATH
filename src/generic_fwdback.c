@@ -1,5 +1,5 @@
 /* Forward/Backward algorithms; generic (non-SIMD) versions.
- * 
+ *
  * Contents:
  *   1. Forward, Backward implementations.
  *   2. Benchmark driver.
@@ -50,7 +50,7 @@ p7_GForwardRow(const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx,
     }
 
   /* Recursion. Done as a pull.
-   * Note some slightly wasteful boundary conditions:  
+   * Note some slightly wasteful boundary conditions:
    *    tsc[0] = impossible for all eight transitions (no node 0)
    *    D_1 is wastefully calculated (doesn't exist)
    */
@@ -62,7 +62,7 @@ p7_GForwardRow(const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx,
   for (k = 1; k < M; k++)
     {
       /* match state */
-      sc = p7_FLogsum(p7_FLogsum(MMX(i-1,k-1)   + TSC(p7P_MM,k-1), 
+      sc = p7_FLogsum(p7_FLogsum(MMX(i-1,k-1)   + TSC(p7P_MM,k-1),
                                  IMX(i-1,k-1)   + TSC(p7P_IM,k-1)),
                       p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,k-1),
                                  DMX(i-1,k-1)   + TSC(p7P_DM,k-1)));
@@ -83,7 +83,7 @@ p7_GForwardRow(const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx,
                                 XMX(i,p7G_E));
     }
   /* unrolled match state M_M */
-  sc = p7_FLogsum(p7_FLogsum(MMX(i-1,M-1)   + TSC(p7P_MM,M-1), 
+  sc = p7_FLogsum(p7_FLogsum(MMX(i-1,M-1)   + TSC(p7P_MM,M-1),
                              IMX(i-1,M-1)   + TSC(p7P_IM,M-1)),
                   p7_FLogsum(XMX(i-1,p7G_B) + TSC(p7P_BM,M-1),
                              DMX(i-1,M-1)   + TSC(p7P_DM,M-1)));
@@ -117,27 +117,27 @@ p7_GForwardRow(const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx,
 /* Function:  p7_GForward()
  * Synopsis:  The Forward algorithm.
  *
- * Purpose:   The Forward dynamic programming algorithm. 
+ * Purpose:   The Forward dynamic programming algorithm.
  *
  *            Given a digital sequence <dsq> of length <L>, a profile
  *            <gm>, and DP matrix <gx> allocated for at least <gm->M>
  *            by <L> cells; calculate the probability of the sequence
  *            given the model using the Forward algorithm; return the
  *            Forward matrix in <gx>, and the Forward score in <ret_sc>.
- *           
+ *
  *            The Forward score is in lod score form.  To convert to a
  *            bitscore, the caller needs to subtract a null model lod
  *            score, then convert to bits.
- *           
+ *
  *            Caller must have initialized the log-sum calculation
  *            with a call to <p7_FLogsumInit()>.
  *
  * Args:      dsq    - sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm     - profile. 
+ *            gm     - profile.
  *            gx     - DP matrix with room for an MxL alignment
  *            opt_sc - optRETURN: Forward lod score in nats
- *           
+ *
  * Return:    <eslOK> on success.
  */
 int
@@ -250,23 +250,23 @@ p7_GBackwardRow(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, float **dp, flo
  * Synopsis:  The Backward algorithm.
  *
  * Purpose:   The Backward dynamic programming algorithm.
- * 
+ *
  *            Given a digital sequence <dsq> of length <L>, a profile
  *            <gm>, and DP matrix <gx> allocated for at least <gm->M>
  *            by <L> cells; calculate the probability of the sequence
  *            given the model using the Backward algorithm; return the
  *            Backward matrix in <gx>, and the Backward score in <ret_sc>.
- *           
+ *
  *            The Backward score is in lod score form. To convert to a
  *            bitscore, the caller needs to subtract a null model lod
  *            score, then convert to bits.
  *
  * Args:      dsq    - sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm     - profile 
+ *            gm     - profile
  *            gx     - DP matrix with room for an MxL alignment
  *            opt_sc - optRETURN: Backward lod score in nats
- *           
+ *
  * Return:    <eslOK> on success.
  */
 int
@@ -330,7 +330,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for generic Forward/Backward";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -414,7 +414,7 @@ main(int argc, char **argv)
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-/* Forward is hard to validate. 
+/* Forward is hard to validate.
  * We do know that the Forward score is >= Viterbi.
  * We also know that the expected score on random seqs is <= 0 (not
  * exactly - we'd have to sample the random length from the background
@@ -451,8 +451,8 @@ utest_forward(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
 
       avg_sc += fsc - nullsc;
 
-      if (esl_opt_GetBoolean(go, "--vv")) 
-	printf("utest_forward: Forward score: %.4f (total so far: %.4f)\n", fsc, avg_sc);
+      if (esl_opt_GetBoolean(go, "--vv"))
+        printf("utest_forward: Forward score: %.4f (total so far: %.4f)\n", fsc, avg_sc);
     }
 
   avg_sc /= (float) nseq;
@@ -470,7 +470,7 @@ utest_forward(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
  */
 static void
 utest_generation(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc,
-		 P7_PROFILE *gm, P7_HMM *hmm, P7_BG *bg, int nseq)
+                 P7_PROFILE *gm, P7_HMM *hmm, P7_BG *bg, int nseq)
 {
   ESL_SQ   *sq = esl_sq_CreateDigital(abc);
   P7_GMX   *gx = p7_gmx_Create(gm->M, 100, 100, p7G_NSCELLS);
@@ -494,12 +494,12 @@ utest_generation(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc,
       if (fsc < tracesc) esl_fatal("forward score is less than trace");
       if (vsc > fsc)     esl_fatal("viterbi score is greater than forward");
 
-      if (esl_opt_GetBoolean(go, "--vv")) 
-	printf("generated:  len=%d v=%8.4f  f=%8.4f  t=%8.4f\n", (int) sq->n, vsc, fsc, tracesc);
-      
+      if (esl_opt_GetBoolean(go, "--vv"))
+        printf("generated:  len=%d v=%8.4f  f=%8.4f  t=%8.4f\n", (int) sq->n, vsc, fsc, tracesc);
+
       avg_fsc += (fsc - nullsc);
     }
-  
+
   avg_fsc /= (float) nseq;
   if (avg_fsc < 0.) esl_fatal("generation: Forward scores have negative expectation (%f nats)", avg_fsc);
 
@@ -510,15 +510,15 @@ utest_generation(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc,
 
 
 /* The "enumeration" test samples a random enumerable HMM (transitions to insert are 0,
- * so the generated seq space only includes seqs of L<=M). 
+ * so the generated seq space only includes seqs of L<=M).
  *
- * The test scores all seqs of length <=M by both Viterbi and Forward, verifies that 
+ * The test scores all seqs of length <=M by both Viterbi and Forward, verifies that
  * the two scores are identical, and verifies that the sum of all the probabilities is
  * 1.0. It also verifies that the score of a sequence of length M+1 is indeed -infinity.
- * 
+ *
  * Because this function is going to work in unscaled probabilities, adding them up,
- * all P(seq) terms must be >> DBL_EPSILON.  That means M must be small; on the order 
- * of <= 10. 
+ * all P(seq) terms must be >> DBL_EPSILON.  That means M must be small; on the order
+ * of <= 10.
  */
 static void
 utest_enumeration(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, int M)
@@ -530,13 +530,13 @@ utest_enumeration(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, int M)
   ESL_DSQ        *dsq  = NULL;
   P7_GMX         *gx   = NULL;
   float  vsc, fsc;
-  float  bg_ll;   		/* log P(seq | bg) */
-  double fp;	      	        /* P(seq | model) */
+  float  bg_ll;                 /* log P(seq | bg) */
+  double fp;                    /* P(seq | model) */
   int L;
   int i;
   double total_p;
   char   *seq;
-    
+
   /* Sample an enumerable HMM & profile of length M.  */
   if (p7_hmm_SampleEnumerable(r, M, abc, &hmm)      != eslOK) esl_fatal("failed to sample an enumerable HMM");
   if ((bg = p7_bg_Create(abc))                      == NULL)  esl_fatal("failed to create null model");
@@ -558,28 +558,28 @@ utest_enumeration(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, int M)
       dsq[0] = dsq[L+1] = eslDSQ_SENTINEL;
       for (i = 1; i <= L; i++) dsq[i] = 0;
 
-      while (1) 		/* enumeration of seqs of length L*/
-	{
-	  if (p7_GViterbi(dsq, L, gm, gx, &vsc)  != eslOK) esl_fatal("viterbi failed");
-	  if (p7_GForward(dsq, L, gm, gx, &fsc)  != eslOK) esl_fatal("forward failed");
- 
-	  /* calculate bg log likelihood component of the scores */
-	  for (bg_ll = 0., i = 1; i <= L; i++)  bg_ll += log(bg->f[dsq[i]]);
-	  
-	  /* convert to probability, adding the bg LL back to the LLR */
-	  fp =  exp(fsc + bg_ll);
+      while (1)                 /* enumeration of seqs of length L*/
+        {
+          if (p7_GViterbi(dsq, L, gm, gx, &vsc)  != eslOK) esl_fatal("viterbi failed");
+          if (p7_GForward(dsq, L, gm, gx, &fsc)  != eslOK) esl_fatal("forward failed");
 
-	  if (esl_opt_GetBoolean(go, "--vv")) {
-	    esl_abc_Textize(abc, dsq, L, seq);
-	    printf("probability of sequence: %10s   %16g  (lod v=%8.4f f=%8.4f)\n", seq, fp, vsc, fsc);
-	  }
-	  total_p += fp;
+          /* calculate bg log likelihood component of the scores */
+          for (bg_ll = 0., i = 1; i <= L; i++)  bg_ll += log(bg->f[dsq[i]]);
 
-	  /* Increment dsq like a reversed odometer */
-	  for (i = 1; i <= L; i++) 
-	    if (dsq[i] < abc->K-1) { dsq[i]++; break; } else { dsq[i] = 0; }
-	  if (i > L) break;	/* we're done enumerating sequences */
-	}
+          /* convert to probability, adding the bg LL back to the LLR */
+          fp =  exp(fsc + bg_ll);
+
+          if (esl_opt_GetBoolean(go, "--vv")) {
+            esl_abc_Textize(abc, dsq, L, seq);
+            printf("probability of sequence: %10s   %16g  (lod v=%8.4f f=%8.4f)\n", seq, fp, vsc, fsc);
+          }
+          total_p += fp;
+
+          /* Increment dsq like a reversed odometer */
+          for (i = 1; i <= L; i++)
+            if (dsq[i] < abc->K-1) { dsq[i]++; break; } else { dsq[i] = 0; }
+          if (i > L) break;     /* we're done enumerating sequences */
+        }
     }
 
   /* That sum is subject to significant numerical error because of
@@ -589,7 +589,7 @@ utest_enumeration(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, int M)
   if (esl_opt_GetBoolean(go, "-v")) {
     printf("enumeration test: total p is %g\n", total_p);
   }
-  
+
   p7_gmx_Destroy(gx);
   p7_bg_Destroy(bg);
   p7_profile_Destroy(gm);
@@ -651,7 +651,7 @@ main(int argc, char **argv)
 
   utest_forward    (go, r, abc, bg, gm, nseq, L);
   utest_generation (go, r, abc, gm, hmm, bg, nseq);
-  utest_enumeration(go, r, abc, 4);	/* can't go much higher than 5; enumeration test is cpu-intensive. */
+  utest_enumeration(go, r, abc, 4);     /* can't go much higher than 5; enumeration test is cpu-intensive. */
 
   p7_profile_Destroy(gm);
   p7_bg_Destroy(bg);
@@ -669,7 +669,7 @@ main(int argc, char **argv)
  * 5. Example
  *****************************************************************/
 #ifdef p7GENERIC_FWDBACK_EXAMPLE
-/* 
+/*
    gcc -g -O2 -o generic_fwdback_example -Dp7GENERIC_FWDBACK_EXAMPLE -I. -I../easel -L. -L../easel generic_fwdback.c -lhmmer -leasel -lm
  */
 #include "p7_config.h"
@@ -682,7 +682,7 @@ main(int argc, char **argv)
 
 #include "bath.h"
 
-#define STYLES     "--fs,--sw,--ls,--s"	               /* Exclusive choice for alignment mode     */
+#define STYLES     "--fs,--sw,--ls,--s"                /* Exclusive choice for alignment mode     */
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range  toggles reqs incomp  help                                       docgroup*/
@@ -696,7 +696,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of Forward/Backward, generic implementation";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -723,7 +723,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_Open(seqfile, format, NULL, &sqfp);
@@ -731,7 +731,7 @@ main(int argc, char **argv)
   else if (status == eslEFORMAT)   p7_Fail("Format unrecognized.");
   else if (status == eslEINVAL)    p7_Fail("Can't autodetect stdin or .gz.");
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);
   gm = p7_profile_Create(hmm->M, abc);
@@ -741,7 +741,7 @@ main(int argc, char **argv)
   else if (esl_opt_GetBoolean(go, "--sw"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_UNILOCAL);
   else if (esl_opt_GetBoolean(go, "--ls"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_GLOCAL);
   else if (esl_opt_GetBoolean(go, "--s"))   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_UNIGLOCAL);
-  
+
   /* Allocate matrices */
   fwd = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
   bck = p7_gmx_Create(gm->M, sq->n, sq->n. p7G_NSCELLS);
@@ -751,7 +751,7 @@ main(int argc, char **argv)
 
   while ( (status = esl_sqio_Read(sqfp, sq)) != eslEOF)
     {
-      if      (status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s)\n%s\n", sqfp->filename, sqfp->get_error(sqfp));     
+      if      (status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s)\n%s\n", sqfp->filename, sqfp->get_error(sqfp));
       else if (status != eslOK)      p7_Fail("Unexpected error %d reading sequence file %s", status, sqfp->filename);
 
       /* Resize the DP matrices if necessary */
@@ -773,10 +773,10 @@ main(int argc, char **argv)
        */
       p7_bg_NullOne(bg, sq->dsq, sq->n, &nullsc);
 
-      printf("%-30s   %10.4f %10.4f   %10.4f %10.4f\n", 
-	     sq->name, 
-	     fsc, bsc, 
-	     (fsc - nullsc) / eslCONST_LOG2, (bsc - nullsc) / eslCONST_LOG2);
+      printf("%-30s   %10.4f %10.4f   %10.4f %10.4f\n",
+             sq->name,
+             fsc, bsc,
+             (fsc - nullsc) / eslCONST_LOG2, (bsc - nullsc) / eslCONST_LOG2);
 
       p7_gmx_Reuse(fwd);
       p7_gmx_Reuse(bck);

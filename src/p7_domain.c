@@ -1,5 +1,5 @@
 /* functions to manipulate P7_DOMAIN objects.  Currently, most P7_DOMAIN objects are created/
- * manipulated from within code that processes other data structures, but this is somewhat 
+ * manipulated from within code that processes other data structures, but this is somewhat
  * bad practice.  For now, this file mostly contains serialization/deserialization code.
  * NPC 2/8/19 [Mother Russia]
  */
@@ -19,9 +19,9 @@
  * Synopsis: Creates an empty P7_DOMAIN object
  *
  * Purpose:  Creates an empty P7_DOMAIN object (all internal values 0, all internal pointers NULL)
- * 
+ *
  * Inputs:   none
- * 
+ *
  * Returns:  The created object
  *
  * Throws:   Returns NULL if unable to allocate memory
@@ -68,9 +68,9 @@ ERROR:
  * Synopsis: Frees all of the memory in a P7_DOMAIN object
  *
  * Purpose:  Frees all of the memory in a P7_DOMAIN object, including memory in its internal data structures
- * 
+ *
  * Inputs:   obj: A pointer to the object to be destroyed
- * 
+ *
  * Returns:  Nothing
  *
  * Throws:   Nothing
@@ -113,16 +113,16 @@ extern void p7_domain_Destroy(P7_DOMAIN *obj)
  *            buf: Handle to the buffer that the object should be serialized into.  If *buf is NULL,
  *                 a new buffer will be allocated.  buf == NULL is not allowed.
  *            n:   Offset (in bytes) from the start of the buffer to where the serialized object should start.
- *            nalloc: size (in bytes) of the buffer passed in buf 
+ *            nalloc: size (in bytes) of the buffer passed in buf
  *
  *Returns:    On success: returns eslOK, sets *buf to the base of the buffer containing the object
  *            if allocation or re-allocation was required, sets *n to the offset from the start of the buffer
- *            to the first position after the serialized object and sets *nalloc to the new size of the buffer 
+ *            to the first position after the serialized object and sets *nalloc to the new size of the buffer
  *            if allocation or re-allocation was required.
  *
  * Throws:    Returns eslEMEM if unable to allocate or re-allocate memory.  Returns eslEINVAL if obj == NULL, n == NULL, buf == NULL,
  *            or if *buf = NULL and either *n != 0 or *nalloc != 0
- *            Returns eslFAIL if a calculation fails a consistency check.   
+ *            Returns eslFAIL if a calculation fails a consistency check.
  */
 
 // base size is 2 ints bigger than required for the fixed-length members of the structure, one int for the serialized length,
@@ -137,14 +137,14 @@ extern int p7_domain_Serialize(const P7_DOMAIN *obj, uint8_t **buf, uint32_t *n,
   uint8_t *ptr; // current position within the buffer
   uint32_t network_32bit; // hold 32-bit fields after conversion to network order
   uint64_t network_64bit; // hold 64-bit fields after conversion to network order
-  int i; 
-  // check to make sure we were passed a valid pointer 
+  int i;
+  // check to make sure we were passed a valid pointer
   if(obj == NULL || buf == NULL || n == NULL){ // no object to serialize or nowhere to put a buffer pointer
     return(eslEINVAL);
   }
 
   if(obj->scores_per_pos != NULL){
-    ser_size = SER_BASE_SIZE + (obj->ad->N * sizeof(float)); 
+    ser_size = SER_BASE_SIZE + (obj->ad->N * sizeof(float));
   }
   else{
     ser_size = SER_BASE_SIZE;
@@ -165,7 +165,7 @@ extern int p7_domain_Serialize(const P7_DOMAIN *obj, uint8_t **buf, uint32_t *n,
   }
 
   ptr = *buf + *n; // pointer to start of region we'll serialize to
-  
+
   // Field 1: serialized size
   network_32bit = esl_hton32(ser_size);
   memcpy(ptr, &network_32bit, sizeof(int32_t));
@@ -192,34 +192,34 @@ extern int p7_domain_Serialize(const P7_DOMAIN *obj, uint8_t **buf, uint32_t *n,
   ptr += sizeof(int64_t);
 
   // Field 6: envsc
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->envsc)));  // ow, this hurts, but is probably the best way to get the 
-  // bits that represent a float out of a structure.  Boy, will it fail horribly on any architecture that doesn't use 
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->envsc)));  // ow, this hurts, but is probably the best way to get the
+  // bits that represent a float out of a structure.  Boy, will it fail horribly on any architecture that doesn't use
   // 32-bit floats
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->envsc));
   ptr += sizeof(obj->envsc);
 
   // Field 7: domcorrection
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->domcorrection)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->domcorrection)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->domcorrection));
   ptr += sizeof(obj->domcorrection);
 
   // Field 8: dombias
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->dombias)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->dombias)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->dombias));
   ptr += sizeof(obj->dombias);
 
   // Field 9: oasc
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->oasc)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->oasc)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->oasc));
   ptr += sizeof(obj->oasc);
 
   // Field 10: bitscore
-  network_32bit = esl_hton32(*((uint32_t *) &(obj->bitscore)));  
+  network_32bit = esl_hton32(*((uint32_t *) &(obj->bitscore)));
   memcpy((void *) ptr, (void *) &network_32bit, sizeof(obj->bitscore));
   ptr += sizeof(obj->bitscore);
 
   // Field 11: lnP
-  network_64bit = esl_hton64(*((uint64_t *) &(obj->lnP)));  
+  network_64bit = esl_hton64(*((uint64_t *) &(obj->lnP)));
   memcpy((void *) ptr, (void *) &network_64bit, sizeof(obj->lnP));
   ptr += sizeof(obj->lnP);
 
@@ -252,8 +252,8 @@ extern int p7_domain_Serialize(const P7_DOMAIN *obj, uint8_t **buf, uint32_t *n,
       ptr += sizeof(int32_t);
     }
   }
-  
-  
+
+
   //sanity check that length of serialized object was what we expected
   if (ser_size != ptr - (*buf + *n)){
     ESL_EXCEPTION(eslFAIL,"Unexpected serialized object length found in p7_domain_Serialize\n");
@@ -263,8 +263,8 @@ extern int p7_domain_Serialize(const P7_DOMAIN *obj, uint8_t **buf, uint32_t *n,
   // Finally, the P7_ALIDISPLAY object
   int ser_return = p7_alidisplay_Serialize(obj->ad, buf, n, nalloc);
 
-  return ser_return; // if we get this far and the Serialize went well, return eslOK.  Otherwise, return the error code from 
-  // the serialize 
+  return ser_return; // if we get this far and the Serialize went well, return eslOK.  Otherwise, return the error code from
+  // the serialize
 
 ERROR:
   return eslEMEM;
@@ -275,61 +275,61 @@ ERROR:
  *            a valid data structure
  *
  * Purpose:   Deserializes a serialized P7_DOMAIN object from
- *            buf starting at position *n.  
+ *            buf starting at position *n.
  *
  * Inputs:    buf: the buffer that the object should be de-serialized from
  *            n: a pointer to the offset from the start of buf to the beginning of the object
- *            ret_obj: a P7_DOMAIN structure to deserialize the object into.  May not be NULL. May either be an 
+ *            ret_obj: a P7_DOMAIN structure to deserialize the object into.  May not be NULL. May either be an
  *            "empty" object created with p7_domain_Create_empty, or a P7_DOMAIN object containing valid data
  *
- * Returns:   On success: returns eslOK, deserializes the P7_DOMAIN object into ret_obj, and updates 
+ * Returns:   On success: returns eslOK, deserializes the P7_DOMAIN object into ret_obj, and updates
  *            n to point to the position after the end of the P7_DOMAIN object.
  *
  * Throws:    Returns eslEINVAL if ret_obj == NULL, buf == NULL, or n == NULL.  Returns eslEMEM if unable to allocate
- *            required memory in ret_obj. Returns eslFAIL if a calculation fails a consistency check.         
+ *            required memory in ret_obj. Returns eslFAIL if a calculation fails a consistency check.
  */
 extern int p7_domain_Deserialize(const uint8_t *buf, uint32_t *n, P7_DOMAIN *ret_obj)
 {
 
   uint8_t *ptr;
-  uint64_t network_64bit; // holds 64-bit values in network order 
+  uint64_t network_64bit; // holds 64-bit values in network order
   uint64_t host_64bit; //variable to hold 64-bit values after conversion to host order
-  uint32_t network_32bit; // holds 64-bit values in network order 
+  uint32_t network_32bit; // holds 64-bit values in network order
   uint32_t host_32bit; //variable to hold 64-bit values after conversion to host order
   uint32_t obj_size; // How much space does the variable-length portion of the serialized object take up?
-  int status; 
+  int status;
   int i;
   if(ret_obj == NULL || buf == NULL || n == NULL){
     return eslEINVAL;
-  }   
+  }
 
   ptr = (uint8_t *) buf + *n;
 
-  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to 
+  //First field: Size of the serialized object.  Copy out of buffer into scalar variable to deal with memory alignment, convert to
   // host machine order
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
   obj_size = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Second field: ienv
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->ienv = esl_ntoh64(network_64bit);
-  ptr += sizeof(uint64_t);  
+  ptr += sizeof(uint64_t);
 
   // Third field: jenv
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->jenv = esl_ntoh64(network_64bit);
-  ptr += sizeof(uint64_t);  
+  ptr += sizeof(uint64_t);
 
   // Fourth field: iali
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->iali = esl_ntoh64(network_64bit);
-  ptr += sizeof(uint64_t);  
+  ptr += sizeof(uint64_t);
 
   // Fifth field: jali
-  memcpy(&network_64bit, ptr, sizeof(uint64_t)); 
+  memcpy(&network_64bit, ptr, sizeof(uint64_t));
   ret_obj->jali = esl_ntoh64(network_64bit);
-  ptr += sizeof(uint64_t);  
+  ptr += sizeof(uint64_t);
 
   // Sixth field: envsc
   memcpy(&network_32bit, ptr, sizeof(uint32_t)); // Grab the bytes out of the buffer
@@ -368,17 +368,17 @@ extern int p7_domain_Deserialize(const uint8_t *buf, uint32_t *n, P7_DOMAIN *ret
   ptr += sizeof(uint64_t);
 
   // Twelfth field: is_reported
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   ret_obj->is_reported = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Thirteenth field: is_included
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   ret_obj->is_included = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
   // Fourteenth field: length of scores_per_pos array
-  memcpy(&network_32bit, ptr, sizeof(uint32_t)); 
+  memcpy(&network_32bit, ptr, sizeof(uint32_t));
   int scores_per_pos_length = esl_ntoh32(network_32bit);
   ptr += sizeof(uint32_t);
 
@@ -407,7 +407,7 @@ extern int p7_domain_Deserialize(const uint8_t *buf, uint32_t *n, P7_DOMAIN *ret
   if(ret_obj->ad == NULL){
     ret_obj->ad =p7_alidisplay_Create_empty(); // need a structure to serialize into
   }
-  return p7_alidisplay_Deserialize(buf, n, ret_obj->ad); // if this function terminates correctly, return eslOK, 
+  return p7_alidisplay_Deserialize(buf, n, ret_obj->ad); // if this function terminates correctly, return eslOK,
   // otherwise return its error code
 
 ERROR:
@@ -415,13 +415,13 @@ ERROR:
 }
 /*****************************************************************
  * 2. Debugging Functions
- *****************************************************************/    
+ *****************************************************************/
 
  /* Function:  p7_domain_TestSample
  * Synopsis:  Creates a P7_DOMAIN object that contains random data.
  *
- * Purpose:   Creates a P7_DOMAIN object that contains random data.  This data will be syntactically correct, 
- *            but is not intended to be in any way a "reasonable" domain. 
+ * Purpose:   Creates a P7_DOMAIN object that contains random data.  This data will be syntactically correct,
+ *            but is not intended to be in any way a "reasonable" domain.
  *
  * Inputs:    rng: the random-number generator to use in creating this object.
  *            ret_obj: pointer that is used to return the created object
@@ -429,7 +429,7 @@ ERROR:
  * Returns:   eslOK, and the created object in ret_obj
  *
  * Throws:    Returns eslEMEM if unable to allocate or re-allocate memory. Returns eslEINVAL if ret_obj == NULL
- */ 
+ */
 extern int p7_domain_TestSample(ESL_RAND64 *rng, P7_DOMAIN **ret_obj)
 {
   int status;
@@ -440,9 +440,9 @@ extern int p7_domain_TestSample(ESL_RAND64 *rng, P7_DOMAIN **ret_obj)
   if(*ret_obj == NULL){
     ESL_ALLOC(*ret_obj, sizeof(P7_DOMAIN));
   }
-  
-  P7_DOMAIN *the_domain = *ret_obj; // convenience pointer 
- 
+
+  P7_DOMAIN *the_domain = *ret_obj; // convenience pointer
+
 
   the_domain->ienv = esl_rand64(rng);
   the_domain->jenv = esl_rand64(rng);
@@ -487,7 +487,7 @@ ERROR:
 /* Function:  p7_domain_Compare
  * Synopsis:  Compares two P7_DOMAIN objects for equality within the specified tolerances
  *
- * Purpose:   Compares two P7_DOMAIN objects.  Integer fields are compared for equality. Floating-point fields are 
+ * Purpose:   Compares two P7_DOMAIN objects.  Integer fields are compared for equality. Floating-point fields are
  *            compared for equality within the specified relative and absolute tolerances
  *
  * Inputs:    first: The first object to be compared
@@ -498,7 +498,7 @@ ERROR:
  * Returns:   eslOK if the P7_DOMAIN inputs match, eslFAIL otherwise
  *
  * Throws:    Nothing
- */ 
+ */
 extern int p7_domain_Compare(P7_DOMAIN *first, P7_DOMAIN *second, double atol, double rtol)
 {
   int i;
@@ -545,13 +545,13 @@ extern int p7_domain_Compare(P7_DOMAIN *first, P7_DOMAIN *second, double atol, d
   }
 
   // comparing scores_per_pos is a bit more challenging
-  if((first->scores_per_pos == NULL && second->scores_per_pos != NULL) || 
+  if((first->scores_per_pos == NULL && second->scores_per_pos != NULL) ||
     (first-> scores_per_pos != NULL && second->scores_per_pos == NULL)){
     return eslFAIL; // can't be the same if one has scores-per_pos and the other doesn't
   }
 
   if((first->scores_per_pos != NULL) && (second->scores_per_pos != NULL)){ // bit redundant, since we've already failed if one
-    // scores_per_pos is NULL and the other isn't 
+    // scores_per_pos is NULL and the other isn't
     if(first->ad->N != second->ad->N){
       return eslFAIL;  // can't be the same if the two domains contain scores_per_pos arrays of different length
     }
@@ -568,7 +568,7 @@ extern int p7_domain_Compare(P7_DOMAIN *first, P7_DOMAIN *second, double atol, d
 
 /*****************************************************************
  * 3. Unit tests
- *****************************************************************/      
+ *****************************************************************/
 
 
 #ifdef p7DOMAIN_TESTDRIVE
@@ -585,9 +585,9 @@ static void utest_Serialize_error_conditions(){
 
   char msg[] = "utest_Serialize_error_conditions failed";
 
-  n = 0; 
+  n = 0;
   nalloc = 0;
-  
+
   if(p7_domain_TestSample(rng, &foo) != eslOK){
     esl_fatal(msg);
   }
@@ -644,7 +644,7 @@ static void utest_Serialize_error_conditions(){
     free(*buf);
   }
   if(buf != NULL){
-    free(buf); 
+    free(buf);
   }
 
   esl_rand64_Destroy(rng);
@@ -665,7 +665,7 @@ static void utest_Serialize_error_conditions(){
       free(*buf);
     }
     if(buf != NULL){
-      free(buf); 
+      free(buf);
     }
     esl_fatal(msg);
 }
@@ -726,14 +726,14 @@ static void utest_Serialize(int ntrials){
 
   ESL_ALLOC(buf, sizeof(uint8_t *));
   *buf = NULL;
-  n = 0; 
+  n = 0;
   nalloc = 0;
 
   ESL_ALLOC(serial, ntrials * sizeof(P7_DOMAIN *));
     for(i = 0; i< ntrials; i++){
         serial[i] = NULL;
     }
-  
+
   ESL_RAND64 *rng = esl_rand64_Create(0);
 
   for(i = 0; i < ntrials; i++){
@@ -742,7 +742,7 @@ static void utest_Serialize(int ntrials){
     }
     if(p7_domain_Serialize(serial[i], buf, &n, &nalloc) != eslOK){
       esl_fatal(msg);
-    } 
+    }
   }
   esl_rand64_Destroy(rng);
 
@@ -803,7 +803,7 @@ static void utest_Serialize(int ntrials){
 
 /*****************************************************************
  * 4. Test driver
- *****************************************************************/      
+ *****************************************************************/
 #ifdef p7DOMAIN_TESTDRIVE
 
 #include "esl_getopts.h"

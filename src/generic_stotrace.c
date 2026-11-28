@@ -1,5 +1,5 @@
 /* Stochastic traceback of a Forward matrix; generic (non-SIMD) version.
- * 
+ *
  * Contents:
  *   1. Stochastic traceback implementation.
  *   2. Benchmark driver.
@@ -42,102 +42,102 @@ gsto_step(ESL_RANDOMNESS *r, const P7_PROFILE *gm, float * const *dp, const floa
 
   switch (tr->st[tr->N-1]) {
   /* C(i) comes from C(i-1) or E(i) */
-  case p7T_C:		
-	if   (XMX(i,p7G_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
+  case p7T_C:
+        if   (XMX(i,p7G_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
 
-	sc[0] = XMX(i-1, p7G_C) + gm->xsc[p7P_C][p7P_LOOP];
-	sc[1] = XMX(i,   p7G_E) + gm->xsc[p7P_E][p7P_MOVE];
-	esl_vec_FLogNorm(sc, 2); 
-	scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_C : p7T_E;
-	break;
+        sc[0] = XMX(i-1, p7G_C) + gm->xsc[p7P_C][p7P_LOOP];
+        sc[1] = XMX(i,   p7G_E) + gm->xsc[p7P_E][p7P_MOVE];
+        esl_vec_FLogNorm(sc, 2);
+        scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_C : p7T_E;
+        break;
 
   /* E connects from any M or D state. k set here */
-  case p7T_E:	
-	if (XMX(i, p7G_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
-	
-	if (p7_profile_IsLocal(gm)) { /* local models come from any M, D */
-	  sc[0] = sc[M+1] = -eslINFINITY;
-	  for (k = 1; k <= M; k++) sc[k]   = MMX(i,k);
-	  for (k = 2; k <= M; k++) sc[k+M] = DMX(i,k);
-	  esl_vec_FLogNorm(sc, 2*M+1); /* now sc is a prob vector */
-	  k = esl_rnd_FChoose(r, sc, 2*M+1);
-	  if (k <= M)    scur = p7T_M;
-	  else { k -= M; scur = p7T_D; }
-	} else { 		/* glocal models come from M_M or D_M  */
-	  k     = M;
-	  sc[0] = MMX(i,M);
-	  sc[1] = DMX(i,M);
-	  esl_vec_FLogNorm(sc, 2); /* now sc is a prob vector */
-	  scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_D;
-	}
-	break;
+  case p7T_E:
+        if (XMX(i, p7G_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
+
+        if (p7_profile_IsLocal(gm)) { /* local models come from any M, D */
+          sc[0] = sc[M+1] = -eslINFINITY;
+          for (k = 1; k <= M; k++) sc[k]   = MMX(i,k);
+          for (k = 2; k <= M; k++) sc[k+M] = DMX(i,k);
+          esl_vec_FLogNorm(sc, 2*M+1); /* now sc is a prob vector */
+          k = esl_rnd_FChoose(r, sc, 2*M+1);
+          if (k <= M)    scur = p7T_M;
+          else { k -= M; scur = p7T_D; }
+        } else {                /* glocal models come from M_M or D_M  */
+          k     = M;
+          sc[0] = MMX(i,M);
+          sc[1] = DMX(i,M);
+          esl_vec_FLogNorm(sc, 2); /* now sc is a prob vector */
+          scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_D;
+        }
+        break;
 
   /* M connects from {MDI} i-1,k-1, or B */
   case p7T_M:
-	if (MMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible M reached at k=%d,i=%d", k,i);
-	
-	sc[0] = XMX(i-1,p7G_B) + TSC(p7P_BM, k-1);
-	sc[1] = MMX(i-1,k-1)   + TSC(p7P_MM, k-1);
-	sc[2] = IMX(i-1,k-1)   + TSC(p7P_IM, k-1);
-	sc[3] = DMX(i-1,k-1)   + TSC(p7P_DM, k-1);
-	esl_vec_FLogNorm(sc, 4); 
-	switch (esl_rnd_FChoose(r, sc, 4)) {
-	case 0: scur = p7T_B;   break;
-	case 1: scur = p7T_M;   break;
-	case 2: scur = p7T_I;   break;
-	case 3: scur = p7T_D;   break;
-	}
-	k--; 
-	i--;
-	break;
+        if (MMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible M reached at k=%d,i=%d", k,i);
+
+        sc[0] = XMX(i-1,p7G_B) + TSC(p7P_BM, k-1);
+        sc[1] = MMX(i-1,k-1)   + TSC(p7P_MM, k-1);
+        sc[2] = IMX(i-1,k-1)   + TSC(p7P_IM, k-1);
+        sc[3] = DMX(i-1,k-1)   + TSC(p7P_DM, k-1);
+        esl_vec_FLogNorm(sc, 4);
+        switch (esl_rnd_FChoose(r, sc, 4)) {
+        case 0: scur = p7T_B;   break;
+        case 1: scur = p7T_M;   break;
+        case 2: scur = p7T_I;   break;
+        case 3: scur = p7T_D;   break;
+        }
+        k--;
+        i--;
+        break;
 
   /* D connects from M,D at i,k-1 */
   case p7T_D:
-	if (DMX(i, k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k,i);
+        if (DMX(i, k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k,i);
 
-	sc[0] = MMX(i, k-1) + TSC(p7P_MD, k-1);
-	sc[1] = DMX(i, k-1) + TSC(p7P_DD, k-1);
-	esl_vec_FLogNorm(sc, 2); 
-	scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_D;
-	k--;
-	break;
+        sc[0] = MMX(i, k-1) + TSC(p7P_MD, k-1);
+        sc[1] = DMX(i, k-1) + TSC(p7P_DD, k-1);
+        esl_vec_FLogNorm(sc, 2);
+        scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_D;
+        k--;
+        break;
 
   /* I connects from M,I at i-1,k */
   case p7T_I:
-	if (IMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible I reached at k=%d,i=%d", k,i);
-	
-	sc[0] = MMX(i-1,k) + TSC(p7P_MI, k);
-	sc[1] = IMX(i-1,k) + TSC(p7P_II, k);
-	esl_vec_FLogNorm(sc, 2); 
-	scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_I;
-	i--;
-	break;
+        if (IMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible I reached at k=%d,i=%d", k,i);
+
+        sc[0] = MMX(i-1,k) + TSC(p7P_MI, k);
+        sc[1] = IMX(i-1,k) + TSC(p7P_II, k);
+        esl_vec_FLogNorm(sc, 2);
+        scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_I;
+        i--;
+        break;
 
   /* N connects from S, N */
   case p7T_N:
-	if (XMX(i, p7G_N) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible N reached at i=%d", i);
-	scur = (i == 0) ? p7T_S : p7T_N;
-	break;
+        if (XMX(i, p7G_N) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible N reached at i=%d", i);
+        scur = (i == 0) ? p7T_S : p7T_N;
+        break;
 
   /* B connects from N, J */
-  case p7T_B:			
-	if (XMX(i,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
+  case p7T_B:
+        if (XMX(i,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
 
-	sc[0] = XMX(i, p7G_N) + gm->xsc[p7P_N][p7P_MOVE];
-	sc[1] = XMX(i, p7G_J) + gm->xsc[p7P_J][p7P_MOVE];
-	esl_vec_FLogNorm(sc, 2); 
-	scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_N : p7T_J;
-	break;
+        sc[0] = XMX(i, p7G_N) + gm->xsc[p7P_N][p7P_MOVE];
+        sc[1] = XMX(i, p7G_J) + gm->xsc[p7P_J][p7P_MOVE];
+        esl_vec_FLogNorm(sc, 2);
+        scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_N : p7T_J;
+        break;
 
   /* J connects from E(i) or J(i-1) */
-  case p7T_J:	
-	if (XMX(i,p7G_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
-	
-	sc[0] = XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP];
-	sc[1] = XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP];
-	esl_vec_FLogNorm(sc, 2); 
-	scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_J : p7T_E;
-	break;
+  case p7T_J:
+        if (XMX(i,p7G_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
+
+        sc[0] = XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP];
+        sc[1] = XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP];
+        esl_vec_FLogNorm(sc, 2);
+        scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_J : p7T_E;
+        break;
 
   default: ESL_EXCEPTION(eslFAIL, "bogus state in traceback");
   } /* end switch over statetype[tpos-1] */
@@ -162,14 +162,14 @@ gsto_step(ESL_RANDOMNESS *r, const P7_PROFILE *gm, float * const *dp, const floa
  *
  * Purpose:   Stochastic traceback of Forward matrix <gx> to
  *            sample an alignment of digital sequence <dsq>
- *            (of length <L>) to the profile <gm>. 
- *            
+ *            (of length <L>) to the profile <gm>.
+ *
  *            The sampled traceback is returned in <tr>, which the
  *            caller must have at least made an initial allocation of
  *            (the <tr> will be grown as needed here).
  *
  * Args:      r      - source of random numbers
- *            dsq    - digital sequence aligned to, 1..L 
+ *            dsq    - digital sequence aligned to, 1..L
  *            L      - length of dsq
  *            gm     - profile
  *            mx     - Forward matrix to trace, L x M
@@ -181,23 +181,23 @@ int
 p7_GStochasticTrace(ESL_RANDOMNESS *r, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr)
 {
   int     status;
-  int     i;			/* position in seq (1..L) */
-  int     k;			/* position in model (1..M) */
+  int     i;                    /* position in seq (1..L) */
+  int     k;                    /* position in model (1..M) */
   int     M   = gm->M;
   float **dp  = gx->dp;
   float  *xmx = gx->xmx;
-  float  *sc;			/* scores of possible choices: up to 2M-1, in the case of exits to E  */
+  float  *sc;                   /* scores of possible choices: up to 2M-1, in the case of exits to E  */
   int     sprv;
 
   /* we'll index M states as 1..M, and D states as 2..M = M+2..2M: M0, D1 are impossibles. */
-  ESL_ALLOC(sc, sizeof(float) * (2*M+1)); 
+  ESL_ALLOC(sc, sizeof(float) * (2*M+1));
 
   k = 0;
-  i = L;			
+  i = L;
   if ((status = p7_trace_Append(tr, p7T_T, k, i)) != eslOK) goto ERROR;
   if ((status = p7_trace_Append(tr, p7T_C, k, i)) != eslOK) goto ERROR;
   sprv = p7T_C;
-  while (sprv != p7T_S) 
+  while (sprv != p7T_S)
     {
       if ((status = gsto_step(r, gm, dp, xmx, sc, tr, &sprv, &i, &k)) != eslOK) goto ERROR;
     } /* end traceback, at S state */
@@ -337,7 +337,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for generic stochastic trace";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -377,7 +377,7 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       p7_GStochasticTrace(r, dsq, L, gm, fwd, tr);
-      p7_trace_Score(tr, dsq, gm, &sc);	/* this doesn't add significantly to benchmark time */
+      p7_trace_Score(tr, dsq, gm, &sc); /* this doesn't add significantly to benchmark time */
       bestsc = ESL_MAX(bestsc, sc);
       p7_trace_Reuse(tr);
     }
@@ -430,7 +430,7 @@ utest_stotrace(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_PROFILE
 
   if ((gx     = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS))        == NULL)  esl_fatal("matrix creation failed");
   if ((tr     = p7_trace_Create())              == NULL)  esl_fatal("trace creation failed");
-    
+
   if (p7_GViterbi(dsq, L, gm, gx, &vsc)         != eslOK) esl_fatal("viterbi failed");
   if (p7_GForward(dsq, L, gm, gx, NULL)         != eslOK) esl_fatal("forward failed");
 
@@ -438,7 +438,7 @@ utest_stotrace(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_PROFILE
     {
       if (p7_GStochasticTrace(r, dsq, L, gm, gx, tr) != eslOK) esl_fatal("stochastic trace failed");
       if (p7_trace_Validate(tr, abc, dsq, errbuf)    != eslOK) esl_fatal("trace invalid:\n%s", errbuf);
-      if (p7_trace_Score(tr, dsq, gm, &sc)           != eslOK) esl_fatal("trace scoring failed"); 
+      if (p7_trace_Score(tr, dsq, gm, &sc)           != eslOK) esl_fatal("trace scoring failed");
 
       maxsc = ESL_MAX(sc, maxsc);
       if (sc > vsc) esl_fatal("sampled trace has score > optimal Viterbi path; not possible");
@@ -601,7 +601,7 @@ main(int argc, char **argv)
 
   /* Checkpointed Forward and traces sampled together */
   utest_stotrace_chk(r, abc, bg, 45, 200, 15);
-   
+
   esl_sq_Destroy(sq);
   free(dsq);
   p7_profile_Destroy(gm);
@@ -623,7 +623,7 @@ main(int argc, char **argv)
  * 5. Example
  *****************************************************************/
 #ifdef p7GENERIC_STOTRACE_EXAMPLE
-/* 
+/*
    gcc -g -Dp7GENERIC_STOTRACE_EXAMPLE -I. -I../easel -L. -L../easel -o generic_stotrace_example generic_stotrace.c -lhmmer -leasel -lm
  */
 #include "p7_config.h"
@@ -649,7 +649,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of stochastic backtrace";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -677,7 +677,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_Open(seqfile, format, NULL, &sqfp);
@@ -687,7 +687,7 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
   if  (esl_sqio_Read(sqfp, sq) != eslOK) p7_Fail("Failed to read sequence");
   esl_sqfile_Close(sqfp);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);
   p7_bg_SetLength(bg, sq->n);
@@ -705,7 +705,7 @@ main(int argc, char **argv)
     {
       p7_GStochasticTrace(r, sq->dsq, sq->n, gm, fwd, tr);
       p7_trace_Score(tr, sq->dsq, gm, &tsc);
-  
+
       if (esl_opt_GetBoolean(go, "-t") == TRUE) p7_trace_Dump(stdout, tr, gm, sq->dsq);
       if (p7_trace_Validate(tr, abc, sq->dsq, errbuf) != eslOK) esl_fatal("trace failed validation: %s\n", errbuf);
 

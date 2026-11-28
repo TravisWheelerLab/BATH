@@ -345,19 +345,19 @@ main(int argc, char **argv)
     {
       esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
       if (esl_opt_GetBoolean(go, "-P")) {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
       } else {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
       }
 
       if (esl_opt_GetBoolean(go, "-c") || esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GForward (dsq, L, gm, gx, &fsc2);
-	  p7_GBackward(dsq, L, gm, gx, &bsc2);
-	  printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);
-	}
+        {
+          p7_GForward (dsq, L, gm, gx, &fsc2);
+          p7_GBackward(dsq, L, gm, gx, &bsc2);
+          printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -393,7 +393,7 @@ main(int argc, char **argv)
 #include "esl_randomseq.h"
 #include "esl_vectorops.h"
 
-/* 
+/*
  * compare to GForward() scores.
  */
 static void
@@ -434,7 +434,7 @@ utest_fwdback(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
       if (fabs(fsc2-bsc2) > 0.0001)    esl_fatal(msg);
       if (fabs(fsc1-fsc2) > 0.0001)    esl_fatal(msg);
 
-      /* GForward scores should approximate Forward scores, 
+      /* GForward scores should approximate Forward scores,
        * with tolerance that depends on how logsum.c was compiled
        */
       if (fabs(fsc1-generic_sc) > tolerance) esl_fatal(msg);
@@ -728,7 +728,7 @@ utest_sse_vs_avx_fwdback(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M,
  * 6. Test driver
  *****************************************************************/
 #ifdef p7FWDBACK_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o fwdback_utest -I.. -L.. -I../../easel -L../../easel -Dp7FWDBACK_TESTDRIVE fwdback.c -lhmmer -leasel -lm
    ./fwdback_utest
  */
@@ -834,12 +834,12 @@ main(int argc, char **argv)
  *****************************************************************/
 #ifdef p7FWDBACK_EXAMPLE
 /* Useful for debugging on small HMMs and sequences.
- * 
+ *
  * Compares to GForward().
- * 
+ *
    gcc -g -Wall -msse2 -std=gnu99 -o fwdback_example -I.. -L.. -I../../easel -L../../easel -Dp7FWDBACK_EXAMPLE fwdback.c -lhmmer -leasel -lm
    ./fwdback_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -853,7 +853,7 @@ main(int argc, char **argv)
 #include "impl_avx.h"
 #include <string.h>
 
-#define STYLES     "--fs,--sw,--ls,--s"	               /* Exclusive choice for alignment mode     */
+#define STYLES     "--fs,--sw,--ls,--s"                /* Exclusive choice for alignment mode     */
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range  toggles reqs incomp  help                                       docgroup*/
@@ -869,7 +869,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of Forward/Backward (SSE versions)";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -906,9 +906,9 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
 
   /* create default null model, then create and optimize profile */
-  bg = p7_bg_Create(abc);               
+  bg = p7_bg_Create(abc);
   p7_bg_SetLength(bg, sq->n);
-  gm = p7_profile_Create(hmm->M, abc); 
+  gm = p7_profile_Create(hmm->M, abc);
 
   /* Now reconfig the models however we were asked to */
   if      (esl_opt_GetBoolean(go, "--fs"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL);
@@ -931,19 +931,19 @@ main(int argc, char **argv)
   /* bck = p7_omx_Create(gm->M, sq->n, sq->n); */
 
   /* p7_omx_SetDumpMode(stdout, fwd, TRUE); */     /* makes the fast DP algorithms dump their matrices */
-  /* p7_omx_SetDumpMode(stdout, bck, TRUE); */  
+  /* p7_omx_SetDumpMode(stdout, bck, TRUE); */
 
   while ((status = esl_sqio_Read(sqfp, sq)) == eslOK)
     {
       p7_oprofile_ReconfigLength(om, sq->n);
       p7_ReconfigLength(gm,          sq->n);
       p7_bg_SetLength(bg,            sq->n);
-      p7_omx_GrowTo(fwd, om->M, 0,   sq->n); 
-      p7_omx_GrowTo(bck, om->M, 0,   sq->n); 
+      p7_omx_GrowTo(fwd, om->M, 0,   sq->n);
+      p7_omx_GrowTo(bck, om->M, 0,   sq->n);
       p7_gmx_GrowTo(gx,  gm->M,      sq->n, sq->n);
 
       p7_bg_NullOne  (bg, sq->dsq, sq->n, &nullsc);
-    
+
       p7_ForwardParser (sq->dsq, sq->n, om,      fwd, &fraw);
       p7_BackwardParser(sq->dsq, sq->n, om, fwd, bck, &braw);
 
@@ -962,26 +962,26 @@ main(int argc, char **argv)
       gP = esl_exp_surv(gfsc,  gm->evparam[p7_FTAU],  gm->evparam[p7_FLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("fwd filter raw score: %.2f nats\n", fraw);
-	  printf("bck filter raw score: %.2f nats\n", braw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", fsc);
-	  printf("P-value:              %g\n",        P);
-	  printf("GForward raw score:   %.2f nats\n", gfraw);
-	  printf("GBackward raw score:  %.2f nats\n", gbraw);
-	  printf("GForward seq score:   %.2f bits\n", gfsc);
-	  printf("GForward P-value:     %g\n",        gP);
-	}
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("fwd filter raw score: %.2f nats\n", fraw);
+          printf("bck filter raw score: %.2f nats\n", braw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", fsc);
+          printf("P-value:              %g\n",        P);
+          printf("GForward raw score:   %.2f nats\n", gfraw);
+          printf("GBackward raw score:  %.2f nats\n", gbraw);
+          printf("GForward seq score:   %.2f bits\n", gfsc);
+          printf("GForward P-value:     %g\n",        gP);
+        }
 
       esl_sq_Reuse(sq);
     }

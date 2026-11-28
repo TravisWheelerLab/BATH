@@ -1,14 +1,14 @@
 /* Viterbi filter implementation; SSE version.
- * 
+ *
  * This is a SIMD vectorized, striped, interleaved, one-row, reduced
  * precision (epi16) implementation of the Viterbi algorithm.
- * 
+ *
  * It calculates a close approximation of the Viterbi score, in
  * limited precision (signed words: 16 bits) and range. It may overflow on
  * high scoring sequences, but this indicates that the sequence is a
  * high-scoring hit worth examining more closely anyway.  It will not
  * underflow, in local alignment mode.
- * 
+ *
  * Contents:
  *   1. Viterbi filter implementation.
  *   2. Benchmark driver.
@@ -21,8 +21,8 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -42,33 +42,33 @@
  *
  * Purpose:   Calculates an approximation of the Viterbi score for sequence
  *            <dsq> of length <L> residues, using optimized profile <om>,
- *            and a preallocated one-row DP matrix <ox>. Return the 
+ *            and a preallocated one-row DP matrix <ox>. Return the
  *            estimated Viterbi score (in nats) in <ret_sc>.
- *            
+ *
  *            Score may overflow (and will, on high-scoring
- *            sequences), but will not underflow. 
- *            
+ *            sequences), but will not underflow.
+ *
  *            The model must be in a local alignment mode; other modes
  *            cannot provide the necessary guarantee of no underflow.
- *            
+ *
  *            This is a striped SIMD Viterbi implementation using Intel
  *            SSE/SSE2 integer intrinsics \citep{Farrar07}, in reduced
  *            precision (signed words, 16 bits).
  *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            ox      - DP matrix
- *            ret_sc  - RETURN: Viterbi score (in nats)          
+ *            ret_sc  - RETURN: Viterbi score (in nats)
  *
  * Returns:   <eslOK> on success;
  *            <eslERANGE> if the score overflows; in this case
- *            <*ret_sc> is <eslINFINITY>, and the sequence can 
+ *            <*ret_sc> is <eslINFINITY>, and the sequence can
  *            be treated as a high-scoring hit.
  *
  * Throws:    <eslEINVAL> if <ox> allocation is too small, or if
  *            profile isn't in a local alignment mode. (Must be in local
- *            alignment mode because that's what helps us guarantee 
+ *            alignment mode because that's what helps us guarantee
  *            limited dynamic range.)
  *
  * Xref:      [Farrar07] for ideas behind striped SIMD DP.
@@ -83,19 +83,19 @@ int
 p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
   register __m128i mpv, dpv, ipv;  /* previous row values                                       */
-  register __m128i sv;		   /* temp storage of 1 curr row value in progress              */
-  register __m128i dcv;		   /* delayed storage of D(i,q+1)                               */
-  register __m128i xEv;		   /* E state: keeps max for Mk->E as we go                     */
-  register __m128i xBv;		   /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  register __m128i sv;             /* temp storage of 1 curr row value in progress              */
+  register __m128i dcv;            /* delayed storage of D(i,q+1)                               */
+  register __m128i xEv;            /* E state: keeps max for Mk->E as we go                     */
+  register __m128i xBv;            /* B state: splatted vector of B[i-1] for B->Mk calculations */
   register __m128i Dmaxv;          /* keeps track of maximum D cell on row                      */
-  int16_t  xE, xB, xC, xJ, xN;	   /* special states' scores                                    */
-  int16_t  Dmax;		   /* maximum D cell score on row                               */
-  int i;			   /* counter over sequence positions 1..L                      */
-  int q;			   /* counter over vectors 0..nq-1                              */
+  int16_t  xE, xB, xC, xJ, xN;     /* special states' scores                                    */
+  int16_t  Dmax;                   /* maximum D cell score on row                               */
+  int i;                           /* counter over sequence positions 1..L                      */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQW(om->M);   /* segment length: # of vectors                              */
-  __m128i *dp  = ox->dpw[0];	   /* using {MDI}MX(q) macro requires initialization of <dp>    */
-  __m128i *rsc;			   /* will point at om->ru[x] for residue x[i]                  */
-  __m128i *tsc;			   /* will point into (and step thru) om->tu                    */
+  __m128i *dp  = ox->dpw[0];       /* using {MDI}MX(q) macro requires initialization of <dp>    */
+  __m128i *rsc;                    /* will point at om->ru[x] for residue x[i]                  */
+  __m128i *tsc;                    /* will point into (and step thru) om->tu                    */
 
   __m128i negInfv;
 
@@ -127,11 +127,11 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
       rsc   = om->rwv[dsq[i]];
       tsc   = om->twv;
       dcv   = _mm_set1_epi16(-32768);      /* "-infinity" */
-      xEv   = _mm_set1_epi16(-32768);     
-      Dmaxv = _mm_set1_epi16(-32768);     
+      xEv   = _mm_set1_epi16(-32768);
+      Dmaxv = _mm_set1_epi16(-32768);
       xBv   = _mm_set1_epi16(xB);
 
-      /* Right shifts by 1 value (2 bytes). 4,8,12,x becomes x,4,8,12. 
+      /* Right shifts by 1 value (2 bytes). 4,8,12,x becomes x,4,8,12.
        * Because ia32 is little-endian, this means a left bit shift.
        * Zeros shift on automatically; replace it with -32768.
        */
@@ -148,8 +148,8 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
         sv   = _mm_max_epi16 (sv, _mm_adds_epi16(dpv, *tsc)); tsc++;
         sv   = _mm_adds_epi16(sv, *rsc);                      rsc++;
         xEv  = _mm_max_epi16(xEv, sv);
-        
-	/* Load {MDI}(i-1,q) into mpv, dpv, ipv;
+
+        /* Load {MDI}(i-1,q) into mpv, dpv, ipv;
          * {MDI}MX(q) is then the current, not the prev row
          */
         mpv = MMXo(q);
@@ -173,7 +173,7 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
 
       /* Now the "special" states, which start from Mk->E (->C, ->J->B) */
       xE = esl_sse_hmax_epi16(xEv);
-      if (xE >= 32767) { *ret_sc = eslINFINITY; return eslERANGE; }	/* immediately detect overflow */
+      if (xE >= 32767) { *ret_sc = eslINFINITY; return eslERANGE; }     /* immediately detect overflow */
       xN = xN + om->xw[p7O_N][p7O_LOOP];
       xC = ESL_MAX(xC + om->xw[p7O_C][p7O_LOOP], xE + om->xw[p7O_E][p7O_MOVE]);
       xJ = ESL_MAX(xJ + om->xw[p7O_J][p7O_LOOP], xE + om->xw[p7O_E][p7O_LOOP]);
@@ -186,7 +186,7 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
        * The observation is that if we can show that on the next row,
        * B->M(i+1,k) paths always dominate M->D->...->D->M(i+1,k) paths
        * for all k, then we don't need any D->D calculations.
-       * 
+       *
        * The test condition is:
        *      max_k D(i,k) + max_k ( TDD(k-2) + TDM(k-1) - TBM(k) ) < xB(i)
        * So:
@@ -195,43 +195,43 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
        *   xB(i) was just calculated above.
        */
       Dmax = esl_sse_hmax_epi16(Dmaxv);
-      if (Dmax + om->ddbound_w > xB) 
-	{
-	  /* Now we're obligated to do at least one complete DD path to be sure. */
-	  /* dcv has carried through from end of q loop above */
-	  dcv = _mm_slli_si128(dcv, 2); 
-	  dcv = _mm_or_si128(dcv, negInfv);
-	  tsc = om->twv + 7*Q;	/* set tsc to start of the DD's */
-	  for (q = 0; q < Q; q++) 
-	    {
-	      DMXo(q) = _mm_max_epi16(dcv, DMXo(q));	
-	      dcv     = _mm_adds_epi16(DMXo(q), *tsc); tsc++;
-	    }
+      if (Dmax + om->ddbound_w > xB)
+        {
+          /* Now we're obligated to do at least one complete DD path to be sure. */
+          /* dcv has carried through from end of q loop above */
+          dcv = _mm_slli_si128(dcv, 2);
+          dcv = _mm_or_si128(dcv, negInfv);
+          tsc = om->twv + 7*Q;  /* set tsc to start of the DD's */
+          for (q = 0; q < Q; q++)
+            {
+              DMXo(q) = _mm_max_epi16(dcv, DMXo(q));
+              dcv     = _mm_adds_epi16(DMXo(q), *tsc); tsc++;
+            }
 
-	  /* We may have to do up to three more passes; the check
-	   * is for whether crossing a segment boundary can improve
-	   * our score. 
-	   */
-	  do {
-	    dcv = _mm_slli_si128(dcv, 2);
-	    dcv = _mm_or_si128(dcv, negInfv);
-	    tsc = om->twv + 7*Q;	/* set tsc to start of the DD's */
-	    for (q = 0; q < Q; q++) 
-	      {
-		if (! esl_sse_any_gt_epi16(dcv, DMXo(q))) break;
-		DMXo(q) = _mm_max_epi16(dcv, DMXo(q));	
-		dcv     = _mm_adds_epi16(DMXo(q), *tsc);   tsc++;
-	      }	    
-	  } while (q == Q);
-	}
+          /* We may have to do up to three more passes; the check
+           * is for whether crossing a segment boundary can improve
+           * our score.
+           */
+          do {
+            dcv = _mm_slli_si128(dcv, 2);
+            dcv = _mm_or_si128(dcv, negInfv);
+            tsc = om->twv + 7*Q;        /* set tsc to start of the DD's */
+            for (q = 0; q < Q; q++)
+              {
+                if (! esl_sse_any_gt_epi16(dcv, DMXo(q))) break;
+                DMXo(q) = _mm_max_epi16(dcv, DMXo(q));
+                dcv     = _mm_adds_epi16(DMXo(q), *tsc);   tsc++;
+              }
+          } while (q == Q);
+        }
       else  /* not calculating DD? then just store the last M->D vector calc'ed.*/
-	{
-	  dcv = _mm_slli_si128(dcv, 2);
-	  DMXo(0) = _mm_or_si128(dcv, negInfv);
-	}
-	  
+        {
+          dcv = _mm_slli_si128(dcv, 2);
+          DMXo(0) = _mm_or_si128(dcv, negInfv);
+        }
+
 #if eslDEBUGLEVEL > 0
-      if (ox->debugging) p7_omx_DumpVFRow(ox, i, xE, 0, xJ, xB, xC);   
+      if (ox->debugging) p7_omx_DumpVFRow(ox, i, xE, 0, xJ, xB, xC);
 #endif
     } /* end loop over sequence residues 1..L */
 
@@ -473,11 +473,11 @@ p7_ViterbiFilter_BATH(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *
 #ifdef p7VITFILTER_BENCHMARK
 /* -c, -x are used for debugging, testing; see msvfilter.c for explanation */
 
-/* 
-   gcc -o vitfilter_benchmark -std=gnu99 -g -Wall -msse2 -I.. -L.. -I../../easel -L../../easel -Dp7VITFILTER_BENCHMARK vitfilter.c -lhmmer -leasel -lm 
-   icc -o vitfilter_benchmark -O3 -static -I.. -L.. -I../../easel -L../../easel -Dp7VITFILTER_BENCHMARK vitfilter.c -lhmmer -leasel -lm 
+/*
+   gcc -o vitfilter_benchmark -std=gnu99 -g -Wall -msse2 -I.. -L.. -I../../easel -L../../easel -Dp7VITFILTER_BENCHMARK vitfilter.c -lhmmer -leasel -lm
+   icc -o vitfilter_benchmark -O3 -static -I.. -L.. -I../../easel -L../../easel -Dp7VITFILTER_BENCHMARK vitfilter.c -lhmmer -leasel -lm
 
-   ./benchmark-vitfilter <hmmfile>          runs benchmark 
+   ./benchmark-vitfilter <hmmfile>          runs benchmark
    ./benchmark-vitfilter -N100 -c <hmmfile> compare scores to generic impl
    ./benchmark-vitfilter -N100 -x <hmmfile> compare scores to exact emulation
  */
@@ -496,7 +496,7 @@ p7_ViterbiFilter_BATH(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
   { "-h",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "show brief help on version and usage",             0 },
-  { "-c",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-x", "compare scores to generic implementation (debug)", 0 }, 
+  { "-c",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-x", "compare scores to generic implementation (debug)", 0 },
   { "-s",        eslARG_INT,     "42", NULL, NULL,  NULL,  NULL, NULL, "set random number seed to <n>",                    0 },
   { "-x",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-c", "equate scores to trusted implementation (debug)",  0 },
   { "-L",        eslARG_INT,    "400", NULL, "n>0", NULL,  NULL, NULL, "length of random target seqs",                     0 },
@@ -507,7 +507,7 @@ static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for Viterbi filter";
 
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS       *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -562,22 +562,22 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
-      p7_ViterbiFilter(dsq, L, om, ox, &sc1);   
+      p7_ViterbiFilter(dsq, L, om, ox, &sc1);
 
-      if (esl_opt_GetBoolean(go, "-c")) 
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2); 
-	  printf("%.4f %.4f\n", sc1, sc2);  
-	}
+      if (esl_opt_GetBoolean(go, "-c"))
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
 
       if (esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2); 
-	  sc2 /= om->scale_w;
-	  if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
-	  else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
-	  printf("%.4f %.4f\n", sc1, sc2);  
-	}
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          sc2 /= om->scale_w;
+          if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
+          else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -632,14 +632,14 @@ main(int argc, char **argv)
 #include "esl_randomseq.h"
 
 /* ViterbiFilter() unit test
- * 
+ *
  * We can check that scores are identical (within machine error) to
  * scores of generic DP with scores rounded the same way.  Do this for
  * a random model of length <M>, for <N> test sequences of length <L>.
- * 
+ *
  * We assume that we don't accidentally generate a high-scoring random
  * sequence that overflows ViterbiFilter()'s limited range.
- * 
+ *
  */
 static void
 utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N)
@@ -653,7 +653,7 @@ utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
   float sc1, sc2;
 
   p7_oprofile_Sample(r, abc, bg, M, L, &hmm, &gm, &om);
-  p7_profile_SameAsVF(om, gm);	/* round and scale the scores in <gm> the same as in <om> */
+  p7_profile_SameAsVF(om, gm);  /* round and scale the scores in <gm> the same as in <om> */
 
 #if 0
   p7_oprofile_Dump(stdout, om);              // dumps the optimized profile
@@ -670,7 +670,7 @@ utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
 #if 0
       p7_gmx_Dump(stdout, gx, p7_DEFAULT);   // dumps a generic DP matrix
 #endif
-      
+
       sc2 /= om->scale_w;
       sc2 -= 3.0;
 
@@ -759,7 +759,7 @@ utest_viterbi_filter_bath(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M
  * 4. Test driver
  *****************************************************************/
 #ifdef p7VITFILTER_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o vitfilter_utest -Dp7VITFILTER_TESTDRIVE vitfilter.c -lhmmer -leasel -lm
    ./vitfilter_utest
  */
@@ -850,7 +850,7 @@ main(int argc, char **argv)
 
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o vitfilter_example -Dp7VITFILTER_EXAMPLE vitfilter.c -lhmmer -leasel -lm
    ./vitfilter_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -873,7 +873,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of Viterbi filter algorithm";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -919,7 +919,7 @@ main(int argc, char **argv)
   ox = p7_omx_Create(gm->M, 0, sq->n);
   gx = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
 
-  /* Useful to place and compile in for debugging: 
+  /* Useful to place and compile in for debugging:
      p7_oprofile_Dump(stdout, om);         dumps the optimized profile
      p7_omx_SetDumpMode(ox, TRUE);         makes the fast DP algorithms dump their matrices
      p7_gmx_Dump(stdout, gx, p7_DEFAULT);  dumps a generic DP matrix
@@ -930,7 +930,7 @@ main(int argc, char **argv)
       p7_oprofile_ReconfigLength(om, sq->n);
       p7_ReconfigLength(gm,          sq->n);
       p7_bg_SetLength(bg,            sq->n);
-      p7_omx_GrowTo(ox, om->M, 0,    sq->n); 
+      p7_omx_GrowTo(ox, om->M, 0,    sq->n);
       p7_gmx_GrowTo(gx, gm->M,       sq->n, sq->n);
 
       p7_ViterbiFilter  (sq->dsq, sq->n, om, ox, &vfraw);
@@ -938,30 +938,30 @@ main(int argc, char **argv)
       vfscore = (vfraw - nullsc) / eslCONST_LOG2;
       P        = esl_gumbel_surv(vfscore,  om->evparam[p7_VMU],  om->evparam[p7_VLAMBDA]);
 
-      p7_GViterbi       (sq->dsq, sq->n, gm, gx, &graw); 
+      p7_GViterbi       (sq->dsq, sq->n, gm, gx, &graw);
       gscore   = (graw - nullsc) / eslCONST_LOG2;
       gP       = esl_gumbel_surv(gscore,  gm->evparam[p7_VMU],  gm->evparam[p7_VLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("vit filter raw score: %.2f nats\n", vfraw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", vfscore);
-	  printf("P-value:              %g\n",        P);
-	  printf("GViterbi raw score:   %.2f nats\n", graw);
-	  printf("GViterbi seq score:   %.2f bits\n", gscore);
-	  printf("GViterbi P-value:     %g\n",        gP);
-	}
-      
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("vit filter raw score: %.2f nats\n", vfraw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", vfscore);
+          printf("P-value:              %g\n",        P);
+          printf("GViterbi raw score:   %.2f nats\n", graw);
+          printf("GViterbi seq score:   %.2f bits\n", gscore);
+          printf("GViterbi P-value:     %g\n",        gP);
+        }
+
       esl_sq_Reuse(sq);
     }
 

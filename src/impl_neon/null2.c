@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <arm_neon.h>		
+#include <arm_neon.h>
 
 #include "easel.h"
 #include "esl_neon.h"
@@ -44,7 +44,7 @@ p7_Null2_ByExpectation(const P7_OPROFILE *om, const P7_OMX *pp, float *null2)
 {
   int      Ld   = pp->L;
   int      Q    = p7O_NQF(om->M);
-  float   *xmx  = pp->xmx;	/* enables use of XMXo(i,s) macro */
+  float   *xmx  = pp->xmx;      /* enables use of XMXo(i,s) macro */
   int      i,q;
 
   /* Calculate expected # of times that each emitting state was used
@@ -59,10 +59,10 @@ p7_Null2_ByExpectation(const P7_OPROFILE *om, const P7_OMX *pp, float *null2)
   for (i = 2; i <= Ld; i++)
     {
       for (q = 0; q < Q; q++)
-	{
-	  pp->dpf[0][q*3 + p7X_M] = vaddq_f32(pp->dpf[i][q*3 + p7X_M], pp->dpf[0][q*3 + p7X_M]);
-	  pp->dpf[0][q*3 + p7X_I] = vaddq_f32(pp->dpf[i][q*3 + p7X_I], pp->dpf[0][q*3 + p7X_I]);
-	}
+        {
+          pp->dpf[0][q*3 + p7X_M] = vaddq_f32(pp->dpf[i][q*3 + p7X_M], pp->dpf[0][q*3 + p7X_M]);
+          pp->dpf[0][q*3 + p7X_I] = vaddq_f32(pp->dpf[i][q*3 + p7X_I], pp->dpf[0][q*3 + p7X_I]);
+        }
       XMXo(0,p7X_N) += XMXo(i,p7X_N);
       XMXo(0,p7X_C) += XMXo(i,p7X_C);
       XMXo(0,p7X_J) += XMXo(i,p7X_J);
@@ -116,11 +116,11 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, float32x4_t *cnt, float *cntx, int Ld
       sv = vmovq_n_f32(0.0);
       rp = om->rfv[x];
       for (q = 0; q < Q; q++)
-	{
-	  sv = vaddq_f32(sv, vmulq_f32(cnt[q*3 + p7X_M], *rp)); rp++;
-	  sv = vaddq_f32(sv,           cnt[q*3 + p7X_I]);              /* insert odds implicitly 1.0 */
-	  //	  sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_I], *rp)); rp++;
-	}
+        {
+          sv = vaddq_f32(sv, vmulq_f32(cnt[q*3 + p7X_M], *rp)); rp++;
+          sv = vaddq_f32(sv,           cnt[q*3 + p7X_I]);              /* insert odds implicitly 1.0 */
+          //      sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_I], *rp)); rp++;
+        }
       esl_neon_hsum_float((esl_neon_128f_t) sv, &(null2[x]));
       null2[x] += xfactor;
     }
@@ -132,8 +132,8 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, float32x4_t *cnt, float *cntx, int Ld
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
   esl_abc_FAvgScVec(om->abc, null2);
   null2[om->abc->K]    = 1.0;        /* gap character    */
-  null2[om->abc->Kp-2] = 1.0;	     /* nonresidue "*"   */
-  null2[om->abc->Kp-1] = 1.0;	     /* missing data "~" */
+  null2[om->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[om->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }

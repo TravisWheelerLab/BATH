@@ -1,9 +1,9 @@
 /* Viterbi traceback; generic (non-SIMD) version.
- * 
+ *
  * Contents:
  *   1. Viterbi traceback
  *   2. Example.
- *   
+ *
  * SRE, Fri Aug 15 09:17:11 2008 [Janelia]
  */
 #include "p7_config.h"
@@ -19,10 +19,10 @@
 
 /* Function: p7_GTrace()
  * Incept:   SRE, Thu Feb  1 10:25:56 2007 [UA 8018 St. Louis to Dulles]
- * 
- * Purpose:  Traceback of a Viterbi matrix: retrieval 
+ *
+ * Purpose:  Traceback of a Viterbi matrix: retrieval
  *           of optimum alignment.
- *           
+ *
  *           This function is currently implemented as a
  *           reconstruction traceback, rather than using a shadow
  *           matrix. Because H3 uses floating point scores, and we
@@ -31,13 +31,13 @@
  *           only guarantee a near-optimal traceback. However, even in
  *           the unlikely event that a suboptimal is returned, the
  *           score difference from true optimal will be negligible.
- *           
- * Args:     dsq    - digital sequence aligned to, 1..L 
+ *
+ * Args:     dsq    - digital sequence aligned to, 1..L
  *           L      - length of <dsq>
  *           gm     - profile
  *           gx     - Viterbi matrix to trace, L x M
  *           tr     - storage for the recovered traceback.
- *           
+ *
  * Return:   <eslOK> on success.
  *           <eslFAIL> if even the optimal path has zero probability;
  *           in this case, the trace is set blank (<tr->N = 0>).
@@ -51,15 +51,15 @@
 int
 p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr)
 {
-  int          i   = L;		/* position in seq (1..L)         */
-  int          k   = 0;		/* position in model (1..M)       */
+  int          i   = L;         /* position in seq (1..L)         */
+  int          k   = 0;         /* position in model (1..M)       */
   int          M   = gm->M;
-  float      **dp  = gx->dp;	/* so {MDI}MX() macros work       */
-  float       *xmx = gx->xmx;	/* so XMX() macro works           */
-  float        r_tol = 1e-5;	/* relative tolerance for floating point "equality" test */
-  float        a_tol = 1e-4;	/* absolute tolerance for floating point "equality" test */
+  float      **dp  = gx->dp;    /* so {MDI}MX() macros work       */
+  float       *xmx = gx->xmx;   /* so XMX() macro works           */
+  float        r_tol = 1e-5;    /* relative tolerance for floating point "equality" test */
+  float        a_tol = 1e-4;    /* absolute tolerance for floating point "equality" test */
   float const *tsc = gm->tsc;
-  int     sprv, scur;		/* previous, current state in trace */
+  int     sprv, scur;           /* previous, current state in trace */
   int     status;
 
 #if eslDEBUGLEVEL > 0
@@ -73,32 +73,32 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
     float const *rsc = (i>0 ? gm->rsc[dsq[i]] : NULL);
 
     switch (sprv) {
-    case p7T_C:		/* C(i) comes from C(i-1) or E(i) */
+    case p7T_C:         /* C(i) comes from C(i-1) or E(i) */
       if   (XMX(i,p7G_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
 
-      if      (esl_FCompare(XMX(i, p7G_C), XMX(i-1, p7G_C) + gm->xsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK)  scur = p7T_C; 
-      else if (esl_FCompare(XMX(i, p7G_C), XMX(i,   p7G_E) + gm->xsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK)  scur = p7T_E; 
+      if      (esl_FCompare(XMX(i, p7G_C), XMX(i-1, p7G_C) + gm->xsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK)  scur = p7T_C;
+      else if (esl_FCompare(XMX(i, p7G_C), XMX(i,   p7G_E) + gm->xsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK)  scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "C at i=%d couldn't be traced", i);
       break;
 
-    case p7T_E:		/* E connects from any M state. k set here */
+    case p7T_E:         /* E connects from any M state. k set here */
       if (XMX(i, p7G_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
 
       if (p7_profile_IsLocal(gm))
-	{
-	  scur = p7T_M;		/* can't come from D, in a *local* Viterbi trace. */
-	  for (k = M; k >= 1; k--) if (esl_FCompare(XMX(i, p7G_E), MMX(i,k), r_tol, a_tol) == eslOK) break;
-	  if (k == 0) ESL_EXCEPTION(eslFAIL, "E at i=%d couldn't be traced", i);
-	}
-      else 			/* glocal mode: we either come from D_M or M_M */
-	{
-	  if      (esl_FCompare(XMX(i, p7G_E), MMX(i,M), r_tol, a_tol) == eslOK) { scur = p7T_M; k = M; }
-	  else if (esl_FCompare(XMX(i, p7G_E), DMX(i,M), r_tol, a_tol) == eslOK) { scur = p7T_D; k = M; }
-	  else    ESL_EXCEPTION(eslFAIL, "E at i=%d couldn't be traced", i);
-	}
-      break;      
+        {
+          scur = p7T_M;         /* can't come from D, in a *local* Viterbi trace. */
+          for (k = M; k >= 1; k--) if (esl_FCompare(XMX(i, p7G_E), MMX(i,k), r_tol, a_tol) == eslOK) break;
+          if (k == 0) ESL_EXCEPTION(eslFAIL, "E at i=%d couldn't be traced", i);
+        }
+      else                      /* glocal mode: we either come from D_M or M_M */
+        {
+          if      (esl_FCompare(XMX(i, p7G_E), MMX(i,M), r_tol, a_tol) == eslOK) { scur = p7T_M; k = M; }
+          else if (esl_FCompare(XMX(i, p7G_E), DMX(i,M), r_tol, a_tol) == eslOK) { scur = p7T_D; k = M; }
+          else    ESL_EXCEPTION(eslFAIL, "E at i=%d couldn't be traced", i);
+        }
+      break;
 
-    case p7T_M:			/* M connects from i-1,k-1, or B */
+    case p7T_M:                 /* M connects from i-1,k-1, or B */
       if (MMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible M reached at k=%d,i=%d", k,i);
 
       if      (esl_FCompare(MMX(i,k), XMX(i-1,p7G_B) + TSC(p7P_BM, k-1) + MSC(k), r_tol, a_tol) == eslOK) scur = p7T_B;
@@ -109,7 +109,7 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
       k--; i--;
       break;
 
-    case p7T_D:			/* D connects from M,D at i,k-1 */
+    case p7T_D:                 /* D connects from M,D at i,k-1 */
       if (DMX(i, k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k,i);
 
       if      (esl_FCompare(DMX(i,k), MMX(i, k-1) + TSC(p7P_MD, k-1), r_tol, a_tol) == eslOK) scur = p7T_M;
@@ -118,7 +118,7 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
       k--;
       break;
 
-    case p7T_I:			/* I connects from M,I at i-1,k*/
+    case p7T_I:                 /* I connects from M,I at i-1,k*/
       if (IMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible I reached at k=%d,i=%d", k,i);
 
       if      (esl_FCompare(IMX(i,k), MMX(i-1,k) + TSC(p7P_MI, k) + ISC(k), r_tol, a_tol) == eslOK) scur = p7T_M;
@@ -127,12 +127,12 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
       i--;
       break;
 
-    case p7T_N:			/* N connects from S, N */
+    case p7T_N:                 /* N connects from S, N */
       if (XMX(i, p7G_N) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible N reached at i=%d", i);
       scur = ( (i == 0) ? p7T_S : p7T_N);
       break;
 
-    case p7T_B:			/* B connects from N, J */
+    case p7T_B:                 /* B connects from N, J */
       if (XMX(i,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
 
       if      (esl_FCompare(XMX(i,p7G_B), XMX(i, p7G_N) + gm->xsc[p7P_N][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
@@ -140,11 +140,11 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
       else  ESL_EXCEPTION(eslFAIL, "B at i=%d couldn't be traced", i);
       break;
 
-    case p7T_J:			/* J connects from E(i) or J(i-1) */
+    case p7T_J:                 /* J connects from E(i) or J(i-1) */
       if (XMX(i,p7G_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
 
-      if      (esl_FCompare(XMX(i,p7G_J), XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_J; 
-      else if (esl_FCompare(XMX(i,p7G_J), XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E; 
+      if      (esl_FCompare(XMX(i,p7G_J), XMX(i-1,p7G_J) + gm->xsc[p7P_J][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_J;
+      else if (esl_FCompare(XMX(i,p7G_J), XMX(i,  p7G_E) + gm->xsc[p7P_E][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E;
       else  ESL_EXCEPTION(eslFAIL, "J at i=%d couldn't be traced", i);
       break;
 
@@ -169,7 +169,7 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
  * 2. Example
  *****************************************************************/
 #ifdef p7GENERIC_VTRACE_EXAMPLE
-/* 
+/*
    gcc -g -O2 -Dp7GENERIC_VTRACE_EXAMPLE -I. -I../easel -L. -L../easel -o generic_vtrace_example generic_vtrace.c -lhmmer -leasel -lm
  */
 #include "p7_config.h"
@@ -191,7 +191,7 @@ static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of generic Viterbi tracebacks";
 
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -216,7 +216,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_Open(seqfile, format, NULL, &sqfp);
@@ -226,13 +226,13 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
   if  (esl_sqio_Read(sqfp, sq) != eslOK) p7_Fail("Failed to read sequence");
   esl_sqfile_Close(sqfp);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);
   p7_bg_SetLength(bg, sq->n);
   gm = p7_profile_Create(hmm->M, abc);
   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL);
-  
+
   /* Allocate matrix and a trace */
   fwd = p7_gmx_Create(gm->M, sq->n);
   tr  = p7_trace_Create();
@@ -243,7 +243,7 @@ main(int argc, char **argv)
 
   /* Dump and validate the trace. */
   p7_trace_Dump(stdout, tr, gm, sq->dsq);
-  if (p7_trace_Validate(tr, abc, sq->dsq, errbuf) != eslOK) 
+  if (p7_trace_Validate(tr, abc, sq->dsq, errbuf) != eslOK)
     p7_Die("trace fails validation:\n%s\n", errbuf);
 
   /* Domain info in the trace. */

@@ -1,12 +1,12 @@
 /* Routines for the P7_PROFILE structure - Plan 7's search profile
- *                                         
+ *
  *    1. The P7_PROFILE object: allocation, initialization, destruction.
  *    2. Access methods.
  *    3. Debugging and development code.
  *    4. Unit tests.
  *    5. Test driver.
  *
- * See also: 
+ * See also:
  *   modelconfig.c : routines that configure a profile given an HMM
  */
 
@@ -32,13 +32,13 @@
  *
  * Purpose:   Allocates for a profile of up to <M> nodes, for digital
  *            alphabet <abc>.
- *            
+ *
  *            Because this function might be in the critical path (in
  *            hmmscan, for example), we leave much of the model
  *            uninitialized, including scores and length model
  *            probabilities. The <p7_ProfileConfig()> call is what
- *            sets these. 
- *            
+ *            sets these.
+ *
  *            The alignment mode is set to <p7_NO_MODE>.  The
  *            reference pointer <gm->abc> is set to <abc>.
  *
@@ -63,19 +63,19 @@ p7_profile_Create(int allocM, const ESL_ALPHABET *abc)
   gm->mm        = NULL;
   gm->cs        = NULL;
   gm->consensus = NULL;
-  
+
   /* level 1 */
-  ESL_ALLOC(gm->tsc,       sizeof(float)   * allocM * p7P_NTRANS); 
+  ESL_ALLOC(gm->tsc,       sizeof(float)   * allocM * p7P_NTRANS);
   ESL_ALLOC(gm->rsc,       sizeof(float *) * abc->Kp);
   ESL_ALLOC(gm->rf,        sizeof(char)    * (allocM+2)); /* yes, +2: each is (0)1..M, +trailing \0  */
   ESL_ALLOC(gm->mm,        sizeof(char)    * (allocM+2));
   ESL_ALLOC(gm->cs,        sizeof(char)    * (allocM+2));
   ESL_ALLOC(gm->consensus, sizeof(char)    * (allocM+2));
   gm->rsc[0] = NULL;
-  
+
   /* level 2 */
   ESL_ALLOC(gm->rsc[0], sizeof(float) * abc->Kp * (allocM+1) * p7P_NR);
-  for (x = 1; x < abc->Kp; x++) 
+  for (x = 1; x < abc->Kp; x++)
     gm->rsc[x] = gm->rsc[0] + x * (allocM+1) * p7P_NR;
 
   /* Initialize some edge pieces of memory that are never used,
@@ -86,7 +86,7 @@ p7_profile_Create(int allocM, const ESL_ALPHABET *abc)
     p7P_TSC(gm, 1, p7P_DM) = -eslINFINITY;             /* delete state D_1 is wing-retracted      */
     p7P_TSC(gm, 1, p7P_DD) = -eslINFINITY;
   }
-  for (x = 0; x < abc->Kp; x++) {        
+  for (x = 0; x < abc->Kp; x++) {
     p7P_MSC(gm, 0,      x) = -eslINFINITY;             /* no emissions from nonexistent M_0... */
     p7P_ISC(gm, 0,      x) = -eslINFINITY;             /* or I_0... */
     /* I_M is initialized in profile config, when we know actual M, not just allocated max M   */
@@ -117,7 +117,7 @@ p7_profile_Create(int allocM, const ESL_ALPHABET *abc)
   gm->mm[0]            = 0;     /* likewise for MM annotation line */
   gm->cs[0]            = 0;     /* likewise for CS annotation line */
   gm->consensus[0]     = 0;
-  
+
   for (x = 0; x < p7_NEVPARAM; x++) gm->evparam[x] = p7_EVPARAM_UNSET;
   for (x = 0; x < p7_NCUTOFFS; x++) gm->cutoff[x]  = p7_CUTOFF_UNSET;
   for (x = 0; x < p7_MAXABET;  x++) gm->compo[x]   = p7_COMPO_UNSET;
@@ -248,7 +248,7 @@ p7_profile_fs_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   p7_profile_fs_Destroy(gm_fs);
   return NULL;
 }
-  
+
 
 
 /* Function:  p7_profile_Copy()
@@ -258,8 +258,8 @@ p7_profile_fs_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
  *            has already been allocated to be of sufficient size.
  *
  * Returns:   <eslOK> on success.
- * 
- * Throws:    <eslEMEM> on allocation error; <eslEINVAL> if <dst> is too small 
+ *
+ * Throws:    <eslEMEM> on allocation error; <eslEINVAL> if <dst> is too small
  *            to fit <src>.
  */
 int
@@ -386,7 +386,7 @@ p7_profile_Clone(const P7_PROFILE *gm)
   if ((g2 = p7_profile_Create(gm->allocM, gm->abc)) == NULL) return NULL;
   if ((status = p7_profile_Copy(gm, g2)) != eslOK) goto ERROR;
   return g2;
-  
+
  ERROR:
   p7_profile_Destroy(g2);
   return NULL;
@@ -406,7 +406,7 @@ p7_profile_fs_Clone(const P7_FS_PROFILE *gm_fs)
 
   if ((g2 = p7_profile_fs_Create(gm_fs->allocM, gm_fs->abc, gm_fs->codon_lengths)) == NULL) return NULL;
   if ((status = p7_profile_fs_Copy(gm_fs, g2)) != eslOK) goto ERROR;
- 
+
   return g2;
 
  ERROR:
@@ -456,7 +456,7 @@ p7_profile_GetFwdEmissionArray(const P7_PROFILE *gm, P7_BG *bg, float *arr )
  *            This makes the profile a null model, with all the same
  *            length distributions as the original model, but
  *            the emission probabilities of the background.
- *            
+ *
  *            Written to test the idea that score statistics will be
  *            even better behaved when using a null model with the
  *            same length distribution as the search model.
@@ -492,7 +492,7 @@ p7_profile_Reuse(P7_PROFILE *gm)
   gm->mm[0]        = 0;
   gm->cs[0]        = 0;
   gm->consensus[0] = 0;
-      
+
   /* reset some other things, but leave the rest alone. */
   gm->mode = p7_NO_MODE;
   gm->L    = 0;
@@ -656,10 +656,10 @@ p7_fs_profile_IsMultihit(const P7_FS_PROFILE *gm)
  *            state types that aren't in nodes (<p7T_S>, for example), the
  *            <k> value is ignored, though it would be customarily passed as 0.
  *            Return the transition score in <ret_tsc>.
- *            
+ *
  *            This function would almost always be called on profile
  *            traces, of course, but it's possible to call it
- *            on core traces (for example, if you were to try to 
+ *            on core traces (for example, if you were to try to
  *            trace_Dump() during HMM construction, and you wanted
  *            to see detailed profile scores for that trace). Core traces
  *            can contain <p7T_X> "states" used solely to signal
@@ -671,11 +671,11 @@ p7_fs_profile_IsMultihit(const P7_FS_PROFILE *gm)
  *            for display, not as a log probability somewhere.
  *
  * Returns:   <eslOK> on success, and <*ret_tsc> contains the requested
- *            transition score.            
- * 
+ *            transition score.
+ *
  * Throws:    <eslEINVAL> if a nonexistent transition is requested. Now
  *            <*ret_tsc> is set to $-\infty$.
- *            
+ *
  */
 int
 p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float *ret_tsc)
@@ -716,7 +716,7 @@ p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float 
     case p7T_M: tsc = p7P_TSC(gm, k1, p7P_MM); break;
     case p7T_I: tsc = p7P_TSC(gm, k1, p7P_MI); break;
     case p7T_D: tsc = p7P_TSC(gm, k1, p7P_MD); break;
-    case p7T_E: 
+    case p7T_E:
       if (k1 != gm->M && ! p7_profile_IsLocal(gm)) ESL_EXCEPTION(eslEINVAL, "local end transition (M%d of %d) in non-local model", k1, gm->M);
       tsc = 0.0f;    /* by def'n in H3 local alignment */
       break;
@@ -728,7 +728,7 @@ p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float 
     switch (st2) {
     case p7T_M: tsc = p7P_TSC(gm, k1, p7P_DM); break;
     case p7T_D: tsc = p7P_TSC(gm, k1, p7P_DD); break;
-    case p7T_E: 
+    case p7T_E:
       if (k1 != gm->M && ! p7_profile_IsLocal(gm)) ESL_EXCEPTION(eslEINVAL, "local end transition (D%d of %d) in non-local model", k1, gm->M);
       tsc = 0.0f;    /* by def'n in H3 local alignment */
       break;
@@ -798,7 +798,7 @@ p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k
   if (st1 == p7T_R && st2 == p7T_P) return eslOK;
   if (st1 == p7T_P && st2 == p7T_P) return eslOK;
   if (st1 == p7T_P && st2 == p7T_M) return eslOK;
-  
+
   /* Now we're sure this is a profile trace, as it should usually be. */
   switch (st1) {
   case p7T_S:  break;
@@ -823,7 +823,7 @@ p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k
     case p7T_M: tsc = p7P_TSC(gm_fs, k1, p7P_MM); break;
     case p7T_I: tsc = p7P_TSC(gm_fs, k1, p7P_MI); break;
     case p7T_D: tsc = p7P_TSC(gm_fs, k1, p7P_MD); break;
-    case p7T_E: 
+    case p7T_E:
       if (k1 != gm_fs->M && ! p7_fs_profile_IsLocal(gm_fs)) ESL_EXCEPTION(eslEINVAL, "local end transition (M%d of %d) in non-local model", k1, gm_fs->M);
       tsc = 0.0f;    /* by def'n in H3 local alignment */
       break;
@@ -835,7 +835,7 @@ p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k
     switch (st2) {
     case p7T_M: tsc = p7P_TSC(gm_fs, k1, p7P_DM); break;
     case p7T_D: tsc = p7P_TSC(gm_fs, k1, p7P_DD); break;
-    case p7T_E: 
+    case p7T_E:
       if (k1 != gm_fs->M && ! p7_fs_profile_IsLocal(gm_fs)) ESL_EXCEPTION(eslEINVAL, "local end transition (D%d of %d) in non-local model", k1, gm_fs->M);
       tsc = 0.0f;    /* by def'n in H3 local alignment */
       break;
@@ -896,10 +896,10 @@ p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k
  *
  * Purpose:   Validates the internals of the generic profile structure
  *            <gm>.
- *            
+ *
  *            TODO: currently this function is incomplete, and only
  *            validates the entry distribution.
- *            
+ *
  * Returns:   <eslOK> if <gm> internals look fine. Returns <eslFAIL>
  *            if something is wrong, and leaves an error message in
  *            <errbuf> if caller passed it non-<NULL>.
@@ -986,7 +986,7 @@ p7_profile_fs_Validate(const P7_FS_PROFILE *gm_fs, char *errbuf, float tol)
  *
  * Purpose:   Compare two profiles <gm1> and <gm2> to each other.
  *            Return <eslOK> if they're identical, and <eslFAIL> if
- *            they differ. Floating-point probabilities are 
+ *            they differ. Floating-point probabilities are
  *            compared for equality within a fractional tolerance
  *            <tol>.  Only compares the scores, not any annotation
  *            on the profiles.
@@ -1000,7 +1000,7 @@ p7_profile_Compare(P7_PROFILE *gm1, P7_PROFILE *gm2, float tol)
   if (gm1->M    != gm2->M)    return eslFAIL;
 
   if (esl_vec_FCompare(gm1->tsc, gm2->tsc, gm1->M*p7P_NTRANS, tol)         != eslOK) return eslFAIL;
-  for (x = 0; x < gm1->abc->Kp; x++) 
+  for (x = 0; x < gm1->abc->Kp; x++)
     if (esl_vec_FCompare(gm1->rsc[x], gm2->rsc[x], (gm1->M+1)*p7P_NR, tol) != eslOK) return eslFAIL;
 
   for (x = 0; x < p7P_NXSTATES; x++)
@@ -1040,7 +1040,7 @@ utest_Compare(void)
   p7_ReconfigLength(gm2, L);
 
   if (p7_profile_Compare(gm, gm2, 0.001) != eslOK) p7_Die("identical profile comparison failed");
-  
+
   p7_profile_Destroy(gm);
   p7_profile_Destroy(gm2);
   p7_bg_Destroy(bg);

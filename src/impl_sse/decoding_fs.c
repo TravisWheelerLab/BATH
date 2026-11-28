@@ -644,7 +644,7 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
  * 4. Test driver
  *****************************************************************/
 #ifdef p7DECODING_FS_TESTDRIVE
-/* 
+/*
   gcc -g -Wall -msse2 -std=gnu99 -o decoding_fs_utest -I.. -L.. -I../../easel -L../../easel -Dp7DECODING_FS_TESTDRIVE decoding_fs.c -lhmmer -leasel -lm
  ./decoding_fs_utest
 */

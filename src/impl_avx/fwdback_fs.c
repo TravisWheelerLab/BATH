@@ -398,7 +398,7 @@ main(int argc, char **argv)
         p7_ForwardParser_Frameshift_5Codons(dsq, L, om_fs5, fwd_p, ov5, &sc);
       if (! esl_opt_GetBoolean(go, "-P"))
         p7_Forward_Frameshift_5Codons(dsq, L, om_fs5, fwd, ov5, &sc);
-	}
+        }
   }
   esl_stopwatch_Stop(w);
   base_time = w->user;
@@ -517,14 +517,14 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   while (N--)
     {
 
-	  p7_ProfileEmit(r, hmm, gm, bgAA, sq, tr);
+          p7_ProfileEmit(r, hmm, gm, bgAA, sq, tr);
       curr_L = sq->n*3;
 
-	  if(dsq != NULL) free(dsq);
+          if(dsq != NULL) free(dsq);
       if ((dsq = malloc(sizeof(ESL_DSQ) *(curr_L+2))) == NULL)  esl_fatal("malloc failed");
 
-	  j = 1;
-	  for(i = 1; i <= sq->n; i++) {
+          j = 1;
+          for(i = 1; i <= sq->n; i++) {
         p7_codontable_GetCodon(codon_table, r, sq->dsq[i], dsq+j);
         j+=3;
       }
@@ -539,7 +539,7 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
 
       /* 3-codon SSE vs scalar */
       if (p7_ForwardParser_Frameshift_3Codons(dsq, curr_L, om_fs3, oxf, ov3, &fsc3) == eslERANGE) continue;
-	  p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_fs3, fgx3, iv3, &generic_fsc3);
+          p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_fs3, fgx3, iv3, &generic_fsc3);
 
       if (fabs(fsc3-generic_fsc3) > generic_tolerance) esl_fatal(msg);
 
@@ -1200,7 +1200,7 @@ main(int argc, char **argv)
   if ((bgAA   = p7_bg_Create(abcAA))              == NULL)  esl_fatal("failed to create null model");
   if ((gcode  = esl_gencode_Create(abcDNA,abcAA)) == NULL)  esl_fatal("failed to create gencode");
   if ((ct     = p7_codontable_Create(gcode))      == NULL)  esl_fatal("failed to create codon table");
-  
+
   utest_fwdbackfs(r, abcAA, abcDNA, gcode, bgAA, bgDNA, ct, M, N);
 #if defined(eslENABLE_SSE) && defined(eslENABLE_AVX)
   utest_sse_vs_avx_fwdbackfs(r, abcAA, abcDNA, gcode, bgAA, bgDNA, ct, M, N);

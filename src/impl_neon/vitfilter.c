@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <arm_neon.h>		/* NEON  */
+#include <arm_neon.h>           /* NEON  */
 
 #include "easel.h"
 #include "esl_neon.h"
@@ -82,19 +82,19 @@ int
 p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
   register int16x8_t mpv, dpv, ipv;  /* previous row values                                       */
-  register int16x8_t sv;		   /* temp storage of 1 curr row value in progress              */
-  register int16x8_t dcv;		   /* delayed storage of D(i,q+1)                               */
-  register int16x8_t xEv;		   /* E state: keeps max for Mk->E as we go                     */
-  register int16x8_t xBv;		   /* B state: splatted vector of B[i-1] for B->Mk calculations */
+  register int16x8_t sv;                   /* temp storage of 1 curr row value in progress              */
+  register int16x8_t dcv;                  /* delayed storage of D(i,q+1)                               */
+  register int16x8_t xEv;                  /* E state: keeps max for Mk->E as we go                     */
+  register int16x8_t xBv;                  /* B state: splatted vector of B[i-1] for B->Mk calculations */
   register int16x8_t Dmaxv;          /* keeps track of maximum D cell on row                      */
-  int16_t  xE, xB, xC, xJ, xN;	   /* special states' scores                                    */
-  int16_t  Dmax;		   /* maximum D cell score on row                               */
-  int i;			   /* counter over sequence positions 1..L                      */
-  int q;			   /* counter over vectors 0..nq-1                              */
+  int16_t  xE, xB, xC, xJ, xN;     /* special states' scores                                    */
+  int16_t  Dmax;                   /* maximum D cell score on row                               */
+  int i;                           /* counter over sequence positions 1..L                      */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQW(om->M);   /* segment length: # of vectors                              */
-  int16x8_t *dp  = ox->dpw[0];	   /* using {MDI}MX(q) macro requires initialization of <dp>    */
-  int16x8_t *rsc;			   /* will point at om->ru[x] for residue x[i]                  */
-  int16x8_t *tsc;			   /* will point into (and step thru) om->tu                    */
+  int16x8_t *dp  = ox->dpw[0];     /* using {MDI}MX(q) macro requires initialization of <dp>    */
+  int16x8_t *rsc;                          /* will point at om->ru[x] for residue x[i]                  */
+  int16x8_t *tsc;                          /* will point into (and step thru) om->tu                    */
 
   int16x8_t negInfv;
 
@@ -171,7 +171,7 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
 
       /* Now the "special" states, which start from Mk->E (->C, ->J->B) */
       xE = esl_neon_hmax_s16((esl_neon_128i_t) xEv);
-      if (xE >= 32767) { *ret_sc = eslINFINITY; return eslERANGE; }	/* immediately detect overflow */
+      if (xE >= 32767) { *ret_sc = eslINFINITY; return eslERANGE; }     /* immediately detect overflow */
       xN = xN + om->xw[p7O_N][p7O_LOOP];
       xC = ESL_MAX(xC + om->xw[p7O_C][p7O_LOOP], xE + om->xw[p7O_E][p7O_MOVE]);
       xJ = ESL_MAX(xJ + om->xw[p7O_J][p7O_LOOP], xE + om->xw[p7O_E][p7O_LOOP]);
@@ -194,36 +194,36 @@ p7_ViterbiFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
        */
       Dmax = esl_neon_hmax_s16((esl_neon_128i_t) Dmaxv);
       if (Dmax + om->ddbound_w > xB)
-	{
-	  /* Now we're obligated to do at least one complete DD path to be sure. */
-	  /* dcv has carried through from end of q loop above */
+        {
+          /* Now we're obligated to do at least one complete DD path to be sure. */
+          /* dcv has carried through from end of q loop above */
     dcv = vextq_s16(negInfv, dcv, 7);
-	  tsc = om->twv + 7*Q;	/* set tsc to start of the DD's */
-	  for (q = 0; q < Q; q++)
-	    {
-	      DMXo(q) = vmaxq_s16(dcv, DMXo(q));
-	      dcv     = vqaddq_s16(DMXo(q), *tsc); tsc++;
-	    }
+          tsc = om->twv + 7*Q;  /* set tsc to start of the DD's */
+          for (q = 0; q < Q; q++)
+            {
+              DMXo(q) = vmaxq_s16(dcv, DMXo(q));
+              dcv     = vqaddq_s16(DMXo(q), *tsc); tsc++;
+            }
 
-	  /* We may have to do up to three more passes; the check
-	   * is for whether crossing a segment boundary can improve
-	   * our score.
-	   */
-	  do {
+          /* We may have to do up to three more passes; the check
+           * is for whether crossing a segment boundary can improve
+           * our score.
+           */
+          do {
       dcv = vextq_s16(negInfv, dcv, 7);
-	    tsc = om->twv + 7*Q;	/* set tsc to start of the DD's */
-	    for (q = 0; q < Q; q++)
-	      {
-		if (! esl_neon_any_gt_s16((esl_neon_128i_t) dcv, (esl_neon_128i_t) DMXo(q))) break;
-		DMXo(q) = vmaxq_s16(dcv, DMXo(q));
-		dcv     = vqaddq_s16(DMXo(q), *tsc);   tsc++;
-	      }
-	  } while (q == Q);
-	}
+            tsc = om->twv + 7*Q;        /* set tsc to start of the DD's */
+            for (q = 0; q < Q; q++)
+              {
+                if (! esl_neon_any_gt_s16((esl_neon_128i_t) dcv, (esl_neon_128i_t) DMXo(q))) break;
+                DMXo(q) = vmaxq_s16(dcv, DMXo(q));
+                dcv     = vqaddq_s16(DMXo(q), *tsc);   tsc++;
+              }
+          } while (q == Q);
+        }
       else  /* not calculating DD? then just store the last M->D vector calc'ed.*/
-	{
-	  DMXo(0) = vextq_s16(negInfv, dcv, 7);
-	}
+        {
+          DMXo(0) = vextq_s16(negInfv, dcv, 7);
+        }
 
 #if eslDEBUGLEVEL > 0
       if (ox->debugging) p7_omx_DumpVFRow(ox, i, xE, 0, xJ, xB, xC);
@@ -552,19 +552,19 @@ main(int argc, char **argv)
       p7_ViterbiFilter(dsq, L, om, ox, &sc1);
 
       if (esl_opt_GetBoolean(go, "-c"))
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2);
-	  printf("%.4f %.4f\n", sc1, sc2);
-	}
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
 
       if (esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2);
-	  sc2 /= om->scale_w;
-	  if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
-	  else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
-	  printf("%.4f %.4f\n", sc1, sc2);
-	}
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          sc2 /= om->scale_w;
+          if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
+          else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -640,7 +640,7 @@ utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
   float sc1, sc2;
 
   p7_oprofile_Sample(r, abc, bg, M, L, &hmm, &gm, &om);
-  p7_profile_SameAsVF(om, gm);	/* round and scale the scores in <gm> the same as in <om> */
+  p7_profile_SameAsVF(om, gm);  /* round and scale the scores in <gm> the same as in <om> */
 
 #if 0
   p7_oprofile_Dump(stdout, om);              // dumps the optimized profile
@@ -929,24 +929,24 @@ main(int argc, char **argv)
       gP       = esl_gumbel_surv(gscore,  gm->evparam[p7_VMU],  gm->evparam[p7_VLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("vit filter raw score: %.2f nats\n", vfraw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", vfscore);
-	  printf("P-value:              %g\n",        P);
-	  printf("GViterbi raw score:   %.2f nats\n", graw);
-	  printf("GViterbi seq score:   %.2f bits\n", gscore);
-	  printf("GViterbi P-value:     %g\n",        gP);
-	}
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("vit filter raw score: %.2f nats\n", vfraw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", vfscore);
+          printf("P-value:              %g\n",        P);
+          printf("GViterbi raw score:   %.2f nats\n", graw);
+          printf("GViterbi seq score:   %.2f bits\n", gscore);
+          printf("GViterbi P-value:     %g\n",        gP);
+        }
 
       esl_sq_Reuse(sq);
     }

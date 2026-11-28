@@ -1,5 +1,5 @@
 /* "null2" model, biased composition correction; SSE implementations.
- * 
+ *
  * Contents:
  *   1. Null2 estimation algorithms.
  *   2. Benchmark driver.
@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -33,9 +33,9 @@
  *
  * Purpose:   Identical to <p7_GNull2_ByExpectation()> except that
  *            <om>, <pp> are SSE optimized versions of the profile
- *            and the residue posterior probability matrix. See 
+ *            and the residue posterior probability matrix. See
  *            <p7_GNull2_ByExpectation()>  documentation.
- *            
+ *
  * Args:      om    - profile, in any mode, target length model set to <L>
  *            pp    - posterior prob matrix, for <om> against domain envelope <dsq+i-1> (offset)
  *            null2 - RETURN: null2 log odds scores per residue; <0..Kp-1>; caller allocated space
@@ -45,9 +45,9 @@ p7_Null2_ByExpectation(const P7_OPROFILE *om, const P7_OMX *pp, float *null2)
 {
   int      Ld   = pp->L;
   int      Q    = p7O_NQF(om->M);
-  float   *xmx  = pp->xmx;	/* enables use of XMXo(i,s) macro */
+  float   *xmx  = pp->xmx;      /* enables use of XMXo(i,s) macro */
   int      i,q;
-  
+
   /* Calculate expected # of times that each emitting state was used
    * in generating the Ld residues in this domain.
    * The 0 row in <wrk> is used to hold these numbers.
@@ -60,13 +60,13 @@ p7_Null2_ByExpectation(const P7_OPROFILE *om, const P7_OMX *pp, float *null2)
   for (i = 2; i <= Ld; i++)
     {
       for (q = 0; q < Q; q++)
-	{
-	  pp->dpf[0][q*3 + p7X_M] = _mm_add_ps(pp->dpf[i][q*3 + p7X_M], pp->dpf[0][q*3 + p7X_M]);
-	  pp->dpf[0][q*3 + p7X_I] = _mm_add_ps(pp->dpf[i][q*3 + p7X_I], pp->dpf[0][q*3 + p7X_I]);
-	}
+        {
+          pp->dpf[0][q*3 + p7X_M] = _mm_add_ps(pp->dpf[i][q*3 + p7X_M], pp->dpf[0][q*3 + p7X_M]);
+          pp->dpf[0][q*3 + p7X_I] = _mm_add_ps(pp->dpf[i][q*3 + p7X_I], pp->dpf[0][q*3 + p7X_I]);
+        }
       XMXo(0,p7X_N) += XMXo(i,p7X_N);
-      XMXo(0,p7X_C) += XMXo(i,p7X_C); 
-      XMXo(0,p7X_J) += XMXo(i,p7X_J); 
+      XMXo(0,p7X_C) += XMXo(i,p7X_C);
+      XMXo(0,p7X_J) += XMXo(i,p7X_J);
     }
 
   return p7_Null2_FromCounts(om, pp->dpf[0], pp->xmx, Ld, null2);
@@ -111,17 +111,17 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, __m128 *cnt, float *cntx, int Ld, flo
   /* Calculate null2's emission odds, by taking posterior weighted sum
    * over all emission vectors used in paths explaining the domain.
    */
-  xfactor = cntx[p7X_N] + cntx[p7X_C] + cntx[p7X_J]; 
+  xfactor = cntx[p7X_N] + cntx[p7X_C] + cntx[p7X_J];
   for (x = 0; x < om->abc->K; x++)
     {
       sv = _mm_setzero_ps();
       rp = om->rfv[x];
       for (q = 0; q < Q; q++)
-	{
-	  sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_M], *rp)); rp++;
-	  sv = _mm_add_ps(sv,            cnt[q*3 + p7X_I]);              /* insert odds implicitly 1.0 */
-	  //	  sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_I], *rp)); rp++; 
-	}
+        {
+          sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_M], *rp)); rp++;
+          sv = _mm_add_ps(sv,            cnt[q*3 + p7X_I]);              /* insert odds implicitly 1.0 */
+          //      sv = _mm_add_ps(sv, _mm_mul_ps(cnt[q*3 + p7X_I], *rp)); rp++;
+        }
       esl_sse_hsum_ps(sv, &(null2[x]));
       null2[x] += xfactor;
     }
@@ -133,8 +133,8 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, __m128 *cnt, float *cntx, int Ld, flo
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
   esl_abc_FAvgScVec(om->abc, null2);
   null2[om->abc->K]    = 1.0;        /* gap character    */
-  null2[om->abc->Kp-2] = 1.0;	     /* nonresidue "*"   */
-  null2[om->abc->Kp-1] = 1.0;	     /* missing data "~" */
+  null2[om->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[om->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }
@@ -145,16 +145,16 @@ p7_Null2_FromCounts(const P7_OPROFILE *om, __m128 *cnt, float *cntx, int Ld, flo
  *****************************************************************/
 #ifdef p7NULL2_BENCHMARK
 /*
-   icc  -O3 -static -o null2_benchmark -I.. -L.. -I../../easel -L../../easel -Dp7NULL2_BENCHMARK null2.c -lhmmer -leasel -lm 
+   icc  -O3 -static -o null2_benchmark -I.. -L.. -I../../easel -L../../easel -Dp7NULL2_BENCHMARK null2.c -lhmmer -leasel -lm
    ./null2_benchmark    <hmmfile>      Does the expectation version.
-   ./null2_benchmark -t <hmmfile>      Does the stochastic-traceback-dependent version. 
+   ./null2_benchmark -t <hmmfile>      Does the stochastic-traceback-dependent version.
                                        (This version isn't really dependent on M, so Mc/s may not be an appropriate measure.)
 
                        RRM_1 (M=72)       Caudal_act (M=136)     SMC_N (M=1151)
                      -----------------    ------------------     ---------------
         21 Aug 2008   3.00u (480 Mc/s)     5.45u (499 Mc/s)     77.56u (297 Mc/s)
     -t  21 Aug 2008  30.50u  (47 Mc/s)    44.96u  (61 Mc/s)  32.03u*10 ( 72 Mc/s)
-             
+
  */
 #include "p7_config.h"
 
@@ -180,7 +180,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for null2 estimation, SSE version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -287,7 +287,7 @@ utest_null2_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, 
       if (p7_Backward      (dsq, L, om, fwd, bck, &bsc1) != eslOK) esl_fatal(msg);
       if (p7_Decoding(om, fwd, bck, pp)                  != eslOK) esl_fatal(msg);
       if (p7_Null2_ByExpectation(om, pp, on2)            != eslOK) esl_fatal(msg);
-      
+
       if (p7_GForward (dsq, L, gm, gxf, &fsc2)           != eslOK) esl_fatal(msg);
       if (p7_GBackward(dsq, L, gm, gxb, &bsc2)           != eslOK) esl_fatal(msg);
       if (p7_GDecoding(gm, gxf, gxb, gpp)                != eslOK) esl_fatal(msg);
@@ -319,7 +319,7 @@ utest_null2_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, 
  * 4. Test driver
  *****************************************************************/
 #ifdef p7NULL2_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o null2_utest -I.. -L.. -I../../easel -L../../easel -Dp7NULL2_TESTDRIVE null2.c -lhmmer -leasel -lm
    ./null2_utest
  */

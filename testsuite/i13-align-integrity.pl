@@ -24,17 +24,17 @@ foreach $trial (1..5)
 {
     foreach $n (1, 10, 100)
     {
-	# homologous sequence fragments: generated from local profile
-	`$builddir/src/bathemit -o $tmppfx.fa -N $n -L 0 -p --unilocal $profile`;
-	if ($? != 0) { die "FAIL: bathemit"; }
+        # homologous sequence fragments: generated from local profile
+        `$builddir/src/bathemit -o $tmppfx.fa -N $n -L 0 -p --unilocal $profile`;
+        if ($? != 0) { die "FAIL: bathemit"; }
 
-	&align_integrity_check("$tmppfx.fa", $profile);
+        &align_integrity_check("$tmppfx.fa", $profile);
 
-	# random sequences
-	`$builddir/easel/miniapps/esl-shuffle -G -N $n -L 50 --amino -o $tmppfx.fa`;
-	if ($? != 0) { die "FAIL: esl-shuffle"; }
+        # random sequences
+        `$builddir/easel/miniapps/esl-shuffle -G -N $n -L 50 --amino -o $tmppfx.fa`;
+        if ($? != 0) { die "FAIL: esl-shuffle"; }
 
-	&align_integrity_check("$tmppfx.fa", $profile);
+        &align_integrity_check("$tmppfx.fa", $profile);
     }
 }
 

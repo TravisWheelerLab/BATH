@@ -1,16 +1,16 @@
 /* The SSV filter implementation; SSE version.
- * 
+ *
  * Contents:
  *   1. Introduction
  *   2. p7_SSVFilter() implementation
- * 
+ *
  * Bjarne Knudsen, CLC Bio
  */
 
 /*****************************************************************
  * 1. Introduction
  *****************************************************************/
- 
+
 /* Here is a description of the major ideas going into this
  * implementation of the SSV filter.
  *
@@ -78,9 +78,9 @@
  * original code is:
  *
  *   1: sv  = _mm_max_epu8(sv, xBv);
- *   2: sv  = _mm_adds_epu8(sv, biasv);      
+ *   2: sv  = _mm_adds_epu8(sv, biasv);
  *   3: sv  = _mm_subs_epu8(sv, *rsc); rsc++;
- *   4: xEv = _mm_max_epu8(xEv, sv);	
+ *   4: xEv = _mm_max_epu8(xEv, sv);
  *
  * Here is a line by line description:
  *
@@ -159,7 +159,7 @@
  * been used. This happens when:
  *
  *   (xE + (om->base_b - om->tjb_b - om->tbm_b - 128) - om->tec_b)
- *           > om->base_b. 
+ *           > om->base_b.
  *
  *   <=>   xE > om->tjb_b + om->tbm_b + om->tec_b + 128
  *
@@ -225,12 +225,12 @@
  * a sequence we calculate the following matrix cells:
  *
  *     |  BA  BA  BA  BA  BA  BA  BA
- *     | BA  BA  BA  BA  BA  BA  BA 
- *     |BA  BA  BA  BA  BA  BA  BA  
+ *     | BA  BA  BA  BA  BA  BA  BA
+ *     |BA  BA  BA  BA  BA  BA  BA
  *   H |A  BA  BA  BA  BA  BA  BA  B
  *   M |  BA  BA  BA  BA  BA  BA  BA
- *   M | BA  BA  BA  BA  BA  BA  BA 
- *     |BA  BA  BA  BA  BA  BA  BA  
+ *   M | BA  BA  BA  BA  BA  BA  BA
+ *     |BA  BA  BA  BA  BA  BA  BA
  *     |A  BA  BA  BA  BA  BA  BA  B
  *      ----------------------------
  *                Sequence
@@ -251,14 +251,14 @@
  * After having done this, we do another sweep, where we calculate the
  * remaining cells:
  *
- *     |BA  BA  BA  BA  BA  BA  BA  
+ *     |BA  BA  BA  BA  BA  BA  BA
  *     |A  BA  BA  BA  BA  BA  BA  B
  *     |  BA  BA  BA  BA  BA  BA  BA
- *   H | BA  BA  BA  BA  BA  BA  BA 
- *   M |BA  BA  BA  BA  BA  BA  BA  
+ *   H | BA  BA  BA  BA  BA  BA  BA
+ *   M |BA  BA  BA  BA  BA  BA  BA
  *   M |A  BA  BA  BA  BA  BA  BA  B
  *     |  BA  BA  BA  BA  BA  BA  BA
- *     | BA  BA  BA  BA  BA  BA  BA 
+ *     | BA  BA  BA  BA  BA  BA  BA
  *      ----------------------------
  *                Sequence
  *
@@ -407,8 +407,8 @@
 
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -831,10 +831,10 @@ calc_band_18(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, int q, __m128i be
 uint8_t
 get_xE(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om)
 {
-  __m128i xEv;		           /* E state: keeps max for Mk->E as we go                     */
+  __m128i xEv;                     /* E state: keeps max for Mk->E as we go                     */
   __m128i beginv;                  /* begin scores                                              */
 
-  int q;			   /* counter over vectors 0..nq-1                              */
+  int q;                           /* counter over vectors 0..nq-1                              */
   int Q        = p7O_NQB(om->M);   /* segment length: # of vectors                              */
 
   int bands;                       /* the number of bands (rounds) to use                       */
@@ -896,8 +896,8 @@ p7_SSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, float *ret_sc)
     {
       /* We have an overflow. */
       *ret_sc = eslINFINITY;
-	
-      if (om->base_b - om->tjb_b - om->tbm_b < 128) 
+
+      if (om->base_b - om->tjb_b - om->tbm_b < 128)
         {
           /* The original MSV filter may not overflow, so we are not sure our result is correct */
           return eslENORESULT;

@@ -6,7 +6,7 @@
  * allowing fast multiply/add operations rather than slow Logsum()
  * calculations. Sparse rescaling is used to achieve full dynamic
  * range of scores.
- * 
+ *
  * The Forward and Backward implementations may be used either in a
  * full O(ML) mode that keeps an entire DP matrix, or in an O(M+L)
  * linear memory "parsing" mode that only keeps one row of memory for
@@ -18,7 +18,7 @@
  * nonhomology states (NCJ) versus not -- thus, identifying where
  * high-probability "regions" are, the first step of identifying the
  * domain structure of a target sequence.
- * 
+ *
  * Contents:
  *   1. Forward/Backward wrapper API
  *   2. Forward and Backward engine implementations
@@ -28,7 +28,7 @@
  *   5. Unit tests.
  *   6. Test driver.
  *   7. Example.
- * 
+ *
  * SRE, Thu Jul 31 08:43:20 2008 [Janelia]
  */
 #include "p7_config.h"
@@ -36,8 +36,8 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"
@@ -62,7 +62,7 @@ static int backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPRO
  *            preallocated DP matrix <ox>. Upon successful return, <ox>
  *            contains the filled Forward matrix, and <*opt_sc>
  *            optionally contains the raw Forward score in nats.
- *            
+ *
  *            This calculation requires $O(ML)$ memory and time.
  *            The caller must provide a suitably allocated full <ox>
  *            by calling <ox = p7_omx_Create(M, L, L)> or
@@ -75,12 +75,12 @@ static int backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPRO
  *            glocal or global mode.
  *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            ox      - RETURN: Forward DP matrix
- *            opt_sc  - RETURN: Forward score (in nats)          
+ *            opt_sc  - RETURN: Forward score (in nats)
  *
- * Returns:   <eslOK> on success. 
+ * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEINVAL> if <ox> allocation is too small, or if the profile
  *            isn't in local alignment mode.
@@ -91,7 +91,7 @@ static int backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPRO
 int
 p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *opt_sc)
 {
-#if eslDEBUGLEVEL > 0		
+#if eslDEBUGLEVEL > 0
   if (om->M >  ox->allocQ4*4)    ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
   if (L     >= ox->validR)       ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few MDI rows)");
   if (L     >= ox->allocXR)      ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
@@ -111,16 +111,16 @@ p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
  *            (BENCJ) states. These are sufficient to do posterior
  *            decoding to identify high-probability regions where
  *            domains are.
- * 
+ *
  *            The caller must provide a suitably allocated "parsing"
  *            <ox> by calling <ox = p7_omx_Create(M, 0, L)> or
  *            <p7_omx_GrowTo(ox, M, 0, L)>.
- *            
+ *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            ox      - RETURN: Forward DP matrix
- *            ret_sc  - RETURN: Forward score (in nats)          
+ *            ret_sc  - RETURN: Forward score (in nats)
  *
  * Returns:   <eslOK> on success.
  *
@@ -133,7 +133,7 @@ p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
 int
 p7_ForwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *opt_sc)
 {
-#if eslDEBUGLEVEL > 0		
+#if eslDEBUGLEVEL > 0
   if (om->M >  ox->allocQ4*4)    ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
   if (ox->validR < 1)            ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few MDI rows)");
   if (L     >= ox->allocXR)      ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
@@ -156,16 +156,16 @@ p7_ForwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
  *            the same sparse scaling factors that Forward used. The
  *            <bck> matrix is filled in, and the Backward score (in
  *            nats) is optionally returned in <opt_sc>.
- *            
+ *
  *            This calculation requires $O(ML)$ memory and time. The
  *            caller must provide a suitably allocated full <bck> by
  *            calling <bck = p7_omx_Create(M, L, L)> or
  *            <p7_omx_GrowTo(bck, M, L, L)>.
- *            
+ *
  *            Because only the sparse scaling factors are needed from
  *            the <fwd> matrix, the caller may have this matrix
  *            calculated either in full or parsing mode.
- *            
+ *
  *            The model <om> must be configured in local alignment
  *            mode. The sparse rescaling method used to keep
  *            probability values within single-precision floating
@@ -173,14 +173,14 @@ p7_ForwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
  *            glocal or global mode.
  *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            fwd     - filled Forward DP matrix, for scale factors
  *            do_full - TRUE=full matrix; FALSE=linear memory parse mode
  *            bck     - RETURN: filled Backward matrix
- *            opt_sc  - optRETURN: Backward score (in nats)          
+ *            opt_sc  - optRETURN: Backward score (in nats)
  *
- * Returns:   <eslOK> on success. 
+ * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEINVAL> if <ox> allocation is too small, or if the profile
  *            isn't in local alignment mode.
@@ -188,10 +188,10 @@ p7_ForwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
  *            a probability-space odds ratio.
  *            In either case, <*opt_sc> is undefined.
  */
-int 
+int
 p7_Backward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc)
 {
-#if eslDEBUGLEVEL > 0		
+#if eslDEBUGLEVEL > 0
   if (om->M >  bck->allocQ4*4)    ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
   if (L     >= bck->validR)       ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few MDI rows)");
   if (L     >= bck->allocXR)      ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
@@ -214,19 +214,19 @@ p7_Backward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd,
  *            (BENCJ) states. These are sufficient to do posterior
  *            decoding to identify high-probability regions where
  *            domains are.
- *       
+ *
  *            The caller must provide a suitably allocated "parsing"
  *            <bck> by calling <bck = p7_omx_Create(M, 0, L)> or
  *            <p7_omx_GrowTo(bck, M, 0, L)>.
  *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            fwd     - filled Forward DP matrix, for scale factors
  *            bck     - RETURN: filled Backward matrix
- *            opt_sc  - optRETURN: Backward score (in nats)          
+ *            opt_sc  - optRETURN: Backward score (in nats)
  *
- * Returns:   <eslOK> on success. 
+ * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEINVAL> if <ox> allocation is too small, or if the profile
  *            isn't in local alignment mode.
@@ -234,10 +234,10 @@ p7_Backward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd,
  *            a probability-space odds ratio.
  *            In either case, <*opt_sc> is undefined.
  */
-int 
+int
 p7_BackwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc)
 {
-#if eslDEBUGLEVEL > 0		
+#if eslDEBUGLEVEL > 0
   if (om->M >  bck->allocQ4*4)    ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
   if (bck->validR < 1)            ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few MDI rows)");
   if (L     >= bck->allocXR)      ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
@@ -308,7 +308,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
   mpv   = esl_sse_rightshiftz_float(MMO(dpp,Q-1));
   dpv   = esl_sse_rightshiftz_float(DMO(dpp,Q-1));
   ipv   = esl_sse_rightshiftz_float(IMO(dpp,Q-1));
-  
+
   for (q = 0; q < Q; q++)
     {
       /* Calculate new MMO(i,q); don't store it yet, hold it in sv. */
@@ -318,7 +318,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
       sv   = _mm_add_ps(sv, _mm_mul_ps(dpv, *tp)); tp++;
       sv   = _mm_mul_ps(sv, *rp);                  rp++;
       xEv  = _mm_add_ps(xEv, sv);
-      
+
       /* Load {MDI}(i-1,q) into mpv, dpv, ipv;
        * {MDI}MX(q) is then the current, not the prev row
        */
@@ -338,23 +338,23 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
       /* Calculate and store I(i,q); assumes odds ratio for emission is 1.0 */
       sv         =                _mm_mul_ps(mpv, *tp);  tp++;
       IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(ipv, *tp)); tp++;
-    }         
+    }
 
-  /* Now the DD paths. We would rather not serialize them but 
+  /* Now the DD paths. We would rather not serialize them but
    * in an accurate Forward calculation, we have few options.
    */
-  /* dcv has carried through from end of q loop above; store it 
+  /* dcv has carried through from end of q loop above; store it
    * in first pass, we add M->D and D->D path into DMX
    */
-  /* We're almost certainly obligated to do at least one complete 
-   * DD path to be sure: 
+  /* We're almost certainly obligated to do at least one complete
+   * DD path to be sure:
    */
   dcv        = esl_sse_rightshiftz_float(dcv);
   DMO(dpc,0) = zerov;
   tp         = om->tfv + 7*Q;       /* set tp to start of the DD's */
-  for (q = 0; q < Q; q++) 
+  for (q = 0; q < Q; q++)
     {
-      DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));     
+      DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
       dcv        = _mm_mul_ps(DMO(dpc,q), *tp); tp++; /* extend DMO(q), so we include M->D and D->D paths */
     }
 
@@ -372,13 +372,13 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
         {
           dcv = esl_sse_rightshiftz_float(dcv);
           tp  = om->tfv + 7*Q;      /* set tp to start of the DD's */
-          for (q = 0; q < Q; q++) 
+          for (q = 0; q < Q; q++)
             { /* note, extend dcv, not DMO(q); only adding DD paths now */
-              DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));     
-              dcv        = _mm_mul_ps(dcv, *tp);   tp++; 
-            }           
+              DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
+              dcv        = _mm_mul_ps(dcv, *tp);   tp++;
+            }
         }
-    } 
+    }
   else
     {                       /* Slightly parallelized version, but which incurs some overhead */
       for (j = 1; j < 4; j++)
@@ -388,13 +388,13 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
           dcv = esl_sse_rightshiftz_float(dcv);
           tp  = om->tfv + 7*Q;      /* set tp to start of the DD's */
           cv  = zerov;
-          for (q = 0; q < Q; q++) 
+          for (q = 0; q < Q; q++)
             { /* using cmpgt below tests if DD changed any DMO(q) *without* conditional branch */
-              sv         = _mm_add_ps(dcv, DMO(dpc,q));     
-              cv         = _mm_or_ps(cv, _mm_cmpgt_ps(sv, DMO(dpc,q))); 
+              sv         = _mm_add_ps(dcv, DMO(dpc,q));
+              cv         = _mm_or_ps(cv, _mm_cmpgt_ps(sv, DMO(dpc,q)));
               DMO(dpc,q) = sv;                                          /* store new DMO(q) */
               dcv        = _mm_mul_ps(dcv, *tp);   tp++;            /* note, extend dcv, not DMO(q) */
-            }           
+            }
           if (! _mm_movemask_ps(cv)) break; /* DD's didn't change any DMO(q)? Then done, break out. */
         }
     }
@@ -433,7 +433,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
         }
       xmx[i*p7X_NXCELLS+p7X_SCALE] = xE;
       *totscale += log(xE);
-      xE = 1.0;             
+      xE = 1.0;
     }
   else xmx[i*p7X_NXCELLS+p7X_SCALE] = 1.0;
 
@@ -524,13 +524,13 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xN     = 0.0;
       xC     = om->xf[p7O_C][p7O_MOVE];      /* C<-T */
       xE     = xC * om->xf[p7O_E][p7O_MOVE]; /* E<-C, no tail */
-      xEv    = _mm_set1_ps(xE); 
-      dcv    = zerov;		/* solely to silence a compiler warning */
+      xEv    = _mm_set1_ps(xE);
+      dcv    = zerov;           /* solely to silence a compiler warning */
       for (q = 0; q < Q; q++) MMO(dpc,q) = DMO(dpc,q) = xEv;
       for (q = 0; q < Q; q++) IMO(dpc,q) = zerov;
 
       /* init row L's DD paths, 1) first segment includes xE, from DMO(q) */
-      tp  = om->tfv + 8*Q - 1;	                        /* <*tp> now the [4 8 12 x] TDD quad         */
+      tp  = om->tfv + 8*Q - 1;                          /* <*tp> now the [4 8 12 x] TDD quad         */
       dpv = _mm_move_ss(DMO(dpc,Q-1), zerov);               /* start leftshift: [1 5 9 13] -> [x 5 9 13] */
       dpv = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1)); /* finish leftshift:[x 5 9 13] -> [5 9 13 x] */
       for (q = Q-1; q >= 0; q--)
@@ -542,17 +542,17 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       /* 2) three more passes, only extending DD component (dcv only; no xE contrib from DMO(q)) */
       for (j = 1; j < 4; j++)
         {
-          tp  = om->tfv + 8*Q - 1;	                            /* <*tp> now the [4 8 12 x] TDD quad         */
+          tp  = om->tfv + 8*Q - 1;                                  /* <*tp> now the [4 8 12 x] TDD quad         */
           dcv = _mm_move_ss(dcv, zerov);                        /* start leftshift: [1 5 9 13] -> [x 5 9 13] */
           dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1)); /* finish leftshift:[x 5 9 13] -> [5 9 13 x] */
           for (q = Q-1; q >= 0; q--)
-    	{
-    	  dcv        = _mm_mul_ps(dcv, *tp); tp--;
-    	  DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
-    	}
+        {
+          dcv        = _mm_mul_ps(dcv, *tp); tp--;
+          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
+        }
         }
       /* now MD init */
-      tp  = om->tfv + 7*Q - 3;	                        /* <*tp> now the [4 8 12 x] Mk->Dk+1 quad    */
+      tp  = om->tfv + 7*Q - 3;                          /* <*tp> now the [4 8 12 x] Mk->Dk+1 quad    */
       dcv = _mm_move_ss(DMO(dpc,0), zerov);                 /* start leftshift: [1 5 9 13] -> [x 5 9 13] */
       dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1)); /* finish leftshift:[x 5 9 13] -> [5 9 13 x] */
       for (q = Q-1; q >= 0; q--)
@@ -574,9 +574,9 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
           xB  = xB / sc;
           xEv = _mm_set1_ps(1.0 / sc);
           for (q = 0; q < Q; q++) {
-    	MMO(dpc,q) = _mm_mul_ps(MMO(dpc,q), xEv);
-    	DMO(dpc,q) = _mm_mul_ps(DMO(dpc,q), xEv);
-    	IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xEv);
+        MMO(dpc,q) = _mm_mul_ps(MMO(dpc,q), xEv);
+        DMO(dpc,q) = _mm_mul_ps(DMO(dpc,q), xEv);
+        IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xEv);
           }
         }
       xmx[L*p7X_NXCELLS+p7X_SCALE] = sc;
@@ -617,8 +617,8 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0, 3, 2, 1)));
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1, 0, 3, 2)));
       _mm_store_ss(&xB, xBv);
- 
-      xN = (xB * om->xf[p7O_N][p7O_MOVE]) + (xN * om->xf[p7O_N][p7O_LOOP]);  
+
+      xN = (xB * om->xf[p7O_N][p7O_MOVE]) + (xN * om->xf[p7O_N][p7O_LOOP]);
 
       xmx[p7X_B]     = xB;
       xmx[p7X_C]     = 0.0;
@@ -652,7 +652,7 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     xC = xmx[(i+1)*p7X_NXCELLS+p7X_C];
 
     rp  = om->rfv[dsq[i+1]] + Q-1; /* <*rp> is now the [4 8 12 x] match emission quad */
-    tp  = om->tfv + 7*Q - 1;	     /* <*tp> is now the [4 8 12 x] TII transition quad  */
+    tp  = om->tfv + 7*Q - 1;         /* <*tp> is now the [4 8 12 x] TII transition quad  */
 
     /* leftshift the first transition quads */
     tmmv = _mm_move_ss(om->tfv[1], zerov); tmmv = _mm_shuffle_ps(tmmv, tmmv, _MM_SHUFFLE(0,3,2,1));
@@ -665,21 +665,21 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
 
     xBv = zerov;
     for (q = Q-1; q >= 0; q--)     /* backwards stride */
-  	{
-  	  ipv = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
-  	  IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, timv));   tp--;
-  	  DMO(dpc,q) =                                  _mm_mul_ps(mpv, tdmv); 
-  	  mcv        = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, tmmv));   tp-= 2;
-	  
-  	  mpv        = _mm_mul_ps(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
-  	  MMO(dpc,q) = mcv;
+        {
+          ipv = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
+          IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, timv));   tp--;
+          DMO(dpc,q) =                                  _mm_mul_ps(mpv, tdmv);
+          mcv        = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, tmmv));   tp-= 2;
 
-  	  tdmv = *tp;   tp--;
-  	  timv = *tp;   tp--;
-  	  tmmv = *tp;   tp--;
+          mpv        = _mm_mul_ps(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
+          MMO(dpc,q) = mcv;
 
-  	  xBv = _mm_add_ps(xBv, _mm_mul_ps(mpv, *tp)); tp--;
-  	}
+          tdmv = *tp;   tp--;
+          timv = *tp;   tp--;
+          tmmv = *tp;   tp--;
+
+          xBv = _mm_add_ps(xBv, _mm_mul_ps(mpv, *tp)); tp--;
+        }
 
     /* phase 2: now that we have accumulated the B->Mk transitions in xBv, we can do the specials */
     /* this incantation is a horiz sum of xBv elements: (_mm_hadd_ps() would require SSE3) */
@@ -691,45 +691,45 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     xJ = (xB * om->xf[p7O_J][p7O_MOVE]) + (xJ * om->xf[p7O_J][p7O_LOOP]); /* must come after xB */
     xN = (xB * om->xf[p7O_N][p7O_MOVE]) + (xN * om->xf[p7O_N][p7O_LOOP]); /* must come after xB */
     xE = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]); /* must come after xJ, xC */
-    xEv = _mm_set1_ps(xE);	/* splat */
+    xEv = _mm_set1_ps(xE);      /* splat */
 
 
     /* phase 3: {MD}->E paths and one step of the D->D paths */
-    tp  = om->tfv + 8*Q - 1;	/* <*tp> now the [4 8 12 x] TDD quad */
+    tp  = om->tfv + 8*Q - 1;    /* <*tp> now the [4 8 12 x] TDD quad */
     dpv = _mm_add_ps(DMO(dpc,0), xEv);
     dpv = _mm_move_ss(dpv, zerov);
     dpv = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1));
     for (q = Q-1; q >= 0; q--)
-  	{
-  	  dcv        = _mm_mul_ps(dpv, *tp); tp--;
-  	  DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_add_ps(dcv, xEv));
-  	  dpv        = DMO(dpc,q);
-  	  MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), xEv);
-  	}
-  
+        {
+          dcv        = _mm_mul_ps(dpv, *tp); tp--;
+          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_add_ps(dcv, xEv));
+          dpv        = DMO(dpc,q);
+          MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), xEv);
+        }
+
     /* phase 4: finish extending the DD paths */
     /* fully serialized for now */
-    for (j = 1; j < 4; j++)	/* three passes: we've already done 1 segment, we need 4 total */
-  	{
-  	  dcv = _mm_move_ss(dcv, zerov);
-  	  dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));
-  	  tp  = om->tfv + 8*Q - 1;	/* <*tp> now the [4 8 12 x] TDD quad */
-  	  for (q = Q-1; q >= 0; q--)
-  	    {
-  	      dcv        = _mm_mul_ps(dcv, *tp); tp--;
-  	      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
-  	    }
-  	}
+    for (j = 1; j < 4; j++)     /* three passes: we've already done 1 segment, we need 4 total */
+        {
+          dcv = _mm_move_ss(dcv, zerov);
+          dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));
+          tp  = om->tfv + 8*Q - 1;      /* <*tp> now the [4 8 12 x] TDD quad */
+          for (q = Q-1; q >= 0; q--)
+            {
+              dcv        = _mm_mul_ps(dcv, *tp); tp--;
+              DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
+            }
+        }
 
     /* phase 5: add M->D paths */
     dcv = _mm_move_ss(DMO(dpc,0), zerov);
     dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));
-    tp  = om->tfv + 7*Q - 3;	/* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
+    tp  = om->tfv + 7*Q - 3;    /* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
     for (q = Q-1; q >= 0; q--)
-  	{
-  	  MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(dcv, *tp)); tp -= 7;
-  	  dcv        = DMO(dpc,q);
-  	}
+        {
+          MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(dcv, *tp)); tp -= 7;
+          dcv        = DMO(dpc,q);
+        }
 
     /* Sparse rescaling  */
 
@@ -750,20 +750,20 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xmx[i*p7X_NXCELLS+p7X_SCALE] = (xB > 1.0e4) ? xB : 1.0;
 
     if (xmx[i*p7X_NXCELLS+p7X_SCALE] > 1.0)
-  	{
-  	  xE /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xN /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xJ /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xB /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xC /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xBv = _mm_set1_ps(1.0 / xmx[i*p7X_NXCELLS+p7X_SCALE]);
-  	  for (q = 0; q < Q; q++) {
-  	    MMO(dpc,q) = _mm_mul_ps(MMO(dpc,q), xBv);
-  	    DMO(dpc,q) = _mm_mul_ps(DMO(dpc,q), xBv);
-  	    IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xBv);
-  	  }
-  	  if (totscale != NULL) *totscale += log(xmx[i*p7X_NXCELLS+p7X_SCALE]);
-  	}
+        {
+          xE /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xN /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xJ /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xB /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xC /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xBv = _mm_set1_ps(1.0 / xmx[i*p7X_NXCELLS+p7X_SCALE]);
+          for (q = 0; q < Q; q++) {
+            MMO(dpc,q) = _mm_mul_ps(MMO(dpc,q), xBv);
+            DMO(dpc,q) = _mm_mul_ps(DMO(dpc,q), xBv);
+            IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xBv);
+          }
+          if (totscale != NULL) *totscale += log(xmx[i*p7X_NXCELLS+p7X_SCALE]);
+        }
 
     /* Stores are separate only for pedagogical reasons: easy to
      * turn this into a more memory efficient version just by
@@ -779,7 +779,7 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
 }
 
 
-static int 
+static int
 backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc)
 {
   float xN = 0.0f;
@@ -787,7 +787,7 @@ backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, c
 
   bck->M = om->M;
   bck->L = L;
-  bck->has_own_scales = FALSE;	/* backwards scale factors are *usually* given by <fwd> */
+  bck->has_own_scales = FALSE;  /* backwards scale factors are *usually* given by <fwd> */
 
   /* rows L down to 0; row 0 returns the N value */
   for (i = L; i >= 0; i--)
@@ -840,7 +840,7 @@ backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, c
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                       docgroup*/
   { "-h",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "show brief help on version and usage",             0 },
-  { "-c",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-x", "compare scores to generic implementation (debug)", 0 }, 
+  { "-c",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-x", "compare scores to generic implementation (debug)", 0 },
   { "-s",        eslARG_INT,     "42", NULL, NULL,  NULL,  NULL, NULL, "set random number seed to <n>",                    0 },
   { "-x",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, "-c", "equate scores to trusted implementation (debug)",  0 },
   { "-L",        eslARG_INT,    "400", NULL, "n>0", NULL,  NULL, NULL, "length of random target seqs",                     0 },
@@ -853,7 +853,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for Forward, Backward implementations";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -913,19 +913,19 @@ main(int argc, char **argv)
     {
       esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
       if (esl_opt_GetBoolean(go, "-P")) {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
       } else {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
       }
 
       if (esl_opt_GetBoolean(go, "-c") || esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GForward (dsq, L, gm, gx, &fsc2); 
-	  p7_GBackward(dsq, L, gm, gx, &bsc2); 
-	  printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);  
-	}
+        {
+          p7_GForward (dsq, L, gm, gx, &fsc2);
+          p7_GBackward(dsq, L, gm, gx, &bsc2);
+          printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -965,7 +965,7 @@ main(int argc, char **argv)
 #include "esl_vectorops.h"
 #include <string.h>
 
-/* 
+/*
  * compare to GForward() scores.
  */
 static void
@@ -1006,7 +1006,7 @@ utest_fwdback(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
       if (fabs(fsc2-bsc2) > 0.0001)    esl_fatal(msg);
       if (fabs(fsc1-fsc2) > 0.0001)    esl_fatal(msg);
 
-      /* GForward scores should approximate Forward scores, 
+      /* GForward scores should approximate Forward scores,
        * with tolerance that depends on how logsum.c was compiled
        */
       if (fabs(fsc1-generic_sc) > tolerance) esl_fatal(msg);
@@ -1195,7 +1195,7 @@ utest_backward_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L
  * 6. Test driver
  *****************************************************************/
 #ifdef p7FWDBACK_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o fwdback_utest -I.. -L.. -I../../easel -L../../easel -Dp7FWDBACK_TESTDRIVE fwdback.c -lhmmer -leasel -lm
    ./fwdback_utest
  */
@@ -1250,9 +1250,9 @@ main(int argc, char **argv)
   if ((abc = esl_alphabet_Create(eslAMINO)) == NULL)  esl_fatal("failed to create alphabet");
   if ((bg = p7_bg_Create(abc))              == NULL)  esl_fatal("failed to create null model");
 
-  utest_fwdback(r, abc, bg, M, L, N);   
-  utest_fwdback(r, abc, bg, 1, L, 10);  
-  utest_fwdback(r, abc, bg, M, 1, 10);  
+  utest_fwdback(r, abc, bg, M, L, N);
+  utest_fwdback(r, abc, bg, 1, L, 10);
+  utest_fwdback(r, abc, bg, M, 1, 10);
   utest_backward_chk(r, abc, bg, M, L, N,  TRUE);
   utest_backward_chk(r, abc, bg, 1, L, 10, FALSE);
   utest_backward_chk(r, abc, bg, M, 1, 10, FALSE);
@@ -1274,12 +1274,12 @@ main(int argc, char **argv)
  *****************************************************************/
 #ifdef p7FWDBACK_EXAMPLE
 /* Useful for debugging on small HMMs and sequences.
- * 
+ *
  * Compares to GForward().
- * 
+ *
    gcc -g -Wall -msse2 -std=gnu99 -o fwdback_example -I.. -L.. -I../../easel -L../../easel -Dp7FWDBACK_EXAMPLE fwdback.c -lhmmer -leasel -lm
    ./fwdback_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -1292,7 +1292,7 @@ main(int argc, char **argv)
 #include "bath.h"
 #include "impl_sse.h"
 
-#define STYLES     "--fs,--sw,--ls,--s"	               /* Exclusive choice for alignment mode     */
+#define STYLES     "--fs,--sw,--ls,--s"                /* Exclusive choice for alignment mode     */
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range  toggles reqs incomp  help                                       docgroup*/
@@ -1308,7 +1308,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of Forward/Backward (SSE versions)";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -1345,9 +1345,9 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
 
   /* create default null model, then create and optimize profile */
-  bg = p7_bg_Create(abc);               
+  bg = p7_bg_Create(abc);
   p7_bg_SetLength(bg, sq->n);
-  gm = p7_profile_Create(hmm->M, abc); 
+  gm = p7_profile_Create(hmm->M, abc);
 
   /* Now reconfig the models however we were asked to */
   if      (esl_opt_GetBoolean(go, "--fs"))  p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL);
@@ -1370,19 +1370,19 @@ main(int argc, char **argv)
   /* bck = p7_omx_Create(gm->M, sq->n, sq->n); */
 
   /* p7_omx_SetDumpMode(stdout, fwd, TRUE); */     /* makes the fast DP algorithms dump their matrices */
-  /* p7_omx_SetDumpMode(stdout, bck, TRUE); */  
+  /* p7_omx_SetDumpMode(stdout, bck, TRUE); */
 
   while ((status = esl_sqio_Read(sqfp, sq)) == eslOK)
     {
       p7_oprofile_ReconfigLength(om, sq->n);
       p7_ReconfigLength(gm,          sq->n);
       p7_bg_SetLength(bg,            sq->n);
-      p7_omx_GrowTo(fwd, om->M, 0,   sq->n); 
-      p7_omx_GrowTo(bck, om->M, 0,   sq->n); 
+      p7_omx_GrowTo(fwd, om->M, 0,   sq->n);
+      p7_omx_GrowTo(bck, om->M, 0,   sq->n);
       p7_gmx_GrowTo(gx,  gm->M,      sq->n, sq->n);
 
       p7_bg_NullOne  (bg, sq->dsq, sq->n, &nullsc);
-    
+
       p7_ForwardParser (sq->dsq, sq->n, om,      fwd, &fraw);
       p7_BackwardParser(sq->dsq, sq->n, om, fwd, bck, &braw);
 
@@ -1401,26 +1401,26 @@ main(int argc, char **argv)
       gP = esl_exp_surv(gfsc,  gm->evparam[p7_FTAU],  gm->evparam[p7_FLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("fwd filter raw score: %.2f nats\n", fraw);
-	  printf("bck filter raw score: %.2f nats\n", braw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", fsc);
-	  printf("P-value:              %g\n",        P);
-	  printf("GForward raw score:   %.2f nats\n", gfraw);
-	  printf("GBackward raw score:  %.2f nats\n", gbraw);
-	  printf("GForward seq score:   %.2f bits\n", gfsc);
-	  printf("GForward P-value:     %g\n",        gP);
-	}
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("fwd filter raw score: %.2f nats\n", fraw);
+          printf("bck filter raw score: %.2f nats\n", braw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", fsc);
+          printf("P-value:              %g\n",        P);
+          printf("GForward raw score:   %.2f nats\n", gfraw);
+          printf("GBackward raw score:  %.2f nats\n", gbraw);
+          printf("GForward seq score:   %.2f bits\n", gfsc);
+          printf("GForward P-value:     %g\n",        gP);
+        }
 
       esl_sq_Reuse(sq);
     }

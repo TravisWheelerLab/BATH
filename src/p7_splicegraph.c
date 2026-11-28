@@ -20,7 +20,7 @@
 #include "p7_splice.h"
 
 
-static int path_finder (SPLICE_GRAPH *graph, int upstream_node, int downstream_node, int *visited); 
+static int path_finder (SPLICE_GRAPH *graph, int upstream_node, int downstream_node, int *visited);
 
 
 /*****************************************************************
@@ -30,10 +30,10 @@ static int path_finder (SPLICE_GRAPH *graph, int upstream_node, int downstream_n
 /* Function:  p7_splicegraph_Create()
  * Synopsis:  Allocates a splice graph with no nodes or edges.
  *
- * Purpose:   Allocates a new <SPLICE_GRAPH>. Does NOT allocate 
+ * Purpose:   Allocates a new <SPLICE_GRAPH>. Does NOT allocate
  *            any memory for nodes or edges.
  *
- * Returns:   a pointer to the new <SPLICE_GRAPH> structure 
+ * Returns:   a pointer to the new <SPLICE_GRAPH> structure
  *            on success.
  *
  * Throws:    <NULL> on allocation error.
@@ -53,7 +53,7 @@ p7_splicegraph_Create()
   graph->nalloc         = 0;
   graph->num_nodes      = 0;
   graph->anchor_N         = 0;
-  graph->th->N          = 0; 
+  graph->th->N          = 0;
 
   graph->orig_hit_idx   = NULL;
   graph->node_in_graph  = NULL;
@@ -78,15 +78,15 @@ ERROR:
 }
 
 /* Function:  p7_splicegraph_CreateNodes()
- * Synopsis:  Allocates memory for <num_nodes> nodes in a 
+ * Synopsis:  Allocates memory for <num_nodes> nodes in a
  *            splice graph.
  *
  * Purpose:   Allocates memory for <num_nodes> nodes and
- *            all accompanying data. If <SPLICE_GRAPH> has 
- *            not previously been allocated, calls 
+ *            all accompanying data. If <SPLICE_GRAPH> has
+ *            not previously been allocated, calls
  *            p7_splicegraph_Create().
- *  
- * Returns:  <eslOK> on success. 
+ *
+ * Returns:  <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation failure.
  */
@@ -110,7 +110,7 @@ p7_splicegraph_CreateNodes(SPLICE_GRAPH *graph, int num_nodes)
   ESL_ALLOC(graph->ali_scores,    sizeof(float) * graph->nalloc);
   ESL_ALLOC(graph->path_scores,   sizeof(float) * graph->nalloc);
 
-  ESL_ALLOC(graph->th->hit,   sizeof(P7_HIT*)      * graph->nalloc);  
+  ESL_ALLOC(graph->th->hit,   sizeof(P7_HIT*)      * graph->nalloc);
   ESL_ALLOC(graph->edges,     sizeof(SPLICE_EDGE*) * graph->nalloc);
   ESL_ALLOC(graph->edge_mem,  sizeof(int)          * graph->nalloc);
   ESL_ALLOC(graph->num_edges, sizeof(int)          * graph->nalloc);
@@ -127,7 +127,7 @@ p7_splicegraph_CreateNodes(SPLICE_GRAPH *graph, int num_nodes)
     graph->in_node_mem[i] = 0;
     graph->num_in_nodes[i]= 0;
   }
-  
+
   return eslOK;
 
   ERROR:
@@ -139,13 +139,13 @@ p7_splicegraph_CreateNodes(SPLICE_GRAPH *graph, int num_nodes)
 /* Function:  p7_splicegraph_Grow()
  * Synopsis:  Reallocates a larger splice graph, if needed.
  *
- * Purpose:   If <SPLICE_GRAPH> cannot hold another node, 
+ * Purpose:   If <SPLICE_GRAPH> cannot hold another node,
  *            doubles the internal allocation.
  *
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation failure.
- *   
+ *
  */
 int
 p7_splicegraph_Grow(SPLICE_GRAPH *graph)
@@ -166,7 +166,7 @@ p7_splicegraph_Grow(SPLICE_GRAPH *graph)
     ESL_REALLOC(graph->best_out_edge, sizeof(int)   * graph->nalloc);
 
     ESL_REALLOC(graph->ali_scores,    sizeof(float) * graph->nalloc);
-    ESL_REALLOC(graph->path_scores,   sizeof(float) * graph->nalloc); 
+    ESL_REALLOC(graph->path_scores,   sizeof(float) * graph->nalloc);
 
     ESL_REALLOC(graph->th->hit,  sizeof(P7_HIT*)      * graph->nalloc);
     ESL_REALLOC(graph->edges,    sizeof(SPLICE_EDGE*) * graph->nalloc);
@@ -188,7 +188,7 @@ p7_splicegraph_Grow(SPLICE_GRAPH *graph)
     }
 
   }
-     
+
   return eslOK;
 
   ERROR:
@@ -202,7 +202,7 @@ p7_splicegraph_Grow(SPLICE_GRAPH *graph)
  *
  * Purpose:  Frees a <SPLICE_GRAPH>
  */
-void 
+void
 p7_splicegraph_Destroy(SPLICE_GRAPH *graph)
 {
 
@@ -212,7 +212,7 @@ p7_splicegraph_Destroy(SPLICE_GRAPH *graph)
 
   if(graph->orig_hit_idx  != NULL) free(graph->orig_hit_idx);
   if(graph->node_in_graph != NULL) free(graph->node_in_graph);
- 
+
   if(graph->path_scores   != NULL) free(graph->path_scores);
   if(graph->ali_scores    != NULL) free(graph->ali_scores);
 
@@ -222,7 +222,7 @@ p7_splicegraph_Destroy(SPLICE_GRAPH *graph)
     if(graph->tmp_node[i]) {
       p7_trace_fs_Destroy(graph->th->hit[i]->dcl->tr);
       p7_hit_Destroy(graph->th->hit[i]);
-    }   
+    }
   }
 
   if(graph->tmp_node != NULL) free(graph->tmp_node);
@@ -257,11 +257,11 @@ p7_splicegraph_Destroy(SPLICE_GRAPH *graph)
 /* Function:  p7_splicegraph_AddNode()
  * Synopsis:  create new node and append to splice graph
  *
- * Purpose:   Ask the splice graph object <graph> to do any 
- *            necessary internal allocation to add a new node. 
- *            Use hit dats to determine the upstream/downstream 
- *            position of the new node relative to all existing 
- *            nodes. 
+ * Purpose:   Ask the splice graph object <graph> to do any
+ *            necessary internal allocation to add a new node.
+ *            Use hit dats to determine the upstream/downstream
+ *            position of the new node relative to all existing
+ *            nodes.
  *
  * Returns:   <eslOK> on success.
  *
@@ -288,12 +288,12 @@ p7_splicegraph_AddNode(SPLICE_GRAPH *graph, P7_HIT *hit)
 
   graph->ali_scores[graph->num_nodes]  = hit->dcl->aliscore;
   graph->path_scores[graph->num_nodes] = -eslINFINITY;
- 
+
   graph->best_out_edge[graph->num_nodes] = -1;
 
   graph->num_nodes++;
 
-  return eslOK; 
+  return eslOK;
 
   ERROR:
     return status;
@@ -303,10 +303,10 @@ p7_splicegraph_AddNode(SPLICE_GRAPH *graph, P7_HIT *hit)
 /* Function:  p7_splicegraph_AddEdge()
  * Synopsis:  get the next edge from up_node
  *
- * Purpose:   Retrieve a pointer to the next available 
- *            SPLICE_EDGE from up_node and points it 
- *            to down_node. Allocate more room for 
- *            edges from up_node, if needed. 
+ * Purpose:   Retrieve a pointer to the next available
+ *            SPLICE_EDGE from up_node and points it
+ *            to down_node. Allocate more room for
+ *            edges from up_node, if needed.
  *
  * Returns:   <SPLICE_EDGE*> on success.
  *
@@ -317,23 +317,23 @@ p7_splicegraph_AddEdge(SPLICE_GRAPH *graph, int up_node, int down_node)
 
   SPLICE_EDGE *ret_edge;
   int status;
- 
+
   if(graph->edges[up_node] == NULL) {
     ESL_ALLOC(graph->edges[up_node], sizeof(SPLICE_EDGE) * EDGE_ALLOC);
     graph->edge_mem[up_node]  = EDGE_ALLOC;
-    graph->num_edges[up_node] = 0;   
+    graph->num_edges[up_node] = 0;
   }
 
   if(graph->num_edges[up_node] == graph->edge_mem[up_node]) {
     graph->edge_mem[up_node] *= 2;
     ESL_REALLOC(graph->edges[up_node], sizeof(SPLICE_EDGE) * graph->edge_mem[up_node]);
   }
-  
+
   ret_edge = &(graph->edges[up_node][graph->num_edges[up_node]]);
-  graph->num_edges[up_node]++; 
+  graph->num_edges[up_node]++;
 
   ret_edge->i_start = -1;
-  ret_edge->k_start = -1; 
+  ret_edge->k_start = -1;
 
   ret_edge->i_end = -1;
   ret_edge->k_end = -1;
@@ -375,21 +375,21 @@ p7_splicegraph_AddEdge(SPLICE_GRAPH *graph, int up_node, int down_node)
 
 /* Function:  p7_splicegraph_EdgeExists()
  *
- * Purpose:   Determine if <up_node> has a splice edge to 
+ * Purpose:   Determine if <up_node> has a splice edge to
  *            <down_node>
  *
  * Returns:   TRUE if <up_node> has an edge to  <down_node>,
- *            FALSE otherwise. 
- *            
+ *            FALSE otherwise.
+ *
  */
 int
-p7_splicegraph_EdgeExists(SPLICE_GRAPH* graph, int up_node, int down_node) 
+p7_splicegraph_EdgeExists(SPLICE_GRAPH* graph, int up_node, int down_node)
 {
 
   int i;
-  
+
   for(i = 0; i < graph->num_edges[up_node]; i++) {
-    if(graph->edges[up_node][i].downstream_node_id == down_node) {  
+    if(graph->edges[up_node][i].downstream_node_id == down_node) {
        if(graph->edges[up_node][i].edge_score != -eslINFINITY) return TRUE;
        else return FALSE;
     }
@@ -401,13 +401,13 @@ p7_splicegraph_EdgeExists(SPLICE_GRAPH* graph, int up_node, int down_node)
 
 /* Function:  p7_splicegraph_GetEdge()
  *
- * Purpose:   Fetch SPLICE_EDGE from <up_node> to <down_node> 
+ * Purpose:   Fetch SPLICE_EDGE from <up_node> to <down_node>
  *
  * Returns:   SPLICE_EDGE* if found, NULL otherwise.
  *
  */
 SPLICE_EDGE*
-p7_splicegraph_GetEdge(SPLICE_GRAPH* graph, int up_node, int down_node) 
+p7_splicegraph_GetEdge(SPLICE_GRAPH* graph, int up_node, int down_node)
 {
 
   int i;
@@ -417,9 +417,9 @@ p7_splicegraph_GetEdge(SPLICE_GRAPH* graph, int up_node, int down_node)
     if(graph->edges[up_node][i].downstream_node_id == down_node) {
       ret_edge = &(graph->edges[up_node][i]);
       return ret_edge;
-    } 
+    }
   }
-  
+
   return NULL;
 
 }
@@ -452,7 +452,7 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
 
   overlap_start = ESL_MAX(upstream_dom->ihmm, downstream_dom->ihmm);
   overlap_end   = ESL_MIN(upstream_dom->jhmm, downstream_dom->jhmm);
-  
+
   overlap_len   = overlap_end - overlap_start + 1;
 
   if(overlap_len < 1) {
@@ -473,7 +473,7 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
   /* Move to the end of the overlap in the scores_per_pos array */
   p = upstream_dom->per_pos_len-1;
   while(p >= 0 && kpp[p] != overlap_end) p--;
-  if(p == -1) ESL_XEXCEPTION(eslFAIL, "Edge Scoring Failed"); 
+  if(p == -1) ESL_XEXCEPTION(eslFAIL, "Edge Scoring Failed");
 
   /* Add all scores in the scores_per_pos for each k to the same index in the upstream_suffix_sum array */
   last_k = overlap_end;
@@ -482,12 +482,12 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
   p--;
   while(p >=0 && kpp[p] >= overlap_start) {
     if(kpp[p] != last_k) s--;
-    last_k = kpp[p]; 
+    last_k = kpp[p];
 
     upstream_suffix_sum[s] += spp[p];
     p--;
   }
-  
+
   /* Create running sum of suffix scores */
   for(s = overlap_len - 2; s >= 0; s--)
     upstream_suffix_sum[s] += upstream_suffix_sum[s+1];
@@ -499,7 +499,7 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
     while(kpp[p] > overlap_end) {
       upstream_lost += spp[p];
       p--;
-    } 
+    }
   }
 
   /* Fill the downstream array */
@@ -542,10 +542,10 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
   /* Find the minimum score loss to eliminate the overlap*/
   /*start with all positions belonging to the downstream hit - not allowed if upstream hit has no positions before the overlap. */
   if(upstream_dom->ihmm == overlap_start) min_lost_sc = eslINFINITY;
-  else                                    min_lost_sc = upstream_suffix_sum[0]; 
+  else                                    min_lost_sc = upstream_suffix_sum[0];
   for(s = 1; s < overlap_len; s++) {
     /* at each step add another overlap position to the upstream hit */
-    curr_lost_sc = upstream_suffix_sum[s] + downstream_prefix_sum[s-1]; 
+    curr_lost_sc = upstream_suffix_sum[s] + downstream_prefix_sum[s-1];
     min_lost_sc = ESL_MIN(min_lost_sc, curr_lost_sc);
   }
   /* end with all positions belonging to the upstream hit - not allowed if downstream hit has no positions after the overlap */
@@ -568,7 +568,7 @@ p7_splicegraph_AliScoreEdge(SPLICE_EDGE *edge, const P7_DOMAIN *upstream_dom, co
 
 /* Function:  p7_splicegraph_PathExists()
  *
- * Purpose:   Determine if <down_node> is reachable from 
+ * Purpose:   Determine if <down_node> is reachable from
  *            <up_node> by splice edges
  *
  * Returns:   TRUE if <down_node> is reachable from <up_node>,
@@ -592,7 +592,7 @@ p7_splicegraph_PathExists (SPLICE_GRAPH *graph, int up_node, int down_node)
 
   current = up_node;
   visited[current] = 1;
-  
+
   for (i = 0; i < graph->num_nodes; i++) {
     if(!visited[i]) {
       if(p7_splicegraph_EdgeExists(graph, current, i)) {
@@ -607,7 +607,7 @@ p7_splicegraph_PathExists (SPLICE_GRAPH *graph, int up_node, int down_node)
   if ( visited != NULL) free(visited);
 
   return FALSE;
-  
+
   ERROR:
     if ( visited != NULL) free(visited);
     return status;
@@ -615,9 +615,9 @@ p7_splicegraph_PathExists (SPLICE_GRAPH *graph, int up_node, int down_node)
 
 /* Function:  path_finder()
  *
- * Purpose:   helper function for p7_splicegraph_PathExists() 
+ * Purpose:   helper function for p7_splicegraph_PathExists()
  */
-int 
+int
 path_finder (SPLICE_GRAPH *graph, int upstream_node, int downstream_node, int *visited) {
 
   int   i;
@@ -635,7 +635,7 @@ path_finder (SPLICE_GRAPH *graph, int upstream_node, int downstream_node, int *v
       }
     }
   }
-  
+
   return FALSE;
 }
 
@@ -709,8 +709,8 @@ p7_splicegraph_NodeOverlap(SPLICE_GRAPH *graph, int node_id, SPLICE_PATH *path, 
 
 /* Function:  p7_splicegraph_DumpHits()
  *
- * Purpose: Dumps alignment coords and score of hits in 
- *         <graph> 
+ * Purpose: Dumps alignment coords and score of hits in
+ *         <graph>
  */
 void
 p7_splicegraph_DumpHits(FILE *fp, SPLICE_GRAPH *graph)
@@ -762,7 +762,7 @@ p7_splicegraph_DumpHits(FILE *fp, SPLICE_GRAPH *graph)
  * Purpose: Dumps splice coordinates of each edge.
  */
 void
-p7_splicegraph_DumpEdges(FILE *fp, SPLICE_GRAPH *graph) 
+p7_splicegraph_DumpEdges(FILE *fp, SPLICE_GRAPH *graph)
 {
 
 
@@ -777,7 +777,7 @@ p7_splicegraph_DumpEdges(FILE *fp, SPLICE_GRAPH *graph)
     if(!graph->node_in_graph[i]) continue;
     for(j = 0; j < graph->num_edges[i]; j++) {
       tmp_edge = &(graph->edges[i][j]);
-    
+
       nuc_end =   tmp_edge->upstream_nuc_end;
       nuc_start = tmp_edge->downstream_nuc_start;
       fprintf(fp, "    Edge from Upstream Node %d to Downstream Node %d\n", tmp_edge->upstream_node_id+1, tmp_edge->downstream_node_id+1);
@@ -785,11 +785,11 @@ p7_splicegraph_DumpEdges(FILE *fp, SPLICE_GRAPH *graph)
       fprintf(fp, "      Upsteam Node End Coords:     %5d  %10" PRId64 "\n", tmp_edge->upstream_amino_end, nuc_end);
       fprintf(fp, "      Downsteam Node Start Coords: %5d  %10" PRId64 "\n", tmp_edge->downstream_amino_start, nuc_start);
       fprintf(fp, "\n");
-   
+
     }
   }
   fprintf(fp, "\n");
- 
+
 
   return;
 
@@ -799,12 +799,12 @@ p7_splicegraph_DumpEdges(FILE *fp, SPLICE_GRAPH *graph)
 
 /* Function:  p7_splicegraph_DumpGraph()
  *
- * Purpose: Dumps matrix of graph scores. If no edge exists 
- *          prints "-inf". Also Dumps ali and path scores 
- *          and best outgoing edge data. 
+ * Purpose: Dumps matrix of graph scores. If no edge exists
+ *          prints "-inf". Also Dumps ali and path scores
+ *          and best outgoing edge data.
  */
 void
-p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph) 
+p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph)
 {
 
 
@@ -815,10 +815,10 @@ p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph)
   SPLICE_EDGE *tmp_edge;
 
   if (graph == NULL) { fprintf(fp, " [ graph is NULL ]\n"); return; }
-  num_nodes = esl_vec_ISum(graph->node_in_graph, graph->num_nodes);  
+  num_nodes = esl_vec_ISum(graph->node_in_graph, graph->num_nodes);
 
   fprintf(fp, " SPLICE_GRAPH\n");
-  fprintf(fp, " Number of Nodes  : %d\n", num_nodes); 
+  fprintf(fp, " Number of Nodes  : %d\n", num_nodes);
 
 
   fprintf(fp, "\n Splice Score matrix \n");
@@ -843,7 +843,7 @@ p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph)
     else
       fprintf(fp, "  ");
     in_range_cnt++;
-    for(j = 0; j < graph->num_nodes; j++ ) 
+    for(j = 0; j < graph->num_nodes; j++ )
       edge_scores[j] = -eslINFINITY;
 
     fprintf(fp, "%7d", i+1);
@@ -854,13 +854,13 @@ p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph)
       edge_scores[tmp_edge->downstream_node_id] = tmp_edge->edge_score;
     }
 
-    for(j = 0; j < graph->num_nodes; j++ ) { 
+    for(j = 0; j < graph->num_nodes; j++ ) {
       if(graph->node_in_graph[j])
         fprintf(fp, "%8.2f", edge_scores[j]);
     }
     fprintf(fp, "\n");
-  }    
- 
+  }
+
 
   fprintf(fp, "\n Alignment Scores  \n");
   for(i = 0; i < graph->num_nodes; i++ ) {
@@ -870,7 +870,7 @@ p7_splicegraph_DumpGraph(FILE *fp, SPLICE_GRAPH *graph)
   fprintf(fp, "\n");
 
   for(i = 0; i < graph->num_nodes; i++ ) {
-    if(!graph->node_in_graph[i]) continue; 
+    if(!graph->node_in_graph[i]) continue;
     fprintf(fp, "%8.2f", graph->ali_scores[i]);
   }
   fprintf(fp, "\n");

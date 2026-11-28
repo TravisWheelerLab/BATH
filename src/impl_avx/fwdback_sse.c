@@ -529,7 +529,7 @@ backward_engine_sse(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *o
 
   bck->M = om->M;
   bck->L = L;
-  bck->has_own_scales = FALSE;	/* backwards scale factors are *usually* given by <fwd> */
+  bck->has_own_scales = FALSE;  /* backwards scale factors are *usually* given by <fwd> */
 
   /* rows L down to 0; row 0 returns the N value */
   for (i = L; i >= 0; i--)

@@ -226,10 +226,10 @@ main(int argc, char **argv)
       p7_OptimalAccuracy(om, ox2, ox1, &accscore);
 
       if (! esl_opt_GetBoolean(go, "--notrace"))
-	{
-	  p7_OATrace(om, ox1, tr);
-	  p7_trace_Reuse(tr);
-	}
+        {
+          p7_OATrace(om, ox1, tr);
+          p7_trace_Reuse(tr);
+        }
     }
   esl_stopwatch_Stop(w);
 
@@ -289,17 +289,17 @@ main(int argc, char **argv)
 #include "esl_alphabet.h"
 #include "esl_getopts.h"
 #include "esl_random.h"
-/* 
+/*
  * 1. Compare accscore to GOptimalAccuracy().
  * 2. Compare trace to GOATrace().
- * 
+ *
  * Note: This test is subject to some expected noise and can fail
  * for entirely innocent reasons. Generic Forward/Backward calculations with
  * p7_GForward(), p7_GBackward() use coarse-grain table lookups to sum
  * log probabilities, and sufficient roundoff error can accumulate to
  * change the optimal accuracy traceback, causing this test to fail.
  * So, if optacc_utest fails, before you go looking for bugs, first
- * go to ../logsum.c, change the #ifdef to activate the slow/accurate 
+ * go to ../logsum.c, change the #ifdef to activate the slow/accurate
  * version, recompile and rerun optacc_utest. If the failure goes away,
  * you can ignore it.   - SRE, Wed Dec 17 09:45:31 2008
  */
@@ -344,13 +344,13 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
       if (p7_OptimalAccuracy(om, ox2, ox1, &accscore)     != eslOK) esl_fatal(msg);
 
 #if 0
-      p7_omx_FDeconvert(ox1, gx1); 
-      p7_gmx_Dump(stdout, gx1, p7_DEFAULT); 
-      p7_omx_FDeconvert(ox2, gx1); 
-      p7_gmx_Dump(stdout, gx1, p7_DEFAULT); 
+      p7_omx_FDeconvert(ox1, gx1);
+      p7_gmx_Dump(stdout, gx1, p7_DEFAULT);
+      p7_omx_FDeconvert(ox2, gx1);
+      p7_gmx_Dump(stdout, gx1, p7_DEFAULT);
 #endif
       if (p7_OATrace(om, ox1, tr)                    != eslOK) esl_fatal(msg);
-      
+
       if (p7_GForward (sq->dsq, sq->n, gm, gx1, &fsc_g)   != eslOK) esl_fatal(msg);
       if (p7_GBackward(sq->dsq, sq->n, gm, gx2, &bsc_g)   != eslOK) esl_fatal(msg);
 
@@ -361,7 +361,7 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
 
       if (p7_GDecoding(gm, gx1, gx2, gx2)                 != eslOK) esl_fatal(msg);
       if (p7_GOptimalAccuracy(gm, gx2, gx1, &accscore_g)  != eslOK) esl_fatal(msg);
-      
+
 #if 0
       p7_gmx_Dump(stdout, gx1, p7_DEFAULT); /* oa */
       p7_gmx_Dump(stdout, gx2, p7_DEFAULT); /* pp */
@@ -371,11 +371,11 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
       if (p7_trace_SetPP(tro, gx2)                        != eslOK) esl_fatal(msg);
 
       if (esl_opt_GetBoolean(go, "--traces"))
-	{
-	  p7_trace_Dump(stdout, tro, gm, sq->dsq);
-	  p7_trace_Dump(stdout, tr,  gm, sq->dsq);
-	  p7_trace_Dump(stdout, trg, gm, sq->dsq);
-	}
+        {
+          p7_trace_Dump(stdout, tro, gm, sq->dsq);
+          p7_trace_Dump(stdout, tr,  gm, sq->dsq);
+          p7_trace_Dump(stdout, trg, gm, sq->dsq);
+        }
 
       if (p7_trace_Validate(tr,  abc, sq->dsq, NULL)      != eslOK) esl_fatal(msg);
       if (p7_trace_Validate(trg, abc, sq->dsq, NULL)      != eslOK) esl_fatal(msg);
@@ -397,7 +397,7 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
       /* the above deserves explanation:
        *  - accscore_o is the accuracy of the originally emitted trace, according
        *      to the generic posterior decoding matrix <gx2>. This is a lower bound
-       *      on the expected # of accurately aligned residues found by a DP 
+       *      on the expected # of accurately aligned residues found by a DP
        *      optimization.
        *  - accscore is the accuracy found by the fast (vector) code DP implementation.
        *  - accscore_g is the accuracy found by the generic DP implementation.
@@ -407,12 +407,12 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
        *  - accscore_g2 is the accuracy of the traceback identified by the generic
        *      DP implementation. It should be identical (within order-of-evaluation
        *      roundoff error) to accscore_g.
-       *      
+       *
        * the "accscore_g2 < accscore_o" test is carefully contrived.
-       * accscore_o is a theoretical lower bound but because of fp error, 
+       * accscore_o is a theoretical lower bound but because of fp error,
        * accscore and (much more rarely) even accscore_g can exceed accscore_o.
        * accscore_g2, however, is calculated with identical order of evaluation
-       * as accscore_o if the optimal trace does turn out to be identical to 
+       * as accscore_o if the optimal trace does turn out to be identical to
        * the originally emitted trace. It should be extremely unlikely (though
        * not impossible) for accscore_o to exceed accscore_g2. (The DP algorithm
        * would have to identify a trace that was different than the original trace,
@@ -433,7 +433,7 @@ utest_optacc(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, i
   p7_gmx_Destroy(gx2);
   p7_gmx_Destroy(gx1);
   p7_omx_Destroy(ox2);
-  p7_omx_Destroy(ox1);  
+  p7_omx_Destroy(ox1);
   esl_sq_Destroy(sq);
   p7_oprofile_Destroy(om);
   p7_profile_Destroy(gm);
@@ -743,20 +743,20 @@ utest_sweep(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N
 /* Failures in this test are to be expected, if you change the defaults.
  * The default RNG seed of 41 is very carefully chosen! Most seeds will
  * cause this test to fail. (Only 13 and 41 work for seeds 1..50.)
- * 
+ *
  * The generic fwd/bck algorithms work in log space and suffer from a
  * small amount of imprecision, not only from the use of FLogsum()'s
  * table-driven approximation, but even (apparently) inherent in log()
  * and exp(). To minimize this, the generic decoding algorithm burns
  * time renormalizing each row. Still, it's a problem. See notes at
  * the header of utest_optacc() for more info.
- * 
+ *
  * Another expected failure mode is when a fwd, bck nat score are close to
  * 0.0; FCompare() can evaluate two close-to-zero numbers as "different"
  * even if their absolute diff is negligible. (I suppose I could fix this.)
  */
 
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o optacc_utest -I.. -L.. -I../../easel -L../../easel -Dp7OPTACC_TESTDRIVE optacc.c -lhmmer -leasel -lm
    ./optacc_utest
  */
@@ -810,9 +810,9 @@ main(int argc, char **argv)
   if ((abc = esl_alphabet_Create(eslAMINO)) == NULL)  esl_fatal("failed to create alphabet");
   if ((bg = p7_bg_Create(abc))              == NULL)  esl_fatal("failed to create null model");
 
-  utest_optacc(go, r, abc, bg, M, L, N);   
-  utest_optacc(go, r, abc, bg, 1, L, 10);  
-  utest_optacc(go, r, abc, bg, M, 1, 10);  
+  utest_optacc(go, r, abc, bg, M, L, N);
+  utest_optacc(go, r, abc, bg, 1, L, 10);
+  utest_optacc(go, r, abc, bg, M, 1, 10);
   /* after every utest_optacc() call, which passes only for the default seed's draws */
   utest_inplace(r, abc, bg, M, L, N,  FALSE);
   utest_inplace(r, abc, bg, 1, L, 10, FALSE);
@@ -850,7 +850,7 @@ main(int argc, char **argv)
  * 6. Example
  *****************************************************************/
 #ifdef p7OPTACC_EXAMPLE
-/* 
+/*
    gcc -g -Wall -o optacc_example -Dp7OPTACC_EXAMPLE -I.. -I../../easel -L.. -L../../easel optacc.c -lhmmer -leasel -lm
    ./optacc_example <hmmfile> <seqfile>
 */
@@ -875,7 +875,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of optimal accuracy alignment, SSE implementation";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -903,7 +903,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Read in one sequence */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_OpenDigital(abc, seqfile, format, NULL, &sqfp);
@@ -913,7 +913,7 @@ main(int argc, char **argv)
   else if (status != eslOK)        p7_Fail("Open failed, code %d.", status);
   if  (esl_sqio_Read(sqfp, sq) != eslOK) p7_Fail("Failed to read sequence");
   esl_sqfile_Close(sqfp);
- 
+
   /* Configure a profile from the HMM */
   bg = p7_bg_Create(abc);                 p7_bg_SetLength(bg, sq->n);
   gm = p7_profile_Create(hmm->M, abc);    p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL); /* multihit local: H3 default */
@@ -930,9 +930,9 @@ main(int argc, char **argv)
   p7_Forward (sq->dsq, sq->n, om, ox1,      &fsc);
   p7_Backward(sq->dsq, sq->n, om, ox1, ox2, &bsc);
   p7_Decoding(om, ox1, ox2, ox2);                   /* <gx2> is now the posterior decoding matrix */
-  p7_OptimalAccuracy(om, ox2, ox1, &accscore);	    /* <gx1> is now the OA matrix */
+  p7_OptimalAccuracy(om, ox2, ox1, &accscore);      /* <gx1> is now the OA matrix */
   p7_OATrace(om, ox1, tr);
-  
+
   if (esl_opt_GetBoolean(go, "-d")) { p7_omx_FDeconvert(ox2, gx);  p7_gmx_Dump(stdout, gx, p7_DEFAULT); }
   if (esl_opt_GetBoolean(go, "-m")) { p7_omx_FDeconvert(ox1, gx);  p7_gmx_Dump(stdout, gx, p7_DEFAULT); }
 

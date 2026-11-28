@@ -1,6 +1,6 @@
-/* Routines for the P7_FS_OPROFILE structure:  
+/* Routines for the P7_FS_OPROFILE structure:
  * a search profile in an optimized implementation of frameshift aware search.
- * 
+ *
  * Contents:
  *   1. The P7_FS_OPROFILE object: allocation, initialization, destruction.
  *   2. Conversion from generic P7_FS_PROFILE to optimized P7_FS_OPROFILE
@@ -15,10 +15,10 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <math.h>		/* roundf() */
+#include <math.h>               /* roundf() */
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_random.h"
@@ -696,13 +696,13 @@ p7_fs_oprofile_ReconfigLength_Log(P7_FS_OPROFILE *om_fs, int L)
  * Synopsis:  Quickly reconfig model into multihit mode for target length <L>.
  *
  * Purpose:   Given a profile <om_fs> that's already been configured once,
- *            quickly reconfigure it into a multihit mode for target 
- *            length <L>. 
- *            
+ *            quickly reconfigure it into a multihit mode for target
+ *            length <L>.
+ *
  *            This gets called in domain definition, when we need to
  *            flip the model in and out of unihit mode to
  *            process individual domains.
- *            
+ *
  * Note:      You can't just flip uni/multi mode alone, because that
  *            parameterization also affects target length
  *            modeling. You need to make sure uni vs. multi choice is
@@ -725,9 +725,9 @@ p7_fs_oprofile_ReconfigMultihit(P7_FS_OPROFILE *om_fs, int L)
  * Synopsis:  Quickly reconfig model into unihit mode for target length <L>.
  *
  * Purpose:   Given a profile <om_fs> that's already been configured once,
- *            quickly reconfigure it into a unihit mode for target 
- *            length <L>. 
- *            
+ *            quickly reconfigure it into a unihit mode for target
+ *            length <L>.
+ *
  *            This gets called in domain definition, when we need to
  *            flip the model in and out of unihit <L=0> mode to
  *            process individual domains.
@@ -828,7 +828,7 @@ p7_fs_oprofile_Logify(P7_FS_OPROFILE *om_fs)
 
 
 
-  
+
 /*****************************************************************
  * 6. Unit tests
  *****************************************************************/

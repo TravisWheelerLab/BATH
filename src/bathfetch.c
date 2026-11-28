@@ -1,6 +1,6 @@
 
 /* Fetch an HMM from an HMM database (such as Pfam)
- * 
+ *
  * SRE, Mon Jun 18 09:30:06 2007 [Janelia]
  */
 #include "esl_config.h"
@@ -23,7 +23,7 @@ static char usage2[] = "[options] -f <hmmfile_in> <keyfile>  (retrieves all HMMs
 static char usage3[] = "[options] --index <hmmfile_in>       (indexes <hmmfile>)";
 
 static void
-cmdline_failure(char *argv0, char *format, ...) 
+cmdline_failure(char *argv0, char *format, ...)
 {
   va_list argp;
 
@@ -38,7 +38,7 @@ cmdline_failure(char *argv0, char *format, ...)
 }
 
 static void
-cmdline_help(char *argv0, ESL_GETOPTS *go) 
+cmdline_help(char *argv0, ESL_GETOPTS *go)
 {
   p7_banner(stdout, argv0, banner);
   esl_usage (stdout, argv0, usage1);
@@ -71,13 +71,13 @@ static void onefetch(ESL_GETOPTS *go, FILE *ofp, char *key, P7_HMMFILE *hfp);
 int
 main(int argc, char **argv)
 {
-  ESL_GETOPTS  *go      = NULL;	/* application configuration       */
-  char         *hmmfile = NULL;	/* HMM file name                   */
-  char         *keyfile = NULL;	/* keyfile name                    */
-  char         *keyname = NULL;	/* key name                        */
-  P7_HMMFILE   *hfp     = NULL;	/* open HMM file                   */
-  FILE         *ofp     = NULL;	/* output stream for HMMs          */
-  int           status;		/* easel/hmmer return code         */
+  ESL_GETOPTS  *go      = NULL; /* application configuration       */
+  char         *hmmfile = NULL; /* HMM file name                   */
+  char         *keyfile = NULL; /* keyfile name                    */
+  char         *keyname = NULL; /* key name                        */
+  P7_HMMFILE   *hfp     = NULL; /* open HMM file                   */
+  FILE         *ofp     = NULL; /* output stream for HMMs          */
+  int           status;         /* easel/hmmer return code         */
   char          errbuf[eslERRBUFSIZE];
 
   /***********************************************
@@ -87,13 +87,13 @@ main(int argc, char **argv)
   if (esl_opt_ProcessCmdline(go, argc, argv) != eslOK) cmdline_failure(argv[0], "Failed to parse command line: %s\n", go->errbuf);
   if (esl_opt_VerifyConfig(go)               != eslOK) cmdline_failure(argv[0], "Error in configuration: %s\n",       go->errbuf);
   if (esl_opt_GetBoolean(go, "-h") )                   cmdline_help   (argv[0], go);
-  if (esl_opt_ArgNumber(go) < 1)                       cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");        
+  if (esl_opt_ArgNumber(go) < 1)                       cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");
 
   /* Check arguments. Consider three modes separately.
    */
-  if (esl_opt_GetBoolean(go, "--index")) 
+  if (esl_opt_GetBoolean(go, "--index"))
     {
-      if (esl_opt_ArgNumber(go) != 1) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");        
+      if (esl_opt_ArgNumber(go) != 1) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");
 
       hmmfile = esl_opt_GetArg(go, 1);
       keyfile = NULL;
@@ -103,52 +103,52 @@ main(int argc, char **argv)
     }
   else if (esl_opt_GetBoolean(go, "-f"))
     {
-      if (esl_opt_ArgNumber(go) != 2) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");        
+      if (esl_opt_ArgNumber(go) != 2) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");
 
       hmmfile = esl_opt_GetArg(go, 1);
       keyfile = esl_opt_GetArg(go, 2);
       keyname = NULL;
 
-      if (strcmp(hmmfile, "-") == 0 && strcmp(keyfile, "-") == 0) 
-	cmdline_failure(argv[0], "Either <hmmfile> or <keyfile> can be - but not both.\n");
+      if (strcmp(hmmfile, "-") == 0 && strcmp(keyfile, "-") == 0)
+        cmdline_failure(argv[0], "Either <hmmfile> or <keyfile> can be - but not both.\n");
     }
   else
     {
-      if (esl_opt_ArgNumber(go) != 2) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");        
+      if (esl_opt_ArgNumber(go) != 2) cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");
 
       hmmfile = esl_opt_GetArg(go, 1);
       keyfile = NULL;
       keyname = esl_opt_GetArg(go, 2);
     }
 
-    
-   
+
+
   impl_Init();
 
   /* Open the HMM file.  */
   status  = p7_hmmfile_OpenE(hmmfile, NULL, &hfp, errbuf);
   if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile, errbuf);
   else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile, errbuf);
-  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile, errbuf);  
-  
+  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile, errbuf);
+
  /* Open the output file, if any  */
-  if (esl_opt_GetBoolean(go, "-O")) 
+  if (esl_opt_GetBoolean(go, "-O"))
     {
-      if (! keyname)                            p7_Fail("No key name? Can't use -O\n"); 
-      if ((ofp = fopen(keyname, "w")) == NULL)	p7_Fail("Failed to open output file %s\n", keyname);
+      if (! keyname)                            p7_Fail("No key name? Can't use -O\n");
+      if ((ofp = fopen(keyname, "w")) == NULL)  p7_Fail("Failed to open output file %s\n", keyname);
     }
   else if (esl_opt_GetString(go, "-o") != NULL)
     {
       if ((ofp = fopen(esl_opt_GetString(go, "-o"), "w")) == NULL)
-	esl_fatal("Failed to open output file %s\n", esl_opt_GetString(go, "-o"));
+        esl_fatal("Failed to open output file %s\n", esl_opt_GetString(go, "-o"));
     }
   else ofp = stdout;
- 
-  
+
+
   /* Hand off to the appropriate routine */
   if     (esl_opt_GetBoolean(go, "--index"))  create_ssi_index(go, hfp);
   else if (esl_opt_GetBoolean(go, "-f"))      multifetch(go, ofp, keyfile, hfp);
-  else 
+  else
     {
       onefetch(go, ofp, keyname, hfp);
       if (ofp != stdout) printf("\n\nRetrieved HMM %s.\n",  keyname);
@@ -185,9 +185,9 @@ create_ssi_index(ESL_GETOPTS *go, P7_HMMFILE *hfp)
   if (esl_newssi_AddFile(ns, hfp->fname, 0, &fh) != eslOK) /* 0 = format code (HMMs don't have any yet) */
     esl_fatal("Failed to add HMM file %s to new SSI index\n", hfp->fname);
 
-  printf("Working...    "); 
+  printf("Working...    ");
   fflush(stdout);
-  
+
   while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslEOF)
     {
       if      (status == eslEOD)       p7_Fail("read failed, HMM file %s may be truncated?", hfp->fname);
@@ -199,22 +199,22 @@ create_ssi_index(ESL_GETOPTS *go, P7_HMMFILE *hfp)
       if (hmm->name == NULL)           p7_Fail("Every HMM must have a name to be indexed. Failed to find name of HMM #%d\n", nhmm);
 
       if (esl_newssi_AddKey(ns, hmm->name, fh, hmm->offset, 0, 0) != eslOK)
-	p7_Fail("Failed to add key %s to SSI index", hmm->name);
+        p7_Fail("Failed to add key %s to SSI index", hmm->name);
 
       if (hmm->acc) {
-	if (esl_newssi_AddAlias(ns, hmm->acc, hmm->name) != eslOK)
-	  p7_Fail("Failed to add secondary key %s to SSI index", hmm->acc);
+        if (esl_newssi_AddAlias(ns, hmm->acc, hmm->name) != eslOK)
+          p7_Fail("Failed to add secondary key %s to SSI index", hmm->acc);
       }
       p7_hmm_Destroy(hmm);
     }
-  
-  if (esl_newssi_Write(ns) != eslOK) 
+
+  if (esl_newssi_Write(ns) != eslOK)
     p7_Fail("Failed to write keys to ssi file %s\n", ssifile);
 
   printf("done.\n");
-  if (ns->nsecondary > 0) 
+  if (ns->nsecondary > 0)
     printf("Indexed %d HMMs (%ld names and %ld accessions).\n", nhmm, (long) ns->nprimary, (long) ns->nsecondary);
-  else 
+  else
     printf("Indexed %d HMMs (%ld names).\n", nhmm, (long) ns->nprimary);
   printf("SSI index written to file %s\n", ssifile);
 
@@ -222,7 +222,7 @@ create_ssi_index(ESL_GETOPTS *go, P7_HMMFILE *hfp)
   esl_alphabet_Destroy(abc);
   esl_newssi_Close(ns);
   return;
-}  
+}
 
 
 /* multifetch:
@@ -232,8 +232,8 @@ create_ssi_index(ESL_GETOPTS *go, P7_HMMFILE *hfp)
  * as we see each line;
  * else, without an SSI index, store the keys in a hash, then
  * read the entire HMM file in a single pass, outputting HMMs
- * that are in our keylist. 
- * 
+ * that are in our keylist.
+ *
  * Note that with an SSI index, you get the HMMs in the order they
  * appear in the <keyfile>, but without an SSI index, you get HMMs in
  * the order they occur in the HMM file.
@@ -273,9 +273,9 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
   while (esl_fileparser_NextLine(efp) == eslOK)
   {
     if (esl_fileparser_GetTokenOnLine(efp, &key, &keylen) != eslOK)
-	  p7_Fail("Failed to read HMM name on line %d of file %s\n", efp->linenumber, keyfile);
+          p7_Fail("Failed to read HMM name on line %d of file %s\n", efp->linenumber, keyfile);
 
-     
+
     status = esl_keyhash_Store(keys, key, -1, &keyidx);
     if (status == eslEDUP) p7_Fail("HMM key %s occurs more than once in file %s\n", key, keyfile);
 
@@ -283,15 +283,15 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
 
   }
 
-  if (hfp->ssi == NULL) 
+  if (hfp->ssi == NULL)
   {
     while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslEOF)
-	{
-     
-	  if      (status == eslEOD)       p7_Fail("read failed, HMM file %s may be truncated?", hfp->fname);
-	  else if (status == eslEFORMAT)   p7_Fail("bad file format in HMM file %s",             hfp->fname);
-	  else if (status == eslEINCOMPAT) p7_Fail("HMM file %s contains different alphabets",   hfp->fname);
-	  else if (status != eslOK)        p7_Fail("Unexpected error in reading HMMs from %s",   hfp->fname);
+        {
+
+          if      (status == eslEOD)       p7_Fail("read failed, HMM file %s may be truncated?", hfp->fname);
+          else if (status == eslEFORMAT)   p7_Fail("bad file format in HMM file %s",             hfp->fname);
+          else if (status == eslEINCOMPAT) p7_Fail("HMM file %s contains different alphabets",   hfp->fname);
+          else if (status != eslOK)        p7_Fail("Unexpected error in reading HMMs from %s",   hfp->fname);
 
       if(hmm->abc->type != eslAMINO) p7_Fail("Invalid alphabet type in the pHMM input file %s. Expect Amino Acid\n", hfp->fname);
 
@@ -367,13 +367,13 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
       hmm->ct = ct;
 
       if (esl_keyhash_Lookup(keys, hmm->name, -1, &keyidx) == eslOK ||
-	     ((hmm->acc) && esl_keyhash_Lookup(keys, hmm->acc, -1, &keyidx) == eslOK))
-	  {
-	    p7_hmmfile_WriteASCII(ofp, p7_BATH_3f, hmm);
-	    nhmm++;
-	  }
+             ((hmm->acc) && esl_keyhash_Lookup(keys, hmm->acc, -1, &keyidx) == eslOK))
+          {
+            p7_hmmfile_WriteASCII(ofp, p7_BATH_3f, hmm);
+            nhmm++;
+          }
 
-	  p7_hmm_Destroy(hmm);
+          p7_hmm_Destroy(hmm);
       p7_profile_fs_Destroy(gm_fs3);
       p7_fs_oprofile_Destroy(om_fs3);
       p7_profile_fs_Destroy(gm_fs5);
@@ -383,7 +383,7 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
       gm_fs5 = NULL;
       om_fs3 = NULL;
       om_fs5 = NULL;
-	}
+        }
   }
 
   if(bg != NULL)    p7_bg_Destroy(bg);
@@ -391,7 +391,7 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
   if(gm_fs3 != NULL) p7_profile_fs_Destroy(gm_fs3);
   if(om_fs5 != NULL) p7_fs_oprofile_Destroy(om_fs5);
   if(om_fs3 != NULL) p7_fs_oprofile_Destroy(om_fs3);
-  if(r != NULL)     esl_randomness_Destroy(r); 
+  if(r != NULL)     esl_randomness_Destroy(r);
   if (ofp != stdout) printf("\nRetrieved %d HMMs.\n", nhmm);
   if (abc != NULL) esl_alphabet_Destroy(abc);
   if(abcDNA) esl_alphabet_Destroy(abcDNA);
@@ -454,8 +454,8 @@ onefetch(ESL_GETOPTS *go, FILE *ofp, char *key, P7_HMMFILE *hfp)
       hmm = NULL;
     }
 
-  if (status == eslOK) 
-    { 
+  if (status == eslOK)
+    {
 
       if(bg == NULL) bg = p7_bg_Create(hmm->abc);
       if(r == NULL)  r = esl_randomness_CreateFast(42);
@@ -541,7 +541,7 @@ onefetch(ESL_GETOPTS *go, FILE *ofp, char *key, P7_HMMFILE *hfp)
       om_fs5 = NULL;
     }
   else p7_Fail("HMM %s not found in file %s\n", key, hfp->fname);
-	
+
   if(bg != NULL)    p7_bg_Destroy(bg);
   if(gm_fs5 != NULL) p7_profile_fs_Destroy(gm_fs5);
   if(gm_fs3 != NULL) p7_profile_fs_Destroy(gm_fs3);

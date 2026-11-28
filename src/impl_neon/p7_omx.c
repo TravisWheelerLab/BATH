@@ -34,17 +34,17 @@
  *            size <allocM> and target sequences up to length
  *            <allocL/allocXL>, for use by any of the various optimized
  *            DP routines.
- *            
+ *
  *            To allocate the very memory-efficient one-row matrix
  *            used by *Filter() and *Score() functions that only
  *            calculate scores, <allocM=M>, <allocL=0>, and
  *            <allocXL=0>.
- *            
+ *
  *            To allocate the reasonably memory-efficient linear
  *            arrays used by *Parser() functions that only keep
  *            special (X) state scores, <allocM=M>, <allocL=0>,
  *            and <allocXL=L>.
- *            
+ *
  *            To allocate a complete matrix suitable for functions
  *            that need the whole DP matrix for traceback, sampling,
  *            posterior decoding, or reestimation, <allocM=M> and
@@ -93,7 +93,7 @@ p7_omx_Create(int allocM, int allocL, int allocXL)
   }
 
   ox->allocXR = allocXL+1;
-  ESL_ALLOC(ox->x_mem,  sizeof(float) * ox->allocXR * p7X_NXCELLS + 15); 
+  ESL_ALLOC(ox->x_mem,  sizeof(float) * ox->allocXR * p7X_NXCELLS + 15);
   ox->xmx = (float *) ( ( (unsigned long int) ((char *) ox->x_mem  + 15) & (~0xf)));
 
   ox->M              = 0;
@@ -118,13 +118,13 @@ p7_omx_Create(int allocM, int allocL, int allocXL)
  * Purpose:   Assures that an optimized DP matrix <ox> is allocated for
  *            a model up to <allocM> in length; if not, reallocate to
  *            make it so.
- *            
+ *
  *            Because the optimized matrix is one-row, only the model
  *            length matters; the target sequence length isn't
  *            relevant.
  *
  * Returns:   <eslOK> on success, and <ox> may be reallocated upon
- *            return; any data that may have been in <ox> must be 
+ *            return; any data that may have been in <ox> must be
  *            assumed to be invalidated.
  *
  * Throws:    <eslEMEM> on allocation failure, and any data that may
@@ -141,11 +141,11 @@ p7_omx_GrowTo(P7_OMX *ox, int allocM, int allocL, int allocXL)
   int     reset_row_pointers = FALSE;
   int     i;
   int     status;
- 
+
   /* If all possible dimensions are already satisfied, the matrix is fine */
   if (ox->allocQ4*4 >= allocM && ox->validR > allocL && ox->allocXR >= allocXL+1) return eslOK;
 
-  /* If the main matrix is too small in cells, reallocate it; 
+  /* If the main matrix is too small in cells, reallocate it;
    * and we'll need to realign/reset the row pointers later.
    */
   if (ncells > ox->ncells)
@@ -158,7 +158,7 @@ p7_omx_GrowTo(P7_OMX *ox, int allocM, int allocL, int allocXL)
   /* If the X beams are too small, reallocate them. */
   if (allocXL+1 >= ox->allocXR)
     {
-      ESL_RALLOC(ox->x_mem, p,  sizeof(float) * (allocXL+1) * p7X_NXCELLS + 15); 
+      ESL_RALLOC(ox->x_mem, p,  sizeof(float) * (allocXL+1) * p7X_NXCELLS + 15);
       ox->allocXR = allocXL+1;
       ox->xmx     = (float *) ( ( (unsigned long int) ((char *) ox->x_mem  + 15) & (~0xf)));
     }
@@ -192,24 +192,24 @@ p7_omx_GrowTo(P7_OMX *ox, int allocM, int allocL, int allocXL)
 
       ox->validR = ESL_MIN( ox->ncells / (nqf * 4), ox->allocR);
       for (i = 1; i < ox->validR; i++)
-	{
-	  ox->dpb[i] = ox->dpb[0] + (int64_t) i * (int64_t) nqb;
-	  ox->dpw[i] = ox->dpw[0] + (int64_t) i * (int64_t) nqw * p7X_NSCELLS;
-	  ox->dpf[i] = ox->dpf[0] + (int64_t) i * (int64_t) nqf * p7X_NSCELLS;
-	}
+        {
+          ox->dpb[i] = ox->dpb[0] + (int64_t) i * (int64_t) nqb;
+          ox->dpw[i] = ox->dpw[0] + (int64_t) i * (int64_t) nqw * p7X_NSCELLS;
+          ox->dpf[i] = ox->dpf[0] + (int64_t) i * (int64_t) nqf * p7X_NSCELLS;
+        }
 
       ox->allocQ4  = nqf;
       ox->allocQ8  = nqw;
       ox->allocQ16 = nqb;
     }
-  
+
   ox->M = 0;
   ox->L = 0;
   return eslOK;
 
  ERROR:
   return status;
-}  
+}
 
 /* Function:  p7_omx_Create_dpf()
  * Synopsis:  Create a dpf-only optimized DP matrix for frameshift algorithms.
@@ -422,7 +422,7 @@ p7_omx_Reuse(P7_OMX *ox)
   ox->M              = 0;
   ox->L              = 0;
   ox->totscale       = 0.0;
-  ox->has_own_scales = TRUE;	/* default assumes a Forward matrix, with its own scale factors */
+  ox->has_own_scales = TRUE;    /* default assumes a Forward matrix, with its own scale factors */
 #if eslDEBUGLEVEL > 0
   ox->debugging      = FALSE;
   ox->dfp            = NULL;
@@ -482,12 +482,12 @@ p7_omx_Destroy(P7_OMX *ox)
  *            flag is <TRUE>, then whenever a dynamic programming
  *            calculation is run, dump DP matrix <ox> to stream <fp>
  *            for diagnostics.
- *            
+ *
  *            When the dump mode is on, the DP routine itself actually
  *            does the dumping, because it has to dump after every row
  *            is calculated. (We're doing an optimized one-row
  *            calculation.)
- *            
+ *
  *            If the code has not been compiled with the
  *            <eslDEBUGLEVEL> flag set nonzero, this function is a no-op.
  *
@@ -529,7 +529,7 @@ p7_omx_SetDumpMode(FILE *fp, P7_OMX *ox, int truefalse)
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEMEM> on allocation failure. 
+ * Throws:    <eslEMEM> on allocation failure.
  */
 int
 p7_omx_DumpMFRow(P7_OMX *ox, int rowi, uint8_t xE, uint8_t xN, uint8_t xJ, uint8_t xB, uint8_t xC)
@@ -537,7 +537,7 @@ p7_omx_DumpMFRow(P7_OMX *ox, int rowi, uint8_t xE, uint8_t xN, uint8_t xJ, uint8
   uint8x16_t *dp = ox->dpb[0];
   int         M  = ox->M;
   int         Q  = p7O_NQB(M);
-  uint8_t    *v  = NULL;		/* array of unstriped scores  */
+  uint8_t    *v  = NULL;                /* array of unstriped scores  */
   int         q,z,k;
   union { uint8x16_t v; uint8_t i[16]; } tmp;
   int         status;
@@ -607,10 +607,10 @@ ERROR:
 int
 p7_omx_DumpVFRow(P7_OMX *ox, int rowi, int16_t xE, int16_t xN, int16_t xJ, int16_t xB, int16_t xC)
 {
-  int16x8_t *dp = ox->dpw[0];	/* must set <dp> before using {MDI}MX macros */
+  int16x8_t *dp = ox->dpw[0];   /* must set <dp> before using {MDI}MX macros */
   int        M  = ox->M;
   int        Q  = p7O_NQW(M);
-  int16_t   *v  = NULL;		/* array of unstriped, uninterleaved scores  */
+  int16_t   *v  = NULL;         /* array of unstriped, uninterleaved scores  */
   int        q,z,k;
   union { int16x8_t v; int16_t i[8]; } tmp;
   int        status;
@@ -673,26 +673,26 @@ ERROR:
  * Incept:    ML, Fri Mar 12 10:38:53 2021 [Heidelberg]
  *
  * Purpose:   Dump current row of Forward/Backward (float) part of DP
- *	      matrix <ox> for diagnostics, and include the values of
- *	      specials <xE>, etc. The index <rowi> for the current row
- *	      is used as a row label. 
+ *            matrix <ox> for diagnostics, and include the values of
+ *            specials <xE>, etc. The index <rowi> for the current row
+ *            is used as a row label.
  *
  *            The output format of the floats is controlled by
- *	      <width>, <precision>; 8,5 is good for pspace, 5,2 is
- *	      fine for lspace.
- * 	       								       
- * 	      If <rowi> is 0, print a header first too.			       
- * 	       								       
- * 	      If <logify> is TRUE, then scores are printed as log(score); this is 
- * 	      useful for comparing DP with pspace scores with other DP matrices   
- * 	      (like generic P7_GMX ones) that use log-odds scores.		       
- * 	       								       
- * 	      The output format is coordinated with <p7_gmx_Dump()> to	       
- * 	      facilitate comparison to a known answer.                            
- * 
+ *            <width>, <precision>; 8,5 is good for pspace, 5,2 is
+ *            fine for lspace.
+ *
+ *            If <rowi> is 0, print a header first too.
+ *
+ *            If <logify> is TRUE, then scores are printed as log(score); this is
+ *            useful for comparing DP with pspace scores with other DP matrices
+ *            (like generic P7_GMX ones) that use log-odds scores.
+ *
+ *            The output format is coordinated with <p7_gmx_Dump()> to
+ *            facilitate comparison to a known answer.
+ *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEMEM> on allocation failure.  
+ * Throws:    <eslEMEM> on allocation failure.
  */
 int
 p7_omx_DumpFBRow(P7_OMX *ox, int logify, int rowi, int width, int precision, float xE, float xN, float xJ, float xB, float xC)
@@ -700,12 +700,12 @@ p7_omx_DumpFBRow(P7_OMX *ox, int logify, int rowi, int width, int precision, flo
   float32x4_t *dp;
   int          M  = ox->M;
   int          Q  = p7O_NQF(M);
-  float       *v  = NULL;		/* array of uninterleaved, unstriped scores  */
+  float       *v  = NULL;               /* array of uninterleaved, unstriped scores  */
   int          q,z,k;
   union { float32x4_t v; float x[4]; } tmp;
   int          status;
 
-  dp = (ox->allocR == 1) ? ox->dpf[0] :	ox->dpf[rowi];	  /* must set <dp> before using {MDI}MX macros */
+  dp = (ox->allocR == 1) ? ox->dpf[0] : ox->dpf[rowi];    /* must set <dp> before using {MDI}MX macros */
 
   ESL_ALLOC(v, sizeof(float) * ((Q*4)+1));
   v[0] = 0.;
@@ -731,14 +731,14 @@ p7_omx_DumpFBRow(P7_OMX *ox, int logify, int rowi, int width, int precision, flo
 
  /* The specials */
   if (logify) fprintf(ox->dfp, "%*.*f %*.*f %*.*f %*.*f %*.*f\n",
-		      width, precision, xE == 0. ? -eslINFINITY : log(xE),
-		      width, precision, xN == 0. ? -eslINFINITY : log(xN),
-		      width, precision, xJ == 0. ? -eslINFINITY : log(xJ),
-		      width, precision, xB == 0. ? -eslINFINITY : log(xB), 
-		      width, precision, xC == 0. ? -eslINFINITY : log(xC));
+                      width, precision, xE == 0. ? -eslINFINITY : log(xE),
+                      width, precision, xN == 0. ? -eslINFINITY : log(xN),
+                      width, precision, xJ == 0. ? -eslINFINITY : log(xJ),
+                      width, precision, xB == 0. ? -eslINFINITY : log(xB),
+                      width, precision, xC == 0. ? -eslINFINITY : log(xC));
   else        fprintf(ox->dfp, "%*.*f %*.*f %*.*f %*.*f %*.*f\n",
-		      width, precision, xE,   width, precision, xN, width, precision, xJ, 
-		      width, precision, xB,   width, precision, xC);
+                      width, precision, xE,   width, precision, xN, width, precision, xJ,
+                      width, precision, xB,   width, precision, xC);
 
   /* Unpack, unstripe, then print I's. */
   for (q = 0; q < Q; q++) {

@@ -59,10 +59,10 @@ sub read_table {
     my @rows;
     open(TBL, $file) || fail("couldn't open $file");
     while (<TBL>) {
-	if (/^\#/) { next; }
-	s/\s+$//;
-	if ($_ eq "") { next; }
-	push @rows, [ split(' ', $_) ];
+        if (/^\#/) { next; }
+        s/\s+$//;
+        if ($_ eq "") { next; }
+        push @rows, [ split(' ', $_) ];
     }
     close TBL;
     return @rows;
@@ -83,60 +83,60 @@ foreach $case (@cases) {
     # exon table, by hit ID, exons in order
     %exons = ();
     if ($mode eq "splice") {
-	foreach $r (read_table("$tmppfx.extbl")) {
-	    push @{$exons{$r->[0]}}, [ $r->[10], $r->[14], $r->[15] ];   # exon number, ali from, ali to
-	}
+        foreach $r (read_table("$tmppfx.extbl")) {
+            push @{$exons{$r->[0]}}, [ $r->[10], $r->[14], $r->[15] ];   # exon number, ali from, ali to
+        }
     }
 
     $shifted = 0;
     $introns = 0;
     foreach $r (@hits) {
-	$hitid    = $r->[0];
-	$hmmfrom  = $r->[6];
-	$hmmto    = $r->[7];
-	$alifrom  = $r->[9];
-	$alito    = $r->[10];
-	$cigar    = $r->[-1];
-	$where    = sprintf("%s: hit %d (CIGAR %s)", $label, $hitid, $cigar);
+        $hitid    = $r->[0];
+        $hmmfrom  = $r->[6];
+        $hmmto    = $r->[7];
+        $alifrom  = $r->[9];
+        $alito    = $r->[10];
+        $cigar    = $r->[-1];
+        $where    = sprintf("%s: hit %d (CIGAR %s)", $label, $hitid, $cigar);
 
-	if ($cigar !~ /^(\d+[A-Z])+$/) { fail("$where: not a CIGAR string"); }
+        if ($cigar !~ /^(\d+[A-Z])+$/) { fail("$where: not a CIGAR string"); }
 
-	%len = (); %nops = (); @nlens = ();
-	foreach $op (split('', "MIDNFB")) { $len{$op} = 0; $nops{$op} = 0; }
-	while ($cigar =~ /(\d+)([A-Z])/g) {
-	    ($n, $op) = ($1, $2);
-	    if (index($allowed{$mode}, $op) < 0) { fail("$where: unexpected operation $op in $mode mode"); }
-	    if ($n < 1)                          { fail("$where: zero-length $op operation"); }
-	    $len{$op} += $n;
-	    $nops{$op}++;
-	    if ($op eq "N") { push @nlens, $n; }
-	}
+        %len = (); %nops = (); @nlens = ();
+        foreach $op (split('', "MIDNFB")) { $len{$op} = 0; $nops{$op} = 0; }
+        while ($cigar =~ /(\d+)([A-Z])/g) {
+            ($n, $op) = ($1, $2);
+            if (index($allowed{$mode}, $op) < 0) { fail("$where: unexpected operation $op in $mode mode"); }
+            if ($n < 1)                          { fail("$where: zero-length $op operation"); }
+            $len{$op} += $n;
+            $nops{$op}++;
+            if ($op eq "N") { push @nlens, $n; }
+        }
 
-	$modelnt  = $len{M} + $len{D} + $len{B};
-	$targetnt = $len{M} + $len{I} + $len{F} + $len{N};
-	$wantmodel  = 3 * ($hmmto - $hmmfrom + 1);
-	$wanttarget = abs($alito - $alifrom) + 1;
+        $modelnt  = $len{M} + $len{D} + $len{B};
+        $targetnt = $len{M} + $len{I} + $len{F} + $len{N};
+        $wantmodel  = 3 * ($hmmto - $hmmfrom + 1);
+        $wanttarget = abs($alito - $alifrom) + 1;
 
-	if ($modelnt  != $wantmodel)  { fail("$where: M+D+B is $modelnt nucleotides; the model span (hmm from/to) needs $wantmodel"); }
-	if ($targetnt != $wanttarget) { fail("$where: M+I+F+N is $targetnt nucleotides; the target span (ali from/to) is $wanttarget"); }
+        if ($modelnt  != $wantmodel)  { fail("$where: M+D+B is $modelnt nucleotides; the model span (hmm from/to) needs $wantmodel"); }
+        if ($targetnt != $wanttarget) { fail("$where: M+I+F+N is $targetnt nucleotides; the target span (ali from/to) is $wanttarget"); }
 
-	if ($mode eq "fs") {
-	    $shifts = $r->[15];
-	    if ($shifts != $nops{F} + $nops{B}) { fail("$where: shifts column is $shifts; the CIGAR has " . ($nops{F} + $nops{B}) . " frameshift operations"); }
-	    $shifted += $nops{F} + $nops{B};
-	}
+        if ($mode eq "fs") {
+            $shifts = $r->[15];
+            if ($shifts != $nops{F} + $nops{B}) { fail("$where: shifts column is $shifts; the CIGAR has " . ($nops{F} + $nops{B}) . " frameshift operations"); }
+            $shifted += $nops{F} + $nops{B};
+        }
 
-	if ($mode eq "splice") {
-	    @ex = @{$exons{$hitid}};
-	    if (scalar(@ex) != $r->[11])           { fail("$where: exon count is $r->[11]; the exon table has " . scalar(@ex) . " rows"); }
-	    if (scalar(@nlens) != scalar(@ex) - 1) { fail("$where: " . scalar(@nlens) . " intron operations for " . scalar(@ex) . " exons"); }
-	    for ($e = 0; $e < scalar(@nlens); $e++) {
-		$intron = abs($ex[$e+1][1] - $ex[$e][2]) - 1;
-		if ($nlens[$e] != $intron) { fail("$where: intron " . ($e+1) . " is $nlens[$e]N; the exon table gives $intron"); }
-	    }
-	    $introns += scalar(@nlens);
-	}
-	$total_hits++;
+        if ($mode eq "splice") {
+            @ex = @{$exons{$hitid}};
+            if (scalar(@ex) != $r->[11])           { fail("$where: exon count is $r->[11]; the exon table has " . scalar(@ex) . " rows"); }
+            if (scalar(@nlens) != scalar(@ex) - 1) { fail("$where: " . scalar(@nlens) . " intron operations for " . scalar(@ex) . " exons"); }
+            for ($e = 0; $e < scalar(@nlens); $e++) {
+                $intron = abs($ex[$e+1][1] - $ex[$e][2]) - 1;
+                if ($nlens[$e] != $intron) { fail("$where: intron " . ($e+1) . " is $nlens[$e]N; the exon table gives $intron"); }
+            }
+            $introns += scalar(@nlens);
+        }
+        $total_hits++;
     }
 
     # make sure the case exercised what it is here to exercise

@@ -1,6 +1,6 @@
 /* SSE implementation of stochastic backtrace of a Forward matrix.
  * (Compare generic version, p7_GStochasticTrace().)
- * 
+ *
  * Contents:
  *    1. Stochastic trace implementation.
  *    2. Selection of steps in the traceback.
@@ -8,16 +8,16 @@
  *    4. Unit tests.
  *    5. Test driver.
  *    6. Example.
- *    
+ *
  * SRE, Fri Aug 15 08:02:43 2008 [Janelia]
- */   
+ */
 #include "p7_config.h"
 
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_random.h"
@@ -91,8 +91,8 @@ sto_step(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *fx, P7_TRAC
  * Purpose:   Perform a stochastic traceback from Forward matrix <ox>,
  *            using random number generator <rng>, in order to sample an
  *            alignment of model <om> to digital sequence <dsq> of
- *            length <L>. 
- *            
+ *            length <L>.
+ *
  *            The sampled traceback is returned in <tr>, which the
  *            caller provides with at least an initial allocation;
  *            the <tr> allocation will be grown as needed here.
@@ -112,21 +112,21 @@ sto_step(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *fx, P7_TRAC
  */
 int
 p7_StochasticTrace(ESL_RANDOMNESS *rng, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *ox,
-		   P7_TRACE *tr)
+                   P7_TRACE *tr)
 {
-  int   i;			/* position in sequence 1..L */
-  int   k;			/* position in model 1..M */
+  int   i;                      /* position in sequence 1..L */
+  int   k;                      /* position in model 1..M */
   int   s0;
   STO_ROWS fx;
-  int   status;			
-  
+  int   status;
+
   if (tr->N != 0) ESL_EXCEPTION(eslEINVAL, "trace not empty; needs to be Reuse()'d?");
 
   fx.M   = ox->M;
   fx.dpf = ox->dpf;
   fx.xmx = ox->xmx;
 
-  i = L;			
+  i = L;
   k = 0;
   if ((status = p7_trace_Append(tr, p7T_T, k, i)) != eslOK) return status;
   if ((status = p7_trace_Append(tr, p7T_C, k, i)) != eslOK) return status;
@@ -247,16 +247,16 @@ static inline int
 select_m(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
-  int     q     = (k-1) % Q;		/* (q,r) is position of the current DP cell M(i,k) */
+  int     q     = (k-1) % Q;            /* (q,r) is position of the current DP cell M(i,k) */
   int     r     = (k-1) / Q;
-  __m128 *tp    = om->tfv + 7*q;       	/* *tp now at start of transitions to cur cell M(i,k) */
+  __m128 *tp    = om->tfv + 7*q;        /* *tp now at start of transitions to cur cell M(i,k) */
   __m128  xBv   = _mm_set1_ps(ox->xmx[(i-1)*p7X_NXCELLS+p7X_B]);
   __m128  zerov = _mm_setzero_ps();
   __m128  mpv, dpv, ipv;
   union { __m128 v; float p[4]; } u;
   float   path[4];
   int     state[4] = { p7T_B, p7T_M, p7T_I, p7T_D };
-  
+
   if (q > 0) {
     mpv = ox->dpf[i-1][(q-1)*3 + p7X_M];
     dpv = ox->dpf[i-1][(q-1)*3 + p7X_D];
@@ -265,8 +265,8 @@ select_m(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, 
     mpv = esl_sse_rightshiftz_float(ox->dpf[i-1][(Q-1)*3 + p7X_M]);
     dpv = esl_sse_rightshiftz_float(ox->dpf[i-1][(Q-1)*3 + p7X_D]);
     ipv = esl_sse_rightshiftz_float(ox->dpf[i-1][(Q-1)*3 + p7X_I]);
-  }	  
-  
+  }
+
   u.v = _mm_mul_ps(xBv, *tp); tp++;  path[0] = u.p[r];
   u.v = _mm_mul_ps(mpv, *tp); tp++;  path[1] = u.p[r];
   u.v = _mm_mul_ps(ipv, *tp); tp++;  path[2] = u.p[r];
@@ -280,7 +280,7 @@ static inline int
 select_d(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
-  int     q     = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int     q     = (k-1) % Q;            /* (q,r) is position of the current DP cell D(i,k) */
   int     r     = (k-1) / Q;
   __m128  zerov = _mm_setzero_ps();
   __m128  mpv, dpv;
@@ -299,7 +299,7 @@ select_d(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, 
     dpv  = esl_sse_rightshiftz_float(ox->dpf[i][(Q-1)*3 + p7X_D]);
     tmdv = esl_sse_rightshiftz_float(om->tfv[7*(Q-1) + p7O_MD]);
     tddv = esl_sse_rightshiftz_float(om->tfv[8*Q-1]);
-  }	  
+  }
 
   u.v = _mm_mul_ps(mpv, tmdv); path[0] = u.p[r];
   u.v = _mm_mul_ps(dpv, tddv); path[1] = u.p[r];
@@ -312,7 +312,7 @@ static inline int
 select_i(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
-  int     q    = (k-1) % Q;		/* (q,r) is position of the current DP cell D(i,k) */
+  int     q    = (k-1) % Q;             /* (q,r) is position of the current DP cell D(i,k) */
   int     r    = (k-1) / Q;
   __m128  mpv  = ox->dpf[i-1][q*3 + p7X_M];
   __m128  ipv  = ox->dpf[i-1][q*3 + p7X_I];
@@ -364,7 +364,7 @@ select_j(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i)
 /* E(i) is reached from any M(i, k=1..M) or D(i, k=2..M). */
 /* Using FChoose() here would mean allocating tmp space for 2M-1 paths;
  * instead we use the fact that E(i) is itself the necessary normalization
- * factor, and implement FChoose's algorithm here for an on-the-fly 
+ * factor, and implement FChoose's algorithm here for an on-the-fly
  * calculation.
  * Note that that means double-precision calculation, to be sure 0.0 <= roll < 1.0
  */
@@ -382,23 +382,23 @@ select_e(ESL_RANDOMNESS *rng, const P7_OPROFILE *om, const STO_ROWS *ox, int i, 
   while (1) {
     for (q = 0; q < Q; q++)
       {
-	u.v = _mm_mul_ps(ox->dpf[i][q*3 + p7X_M], xEv);
-	for (r = 0; r < 4; r++) {
-	  sum += u.p[r];
-	  if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_M;}
-	}
+        u.v = _mm_mul_ps(ox->dpf[i][q*3 + p7X_M], xEv);
+        for (r = 0; r < 4; r++) {
+          sum += u.p[r];
+          if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_M;}
+        }
 
-	u.v = _mm_mul_ps(ox->dpf[i][q*3 + p7X_D], xEv);
-	for (r = 0; r < 4; r++) {
-	  sum += u.p[r];
-	  if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_D;}
-	}
+        u.v = _mm_mul_ps(ox->dpf[i][q*3 + p7X_D], xEv);
+        for (r = 0; r < 4; r++) {
+          sum += u.p[r];
+          if (roll < sum) { *ret_k = r*Q + q + 1; return p7T_D;}
+        }
       }
     ESL_DASSERT1((sum > 0.99));
   }
   /*UNREACHED*/
   ESL_EXCEPTION(-1, "unreached code was reached. universe collapses.");
-} 
+}
 
 /* B(i) is reached from N(i) or J(i). */
 static inline int
@@ -445,7 +445,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for stochastic traceback, SSE version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -467,7 +467,7 @@ main(int argc, char **argv)
   int             i;
   float           sc, fsc, vsc;
   float           bestsc  = -eslINFINITY;
-  
+
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
 
@@ -528,7 +528,7 @@ main(int argc, char **argv)
 #include "esl_vectorops.h"
 #include "esl_getopts.h"
 
-/* tests: 
+/* tests:
  *   1. each sampled trace must validate.
  *   2. each trace must be <= viterbi trace score
  *   3. in a large # of traces, one is "equal" to the viterbi trace score.
@@ -560,18 +560,18 @@ utest_stotrace(ESL_GETOPTS *go, ESL_RANDOMNESS *rng, ESL_ALPHABET *abc, P7_PROFI
     {
       if (p7_StochasticTrace(rng, dsq, L, om, ox, tr) != eslOK) esl_fatal("stochastic trace failed");
       if (p7_trace_Validate(tr, abc, dsq, errbuf)     != eslOK) esl_fatal("trace invalid:\n%s", errbuf);
-      if (p7_trace_Score(tr, dsq, gm, &sc)            != eslOK) esl_fatal("trace scoring failed"); 
+      if (p7_trace_Score(tr, dsq, gm, &sc)            != eslOK) esl_fatal("trace scoring failed");
 
       maxsc = ESL_MAX(sc, maxsc);
-      if (sc > vsc + 0.001){	/* need a little tolerance of floating point math here  */
-	//p7_trace_Dump(stdout, vtr, gm, dsq);
-	//p7_trace_Dump(stdout, tr,  gm, dsq);
-	esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
+      if (sc > vsc + 0.001){    /* need a little tolerance of floating point math here  */
+        //p7_trace_Dump(stdout, vtr, gm, dsq);
+        //p7_trace_Dump(stdout, tr,  gm, dsq);
+        esl_fatal("sampled trace has score > optimal Viterbi path; not possible (%f > %f)", sc, vsc);
       }
       p7_trace_Reuse(tr);
     }
   if (esl_FCompare_old(maxsc, vsc, 0.1) != eslOK) esl_fatal("stochastic trace failed to sample the Viterbi path");
-  
+
   p7_trace_Destroy(tr);
   p7_trace_Destroy(vtr);
   p7_omx_Destroy(ox);
@@ -673,7 +673,7 @@ utest_stotrace_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L
 
 
 /*****************************************************************
- * 5. Test driver 
+ * 5. Test driver
  *****************************************************************/
 #ifdef p7STOTRACE_TESTDRIVE
 /* gcc -std=gnu99 -msse2 -g -Wall -o stotrace_utest -Dp7STOTRACE_TESTDRIVE -I.. -L.. -I../../easel -L../../easel stotrace.c -lhmmer -leasel -lm
@@ -732,7 +732,7 @@ main(int argc, char **argv)
 
   /* Checkpointed Forward and traces sampled together */
   utest_stotrace_chk(r, abc, bg, 45, 200, 15);
-   
+
   esl_sq_Destroy(sq);
   free(dsq);
   p7_oprofile_Destroy(om);
@@ -752,10 +752,10 @@ main(int argc, char **argv)
  * 6. Example.
  *****************************************************************/
 #ifdef p7STOTRACE_EXAMPLE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -o stotrace_example -I.. -L.. -I../../easel -L../../easel -Dp7STOTRACE_EXAMPLE stotrace.c -lhmmer -leasel -lm
    ./example <hmmfile> <seqfile>
- */ 
+ */
 
 #include "p7_config.h"
 
@@ -781,7 +781,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of stochastic backtrace (SSE version)";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -824,13 +824,13 @@ main(int argc, char **argv)
   gm = p7_profile_Create(hmm->M, abc);   p7_ProfileConfig(hmm, bg, gm, sq->n, p7_LOCAL);
   om = p7_oprofile_Create(gm->M, abc);   p7_oprofile_Convert(gm, om);
 
-  if (esl_opt_GetBoolean(go, "-p")) p7_oprofile_Dump(stdout, om);  
+  if (esl_opt_GetBoolean(go, "-p")) p7_oprofile_Dump(stdout, om);
 
   fwd = p7_omx_Create(gm->M, sq->n, sq->n);
   gx  = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
   tr  = p7_trace_Create();
 
-  if (esl_opt_GetBoolean(go, "-m") == TRUE) p7_omx_SetDumpMode(stdout, fwd, TRUE); 
+  if (esl_opt_GetBoolean(go, "-m") == TRUE) p7_omx_SetDumpMode(stdout, fwd, TRUE);
   p7_GViterbi(sq->dsq, sq->n, gm, gx,  &vsc);
   p7_Forward (sq->dsq, sq->n, om, fwd, &fsc);
 
@@ -838,7 +838,7 @@ main(int argc, char **argv)
     {
       p7_StochasticTrace(rng, sq->dsq, sq->n, om, fwd, tr);
       p7_trace_Score(tr, sq->dsq, gm, &tsc);
-  
+
       if (esl_opt_GetBoolean(go, "-t") == TRUE) p7_trace_Dump(stdout, tr, gm, sq->dsq);
       if (p7_trace_Validate(tr, abc, sq->dsq, errbuf) != eslOK)  p7_Die("trace %d fails validation:\n%s\n", i, errbuf);
 

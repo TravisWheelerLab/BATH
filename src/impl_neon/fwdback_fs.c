@@ -34,7 +34,7 @@
 #include <math.h>
 #include <string.h>
 
-#include <arm_neon.h>		/* NEON */
+#include <arm_neon.h>           /* NEON */
 
 #include "easel.h"
 #include "esl_alphabet.h"
@@ -1225,7 +1225,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs
     xmx[1*p7X_NXCELLS+p7X_E]=xE; xmx[1*p7X_NXCELLS+p7X_N]=xN;
     xmx[1*p7X_NXCELLS+p7X_J]=xJ; xmx[1*p7X_NXCELLS+p7X_B]=xB; xmx[1*p7X_NXCELLS+p7X_C]=xC;
 
-  
+
       return;
     }
 
@@ -1292,7 +1292,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs
     xmx[2*p7X_NXCELLS+p7X_E]=xE; xmx[2*p7X_NXCELLS+p7X_N]=xN;
     xmx[2*p7X_NXCELLS+p7X_J]=xJ; xmx[2*p7X_NXCELLS+p7X_B]=xB; xmx[2*p7X_NXCELLS+p7X_C]=xC;
 
-  
+
       return;
     }
 
@@ -1502,7 +1502,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om
     xmx[1*p7X_NXCELLS+p7X_E]=xE; xmx[1*p7X_NXCELLS+p7X_N]=xN;
     xmx[1*p7X_NXCELLS+p7X_J]=xJ; xmx[1*p7X_NXCELLS+p7X_B]=xB; xmx[1*p7X_NXCELLS+p7X_C]=xC;
 
-  
+
       return;
     }
 
@@ -1563,7 +1563,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om
     xmx[2*p7X_NXCELLS+p7X_E]=xE; xmx[2*p7X_NXCELLS+p7X_N]=xN;
     xmx[2*p7X_NXCELLS+p7X_J]=xJ; xmx[2*p7X_NXCELLS+p7X_B]=xB; xmx[2*p7X_NXCELLS+p7X_C]=xC;
 
-  
+
       return;
     }
 

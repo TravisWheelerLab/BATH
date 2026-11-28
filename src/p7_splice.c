@@ -11,9 +11,9 @@
  * Contents:
  *    1. Graph Creation
  *    2. Path Finding and Splicing
- *    3. Path Alignment 
+ *    3. Path Alignment
  *    4. Helper Functions
- *    
+ *
  */
 #include "p7_config.h"
 
@@ -46,14 +46,14 @@ static void* splice_thread(void *arg);
 /*  Function: p7_splice_SpliceHits
  *  Synopsis: Splicing pipeline
  *
- *  Purpose : Run the splicing pipeline on a collections of hits 
- *            <tophits> between a protein query model <om> and a 
+ *  Purpose : Run the splicing pipeline on a collections of hits
+ *            <tophits> between a protein query model <om> and a
  *            nucleotide sequence from the target file <seq_file>.
  *
  * Returns:   <eslOK> on success. If hits are successfully splice
  *            the new spliced alignments, scores, etc will be
  *            included in the <tophits> to be reported.
- *         
+ *
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
@@ -82,22 +82,22 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   {
     info[i].gm         = p7_profile_Clone(gm);
     info[i].om         = p7_oprofile_Clone(om);
-    info[i].om_log     = p7_oprofile_Create(gm->M, gm->abc); 
+    info[i].om_log     = p7_oprofile_Create(gm->M, gm->abc);
     p7_oprofile_Convert_Log(gm, info[i].om_log);
     info[i].gm_tr      = p7_profile_fs_Clone(gm_tr);
     info[i].om_tr      = p7_fs_oprofile_Create(gm->M, gm->abc, 1);
-	info[i].pli        = p7_splicepipeline_Create(go, 100, 100);
-	info[i].pli->bg    = p7_bg_Create(om->abc);
-	if (info[i].pli->do_biasfilter)
-	  p7_bg_SetFilter(info[i].pli->bg, om->M, om->compo);
-	info[i].tophits    = tophits;
-	info[i].new_hits   = p7_tophits_Create();
+        info[i].pli        = p7_splicepipeline_Create(go, 100, 100);
+        info[i].pli->bg    = p7_bg_Create(om->abc);
+        if (info[i].pli->do_biasfilter)
+          p7_bg_SetFilter(info[i].pli->bg, om->M, om->compo);
+        info[i].tophits    = tophits;
+        info[i].new_hits   = p7_tophits_Create();
     info[i].gcode      = gcode;
-	info[i].seq_file   = seq_file;
-	info[i].db_nuc_cnt = db_nuc_cnt;
-	esl_sqfile_Open(seq_file->filename, seq_file->format, NULL, &info[i].thread_seq_file);
-	esl_sqfile_OpenSSI(info[i].thread_seq_file, NULL);
-	info[i].thread_seq_file->abc = seq_file->abc;
+        info[i].seq_file   = seq_file;
+        info[i].db_nuc_cnt = db_nuc_cnt;
+        esl_sqfile_Open(seq_file->filename, seq_file->format, NULL, &info[i].thread_seq_file);
+        esl_sqfile_OpenSSI(info[i].thread_seq_file, NULL);
+        info[i].thread_seq_file->abc = seq_file->abc;
   }
 
   for (i = 0; i < infocnt; ++i)
@@ -105,7 +105,7 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
 
   /* Begin splicing */
 #ifdef HMMER_THREADS
-  if (ncpus > 0) thread_loop(info, tophits, seed_hits, id_length_list, infocnt); 
+  if (ncpus > 0) thread_loop(info, tophits, seed_hits, id_length_list, infocnt);
   else
 #endif  /*HMMER_THREADS*/
     serial_loop (info, tophits, seed_hits, id_length_list);
@@ -121,7 +121,7 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   for (i = 0; i < infocnt; ++i)
   {
     p7_profile_Destroy(info[i].gm);
-	p7_oprofile_Destroy(info[i].om);
+        p7_oprofile_Destroy(info[i].om);
     p7_oprofile_Destroy(info[i].om_log);
     p7_profile_fs_Destroy(info[i].gm_tr);
     p7_fs_oprofile_Destroy(info[i].om_tr);
@@ -133,13 +133,13 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   return eslOK;
 
   ERROR:
-	if(info != NULL) free(info);
+        if(info != NULL) free(info);
     return status;
 }
 
 
-int  
-serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list) 
+int
+serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list)
 {
 
   int              i, g, h;
@@ -160,21 +160,21 @@ serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
   revcomp = -1;
 
   for(h = 0; h < tophits->N; h++) {
-	curr_seqidx = tophits->hit[h]->seqidx;
+        curr_seqidx = tophits->hit[h]->seqidx;
     curr_revcomp = 1;
-	if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
+        if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
       curr_revcomp = 0;
 
     if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
       if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
         if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
 
-	      num_graphs++;
-	      seqidx  = curr_seqidx; 
-	      revcomp = curr_revcomp;
-	    }
-	  }
-	}
+              num_graphs++;
+              seqidx  = curr_seqidx;
+              revcomp = curr_revcomp;
+            }
+          }
+        }
   }
 
   if(num_graphs == 0) return eslOK;
@@ -195,8 +195,8 @@ serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
       if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
         if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
           graphs[g] = p7_splicegraph_Create();
-		  graphs[g]->seqidx  = curr_seqidx;
-		  graphs[g]->revcomp = curr_revcomp;
+                  graphs[g]->seqidx  = curr_seqidx;
+                  graphs[g]->revcomp = curr_revcomp;
           g++;
           seqidx  = curr_seqidx;
           revcomp = curr_revcomp;
@@ -208,7 +208,7 @@ serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
   /* Loop through all graphs and splice */
   for(g = 0; g < num_graphs; g++) {
 
-	graph = graphs[g];
+        graph = graphs[g];
     for (i=0; i < id_length_list->count; i++) {
       if(graph->seqidx == id_length_list->id_lengths[i].id) {
         graph->seqL = id_length_list->id_lengths[i].length;
@@ -220,26 +220,26 @@ serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
     p7_splice_AddSeeds(info, graph, seed_hits);
 
     info->graph     = graph;
-	info->thread_id = -1;
+        info->thread_id = -1;
 
     p7_splice_SpliceGraph(info);
 
-	p7_splicegraph_Destroy(graph);
-    
+        p7_splicegraph_Destroy(graph);
+
   }
- 
+
   if(graphs != NULL) free(graphs);
 
   return eslOK;
 
   ERROR:
-    if(graphs != NULL)           free(graphs); 
+    if(graphs != NULL)           free(graphs);
     return status;
 }
 
 #ifdef HMMER_THREADS
-int  
-thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list, int infocnt) 
+int
+thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list, int infocnt)
 {
   int              i, g, h;
   int              num_graphs;
@@ -263,21 +263,21 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
   revcomp = -1;
 
   for(h = 0; h < tophits->N; h++) {
-	curr_seqidx = tophits->hit[h]->seqidx;
+        curr_seqidx = tophits->hit[h]->seqidx;
     curr_revcomp = 1;
-	if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
+        if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
       curr_revcomp = 0;
 
     if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
       if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
         if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
 
-	      num_graphs++;
-	      seqidx  = curr_seqidx; 
-	      revcomp = curr_revcomp;
-	    }
-	  }
-	}
+              num_graphs++;
+              seqidx  = curr_seqidx;
+              revcomp = curr_revcomp;
+            }
+          }
+        }
   }
 
   if(num_graphs == 0) return eslOK;
@@ -298,8 +298,8 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
       if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
         if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
           graphs[g] = p7_splicegraph_Create();
-		  graphs[g]->seqidx  = curr_seqidx;
-		  graphs[g]->revcomp = curr_revcomp;
+                  graphs[g]->seqidx  = curr_seqidx;
+                  graphs[g]->revcomp = curr_revcomp;
           g++;
           seqidx  = curr_seqidx;
           revcomp = curr_revcomp;
@@ -311,7 +311,7 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
   /* Loop though graphs and add BATH hits */
   for(g = 0; g < num_graphs; g++) {
 
-	graph = graphs[g];
+        graph = graphs[g];
     for (i=0; i < id_length_list->count; i++) {
       if(graph->seqidx == id_length_list->id_lengths[i].id) {
         graph->seqL = id_length_list->id_lengths[i].length;
@@ -322,7 +322,7 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
     p7_splice_AddSeeds(info, graph, seed_hits);
 
   }
- 
+
   /* Initialize mutex */
   if (pthread_mutex_init(&mutex, NULL)) { status = eslFAIL; goto ERROR; }
 
@@ -334,12 +334,12 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
   for(i = 0; i < infocnt; i++) {
     info[i].mutex = &mutex;
     info[i].graph_idx  = &graph_idx;
-	info[i].num_graphs = num_graphs; 
+        info[i].num_graphs = num_graphs;
     info[i].graphs     = graphs;
-	info[i].thread_id  = i;
-	if (pthread_create(&threads[i], NULL, &splice_thread, &info[i])) { status = eslFAIL; goto ERROR; }
+        info[i].thread_id  = i;
+        if (pthread_create(&threads[i], NULL, &splice_thread, &info[i])) { status = eslFAIL; goto ERROR; }
   }
-  
+
   /* Wait for threads to complete */
   for (i = 0; i < infocnt; i++) {
     pthread_join(threads[i], NULL);
@@ -347,7 +347,7 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
 
   /* Clean up */
   pthread_mutex_destroy(&mutex);
-  if (threads != NULL) free(threads); 
+  if (threads != NULL) free(threads);
   for(g = 0; g < num_graphs; g++) p7_splicegraph_Destroy(graphs[g]);
   if(graphs != NULL) free(graphs);
 
@@ -355,13 +355,13 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
 
   ERROR:
     if(threads != NULL) free(threads);
-    if(graphs != NULL)  free(graphs); 
+    if(graphs != NULL)  free(graphs);
     pthread_mutex_destroy(&mutex);
     return status;
 
 }
 
-void* 
+void*
 splice_thread(void *arg)
 {
 
@@ -369,19 +369,19 @@ splice_thread(void *arg)
   int graph_idx;
 
   impl_Init();
-  
+
   while (1) {
     /* Get next graph to process */
     pthread_mutex_lock(info->mutex);
     graph_idx = (*info->graph_idx)++;
     pthread_mutex_unlock(info->mutex);
-    
+
     /* Exit if no more graphs to process */
     if (graph_idx >= info->num_graphs) break;
 
     info->graph =  info->graphs[graph_idx];
-    p7_splice_SpliceGraph(info); 
- 
+    p7_splice_SpliceGraph(info);
+
   }
   return NULL;
 }
@@ -391,13 +391,13 @@ splice_thread(void *arg)
 /*  Function: p7_splice_AddAnchors
  *  Synopsis: Add BATH hits to graph
  *
- *  Purpose : Find all hits in <tophits> that match the seqidx 
+ *  Purpose : Find all hits in <tophits> that match the seqidx
  *            and revcomp of the <graph> and add them as nodes.
  *
  * Returns:   <eslOK>.
  *
  */
-int 
+int
 p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *tophits)
 {
 
@@ -412,15 +412,15 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
     if (curr_hit->seqidx != graph->seqidx) continue;
     if (graph->revcomp    && curr_hit->dcl->iali < curr_hit->dcl->jali) continue;
     if ((!graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
-     
+
     if ((curr_hit->flags & p7_IS_DUPLICATE)) continue;
     if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= info->pli->F3) continue;
-     
+
     hit_cnt++;
   }
-  
-  p7_splicegraph_CreateNodes(graph, hit_cnt);    
-  
+
+  p7_splicegraph_CreateNodes(graph, hit_cnt);
+
   /*Add all hits from current sequence and strand to graph*/
   for (i = 0; i < tophits->N; i++) {
 
@@ -432,12 +432,12 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
     if ((!graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
 
     if ((curr_hit->flags & p7_IS_DUPLICATE)) continue;
-	if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= info->pli->F3) continue;
+        if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= info->pli->F3) continue;
 
     graph->node_in_graph[graph->th->N] = TRUE;
     graph->orig_hit_idx[graph->th->N]  = i;
- 
-    p7_splicegraph_AddNode(graph, curr_hit); 
+
+    p7_splicegraph_AddNode(graph, curr_hit);
 
   }
 
@@ -445,22 +445,22 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
   graph->seqname = graph->th->hit[0]->name;
 
   return eslOK;
- 
+
 }
 
 /*  Function: p7_splice_AddSeeds
  *  Synopsis: Add additional hits that passed the Forward filter to graph
  *
  *  Purpose : Find all hits in <seed_hits> that match the seqidx
- *            and revcomp of the <graph>, that are not already 
- *            added to the graph by p7_splice_AddAnchors(), and 
- *            are upstream of one anchor node and downstream of 
+ *            and revcomp of the <graph>, that are not already
+ *            added to the graph by p7_splice_AddAnchors(), and
+ *            are upstream of one anchor node and downstream of
  *            another and add them to the graph
  *
  * Returns:   <eslOK>.
  *
  */
-int 
+int
 p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits)
 {
 
@@ -489,17 +489,17 @@ p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHI
     for(h1 = 0; h1 < graph->anchor_N; h1++) {
       /* Is the seed hit upstream of an original hit */
       if(p7_splice_HitUpstream(curr_hit->dcl, th->hit[h1]->dcl, graph->revcomp)) {
-       
+
         if(graph->revcomp) gap_len = curr_hit->dcl->jali - th->hit[h1]->dcl->iali - 1;
         else               gap_len = th->hit[h1]->dcl->iali - curr_hit->dcl->jali - 1;
         if(gap_len > info->pli->max_intron) continue;
-       
+
         for(h2 = 0; h2 < graph->anchor_N; h2++) {
           if(h2 == h1) continue;
 
           /* Is the seed hit downstream of an original hit */
           if(p7_splice_HitUpstream(th->hit[h2]->dcl, curr_hit->dcl, graph->revcomp)) {
-              
+
              if(graph->revcomp) gap_len = th->hit[h2]->dcl->jali - curr_hit->dcl->iali - 1;
              else               gap_len = curr_hit->dcl->iali - th->hit[h2]->dcl->jali - 1;
              if(gap_len > info->pli->max_intron) continue;
@@ -515,7 +515,7 @@ p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHI
     }
   }
   return eslOK;
- 
+
 }
 
 
@@ -526,17 +526,17 @@ p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHI
 /*  Function: p7_splice_SpliceGraph
  *  Synopsis: Main splicing function
  *
- *  Purpose : Given a splice graph with BATH hits from a single target 
- *            sequence and strand, find and splice the best path(s) and 
+ *  Purpose : Given a splice graph with BATH hits from a single target
+ *            sequence and strand, find and splice the best path(s) and
  *            align the spliced sequence to the model
  *
- * Returns:   <eslOK>. 
+ * Returns:   <eslOK>.
  *
  */
-int 
-p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info) 
+int
+p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
 {
-  
+
   int                h, s;
   int                success;
   int                first_core_id, last_core_id;
@@ -576,24 +576,24 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
 
     path_min = ESL_MIN(orig_path->iali[0], orig_path->jali[orig_path->path_len-1]) - ALIGNMENT_EXT;
     path_max = ESL_MAX(orig_path->iali[0], orig_path->jali[orig_path->path_len-1]) + ALIGNMENT_EXT;
-	if(path_seq == NULL) 
+        if(path_seq == NULL)
       path_seq = p7_splice_GetSubSequence(seq_file, graph->seqname, path_min, path_max, orig_path->revcomp, info);
-	else {
-	  seq_min  = ESL_MIN(path_seq->start, path_seq->end);
-	  seq_max  = ESL_MAX(path_seq->start, path_seq->end);
-	  if(path_min < seq_min || path_max > seq_max) {
-	    esl_sq_Destroy(path_seq);
-		path_seq = p7_splice_GetSubSequence(seq_file, graph->seqname, path_min, path_max, orig_path->revcomp, info);
-	  }
-	}
-    
+        else {
+          seq_min  = ESL_MIN(path_seq->start, path_seq->end);
+          seq_max  = ESL_MAX(path_seq->start, path_seq->end);
+          if(path_min < seq_min || path_max > seq_max) {
+            esl_sq_Destroy(path_seq);
+                path_seq = p7_splice_GetSubSequence(seq_file, graph->seqname, path_min, path_max, orig_path->revcomp, info);
+          }
+        }
+
     /* Create copy of orig_path so orig_path does not get altered by p7_splice_SpliceExons() */
     copy_path = p7_splicepath_Clone(orig_path);
-         
+
     spliced_path = p7_splice_SpliceExons(info, copy_path, path_seq);
 
     if(spliced_path != NULL) {
-            
+
       /* Record the node ids at the start/end of spliced_path before
        * extending it, so we can tell afterward whether/where any
        * extension nodes were added. */
@@ -605,10 +605,10 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
 
       /* If extension nodes were added, splice them */
       if(spliced_path->node_id[0] != first_core_id || spliced_path->node_id[spliced_path->path_len-1] != last_core_id) {
-        
+
         path_min = ESL_MIN(spliced_path->iali[0], spliced_path->jali[spliced_path->path_len-1]) - ALIGNMENT_EXT;
         path_max = ESL_MAX(spliced_path->iali[0], spliced_path->jali[spliced_path->path_len-1]) + ALIGNMENT_EXT;
-        seq_min  = ESL_MIN(path_seq->start, path_seq->end);        
+        seq_min  = ESL_MIN(path_seq->start, path_seq->end);
         seq_max  = ESL_MAX(path_seq->start, path_seq->end);
         if(path_min < seq_min || path_max > seq_max) {
 
@@ -618,24 +618,24 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
           path_seq = p7_splice_GetSubSequence(seq_file, graph->seqname, seq_min, seq_max, spliced_path->revcomp, info);
         }
         p7_splice_SpliceExtensions(info, spliced_path, path_seq, first_core_id, last_core_id);
-        
+
       }
-      else if (spliced_path->path_len == 1) p7_splice_SpliceSingle(info, spliced_path, path_seq);        
-     
+      else if (spliced_path->path_len == 1) p7_splice_SpliceSingle(info, spliced_path, path_seq);
+
       success = FALSE;
 
       if(spliced_path->path_len > 1) {
 
         /* Create the final alignment */
         p7_splice_AlignSplicedPath(info, spliced_path, path_seq, &success);
-        
-	/* Break edges that overlap the hit so that paths do not intertwine */
+
+        /* Break edges that overlap the hit so that paths do not intertwine */
         hit_seq_min = ESL_MIN(pli->hit->dcl->iali, pli->hit->dcl->jali);
         hit_seq_max = ESL_MAX(pli->hit->dcl->iali, pli->hit->dcl->jali);
         hit_hmm_min = pli->hit->dcl->ihmm;
         hit_hmm_max = pli->hit->dcl->jhmm;
-       
-        /* If this hit was a successfull splicing it was added to the P7_TOPHITS, 
+
+        /* If this hit was a successfull splicing it was added to the P7_TOPHITS,
         * so we set it to NULL here to enusure it isn't freed */
         if(success) pli->hit->dcl = NULL;
 
@@ -646,33 +646,33 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
         for(h = 0; h < graph->num_nodes; h++) {
           node_seq_min = ESL_MIN(graph->th->hit[h]->dcl->iali, graph->th->hit[h]->dcl->jali);
           node_seq_max = ESL_MAX(graph->th->hit[h]->dcl->iali, graph->th->hit[h]->dcl->jali);
- 
+
           seq_overlap_start = ESL_MAX(node_seq_min, hit_seq_min);
           seq_overlap_end   = ESL_MIN(node_seq_max, hit_seq_max);
-          
+
           if(seq_overlap_end - seq_overlap_start + 1 > 0)
             graph->node_in_graph[h] = FALSE;
         }
       }
-	  else {
+          else {
         /* If no splicing is found remove node(s) from graph */
         for(s = 0; s < orig_path->path_len; s++)
           graph->node_in_graph[orig_path->node_id[s]] = FALSE;
-	  }
- 
-    } 
+          }
 
-	/* extenstion labels are stale after each path */
-	for(h = 0; h < graph->num_nodes; h++) 
+    }
+
+        /* extenstion labels are stale after each path */
+        for(h = 0; h < graph->num_nodes; h++)
       graph->extension[h] = FALSE;
-	
+
 
     p7_splicepath_Destroy(orig_path);
     p7_splicepath_Destroy(copy_path);
     p7_splicepath_Destroy(spliced_path);
     p7_splicepipeline_Reuse(pli);
 
-    orig_path = p7_splicepath_GetBestPath(graph, FALSE, FALSE);  
+    orig_path = p7_splicepath_GetBestPath(graph, FALSE, FALSE);
   }
 
   if(path_seq != NULL) esl_sq_Destroy(path_seq);
@@ -687,15 +687,15 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
  *
  *  Purpose : Given a splice graph with nodes, add unspliced
  *            edges between any hits that are up/down stream of
- *            each other. Edge scores are zero unless the hits 
+ *            each other. Edge scores are zero unless the hits
  *            overlap in amino positions, when the edge score is
- *            the minimum lost score to eliminate the overlap. 
+ *            the minimum lost score to eliminate the overlap.
  *
  * Returns:   <eslOK>.
  *
  */
 int
-p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_PROFILE *gm_tr) 
+p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_PROFILE *gm_tr)
 {
   int up, down;
   int seq_gap_len;
@@ -706,7 +706,7 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
   th = graph->th;
 
   for(up = 0; up < graph->num_nodes; up++) {
-    
+
     for(down = 0; down < graph->num_nodes; down++) {
       if(up == down) continue;
 
@@ -720,7 +720,7 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
       if(graph->revcomp)
         seq_gap_len = th->hit[up]->dcl->jali - th->hit[down]->dcl->iali - 1;
       else
-        seq_gap_len = th->hit[down]->dcl->iali - th->hit[up]->dcl->jali - 1;        
+        seq_gap_len = th->hit[down]->dcl->iali - th->hit[up]->dcl->jali - 1;
 
       if(seq_gap_len > pli->max_intron) continue;
 
@@ -728,14 +728,14 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
 
       if(amino_gap_len > MAX_AMINO_GAP) continue;
 
-      if(th->hit[up]->dcl->ihmm >= th->hit[down]->dcl->jhmm ) { 
+      if(th->hit[up]->dcl->ihmm >= th->hit[down]->dcl->jhmm ) {
 
-        /* If hits are upstream/downstream on the sequence but are the opposite on the model 
+        /* If hits are upstream/downstream on the sequence but are the opposite on the model
          * create a jump edge to prevent paths from skipping over other nodes */
         if( up < graph->anchor_N && down < graph->anchor_N) {
           edge = p7_splicegraph_AddEdge(graph, up, down);
-          edge->edge_score   = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1; 
-       
+          edge->edge_score   = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
+
           edge->jump_edge      = TRUE;
           edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;
           edge->downstream_amino_start = th->hit[down]->dcl->ihmm;
@@ -744,28 +744,28 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
         }
 
       }
-      else if(th->hit[up]->dcl->ihmm < th->hit[down]->dcl->ihmm || 
-              th->hit[up]->dcl->jhmm < th->hit[down]->dcl->jhmm) { 
-              
+      else if(th->hit[up]->dcl->ihmm < th->hit[down]->dcl->ihmm ||
+              th->hit[up]->dcl->jhmm < th->hit[down]->dcl->jhmm) {
+
         edge = p7_splicegraph_AddEdge(graph, up, down);
-        
+
         /* If hits overlap, find the minimum lost score to remove the overlap */
         p7_splicegraph_AliScoreEdge(edge, th->hit[up]->dcl, th->hit[down]->dcl);
-        
+
         edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;
-        edge->downstream_amino_start = th->hit[down]->dcl->ihmm; 
+        edge->downstream_amino_start = th->hit[down]->dcl->ihmm;
         edge->upstream_nuc_end       = th->hit[up]->dcl->jali;
         edge->downstream_nuc_start   = th->hit[down]->dcl->iali;
 
-        /* If the edge has an hmm overlap and cost of eliminating that overlap is greater than the B->M entry 
+        /* If the edge has an hmm overlap and cost of eliminating that overlap is greater than the B->M entry
          * for the downstream hit then these hits are better off separate and we will remove the edge */
         if(edge->edge_score < -eslCONST_LOG2 + p7P_TSC(gm_tr, th->hit[down]->dcl->ihmm-1, p7P_BM)) {
           graph->num_edges[up]--;
         }
-      }   
+      }
     }
-  } 
-  
+  }
+
   return eslOK;
 
 }
@@ -773,11 +773,11 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
 
 
 /*  Function: p7_splice_ExtendPath
- *  Synopsis: Add seed hits to beginning or end of path 
+ *  Synopsis: Add seed hits to beginning or end of path
  *
  *  Purpose : Recover potential exons that were discarded by
- *            the BATH Forward filter from either the original 
- *            path of the seed_hits, and add them to the 
+ *            the BATH Forward filter from either the original
+ *            path of the seed_hits, and add them to the
  *            beginning or end of the spliced path
  *
  * Returns:   <eslOK> on success.
@@ -791,50 +791,50 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
   int skip;
   int seeds_in_graph;
   P7_HIT *first_hit;
-  P7_HIT *last_hit; 
+  P7_HIT *last_hit;
   P7_HIT *curr_hit;
   P7_TOPHITS   *th;
   SPLICE_GRAPH *tmp_graph;
   SPLICE_PATH  *tmp_path;
-  SPLICE_EDGE  *tmp_edge; 
+  SPLICE_EDGE  *tmp_edge;
   SPLICE_EDGE  *edge;
- 
+
   th = graph->th;
-   
+
   /************************
   * EXTEND UP
   *************************/
 
   first_hit = th->hit[spliced_path->node_id[0]];
- 
+
   tmp_graph = p7_splicegraph_Create();
   tmp_graph->seqidx  = graph->seqidx;
   tmp_graph->revcomp = graph->revcomp;
-  tmp_graph->seqname = graph->seqname; 
+  tmp_graph->seqname = graph->seqname;
 
-  /* Create a new graph for the first node and the possible upstream extensions */ 
-  p7_splicegraph_CreateNodes(tmp_graph, 1);  
+  /* Create a new graph for the first node and the possible upstream extensions */
+  p7_splicegraph_CreateNodes(tmp_graph, 1);
   p7_splicegraph_AddNode(tmp_graph, first_hit);
 
   tmp_graph->orig_hit_idx[0]  = spliced_path->node_id[0];
 
   tmp_graph->anchor_N = 1;
- 
+
   /* Add any upstream seed nodes from the graph */
   down = spliced_path->node_id[0];
   for(up = graph->anchor_N; up < graph->num_nodes; up++) {
     if(!graph->node_in_graph[up]) continue;
     if(graph->tmp_node[up]) continue;
     if(p7_splicegraph_EdgeExists(graph, up, down)) {
-      
+
       /* Dont Add if there is another anchor between the seed and the first hit */
       skip = FALSE;
       for(between = 0; between < graph->anchor_N; between++) {
         if(between == down) continue;
         if(p7_splice_HitBetween(th->hit[up]->dcl, th->hit[between]->dcl, first_hit->dcl, graph->revcomp)) {
-          skip = TRUE;  
+          skip = TRUE;
           break;
-        }     
+        }
       }
 
       if(!skip) {
@@ -847,9 +847,9 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 
   /* Add any upstream seed nodes from the seed hits */
   for(i = 0; i < seed_hits->N; i++) {
-    
+
     curr_hit = &(seed_hits->unsrt[i]);
-    
+
     /* skip seeds already added to a graph */
     if(curr_hit->dcl->is_included) continue;
 
@@ -857,15 +857,15 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
     if (curr_hit->seqidx != tmp_graph->seqidx) continue;
     if (tmp_graph->revcomp    && curr_hit->dcl->iali < curr_hit->dcl->jali) continue;
     if ((!tmp_graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
-    
+
     /*If the seed is upstream of the first hit add it to the tmp graph unless there are any anchor nodes between */
-    if(p7_splice_HitUpstream(curr_hit->dcl, first_hit->dcl, tmp_graph->revcomp)) { 
+    if(p7_splice_HitUpstream(curr_hit->dcl, first_hit->dcl, tmp_graph->revcomp)) {
 
       skip = FALSE;
       for(n = 0; n < graph->anchor_N; n++) {
         if(!graph->node_in_graph[n]) continue;
         if(p7_splice_HitUpstream(curr_hit->dcl, th->hit[n]->dcl, tmp_graph->revcomp)) {
-          if(p7_splice_HitBetween(curr_hit->dcl, th->hit[n]->dcl, first_hit->dcl, tmp_graph->revcomp)) { 
+          if(p7_splice_HitBetween(curr_hit->dcl, th->hit[n]->dcl, first_hit->dcl, tmp_graph->revcomp)) {
             skip = TRUE;
             break;
          }
@@ -878,19 +878,19 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
     }
   }
 
-  p7_splice_CreateExtensionEdges(pli, graph, tmp_graph); 
+  p7_splice_CreateExtensionEdges(pli, graph, tmp_graph);
 
   /* Prevent the extensions from extending past the bounds of a previous hit */
   for(b = 0; b < bounds->N; b++)
-    p7_splice_EnforceBounds(tmp_graph, bounds->bound_seq_mins[b], bounds->bound_seq_maxs[b]); 
+    p7_splice_EnforceBounds(tmp_graph, bounds->bound_seq_mins[b], bounds->bound_seq_maxs[b]);
 
-  tmp_path = p7_splicepath_GetBestPath(tmp_graph, TRUE, FALSE); 
+  tmp_path = p7_splicepath_GetBestPath(tmp_graph, TRUE, FALSE);
 
-  /* Set the most upstream hit in the tmp_path to start at the minimum 
+  /* Set the most upstream hit in the tmp_path to start at the minimum
    * hmm for all hits in tmp_path and add it to the original path  */
   for(s = tmp_path->path_len-2; s >= 0; s--) {
 
-    curr_hit = tmp_graph->th->hit[tmp_path->node_id[s]];     
+    curr_hit = tmp_graph->th->hit[tmp_path->node_id[s]];
 
     /* If this is a new seed add it to the main graph */
     if(tmp_path->node_id[s] >= seeds_in_graph) {
@@ -909,7 +909,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
       edge->upstream_nuc_end       = tmp_edge->upstream_nuc_end;
       edge->downstream_nuc_start   = tmp_edge->downstream_nuc_start;
       edge->edge_score             = tmp_edge->edge_score;
-  
+
       p7_splicepath_Insert(spliced_path, 0);
       spliced_path->node_id[0]   = graph->num_nodes-1;
       spliced_path->ihmm[0]      = tmp_path->ihmm[s];
@@ -921,7 +921,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
     }
     else {
 
-      if(!p7_splicegraph_EdgeExists(graph, tmp_graph->orig_hit_idx[tmp_path->node_id[s]], spliced_path->node_id[0])) { 
+      if(!p7_splicegraph_EdgeExists(graph, tmp_graph->orig_hit_idx[tmp_path->node_id[s]], spliced_path->node_id[0])) {
         tmp_edge = p7_splicegraph_GetEdge(tmp_graph, tmp_path->node_id[s], tmp_path->node_id[s+1]);
         edge = p7_splicegraph_AddEdge(graph, tmp_graph->orig_hit_idx[tmp_path->node_id[s]], spliced_path->node_id[0]);
         edge->upstream_amino_end     = tmp_edge->upstream_amino_end;
@@ -964,7 +964,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 
   p7_splicegraph_CreateNodes(tmp_graph, 1);
   p7_splicegraph_AddNode(tmp_graph, last_hit);
- 
+
   tmp_graph->orig_hit_idx[0]  = spliced_path->node_id[spliced_path->path_len-1];
 
   tmp_graph->anchor_N = 1;
@@ -1024,9 +1024,9 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
       p7_splicegraph_AddNode(tmp_graph, curr_hit);
       tmp_graph->orig_hit_idx[tmp_graph->num_nodes-1]  = -1;
     }
-  }   
+  }
 
-  p7_splice_CreateExtensionEdges(pli, graph, tmp_graph); 
+  p7_splice_CreateExtensionEdges(pli, graph, tmp_graph);
 
   /* Prevent the extensions from extending past the bounds of a previous hit */
   for(b = 0; b < bounds->N; b++)
@@ -1034,11 +1034,11 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 
   tmp_path = p7_splicepath_GetBestPath(tmp_graph, FALSE, TRUE);
 
-  /* Set the most downstream hit in the tmp_path to end at the maximum  
+  /* Set the most downstream hit in the tmp_path to end at the maximum
    * hmm for all hits in tmp_path and add it to the original path  */
   /* Add any seed hits from tmp_path to real path */
-  for(s = 1; s < tmp_path->path_len; s++) { 
-  
+  for(s = 1; s < tmp_path->path_len; s++) {
+
     curr_hit = tmp_graph->th->hit[tmp_path->node_id[s]];
 
     if(tmp_path->node_id[s] >= seeds_in_graph) {
@@ -1050,7 +1050,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
       tmp_edge = p7_splicegraph_GetEdge(tmp_graph, tmp_path->node_id[s-1], tmp_path->node_id[s]);
 
       edge = p7_splicegraph_AddEdge(graph, spliced_path->node_id[spliced_path->path_len-1], graph->num_nodes-1);
-      
+
       edge->upstream_amino_end     = tmp_edge->upstream_amino_end;
       edge->downstream_amino_start = tmp_edge->downstream_amino_start;
       edge->upstream_nuc_end       = tmp_edge->upstream_nuc_end;
@@ -1064,7 +1064,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
       path->iali[path->path_len-1]      =  tmp_path->iali[s];
       path->jali[path->path_len-1]      =  tmp_path->jali[s];
       path->aliscore[path->path_len-1]  = tmp_path->aliscore[s];
- 
+
     }
     else {
 
@@ -1097,7 +1097,7 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
   p7_splicepath_Destroy(tmp_path);
   p7_splicegraph_Destroy(tmp_graph);
 
-  return eslOK; 
+  return eslOK;
 
 }
 
@@ -1105,19 +1105,19 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 /*  Function: p7_splice_CreateExtensionEdges
  *  Synopsis: Add unspliced extension edges to a graph of potential extension nodes
  *
- *  Purpose : Given a splice graph with the first or last anchor 
- *            node from a path and a set of potential extension 
- *            nodes, add unspliced edges between any hits that 
- *            are up/down stream of each other. Edge scores are 
- *            zero unless the hits overlap in amino positions, 
- *            when the edge score is the minimum lost score to 
+ *  Purpose : Given a splice graph with the first or last anchor
+ *            node from a path and a set of potential extension
+ *            nodes, add unspliced edges between any hits that
+ *            are up/down stream of each other. Edge scores are
+ *            zero unless the hits overlap in amino positions,
+ *            when the edge score is the minimum lost score to
  *            eliminate the overlap.
  *
  * Returns:   <eslOK>.
  *
  */
 int
-p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, SPLICE_GRAPH *extension_graph) 
+p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, SPLICE_GRAPH *extension_graph)
 {
   int up, down;
   int seq_gap_len;
@@ -1129,7 +1129,7 @@ p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, S
   th = extension_graph->th;
 
   for(up = 0; up < extension_graph->num_nodes; up++) {
-    
+
     for(down = 0; down < extension_graph->num_nodes; down++) {
       if(up == down) continue;
 
@@ -1139,7 +1139,7 @@ p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, S
       if(extension_graph->revcomp)
         seq_gap_len = th->hit[up]->dcl->jali - th->hit[down]->dcl->iali - 1;
       else
-        seq_gap_len = th->hit[down]->dcl->iali - th->hit[up]->dcl->jali - 1;        
+        seq_gap_len = th->hit[down]->dcl->iali - th->hit[up]->dcl->jali - 1;
 
       if(seq_gap_len > pli->max_extend) continue;
 
@@ -1149,7 +1149,7 @@ p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, S
 
       /* If these nodes already have an edge in the original graph, copy it */
       if(extension_graph->orig_hit_idx[up] >= 0 && extension_graph->orig_hit_idx[down] >= 0) {
- 
+
         orig_edge =  p7_splicegraph_GetEdge(orig_graph, extension_graph->orig_hit_idx[up],  extension_graph->orig_hit_idx[down]);
 
         if(orig_edge != NULL) {
@@ -1159,33 +1159,33 @@ p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, S
           edge->downstream_amino_start = orig_edge->downstream_amino_start;
           edge->upstream_nuc_end       = orig_edge->upstream_nuc_end;
           edge->downstream_nuc_start   = orig_edge->downstream_nuc_start;
-  
+
           edge->i_start      = orig_edge->i_start;
           edge->k_start      = orig_edge->k_start;
           edge->i_end        = orig_edge->i_end;
           edge->k_end        = orig_edge->k_end;
           edge->next_i_start = orig_edge->next_i_start;
           edge->next_k_start = orig_edge->next_k_start;
-        
-          edge->edge_score   = orig_edge->edge_score;  
+
+          edge->edge_score   = orig_edge->edge_score;
         }
-      } 
+      }
       else if(!extension_graph->tmp_node[up] && !extension_graph->tmp_node[down])
       {
         /* If hits overlap, find the minimum lost score to remove the overlap */
-      
+
         edge = p7_splicegraph_AddEdge(extension_graph, up, down);
-        p7_splicegraph_AliScoreEdge(edge, th->hit[up]->dcl, th->hit[down]->dcl); 
-         
+        p7_splicegraph_AliScoreEdge(edge, th->hit[up]->dcl, th->hit[down]->dcl);
+
         edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;
-        edge->downstream_amino_start = th->hit[down]->dcl->ihmm; 
+        edge->downstream_amino_start = th->hit[down]->dcl->ihmm;
         edge->upstream_nuc_end       = th->hit[up]->dcl->jali;
         edge->downstream_nuc_start   = th->hit[down]->dcl->iali;
       }
     }
-  } 
+  }
 
-  
+
   return eslOK;
 
 }
@@ -1194,9 +1194,9 @@ p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, S
 /*  Function: p7_splice_SpliceExons
  *  Synopsis: Find the best splice site (if any) between each pair of node in the path
  *
- *  Purpose : Find the splice sites, and any missing exons, between 
+ *  Purpose : Find the splice sites, and any missing exons, between
  *            each pair of nodes either by performing the alignment or by
- *            retrieving the sites from a previous alignment. If no site 
+ *            retrieving the sites from a previous alignment. If no site
  *            is found, break the edge and return NULL. If a pair fails
  *            the x-drop check after at least one earlier pair was spliced,
  *            break the edge, trim <orig_path> to end at the upstream node
@@ -1233,14 +1233,14 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
     return ret_path;
   }
 
-  next_i_start = next_k_start = 0; 
-  /* Splice each pair or nodes*/  
+  next_i_start = next_k_start = 0;
+  /* Splice each pair or nodes*/
   for(s = 1; s < orig_path->path_len; s++) {
-    
+
     edge =  p7_splicegraph_GetEdge(graph, orig_path->node_id[s-1], orig_path->node_id[s]);
 
-	/* After the first pair of nodes the start coordinates are set by the previous search */
-    k_start = next_k_start == 0 ? orig_path->ihmm[s-1] : next_k_start; 
+        /* After the first pair of nodes the start coordinates are set by the previous search */
+    k_start = next_k_start == 0 ? orig_path->ihmm[s-1] : next_k_start;
     i_start = next_i_start == 0 ? orig_path->iali[s-1] : next_i_start;
     k_end   = orig_path->jhmm[s];
     i_end   = orig_path->jali[s];
@@ -1274,7 +1274,7 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
       edge->i_start = i_start;
       edge->k_start = k_start;
     }
-    
+
     /* Convert sequence positions to sub sequence positions */
     if(orig_path->revcomp) {
       i_sub_start = path_seq->n + path_seq->end - i_start;
@@ -1285,14 +1285,14 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
       i_sub_end   = i_end   - path_seq->start + 1;
     }
 
-    /* If the previous search has moved the start positions to after 
+    /* If the previous search has moved the start positions to after
        the next steps end positions break the edge and return NULL */
     if(k_end <= k_start || i_sub_end <= i_sub_start) {
       edge->edge_score = -eslINFINITY;
       p7_splicepath_Destroy(ret_path);
       return NULL;
     }
-    
+
     tmp_path = p7_splice_AlignExons(info, orig_path, path_seq, s, i_sub_start, i_sub_end, k_start, k_end, &next_i_start, &next_k_start, &xdrop_fail);
 
     /* If the alignment failed erase the edge. If it failed the x-drop check and
@@ -1313,7 +1313,7 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
 
       p7_splicepath_Destroy(ret_path);
       return NULL;
-    } 
+    }
 
     /* Add new splice coordinates to path */
     if(ret_path == NULL) ret_path = p7_splicepath_Clone(tmp_path);
@@ -1330,7 +1330,7 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
 
         ret_path->node_id[ret_path->path_len-1]   = tmp_path->node_id[i];
       }
-    } 
+    }
 
     /* When hits are merged we need to remove one from the path */
     if(tmp_path->path_len == 1) {
@@ -1346,12 +1346,12 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
         }
         p7_splicepath_Remove(orig_path, s);
         s--;
-		
+
       }
     }
-    p7_splicepath_Destroy(tmp_path); 
+    p7_splicepath_Destroy(tmp_path);
   }
- 
+
 
   ret_path->revcomp    = orig_path->revcomp;
   ret_path->frameshift = orig_path->frameshift;
@@ -1365,9 +1365,9 @@ p7_splice_SpliceExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *
  *
  *  Purpose : If any extension nodes were found by p7_splice_ExtendPath()
  *            test whether they can be successfully spliced to the first or
- *            last anchor node in the path. 
+ *            last anchor node in the path.
  *
- * Returns:   eslOK 
+ * Returns:   eslOK
  *
  */
 int
@@ -1414,7 +1414,7 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
 
     k_end   = spliced_path->jhmm[spliced_path->path_len-1];
     i_end   = spliced_path->jali[spliced_path->path_len-1];
-    
+
     /* Convert sequence positions to sub sequence positions */
     if(spliced_path->revcomp) {
       i_start = path_seq->n + path_seq->end - i_start;
@@ -1423,22 +1423,22 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
     else  {
       i_start = i_start - path_seq->start + 1;
       i_end   = i_end   - path_seq->start + 1;
-    } 
+    }
 
     /* Align downstream extension region to see if splice site(s) are found */
     tmp_path = p7_splice_AlignExtendDown(info, spliced_path, path_seq, s_end, i_start, i_end, k_start, k_end, &next_i_end, &next_k_end);
 
     /* Remove unspliced downstream extensions */
     tmp_path_len = spliced_path->path_len;
-    for(i = s_end+1; i < tmp_path_len; i++) 
+    for(i = s_end+1; i < tmp_path_len; i++)
       p7_splicepath_Remove(spliced_path, spliced_path->path_len-1);
 
     /* Add new spliced downstream extensions */
     if(tmp_path != NULL) {
-      /*Insert new exons and recorded splice boundaries */   
+      /*Insert new exons and recorded splice boundaries */
       spliced_path->jali[spliced_path->path_len-1] = tmp_path->jali[0];
       spliced_path->jhmm[spliced_path->path_len-1] = tmp_path->jhmm[0];
-  
+
       for(i = 1; i < tmp_path->path_len; i++) {
         p7_splicepath_Insert(spliced_path, spliced_path->path_len);
         spliced_path->iali[spliced_path->path_len-1] = tmp_path->iali[i];
@@ -1455,12 +1455,12 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
   /**************************
    * Upstream Extension
    *************************/
-  /* If there are upstream extension nodes see if they are recovered by spliced viterbi */ 
+  /* If there are upstream extension nodes see if they are recovered by spliced viterbi */
   if(s_start != 0) {
 
-    k_start = spliced_path->ihmm[0]; 
-    i_start = spliced_path->iali[0]; 
-   
+    k_start = spliced_path->ihmm[0];
+    i_start = spliced_path->iali[0];
+
     /* if first anchor node has a down stream splice site - get the end coordinates from the edge */
     if(s_start == spliced_path->path_len-1) {  // only one anchor with no downstream extension
 
@@ -1470,9 +1470,9 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
     else if( s_end == s_start ) { // only one anchor with downstream extension
       k_end = next_k_end;
       i_end = next_i_end;
-    } 
+    }
     else { // more than one anchor
-      edge = p7_splicegraph_GetEdge(graph, spliced_path->node_id[s_start], spliced_path->node_id[s_start+1]); 
+      edge = p7_splicegraph_GetEdge(graph, spliced_path->node_id[s_start], spliced_path->node_id[s_start+1]);
 
       k_end = edge->k_end;
       i_end = edge->i_end;
@@ -1484,10 +1484,10 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
       i_end   = path_seq->n + path_seq->end - i_end;
     }
     else  {
-      i_start = i_start - path_seq->start + 1; 
+      i_start = i_start - path_seq->start + 1;
       i_end   = i_end   - path_seq->start + 1;
     }
-  
+
     /* Align upstream extension region to see if splice site(s) are found */
     tmp_path = p7_splice_AlignExtendUp(info, spliced_path, path_seq, s_start, i_start, i_end, k_start, k_end);
 
@@ -1498,8 +1498,8 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
     /* Add new spliced upstream extensions */
     if(tmp_path != NULL) {
       spliced_path->iali[0] = tmp_path->iali[tmp_path->path_len-1];
-      spliced_path->ihmm[0] = tmp_path->ihmm[tmp_path->path_len-1];   
-   
+      spliced_path->ihmm[0] = tmp_path->ihmm[tmp_path->path_len-1];
+
       for(i = tmp_path->path_len-2; i >= 0; i--) {
 
         p7_splicepath_Insert(spliced_path, 0);
@@ -1522,7 +1522,7 @@ p7_splice_SpliceExtensions(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
 /*  Function: p7_splice_SpliceSingle
  *  Synopsis: Find any internal splice site that might exist in a single node path
  *
- *  Purpose : Since two or more exons with short introns between them can sometimes 
+ *  Purpose : Since two or more exons with short introns between them can sometimes
  *            be aligned as a single hit we check single node paths for splice sites
  *
  *
@@ -1543,8 +1543,8 @@ p7_splice_SpliceSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_
   i_end   = spliced_path->jali[0];
   k_start = spliced_path->ihmm[0];
   k_end   = spliced_path->jhmm[0];
-   
-  
+
+
   /* Convert sequence positions to sub sequence positions */
   if(spliced_path->revcomp) {
     i_start = path_seq->n + path_seq->end - i_start;
@@ -1568,36 +1568,36 @@ p7_splice_SpliceSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_
       spliced_path->jali[spliced_path->path_len-1] = tmp_path->jali[i];
       spliced_path->ihmm[spliced_path->path_len-1] = tmp_path->ihmm[i];
       spliced_path->jhmm[spliced_path->path_len-1] = tmp_path->jhmm[i];
-      
+
       spliced_path->node_id[spliced_path->path_len-1] = spliced_path->node_id[0];
     }
 
      p7_splicepath_Destroy(tmp_path);
   }
-  
+
 
   return eslOK;
-  
+
 }
 
 
 /*  Function: p7_splice_AlignExons
- *  Synopsis: Use global spliced Viterbi to find the splice site between two exons 
+ *  Synopsis: Use global spliced Viterbi to find the splice site between two exons
  *
- *  Purpose : Align two neighboring exons from a splice path to find their 
- *            splice sites (if any) and any new exons not in the path. 
- *            Add new exons to the graph, and record spliced and unspliced 
+ *  Purpose : Align two neighboring exons from a splice path to find their
+ *            splice sites (if any) and any new exons not in the path.
+ *            Add new exons to the graph, and record spliced and unspliced
  *            coordinates.
  *
  * Returns:   <SPLICE_PATH> on success and NULL on failure. On return
- *            <*xdrop_fail> is TRUE if the failure was the x-drop check, 
+ *            <*xdrop_fail> is TRUE if the failure was the x-drop check,
  *            FALSE otherwise.
  *
  */
 SPLICE_PATH*
 p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *path_seq, int down, int i_start, int i_end, int k_start, int k_end, int64_t *next_i_start, int *next_k_start, int *xdrop_fail)
 {
- 
+
   int         L = i_end - i_start + 1;
   int         M = k_end - k_start + 1;
   int         up = down - 1;
@@ -1657,9 +1657,9 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
     }
   }
 
-  /* The XDROP_FAIL_THRESH check is quality control on the 
-   * global spliced Viterbi alignment, rejecting alignments 
-   * with a steep score drop */ 
+  /* The XDROP_FAIL_THRESH check is quality control on the
+   * global spliced Viterbi alignment, rejecting alignments
+   * with a steep score drop */
   if (max_drop > XDROP_FAIL_THRESH) {
     *xdrop_fail = TRUE;
     p7_trace_fs_Destroy(tr);
@@ -1671,12 +1671,12 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 
   step_cnt = 0;
   start_new = TRUE;
-  
+
   z = z1;
   while(z <= z2) {
 
     if(start_new) {
-      
+
       /* Save z value - currently set to first M state in exon */
       y = z;
 
@@ -1684,8 +1684,8 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
       while(tr->st[z] != p7T_P && tr->st[z] != p7T_E) z++;
       if(tr->st[z] == p7T_E) while(tr->st[z] != p7T_M) z--;
       else z--;
-  
-      
+
+
       /* If this is the first step in path the i coords are set by the first M state at
        * trace position y, otherwise they are set by the P state at trace position y-1 */
       tmp_path->node_id[step_cnt] = -1;
@@ -1694,18 +1694,18 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
         tmp_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
         tmp_path->ihmm[step_cnt] = tr->k[y];
 
-        ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1; 
-        ret_path->ihmm[step_cnt] = tr->k[y];        
+        ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
+        ret_path->ihmm[step_cnt] = tr->k[y];
 
       }
       else {
         /* Determine which splice codon type we have and assign the P state (y-1) amino to the correct exon */
-        
+
         if( tr->c[y-1] == 0) {
-          ret_path->iali[step_cnt]   = tr->i[y-1] - 2; 
+          ret_path->iali[step_cnt]   = tr->i[y-1] - 2;
           ret_path->ihmm[step_cnt]   = tr->k[y-1];
         }
-        else if( tr->c[y-1] == 1) { 
+        else if( tr->c[y-1] == 1) {
           ret_path->iali[step_cnt]   = tr->i[y-1] - 1;
           ret_path->ihmm[step_cnt]   = tr->k[y-1];
         }
@@ -1741,7 +1741,7 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 
       start_new = FALSE;
     }
-    
+
     z++;
     if(tr->st[z] == p7T_M) start_new = TRUE;
 
@@ -1788,8 +1788,8 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 
   /*If we have new nodes we need to break the old edges so that the new edges are used in future paths */
   if(tmp_path->path_len > 2) {
-    edge = p7_splicegraph_GetEdge(graph, orig_path->node_id[up], orig_path->node_id[down]); 
-    edge->edge_score = -eslINFINITY;   
+    edge = p7_splicegraph_GetEdge(graph, orig_path->node_id[up], orig_path->node_id[down]);
+    edge->edge_score = -eslINFINITY;
   }
 
   /* Now that we have node assignments we
@@ -1799,9 +1799,9 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
    * 4. record splice sites from ret_path onto edges
    */
   for(s = 0; s < tmp_path->path_len; s++) {
-    
+
     if(tmp_path->node_id[s] == -1) {
-  
+
       /* 1. add nodes */
       hit          = p7_hit_Create_empty();
       hit->dcl     = p7_domain_Create_empty();
@@ -1815,17 +1815,17 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
       hit->dcl->aliscore = 1.; // any positive score ensures it is included in next path
 
       p7_splicegraph_AddNode(graph, hit);
-      
+
       graph->tmp_node[graph->num_nodes-1] = TRUE;
- 
+
       tmp_path->node_id[s] = graph->num_nodes-1;
       ret_path->node_id[s] = graph->num_nodes-1;
 
       /* Connect to upstream node (if any) */
       if(s != 0) {
         /* 2. add edges */
-        edge = p7_splicegraph_AddEdge(graph, tmp_path->node_id[s-1], tmp_path->node_id[s]); 
-        
+        edge = p7_splicegraph_AddEdge(graph, tmp_path->node_id[s-1], tmp_path->node_id[s]);
+
         /* 3. add start coords */
         edge->i_start = tmp_path->iali[s-1];
         edge->k_start = tmp_path->ihmm[s-1];
@@ -1835,7 +1835,7 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 
         edge->next_i_start = tmp_path->iali[s];
         edge->next_k_start = tmp_path->ihmm[s];
-        
+
         /* 4. Add splice coords */
         edge->upstream_nuc_end       = ret_path->jali[s-1];
         edge->upstream_amino_end     = ret_path->jhmm[s-1];
@@ -1869,14 +1869,14 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 
       }
       else {
-        
+
         /* 3. add start coords */
         edge->i_start = tmp_path->iali[s-1];
         edge->k_start = tmp_path->ihmm[s-1];
 
         edge->i_end = tmp_path->jali[s-1];
         edge->k_end = tmp_path->jhmm[s-1];
-       
+
         edge->next_i_start = tmp_path->iali[s];
         edge->next_k_start = tmp_path->ihmm[s];
 
@@ -1886,7 +1886,7 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
         edge->downstream_nuc_start   = ret_path->iali[s];
         edge->downstream_amino_start = ret_path->ihmm[s];
       }
-    } 
+    }
   }
 
   *next_k_start = tmp_path->ihmm[tmp_path->path_len-1];
@@ -1903,7 +1903,7 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 /*  Function: p7_splice_AlignExtendDown
  *  Synopsis: Use semi-global spliced Viterbi to find exons downstream of an anchor node
  *
- *  Purpose : Align the last anchor node in a path and any downstream extension 
+ *  Purpose : Align the last anchor node in a path and any downstream extension
  *            nodes to find splice sites (if any) and any new exons not in the path.
  *            Add new exons to the graph, and record spliced and unspliced
  *            coordinates.
@@ -1914,7 +1914,7 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
 SPLICE_PATH*
 p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, int s_end, int i_start, int i_end, int k_start, int k_end, int64_t *next_i_end, int *next_k_end)
 {
- 
+
   int         L = i_end - i_start + 1;
   int         M = k_end - k_start + 1;
   int         s, y, z;
@@ -1924,7 +1924,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
   int         step_cnt;
   int         start_new;
   P7_TRACE    *tr;
-  SPLICE_PATH *ret_path; 
+  SPLICE_PATH *ret_path;
   SPLICE_PATH *tmp_path;
   SPLICE_EDGE *edge;
   P7_HIT      *hit;
@@ -1940,7 +1940,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
 
   p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
   p7_fs_oprofile_ReconfigLength_Log(om_tr, L/3);
-  p7_fs_ReconfigLength(gm_tr, L/3); 
+  p7_fs_ReconfigLength(gm_tr, L/3);
   p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, pli->min_intron + 6);
   p7_chkomx_GrowTo(pli->chk, M, L, SPLICE_CHECKPOINT_ROWS);
   p7_chkoivx_GrowTo(pli->don_ck, M, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L / pli->chk->blockR);
@@ -1977,12 +1977,12 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
   tmp_path = p7_splicepath_Create(intron_cnt+1);
   step_cnt = 0;
   start_new = TRUE;
-  
+
   z = z1;
   while(z <= z2) {
 
     if(start_new) {
-      
+
       /* Save z value - currently set to first M state in exon */
       y = z;
 
@@ -1990,14 +1990,14 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
       while(tr->st[z] != p7T_P && tr->st[z]  != p7T_E) z++;
       if(tr->st[z] == p7T_E) while(tr->st[z] != p7T_M) z--;
       else z--;
-  
+
       /* If this is the first step in path the i coords are set by the first M state at
        * trace position y, otherwise they are set by the P state at trace position y-1 */
       ret_path->node_id[step_cnt] = -1;
       tmp_path->node_id[step_cnt] = -1;
       if(step_cnt == 0) {
         ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
-        ret_path->ihmm[step_cnt] = tr->k[y];        
+        ret_path->ihmm[step_cnt] = tr->k[y];
 
         tmp_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
         tmp_path->ihmm[step_cnt] = tr->k[y];
@@ -2021,8 +2021,8 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
         tmp_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
         tmp_path->ihmm[step_cnt] = tr->k[y];
       }
-    
-      tmp_path->jhmm[step_cnt] = tr->k[z]; 
+
+      tmp_path->jhmm[step_cnt] = tr->k[z];
       ret_path->jhmm[step_cnt] = tr->k[z];
 
       if(step_cnt == ret_path->path_len-1) {
@@ -2037,7 +2037,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
           ret_path->jali[step_cnt] = tr->i[z] + 1;
         else if( tr->c[z+1] == 2)
           ret_path->jali[step_cnt] = tr->i[z] + 2;
-   
+
         tmp_path->jali[step_cnt] = tr->i[z];
       }
 
@@ -2050,12 +2050,12 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
 
       start_new = FALSE;
     }
-    
+
     z++;
     if(tr->st[z] == p7T_M) start_new = TRUE;
 
   }
-  
+
   ret_path->revcomp = spliced_path->revcomp;
   tmp_path->revcomp = spliced_path->revcomp;
 
@@ -2067,7 +2067,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
 
       tmp_path->iali[s] = path_seq->n - tmp_path->iali[s] + path_seq->end;
       tmp_path->jali[s] = path_seq->n - tmp_path->jali[s] + path_seq->end;
-     
+
     }
     else {
       ret_path->iali[s] = path_seq->start + ret_path->iali[s] - 1;
@@ -2075,7 +2075,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
 
       tmp_path->iali[s] = path_seq->start + tmp_path->iali[s] - 1;
       tmp_path->jali[s] = path_seq->start + tmp_path->jali[s] - 1;
- 
+
     }
   }
 
@@ -2087,9 +2087,9 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
     for(s2 = s_end+1; s2 < spliced_path->path_len; s2++) {
       if(p7_splicegraph_NodeOverlap(graph, spliced_path->node_id[s2], tmp_path, s1, 0.0, 0.0)) {
         ret_path->node_id[s1] = spliced_path->node_id[s2];
-        tmp_path->node_id[s1] = spliced_path->node_id[s2]; 
+        tmp_path->node_id[s1] = spliced_path->node_id[s2];
       }
-    } 
+    }
   }
 
   /* Now that we have node assignments we
@@ -2098,8 +2098,8 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
    * 3. record start and next start coordinates from tmp_path onto edges
    * 4. record splice sites from ret_path onto edges
    */
-  for(s = 1; s < tmp_path->path_len; s++) {   
-    if(tmp_path->node_id[s] == -1) {  
+  for(s = 1; s < tmp_path->path_len; s++) {
+    if(tmp_path->node_id[s] == -1) {
       hit          = p7_hit_Create_empty();
       hit->dcl     = p7_domain_Create_empty();
       hit->dcl->tr = p7_trace_fs_Create();
@@ -2188,7 +2188,7 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
 SPLICE_PATH*
 p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, int s_start, int i_start, int i_end, int k_start, int k_end)
 {
- 
+
   int         L = i_end - i_start + 1;
   int         M = k_end - k_start + 1;
   int         s, y, z;
@@ -2198,7 +2198,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
   int         step_cnt;
   int         start_new;
   P7_TRACE    *tr;
-  SPLICE_PATH *ret_path; 
+  SPLICE_PATH *ret_path;
   SPLICE_PATH *tmp_path;
   SPLICE_EDGE *edge;
   P7_HIT      *hit;
@@ -2251,13 +2251,13 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
 
   step_cnt = 0;
   start_new = TRUE;
- 
+
 
   z = z1;
   while(z <= z2) {
 
     if(start_new) {
-      
+
       /* Save z value - currently set to first M state in exon */
       y = z;
 
@@ -2265,14 +2265,14 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
       while(tr->st[z] != p7T_P && tr->st[z]  != p7T_E) z++;
       if(tr->st[z] == p7T_E) while(tr->st[z] != p7T_M) z--;
       else z--;
-  
+
       /* If this is the first step in path the i coords are set by the first M state at
        * trace position y, otherwise they are set by the P state at trace position y-1 */
       ret_path->node_id[step_cnt] = -1;
       tmp_path->node_id[step_cnt] = -1;
       if(step_cnt == 0) {
         ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
-        ret_path->ihmm[step_cnt] = tr->k[y];        
+        ret_path->ihmm[step_cnt] = tr->k[y];
 
         tmp_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
         tmp_path->ihmm[step_cnt] = tr->k[y];
@@ -2297,8 +2297,8 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
         tmp_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
         tmp_path->ihmm[step_cnt] = tr->k[y];
       }
-    
-      tmp_path->jhmm[step_cnt] = tr->k[z]; 
+
+      tmp_path->jhmm[step_cnt] = tr->k[z];
       ret_path->jhmm[step_cnt] = tr->k[z];
 
       if(step_cnt == ret_path->path_len-1) {
@@ -2315,21 +2315,21 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
           ret_path->jali[step_cnt] = tr->i[z] + 2;
 
         tmp_path->jali[step_cnt] = tr->i[z];
-   
+
       }
 
       step_cnt++;
 
       start_new = FALSE;
     }
-    
+
     z++;
     if(tr->st[z] == p7T_M) start_new = TRUE;
 
   }
-  
+
   ret_path->revcomp = spliced_path->revcomp;
-  tmp_path->revcomp = spliced_path->revcomp;  
+  tmp_path->revcomp = spliced_path->revcomp;
 
   /* Convert to true coordinates */
   for(s = 0; s < ret_path->path_len; s++) {
@@ -2353,13 +2353,13 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
   ret_path->node_id[ret_path->path_len-1] = spliced_path->node_id[s_start];
   tmp_path->node_id[tmp_path->path_len-1] = spliced_path->node_id[s_start];
 
-  for(s1 = 0; s1 < tmp_path->path_len-1; s1++) {  
+  for(s1 = 0; s1 < tmp_path->path_len-1; s1++) {
     for(s2 = s_start-1; s2 >= 0; s2--) {
-         
+
       if(p7_splicegraph_NodeOverlap(graph, spliced_path->node_id[s2], tmp_path, s1, 0.0, 0.0)) {
         ret_path->node_id[s1] = spliced_path->node_id[s2];
         tmp_path->node_id[s1] = spliced_path->node_id[s2];
-      } 
+      }
     }
   }
 
@@ -2370,7 +2370,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
    * 4. record splice sites from ret_path onto edges
    */
   for(s = tmp_path->path_len-2; s >= 0; s--) {
-  
+
     if(tmp_path->node_id[s] == -1) {
       hit          = p7_hit_Create_empty();
       hit->dcl     = p7_domain_Create_empty();
@@ -2402,7 +2402,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
 
       edge->next_i_start = tmp_path->iali[s+1];
       edge->next_k_start = tmp_path->ihmm[s+1];
-    
+
       /* 4. Add splice coords */
       edge->upstream_nuc_end       = ret_path->jali[s];
       edge->upstream_amino_end     = ret_path->jhmm[s];
@@ -2413,7 +2413,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
 
       edge = p7_splicegraph_GetEdge(graph, tmp_path->node_id[s], tmp_path->node_id[s+1]);
 
-      if(edge == NULL) 
+      if(edge == NULL)
         edge = p7_splicegraph_AddEdge(graph, tmp_path->node_id[s], tmp_path->node_id[s+1]);
 
       /* 3. add start coords */
@@ -2433,7 +2433,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
       edge->downstream_amino_start = ret_path->ihmm[s+1];
 
     }
-  
+
   }
 
   p7_trace_fs_Destroy(tr);
@@ -2448,8 +2448,8 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
 /*  Function: p7_splice_AlignSingle
  *  Synopsis: Use global spliced Viterbi to any internal introns in a single hit
  *
- *  Purpose : Align the single anchor node in a path to find splice sites 
- *            (if any) and any new exons not in the path. Add new exons to 
+ *  Purpose : Align the single anchor node in a path to find splice sites
+ *            (if any) and any new exons not in the path. Add new exons to
  *            the graph, and record spliced and unspliced coordinates.
  *
  * Returns:   <SPLICE_PATH> on success and NULL on failure.
@@ -2458,7 +2458,7 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
 SPLICE_PATH*
 p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, int i_start, int i_end, int k_start, int k_end)
 {
- 
+
   int         L = i_end - i_start + 1;
   int         M = k_end - k_start + 1;
   int         s, y, z;
@@ -2494,7 +2494,7 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
     if(tr->st[z] == p7T_P) intron_cnt++;
 
   if(intron_cnt == 0) {
-    p7_trace_fs_Destroy(tr); 
+    p7_trace_fs_Destroy(tr);
     return NULL;
   }
 
@@ -2505,17 +2505,17 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
   for(z2 = tr->N-1; z2 >= 0; z2--) if(tr->st[z2] == p7T_M) break;
 
   /* No need for a P value check - single exon split must be better scoring than original exon */
-  
+
   ret_path = p7_splicepath_Create(intron_cnt+1);
 
   step_cnt = 0;
   start_new = TRUE;
-  
+
   z = z1;
   while(z <= z2) {
 
     if(start_new) {
-      
+
       /* Save z value - currently set to first M state in exon */
       y = z;
 
@@ -2523,15 +2523,15 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
       while(tr->st[z] != p7T_P && tr->st[z] != p7T_E) z++;
       if(tr->st[z] == p7T_E) while(tr->st[z] != p7T_M) z--;
       else z--;
-  
-      
+
+
       /* If this is the first step in path the i coords are set by the first M state at
-       * trace position y, otherwise they are set by the P state at trace position y-1 */     
- 
+       * trace position y, otherwise they are set by the P state at trace position y-1 */
+
       ret_path->node_id[step_cnt] = -1;
       if(step_cnt == 0) {
-        ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1; 
-        ret_path->ihmm[step_cnt] = tr->k[y];        
+        ret_path->iali[step_cnt] = tr->i[y] - tr->c[y] + 1;
+        ret_path->ihmm[step_cnt] = tr->k[y];
       }
       else {
         /* Determine which splice codon type we have and assign the P state (y-1) amino to the correct exon */
@@ -2570,7 +2570,7 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
 
       start_new = FALSE;
     }
-    
+
     z++;
     if(tr->st[z] == p7T_M) start_new = TRUE;
 
@@ -2589,7 +2589,7 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
       ret_path->iali[s] = path_seq->start + ret_path->iali[s] - 1;
       ret_path->jali[s] = path_seq->start + ret_path->jali[s] - 1;
     }
-  } 
+  }
 
   ret_path->node_id[0] = spliced_path->node_id[0];
 
@@ -2601,16 +2601,16 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
 
 
 /*  Function: p7_splice_EnforceBounds
- *  Synopsis: Remove edges that cross a sequence boundary 
+ *  Synopsis: Remove edges that cross a sequence boundary
  *
  *  Purpose : After a path has been aligned, break all edges that cross the
- *            path's sequence boundaries to prevent interwoven alignments. 
+ *            path's sequence boundaries to prevent interwoven alignments.
  *
- * Returns:   <eslOK> 
+ * Returns:   <eslOK>
  *
  */
 int
-p7_splice_EnforceBounds(SPLICE_GRAPH *graph, int64_t bound_min, int64_t bound_max) 
+p7_splice_EnforceBounds(SPLICE_GRAPH *graph, int64_t bound_min, int64_t bound_max)
 {
 
   int     up, down;
@@ -2633,7 +2633,7 @@ p7_splice_EnforceBounds(SPLICE_GRAPH *graph, int64_t bound_min, int64_t bound_ma
 
       up_hit   = th->hit[up];
       down_hit = th->hit[down];
-      
+
       up_hit_min   = ESL_MIN(up_hit->dcl->iali, up_hit->dcl->jali);
       up_hit_max   = ESL_MAX(up_hit->dcl->iali, up_hit->dcl->jali);
       down_hit_min = ESL_MIN(down_hit->dcl->iali, down_hit->dcl->jali);
@@ -2641,11 +2641,11 @@ p7_splice_EnforceBounds(SPLICE_GRAPH *graph, int64_t bound_min, int64_t bound_ma
       overlap_min = ESL_MAX(bound_min, ESL_MIN(up_hit_min, down_hit_min));
       overlap_max = ESL_MIN(bound_max, ESL_MAX(up_hit_max, down_hit_max));
       overlap_len = overlap_max - overlap_min + 1;
-      
+
       if(overlap_len > 0) {
         tmp_edge->edge_score = -eslINFINITY;
         tmp_edge->downstream_node_id = -1;
-      } 
+      }
     }
   }
 
@@ -2732,11 +2732,11 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
   dom_score += 2 * log(2. / (om->max_length+2));
   dom_score -= (pli->amino_sq->n-orf_len)      * log((float) (pli->amino_sq->n) / (float) (pli->amino_sq->n+2));
   dom_score += (om->max_length-orf_len) * log((float) om->max_length / (float) (om->max_length+2));
- 
+
   /* Bias calculation and adjustments */
-  if(pli->do_null2) 
+  if(pli->do_null2)
     dom_bias = p7_FLogsum(0.0, log(pli->bg->omega) + pli->hit->dcl->domcorrection);
-  else 
+  else
     dom_bias = 0.;
 
   p7_bg_SetLength(pli->bg, om->max_length);
@@ -2750,24 +2750,24 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
 
   if ((pli->by_E && exp(dom_lnP) <= pli->E) || ((!pli->by_E) && dom_score >= pli->T)) {
 
-	contains_anchor = FALSE;
-	replace_node = -1;
-	nreported_dec = 0;
-	nincluded_dec = 0;
+        contains_anchor = FALSE;
+        replace_node = -1;
+        nreported_dec = 0;
+        nincluded_dec = 0;
 
-	/* No lock needed here: every node a graph holds comes from the
-	 * original tophits/seed_hits filtered by this graph's own seqidx
-	 * and strand (p7_splice_AddAnchors/AddSeeds), so no two graphs -
-	 * and so no two threads - ever share the same underlying P7_HIT.
-	 * replace_hit and graph->th->hit[n] are exclusively this thread's.
-	 * Only tophits->nreported/nincluded are genuinely shared; tally
-	 * those locally and apply them under a lock once, below. */
+        /* No lock needed here: every node a graph holds comes from the
+         * original tophits/seed_hits filtered by this graph's own seqidx
+         * and strand (p7_splice_AddAnchors/AddSeeds), so no two graphs -
+         * and so no two threads - ever share the same underlying P7_HIT.
+         * replace_hit and graph->th->hit[n] are exclusively this thread's.
+         * Only tophits->nreported/nincluded are genuinely shared; tally
+         * those locally and apply them under a lock once, below. */
 
-	/* Find which exons overlap with anchor nodes so those hit can either
-	 * be repalced by the new spliced hit or set to unreportable  */
-	for(e = 0; e < pli->hit->dcl->ad->exon_cnt; e++) {
+        /* Find which exons overlap with anchor nodes so those hit can either
+         * be repalced by the new spliced hit or set to unreportable  */
+        for(e = 0; e < pli->hit->dcl->ad->exon_cnt; e++) {
 
-		pli->hit->dcl->ad->exon_anchor[e] = FALSE;
+                pli->hit->dcl->ad->exon_anchor[e] = FALSE;
         pli->hit->dcl->ad->exon_extend[e] = FALSE; /* not yet set accurately - see function doc comment */
         pli->hit->dcl->ad->exon_tmp[e]    = FALSE;
 
@@ -2776,44 +2776,44 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
         exon_ali_len = exon_ali_max - exon_ali_min + 1;
 
         exon_hmm_min = pli->hit->dcl->ad->exon_hmm_starts[e];
-        exon_hmm_max = pli->hit->dcl->ad->exon_hmm_ends[e];    
+        exon_hmm_max = pli->hit->dcl->ad->exon_hmm_ends[e];
         exon_hmm_len = exon_hmm_max - exon_hmm_min + 1;
 
       for(n = 0; n < graph->anchor_N; n++) {
         if(!graph->node_in_graph[n]) continue;
 
-	    node_ali_min = ESL_MIN(graph->th->hit[n]->dcl->iali, graph->th->hit[n]->dcl->jali);
-		node_ali_max = ESL_MAX(graph->th->hit[n]->dcl->iali, graph->th->hit[n]->dcl->jali);
-	    node_ali_len = node_ali_max - node_ali_min + 1;
-		
-		node_hmm_min = graph->th->hit[n]->dcl->ihmm;
-        node_hmm_max = graph->th->hit[n]->dcl->jhmm; 
-		node_hmm_len = node_hmm_max - node_hmm_min + 1;
+            node_ali_min = ESL_MIN(graph->th->hit[n]->dcl->iali, graph->th->hit[n]->dcl->jali);
+                node_ali_max = ESL_MAX(graph->th->hit[n]->dcl->iali, graph->th->hit[n]->dcl->jali);
+            node_ali_len = node_ali_max - node_ali_min + 1;
+
+                node_hmm_min = graph->th->hit[n]->dcl->ihmm;
+        node_hmm_max = graph->th->hit[n]->dcl->jhmm;
+                node_hmm_len = node_hmm_max - node_hmm_min + 1;
 
         ali_overlap_start = ESL_MAX(exon_ali_min, node_ali_min);
-		ali_overlap_end   = ESL_MIN(exon_ali_max, node_ali_max);
-		ali_overlap_len   = ali_overlap_end - ali_overlap_start + 1;
+                ali_overlap_end   = ESL_MIN(exon_ali_max, node_ali_max);
+                ali_overlap_len   = ali_overlap_end - ali_overlap_start + 1;
 
-		hmm_overlap_start = ESL_MAX(exon_hmm_min, node_hmm_min);
+                hmm_overlap_start = ESL_MAX(exon_hmm_min, node_hmm_min);
         hmm_overlap_end   = ESL_MIN(exon_hmm_max, node_hmm_max);
         hmm_overlap_len   = hmm_overlap_end - hmm_overlap_start + 1;
 
-		/* Exon is an anchor if it has any overlap with an anchor node */
-		if( (double) ali_overlap_len / (double) node_ali_len > 0.0 &&
-            (float)  hmm_overlap_len / (float)  node_hmm_len > 0.0) 
-			pli->hit->dcl->ad->exon_anchor[e] = TRUE;
+                /* Exon is an anchor if it has any overlap with an anchor node */
+                if( (double) ali_overlap_len / (double) node_ali_len > 0.0 &&
+            (float)  hmm_overlap_len / (float)  node_hmm_len > 0.0)
+                        pli->hit->dcl->ad->exon_anchor[e] = TRUE;
 
-		/* If an cnchor node is 50% overlaped by an exon we remove the oringal
-		 * hit from the tophits, either by replaceing that hit with the new
-		 * spliced hit or by setting the hit as unreportable */
-		if( (double) ali_overlap_len / (double) node_ali_len > 0.5 && 
-			(float)  hmm_overlap_len / (float)  node_hmm_len > 0.5) {
-          
-			/* If this is the first anchor node replace the original 
-			 * P7_TOPHITS hit with the new spliced hit */
-		    if(contains_anchor == FALSE) {
-               
-			  replace_node = n;	
+                /* If an cnchor node is 50% overlaped by an exon we remove the oringal
+                 * hit from the tophits, either by replaceing that hit with the new
+                 * spliced hit or by setting the hit as unreportable */
+                if( (double) ali_overlap_len / (double) node_ali_len > 0.5 &&
+                        (float)  hmm_overlap_len / (float)  node_hmm_len > 0.5) {
+
+                        /* If this is the first anchor node replace the original
+                         * P7_TOPHITS hit with the new spliced hit */
+                    if(contains_anchor == FALSE) {
+
+                          replace_node = n;
               replace_hit = tophits->hit[graph->orig_hit_idx[n]];
               p7_domain_Destroy(replace_hit->dcl);
               replace_hit->dcl        = pli->hit->dcl;
@@ -2823,26 +2823,26 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
               replace_hit->flags |= p7_IS_INCLUDED;
               replace_hit->nreported = 1;
               replace_hit->nincluded = 1;
-          
+
               replace_hit->dcl->bitscore    = dom_score;
               replace_hit->dcl->lnP         = dom_lnP;
               replace_hit->dcl->dombias     = dom_bias;
               replace_hit->dcl->is_reported = TRUE;
               replace_hit->dcl->is_included = TRUE;
-          
+
               replace_hit->pre_score = pli->hit->dcl->envsc  / eslCONST_LOG2;
               replace_hit->pre_lnP   = esl_exp_logsurv (replace_hit->pre_score, om->evparam[p7_FTAUFS5], om->evparam[p7_FLAMBDA]);
-          
+
               replace_hit->sum_score  = replace_hit->score  = dom_score;
               replace_hit->sum_lnP    = replace_hit->lnP    = dom_lnP;
-          
-              replace_hit->sortkey    = pli->inc_by_E ? -dom_lnP : dom_score;              
 
-			  contains_anchor = TRUE;
-			}
-			/* If this is not the first anchor set the original
+              replace_hit->sortkey    = pli->inc_by_E ? -dom_lnP : dom_score;
+
+                          contains_anchor = TRUE;
+                        }
+                        /* If this is not the first anchor set the original
              * P7_TOPHITS hit to unreportable */
-			else if (graph->orig_hit_idx[n] != graph->orig_hit_idx[replace_node]){
+                        else if (graph->orig_hit_idx[n] != graph->orig_hit_idx[replace_node]){
               nreported_dec++;
               graph->th->hit[n]->flags &= ~p7_IS_REPORTED;
               graph->th->hit[n]->dcl->is_reported = FALSE;
@@ -2851,11 +2851,11 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
                 graph->th->hit[n]->flags &= ~p7_IS_INCLUDED;
                 graph->th->hit[n]->dcl->is_included = FALSE;
               }
-			}
-		  }
-		}
+                        }
+                  }
+                }
 
-	    if(pli->hit->dcl->ad->exon_anchor[e] == FALSE) {
+            if(pli->hit->dcl->ad->exon_anchor[e] == FALSE) {
           for(n = graph->anchor_N; n < graph->num_nodes; n++) {
             if(!graph->node_in_graph[n]) continue;
             if(!(graph->tmp_node[n] || graph->extension[n])) continue;
@@ -2867,48 +2867,48 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
             node_hmm_min = graph->th->hit[n]->dcl->ihmm;
             node_hmm_max = graph->th->hit[n]->dcl->jhmm;
             node_hmm_len = node_hmm_max - node_hmm_min + 1;
-    
+
             ali_overlap_start = ESL_MAX(exon_ali_min, node_ali_min);
             ali_overlap_end   = ESL_MIN(exon_ali_max, node_ali_max);
             ali_overlap_len   = ali_overlap_end - ali_overlap_start + 1;
-    
+
             hmm_overlap_start = ESL_MAX(exon_hmm_min, node_hmm_min);
             hmm_overlap_end   = ESL_MIN(exon_hmm_max, node_hmm_max);
             hmm_overlap_len   = hmm_overlap_end - hmm_overlap_start + 1;
-    
+
             /* Is there a 50% overlap on the nodes sequence and hmm coords */
             if( (double) ali_overlap_len / (double) node_ali_len > 0.0 &&
                 (float)  hmm_overlap_len / (float)  node_hmm_len > 0.0) {
 
-			  pli->hit->dcl->ad->exon_extend[e] = graph->extension[n];
-			  pli->hit->dcl->ad->exon_tmp[e] = graph->tmp_node[n];
-			}
-		  }
-		}
-	  }
+                          pli->hit->dcl->ad->exon_extend[e] = graph->extension[n];
+                          pli->hit->dcl->ad->exon_tmp[e] = graph->tmp_node[n];
+                        }
+                  }
+                }
+          }
 
-	  if (nreported_dec > 0 || nincluded_dec > 0) {
+          if (nreported_dec > 0 || nincluded_dec > 0) {
 #ifdef HMMER_THREADS
-	    if(info->thread_id >= 0) pthread_mutex_lock(info->mutex);
+            if(info->thread_id >= 0) pthread_mutex_lock(info->mutex);
 #endif /*HMMER_THREADS*/
-	    tophits->nreported -= nreported_dec;
-	    tophits->nincluded -= nincluded_dec;
+            tophits->nreported -= nreported_dec;
+            tophits->nincluded -= nincluded_dec;
 #ifdef HMMER_THREADS
-	    if(info->thread_id >= 0) pthread_mutex_unlock(info->mutex);
+            if(info->thread_id >= 0) pthread_mutex_unlock(info->mutex);
 #endif /*HMMER_THREADS*/
-	  }
+          }
 
-	  /* If no orignal hit was suffeciently overlaped to warrent replacing 
-	   * that hit create a new one for the new spliced hit. */ 
-	  if(!contains_anchor) {
+          /* If no orignal hit was suffeciently overlaped to warrent replacing
+           * that hit create a new one for the new spliced hit. */
+          if(!contains_anchor) {
         p7_tophits_CreateNextHit(info->new_hits, &new_hit);
-  
+
         new_hit->ndom        = 1;
         new_hit->best_domain = 0;
         new_hit->target_len = graph->seqL;
         new_hit->seqidx = graph->seqidx;
         new_hit->dcl = pli->hit->dcl;
-  
+
         new_hit->frameshift = FALSE;
         new_hit->flags =  0;
         new_hit->flags |= p7_IS_REPORTED;
@@ -2930,17 +2930,17 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
 
         new_hit->sortkey    = pli->inc_by_E ? -dom_lnP : dom_score;
 
-		if (                             (status  = esl_strdup(path_seq->name, -1, &(new_hit->name)))  != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
+                if (                             (status  = esl_strdup(path_seq->name, -1, &(new_hit->name)))  != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
         if (path_seq->acc[0]  != '\0' && (status  = esl_strdup(path_seq->acc,  -1, &(new_hit->acc)))   != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
         if (path_seq->desc[0] != '\0' && (status  = esl_strdup(path_seq->desc, -1, &(new_hit->desc)))  != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
     }
 
-	*success = TRUE;
+        *success = TRUE;
 
   }
 
   return eslOK;
-   
+
 }
 
 
@@ -2958,7 +2958,7 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
  */
 
 int
-p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq) 
+p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq)
 {
 
   int      i, s;
@@ -2979,7 +2979,7 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
   ESL_SQ   *amino_seq;
   ESL_GENCODE *gcode;
   SPLICE_PIPELINE *pli;
-  int status;  
+  int status;
 
   gcode = info->gcode;
   pli   = info->pli;
@@ -2989,9 +2989,9 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
   amino_dsq = NULL;
 
   path_seq_len = 0;
-  for (s = 0; s < spliced_path->path_len; s++) 
+  for (s = 0; s < spliced_path->path_len; s++)
     path_seq_len += llabs(spliced_path->jali[s] - spliced_path->iali[s]) + 1;
-  
+
   /* If the spliced seqeunce length is non-mod 3 send to farmshift alignment */
   if(path_seq_len % 3 != 0) {
     spliced_path->frameshift = TRUE;
@@ -3005,15 +3005,15 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
     ext_start_pos  = path_seq->n - (spliced_path->iali[0] + ALIGNMENT_EXT) + path_seq->end;
     for(pos = spliced_path->iali[0]+3; pos <= spliced_path->iali[0] + ALIGNMENT_EXT; pos+=3) {
 
-      seq_pos = path_seq->n - pos + path_seq->end;   
+      seq_pos = path_seq->n - pos + path_seq->end;
       if(seq_pos < 1) {
         ext_start_pos = seq_pos+3;
         break;
       }
-      
+
       amino = esl_gencode_GetTranslation(gcode,&path_seq->dsq[seq_pos]);
-      
-      if(esl_abc_XIsNonresidue(gcode->aa_abc, amino)) { 
+
+      if(esl_abc_XIsNonresidue(gcode->aa_abc, amino)) {
         ext_start_pos = seq_pos+3;
         break;
       }
@@ -3022,17 +3022,17 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
   else {
     path_start_pos = spliced_path->iali[0] - path_seq->start + 1;
     ext_start_pos  = (spliced_path->iali[0] - ALIGNMENT_EXT) - path_seq->start + 1;
-  
+
     for(pos = spliced_path->iali[0]-3; pos >= spliced_path->iali[0] - ALIGNMENT_EXT; pos-=3) {
-       
+
       seq_pos = pos - path_seq->start + 1;
-      
+
       if(seq_pos < 1) {
         ext_start_pos = seq_pos+3;
         break;
       }
       amino = esl_gencode_GetTranslation(gcode,&path_seq->dsq[seq_pos]);
- 
+
       if(esl_abc_XIsNonresidue(gcode->aa_abc, amino)) {
         ext_start_pos = seq_pos+3;
         break;
@@ -3040,30 +3040,30 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
     }
   }
 
-  /* Working forward from the end of the path find the first instance of a stop codon in the extended downstream region of path_seq */ 
+  /* Working forward from the end of the path find the first instance of a stop codon in the extended downstream region of path_seq */
   if (spliced_path->revcomp) {
     path_end_pos =  path_seq->n - spliced_path->jali[spliced_path->path_len-1] + path_seq->end;
-    ext_end_pos  =  path_seq->n - (spliced_path->jali[spliced_path->path_len-1] - ALIGNMENT_EXT) + path_seq->end; 
+    ext_end_pos  =  path_seq->n - (spliced_path->jali[spliced_path->path_len-1] - ALIGNMENT_EXT) + path_seq->end;
     for(pos = spliced_path->jali[spliced_path->path_len-1]-1; pos >= spliced_path->jali[spliced_path->path_len-1] - ALIGNMENT_EXT; pos-=3) {
       seq_pos = path_seq->n - pos + path_seq->end;
       if(seq_pos > path_seq->n-2) {
         ext_end_pos = seq_pos-1;
         break;
       }
-      
+
       amino = esl_gencode_GetTranslation(gcode,&path_seq->dsq[seq_pos]);
- 
+
       if(esl_abc_XIsNonresidue(gcode->aa_abc, amino)) {
         ext_end_pos = seq_pos-1;
         break;
-      } 
- 
+      }
+
     }
   }
   else {
     path_end_pos = spliced_path->jali[spliced_path->path_len-1] - path_seq->start + 1;
     ext_end_pos  = (spliced_path->jali[spliced_path->path_len-1] +  ALIGNMENT_EXT) - path_seq->start + 1;
-    
+
     for(pos = spliced_path->jali[spliced_path->path_len-1]+1; pos <= spliced_path->jali[spliced_path->path_len-1] +  ALIGNMENT_EXT; pos+=3) {
 
       seq_pos = pos - path_seq->start + 1;
@@ -3080,23 +3080,23 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
       }
     }
   }
-  
+
   path_seq_len += (path_start_pos - ext_start_pos) + (ext_end_pos - path_end_pos);
- 
+
   ESL_ALLOC(nuc_index, sizeof(int64_t) * (path_seq_len+2));
   ESL_ALLOC(nuc_dsq,   sizeof(ESL_DSQ) * (path_seq_len+2));
 
   nuc_index[0] = -1;
   nuc_dsq[0]   = eslDSQ_SENTINEL;
   seq_idx   = 1;
-   
+
   /*Add upstream extension nucleotides */
   for(seq_pos = ext_start_pos; seq_pos < path_start_pos; seq_pos++) {
     nuc_index[seq_idx] = seq_pos;
     nuc_dsq[seq_idx]   = path_seq->dsq[seq_pos];
     seq_idx++;
   }
-  
+
   /* Copy spliced nucleotides into single sequence and track their original indicies */
   for (s = 0; s < spliced_path->path_len; s++) {
     if (spliced_path->revcomp) {
@@ -3120,11 +3120,11 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
 
   /*Add downstream extension nucleotides */
   for(seq_pos = path_end_pos+1; seq_pos <= ext_end_pos; seq_pos++) {
-    
+
     nuc_index[seq_idx] = seq_pos;
     nuc_dsq[seq_idx]   = path_seq->dsq[seq_pos];
     seq_idx++;
-  } 
+  }
 
   nuc_index[seq_idx] = -1;
   nuc_dsq[seq_idx]   = eslDSQ_SENTINEL;
@@ -3136,11 +3136,11 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
   amino_dsq[0] = eslDSQ_SENTINEL;
 
   seq_idx = 1;
-  
+
   for(i = 1; i <= amino_len; i++) {
 
     amino = esl_gencode_GetTranslation(gcode,&nuc_dsq[seq_idx]);
-    
+
     if(esl_abc_XIsNonresidue(gcode->aa_abc, amino)) {
       spliced_path->frameshift = TRUE;
       free(nuc_index);
@@ -3192,7 +3192,7 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
  *
  */
 int
-p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, double *P) 
+p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, double *P)
 {
 
   int      i;
@@ -3432,7 +3432,7 @@ p7_splice_ScoreExons(SPLICE_PIPELINE *pli, P7_TRACE *tr, P7_ALIDISPLAY *ad, floa
 /*  Function: p7_splice_GetSubSequence
  *  Synopsis: Fetch subsequences
  *
- *  Purpose : Fetch a subsequence from file for use in 
+ *  Purpose : Fetch a subsequence from file for use in
  *            spliced alignments.
  *
  * Returns:   ESL_SQ* on success.
@@ -3468,19 +3468,19 @@ p7_splice_GetSubSequence(const ESL_SQFILE *seq_file, char* seqname, int64_t seq_
 /*  Function: p7_splice_HitUpstream
  *  Synopsis: Determine if one hit is upstream of another
  *
- *  Purpose : Check the sequence and hmm coordinates of two hits 
- *            to determine if one is upstream of another 
+ *  Purpose : Check the sequence and hmm coordinates of two hits
+ *            to determine if one is upstream of another
  *
  * Returns:   <TRUE> if <upstream> is indeed upstream of <downstream> and <FALSE> otherwise.
  *
  */
 int
-p7_splice_HitUpstream(P7_DOMAIN *upstream, P7_DOMAIN *downstream, int revcomp) 
+p7_splice_HitUpstream(P7_DOMAIN *upstream, P7_DOMAIN *downstream, int revcomp)
 {
 
   if(upstream->ihmm > downstream->ihmm || upstream->jhmm > downstream->jhmm)
     return FALSE;
-    
+
   if (( revcomp  && upstream->iali <= downstream->iali) ||
      ((!revcomp) && upstream->iali >= downstream->iali))
     return FALSE;
@@ -3490,7 +3490,7 @@ p7_splice_HitUpstream(P7_DOMAIN *upstream, P7_DOMAIN *downstream, int revcomp)
     return FALSE;
 
   return TRUE;
-  
+
 }
 
 
@@ -3498,11 +3498,11 @@ p7_splice_HitUpstream(P7_DOMAIN *upstream, P7_DOMAIN *downstream, int revcomp)
  *
  *  Synopsis: Determine if one hit is between two other hits on the sequence
  *
- * Returns:   <TRUE> if <mid> is indeed between <up> and <down> and <FALSE> otherwise 
+ * Returns:   <TRUE> if <mid> is indeed between <up> and <down> and <FALSE> otherwise
  *
  */
 int
-p7_splice_HitBetween(P7_DOMAIN *up, P7_DOMAIN *mid, P7_DOMAIN *down, int revcomp) 
+p7_splice_HitBetween(P7_DOMAIN *up, P7_DOMAIN *mid, P7_DOMAIN *down, int revcomp)
 {
 
   if (( revcomp  && up->iali <= mid->iali) ||
@@ -3514,7 +3514,7 @@ p7_splice_HitBetween(P7_DOMAIN *up, P7_DOMAIN *mid, P7_DOMAIN *down, int revcomp
     return FALSE;
 
   return TRUE;
-  
+
 }
 
 

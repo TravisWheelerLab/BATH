@@ -1,5 +1,5 @@
 /* Posterior decoding algorithms; frameshift versions.
- * 
+ *
  * Contents:
  *   1. Posterior decoding algorithms.
  *   2. Benchmark driver.
@@ -81,11 +81,11 @@ p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const 
 /* Function:  p7_GDecoding_Frameshift() - BATH
  * Synopsis:  Posterior decoding of residue assignments.
  *
- * Purpose:   Calculates a posterior decoding of the residues and 
+ * Purpose:   Calculates a posterior decoding of the residues and
  *            of the codons in a DNA target sequence, given frameshift
- *            aware codon profile  <gm_fs5> and filled Forward and 
- *            Backward matrices <fwd>, <bck> for the profile aligned 
- *            to that target sequence. The codon posterior decoding 
+ *            aware codon profile  <gm_fs5> and filled Forward and
+ *            Backward matrices <fwd>, <bck> for the profile aligned
+ *            to that target sequence. The codon posterior decoding
  *            is overwritten to the <fwd> matrix. Each row is computed
  *            by <p7_GDecodingRow_Frameshift()>.
  *
@@ -96,9 +96,9 @@ p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const 
  *            1-5 nucleotides, so the values at one row do not sum to
  *            one; over all rows they sum to the expected number of
  *            emissions.
- *            
- * Args:      gm_fs5 - frameshift codon profile 
- *            fwd   - filled Forward matrix - gets overwritten 
+ *
+ * Args:      gm_fs5 - frameshift codon profile
+ *            fwd   - filled Forward matrix - gets overwritten
  *            bck   - filled Backward matrix
  *
  * Returns:   <eslOK> on success.
@@ -119,8 +119,8 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
   /* the Forward special states are overwritten by posteriors row by row; keep the last four */
   memcpy(fx, xmx, sizeof(float) * p7G_NXCELLS);
 
-  XMX_FS(0, p7G_E) = 0.0; 
-  XMX_FS(0, p7G_N) = 0.0; 
+  XMX_FS(0, p7G_E) = 0.0;
+  XMX_FS(0, p7G_N) = 0.0;
   XMX_FS(0, p7G_J) = 0.0;
   XMX_FS(0, p7G_B) = 0.0;
   XMX_FS(0, p7G_C) = 0.0;
@@ -147,31 +147,31 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
  * Synopsis:  Posterior decoding of domain location for frameshift aware alignments.
  *
  * Purpose:   The caller has calculated Forward and Backward matrices
- *            <fwd> and <bck> for frameshift codon model <gm_fs5> 
+ *            <fwd> and <bck> for frameshift codon model <gm_fs5>
  *            aligned to a target sequence of length <L>.
- * 
+ *
  *            We use this information to calculate the posterior
  *            probabilities that we're in a begin state B, end state
  *            E, or any core model state {M,D,I} at each target
  *            sequence position <i = 1..L>.
- * 
+ *
  *            <ddef->btot[i]> stores the cumulative expectation
  *            $\sum_1^i$ of the number of i's that were emitted (by an
  *            Mk state) immediately after a B : i.e., the expected
  *            number of times domains have started at or before
  *            position i.
- * 
+ *
  *            <ddef->etot[i]> stores the cumulative expectation
  *            $\sum_1^i$ of the number of i's that were emitted (by
  *            an Mk or Dk state) and immediately followed by an end
  *            transition to E : i.e., the expected number of times
  *            domains have ended at or before position i.
- * 
+ *
  *            <ddef->mocc[i]> stores the probability that residue i is
  *            emitted by the core model, as opposed to the flanking
  *            N,C,J states : i.e., the probability that i is in a
  *            domain.
- * 
+ *
  *            Upon return, each of these arrays has been made, and
  *            <ddef->L> has been set.
  *
@@ -183,7 +183,7 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
  * Returns:   <eslOK> on success.
  *
  * Throws:    (no abnormal error conditions)
- * 
+ *
  */
 int
 p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef)
@@ -192,7 +192,7 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
   float overall_logp = p7_FLogsum( bck->xmx[0*p7G_NXCELLS+p7G_N],
                        p7_FLogsum( bck->xmx[1*p7G_NXCELLS+p7G_N],
                                    bck->xmx[2*p7G_NXCELLS+p7G_N]));
-  float njcp; 
+  float njcp;
   int   i;
 
   /* First three positions are set to 0. They will be included in a domain that starts at i=3 */
@@ -206,10 +206,10 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
   for (i = 3; i <= L; i++)
   {
     /* Accumulate probabilities at the B and E states - probabilities of transitioning in or out of the core matrix */
-    ddef->btot[i] = ddef->btot[i-3] + expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_B] + bck->xmx[(i-3)*p7G_NXCELLS+p7G_B] - overall_logp); 
+    ddef->btot[i] = ddef->btot[i-3] + expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_B] + bck->xmx[(i-3)*p7G_NXCELLS+p7G_B] - overall_logp);
 
     ddef->etot[i] = ddef->etot[i-3] + expf(fwd->xmx[i*p7G_NXCELLS+p7G_E] + bck->xmx[i*p7G_NXCELLS+p7G_E] - overall_logp);;
-  }  
+  }
 
   ddef->mocc[0] = 0.;
   ddef->mocc[1] = 0.;
@@ -220,11 +220,11 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
 
     /* Sum probabilities in the N, J and C states for all codons in which i is present */
     njcp = 0.0;
-  
+
     /*N state */
     njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_N] + bck->xmx[i*p7G_NXCELLS+p7G_N]     + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
     njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);    
+    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
 
     /* C state */
     njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_C] + bck->xmx[i*p7G_NXCELLS+p7G_C]     + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
@@ -235,7 +235,7 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
     njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_J] + bck->xmx[i*p7G_NXCELLS+p7G_J]     + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
     njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
     njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
-    
+
     /* Probability of i emitted by the core model is approximated as 1 - probability of i emitted by the specials */
     ddef->mocc[i] = 1. - njcp;
   }
@@ -286,7 +286,7 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
 
    icc -O3 -static -o generic_decoding_frameshift_benchmark -I. -L. -I../easel -L../easel -Dp7GENERIC_DECODING_FRAMESHIFT_BENCHMARK generic_decoding_frameshift.c -lhmmer -leasel -lm
    ./generic_decoding_frameshift_benchmark <hmmfile>
-   
+
  */
 #include "p7_config.h"
 
@@ -310,7 +310,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for posterior residue decoding, generic version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -341,11 +341,11 @@ main(int argc, char **argv)
   if (p7_hmmfile_Read(hfp, &abcAA, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
 
   abcAA  = esl_alphabet_Create(eslAMINO);
-  abcDNA = esl_alphabet_Create(eslDNA); 
+  abcDNA = esl_alphabet_Create(eslDNA);
   bgAA   = p7_bg_Create(abcAA);                  p7_bg_SetLength(bgAA, L/3);
   gcode  = esl_gencode_Create(abcDNA,abcAA);
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL);
-  fwd    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);  
+  fwd    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
   bck    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
   iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
@@ -355,7 +355,7 @@ main(int argc, char **argv)
   p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, bck, iv, &bsc);
 
   esl_stopwatch_Start(w);
-  for (i = 0; i < N; i++) 
+  for (i = 0; i < N; i++)
     p7_GDecoding_Frameshift(gm_fs5, fwd, bck);
   esl_stopwatch_Stop(w);
 

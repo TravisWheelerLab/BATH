@@ -1,9 +1,9 @@
 /* "Entropy weighting" to determine absolute sequence number to use in hmmbuild.
- * 
- * Reference: 
+ *
+ * Reference:
  *    L. Steven Johnson, "Remote Protein Homology Detection Using Hidden Markov Models",
  *    Ph.D. thesis, Washington University School of Medicine, 2006.
- *    
+ *
  * SRE, Fri May  4 14:01:54 2007 [Janelia] [Tom Waits, Orphans]
  */
 
@@ -15,11 +15,11 @@
 #include "bath.h"
 
 struct ew_param_s {
-  const P7_HMM    *hmm;		/* ptr to the original count-based HMM, which remains unchanged */
-  const P7_BG     *bg;		/* ptr to the null model */
-  const P7_PRIOR  *pri;		/* Dirichlet prior used to parameterize from counts */
-  P7_HMM          *h2;		/* our working space: a copy of <hmm> that we can muck with */
-  double           etarget;	/* information content target, in bits */
+  const P7_HMM    *hmm;         /* ptr to the original count-based HMM, which remains unchanged */
+  const P7_BG     *bg;          /* ptr to the null model */
+  const P7_PRIOR  *pri;         /* Dirichlet prior used to parameterize from counts */
+  P7_HMM          *h2;          /* our working space: a copy of <hmm> that we can muck with */
+  double           etarget;     /* information content target, in bits */
 };
 
 /* Evaluate fx = rel entropy - etarget, which we want to be = 0,
@@ -119,13 +119,13 @@ eweight_target_exp_f(double exp, void *params, double *ret_fx)
  * Purpose:   Use an alternative "entropy weighting" algorithm to
  *            determine the effective observed counts we should
  *            use, and return it in <ret_Neff>.
- *            
+ *
  *            Caller provides a count-based <hmm>, and the
  *            Dirichlet prior <pri> that's to be used to parameterize
- *            models; neither of these will be modified. 
+ *            models; neither of these will be modified.
  *            Caller also provides the relative entropy
- *            target in bits in <etarget>. 
- *            
+ *            target in bits in <etarget>.
+ *
  *            <ret_exp> will range from 0 to 1.  This value will be used
  *            for each column to exponentially scale the observed counts.
  *            If a column has K (possibly weighted) observed letters, the
@@ -134,7 +134,7 @@ eweight_target_exp_f(double exp, void *params, double *ret_fx)
  *
  *            See p7_hmm_ScaleExponential() for more details.
  *
- * Returns:   <eslOK> on success. 
+ * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation failure.
  */
@@ -155,7 +155,7 @@ p7_EntropyWeight_exp(const P7_HMM *hmm, const P7_BG *bg, const P7_PRIOR *pri, do
   p.pri = pri;
   if ((p.h2  = p7_hmm_Clone(hmm)) == NULL) return eslEMEM;
   p.etarget = etarget;
-  
+
   //Neff = (double) hmm->nseq;
   if ((status = eweight_target_exp_f(1.0, &p, &fx)) != eslOK) goto ERROR;
   if (fx > 0.)
@@ -166,7 +166,7 @@ p7_EntropyWeight_exp(const P7_HMM *hmm, const P7_BG *bg, const P7_PRIOR *pri, do
 
       esl_rootfinder_Destroy(R);
   }
-  
+
 
   p7_hmm_Destroy(p.h2);
 

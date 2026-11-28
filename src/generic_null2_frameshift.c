@@ -1,5 +1,5 @@
 /* "null2" model: biased composition correction
- * 
+ *
  * Contents:
  *   1. Null2 estimation algorithms.
  *   2. Benchmark driver.
@@ -53,18 +53,18 @@ p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2
 {
   int      M      = gm_fs5->M;
   int      Ld     = pp->L;
-  int      i;			/* over offset envelope dsq positions 1..Ld  */
+  int      i;                   /* over offset envelope dsq positions 1..Ld  */
 
   /* Calculate expected # of times that each emitting state was used
    * in generating the Ld residues in this domain.
    * The 0 row in <wrk> is used to hold these numbers. */
-    
-  esl_vec_FCopy(pp->dp[1],            (M+1)*p7G_NSCELLS_FS, pp->dp[0]); 
-  esl_vec_FCopy(pp->xmx+p7G_NXCELLS,        p7G_NXCELLS,    pp->xmx);  
+
+  esl_vec_FCopy(pp->dp[1],            (M+1)*p7G_NSCELLS_FS, pp->dp[0]);
+  esl_vec_FCopy(pp->xmx+p7G_NXCELLS,        p7G_NXCELLS,    pp->xmx);
   for (i = 2; i <= Ld; i++)
   {
       esl_vec_FAdd(pp->dp[0], pp->dp[i],             (M+1)*p7G_NSCELLS_FS);
-      esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS,       p7G_NXCELLS); 
+      esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS,       p7G_NXCELLS);
   }
   return p7_GNull2_fs_FromCounts(gm_fs5, pp->dp[0], pp->xmx, null2);
 }
@@ -89,7 +89,7 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
   int      M      = gm_fs5->M;
   float    xfactor;
   float    nemit;               /* expected number of emissions in the envelope */
-  int      k;			/* over model M states 1..M, I states 1..M-1 */
+  int      k;                   /* over model M states 1..M, I states 1..M-1 */
   int      x;
 
   /* Convert those expected #'s to log frequencies; these we'll use as
@@ -101,10 +101,10 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
     nemit += cnt[k*p7G_NSCELLS_FS + p7G_M + p7G_C0] + cnt[k*p7G_NSCELLS_FS + p7G_I];
 
   esl_vec_FLog(cnt,  (M+1)*p7G_NSCELLS_FS);
-  esl_vec_FLog(cntx, p7G_NXCELLS);  
+  esl_vec_FLog(cntx, p7G_NXCELLS);
 
   esl_vec_FIncrement(cnt,  (M+1)*p7G_NSCELLS_FS, -logf(nemit));
-  esl_vec_FIncrement(cntx, p7G_NXCELLS,          -logf(nemit)); 
+  esl_vec_FIncrement(cntx, p7G_NXCELLS,          -logf(nemit));
 
   /* Calculate null2's log odds emission probabilities, by taking
    * posterior weighted sum over all emission vectors used in paths
@@ -114,7 +114,7 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
   xfactor = cntx[p7G_N];
   xfactor = p7_FLogsum(xfactor, cntx[p7G_C]);
   xfactor = p7_FLogsum(xfactor, cntx[p7G_J]);
-  
+
   esl_vec_FSet(null2, gm_fs5->abc->K, -eslINFINITY);
 
   for (x = 0; x < gm_fs5->abc->K; x++)
@@ -127,7 +127,7 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
       null2[x] = p7_FLogsum(null2[x], cnt[M*p7G_NSCELLS_FS + p7G_M + p7G_C0] + p7P_MSC_AMINO5(gm_fs5, M, x));
       null2[x] = p7_FLogsum(null2[x], xfactor);
     }
-    
+
   esl_vec_FExp (null2, gm_fs5->abc->K);
   /* now null2[x] = \frac{f_d(x)}{f_0(x)} for all x in alphabet,
    * 0..K-1, where f_d(x) are the ad hoc "null2" residue frequencies
@@ -174,7 +174,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for posterior residue null2, generic version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -208,18 +208,18 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
   bgAA   = p7_bg_Create(abcAA);                 p7_bg_SetLength(bgAA, L/3);
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS); p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL);
-  gx1    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);  
+  gx1    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
   gx2    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
   iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
 
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
   p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, gx1, iv, &fsc);
   p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gx2, iv, &bsc);
-  p7_GDecoding_Frameshift(gm_fs5, gx1, gx2);   
+  p7_GDecoding_Frameshift(gm_fs5, gx1, gx2);
 
   esl_stopwatch_Start(w);
-  for (i = 0; i < N; i++) 
-    p7_GNull2_fs_ByExpectation(gm_fs5, gx1, null2);   
+  for (i = 0; i < N; i++)
+    p7_GNull2_fs_ByExpectation(gm_fs5, gx1, null2);
   esl_stopwatch_Stop(w);
 
   Mcs  = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / w->user;

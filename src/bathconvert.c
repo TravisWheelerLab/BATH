@@ -55,13 +55,13 @@ output_result(int hmmidx, P7_HMM *hmm, double entropy)
           hmm->eff_nseq,
           entropy,
           (hmm->desc != NULL) ? hmm->desc : "") < 0)
-      ESL_EXCEPTION_SYS(eslEWRITE, "output_result: write failed"); 
+      ESL_EXCEPTION_SYS(eslEWRITE, "output_result: write failed");
   }
 
   return eslOK;
 }
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS   *go      = esl_getopts_Create(options);
@@ -72,7 +72,7 @@ main(int argc, char **argv)
   P7_HMMFILE    *hfp     = NULL;
   P7_HMM        *hmm     = NULL;
   FILE          *ofp     = NULL;
-  int            fmtcode = p7_BATH_3f;	/* BATH format */
+  int            fmtcode = p7_BATH_3f;  /* BATH format */
   int            status;
   int            hmmidx;
   char           errbuf[eslERRBUFSIZE];
@@ -133,7 +133,7 @@ main(int argc, char **argv)
   status = p7_hmmfile_OpenE(hmmfile_in, NULL, &hfp, errbuf);
   if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile_in, errbuf);
   else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile_in, errbuf);
-  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile_in, errbuf);  
+  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile_in, errbuf);
 
   ofp = fopen(hmmfile_out, "w");
   if (ofp == NULL) p7_Fail("Failed to open HMM file %s for writing", hmmfile_out);
@@ -143,11 +143,11 @@ main(int argc, char **argv)
 
   p7_banner(stdout, argv[0], banner);
   output_header(hmmfile_in, hmmfile_out);
-  output_result(hmmidx, hmm, entropy); 
- 
+  output_result(hmmidx, hmm, entropy);
+
   while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) == eslOK)
     {
-      if(hmm->abc->type != eslAMINO) p7_Fail("Invalid alphabet type in the pHMM input file %s. Expect Amino Acid\n", hmmfile_in); 
+      if(hmm->abc->type != eslAMINO) p7_Fail("Invalid alphabet type in the pHMM input file %s. Expect Amino Acid\n", hmmfile_in);
 
       if(bg == NULL) bg = p7_bg_Create(hmm->abc);
       if(r == NULL)  r = esl_randomness_CreateFast(42);
@@ -221,12 +221,12 @@ main(int argc, char **argv)
       hmm->ct = ct;
 
       if(hmm->max_length == -1)
-	  {
-		p7_Builder_MaxLength(hmm, p7_DEFAULT_WINDOW_BETA);	
-	  } 
-     
+          {
+                p7_Builder_MaxLength(hmm, p7_DEFAULT_WINDOW_BETA);
+          }
+
       hmmidx++;
-      entropy = p7_MeanMatchRelativeEntropy(hmm, bg); 
+      entropy = p7_MeanMatchRelativeEntropy(hmm, bg);
       output_result(hmmidx, hmm, entropy);
 
       p7_hmmfile_WriteASCII (ofp, fmtcode, hmm);
@@ -240,7 +240,7 @@ main(int argc, char **argv)
   if      (status == eslEFORMAT)   p7_Fail("bad file format in HMM file %s",             hmmfile_in);
   else if (status == eslEINCOMPAT) p7_Fail("HMM file %s contains different alphabets",   hmmfile_in);
   else if (status != eslEOF)       p7_Fail("Unexpected error in reading HMMs from %s",   hmmfile_in);
-  
+
   esl_stopwatch_Stop(w);
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
 

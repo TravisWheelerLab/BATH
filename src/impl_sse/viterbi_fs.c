@@ -2,7 +2,7 @@
  *
  * Log-space DP: _mm_add_ps along a path, _mm_max_ps to select the best
  * path at each branch point. No rescaling is required. The profile must
- * be in log-space before calling. The final score is returned directly 
+ * be in log-space before calling. The final score is returned directly
  * as a log-odds score in nats:
  *
  *   opt_sc = max(xC(L), xC(L-1)+LOOP, xC(L-2)+LOOP) + xf[C][MOVE]
@@ -22,8 +22,8 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_sse.h"

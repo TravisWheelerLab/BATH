@@ -259,14 +259,14 @@ main(int argc, char **argv)
 #include "esl_random.h"
 #include "esl_randomseq.h"
 
-/* 
+/*
  * We can check that scores are identical (within machine error) to
  * scores of generic DP with scores rounded the same way.  Do this for
  * a random model of length <M>, for <N> test sequences of length <L>.
- * 
+ *
  * We assume that we don't accidentally generate a high-scoring random
  * sequence that overflows MSVFilter()'s limited range.
- * 
+ *
  */
 static void
 utest_msv_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N)
@@ -371,7 +371,7 @@ utest_sse_vs_avx_msv(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
  * 4. Test driver
  *****************************************************************/
 #ifdef p7MSVFILTER_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o msvfilter_utest -Dp7MSVFILTER_TESTDRIVE msvfilter.c -lhmmer -leasel -lm
    ./msvfilter_utest
  */
@@ -463,7 +463,7 @@ main(int argc, char **argv)
 
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o msvfilter_example -Dp7MSVFILTER_EXAMPLE msvfilter.c -lhmmer -leasel -lm
    ./msvfilter_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -486,7 +486,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of MSV filter algorithm";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -532,24 +532,24 @@ main(int argc, char **argv)
   ox = p7_omx_Create(gm->M, 0, 0); /* one row version */
   gx = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
 
-  /* Useful to place and compile in for debugging: 
+  /* Useful to place and compile in for debugging:
      p7_oprofile_Dump(stdout, om);              dumps the optimized profile
      p7_omx_SetDumpMode(stdout, ox, TRUE);      makes the fast DP algorithms dump their matrices
      p7_gmx_Dump(stdout, gx, p7_DEFAULT);       dumps a generic DP matrix
      p7_oprofile_SameMSV(om, gm);
   */
   //p7_oprofile_Dump(stdout, om);
-  //p7_omx_SetDumpMode(stdout, ox, TRUE);    
+  //p7_omx_SetDumpMode(stdout, ox, TRUE);
 
   while ((status = esl_sqio_Read(sqfp, sq)) == eslOK)
     {
       p7_oprofile_ReconfigLength(om, sq->n);
       p7_ReconfigLength(gm,          sq->n);
       p7_bg_SetLength(bg,            sq->n);
-      p7_omx_GrowTo(ox, om->M, 0,    sq->n); 
+      p7_omx_GrowTo(ox, om->M, 0,    sq->n);
       p7_gmx_GrowTo(gx, gm->M,       sq->n, sq->n);
 
-      p7_MSVFilter   (sq->dsq, sq->n, om, ox, &msvraw);  
+      p7_MSVFilter   (sq->dsq, sq->n, om, ox, &msvraw);
       p7_bg_NullOne  (bg, sq->dsq, sq->n, &nullsc);
       msvscore = (msvraw - nullsc) / eslCONST_LOG2;
       P        = esl_gumbel_surv(msvscore,  om->evparam[p7_MMU],  om->evparam[p7_MLAMBDA]);
@@ -559,25 +559,25 @@ main(int argc, char **argv)
       gP       = esl_gumbel_surv(gscore,  gm->evparam[p7_MMU],  gm->evparam[p7_MLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s  %-20s  %9.2g  %7.2f  %9.2g  %7.2f\n", sq->name, hmm->name, P, msvscore, gP, gscore);
-	}
+        {
+          printf("%-30s  %-20s  %9.2g  %7.2f  %9.2g  %7.2f\n", sq->name, hmm->name, P, msvscore, gP, gscore);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g  %.2f  %s  %s\n", P, msvscore, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g  %.2f  %s  %s\n", P, msvscore, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("msv filter raw score: %.2f nats\n", msvraw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", msvscore);
-	  printf("P-value:              %g\n",        P);
-	  printf("GMSV raw score:       %.2f nats\n", graw);
-	  printf("GSMV per-seq score:   %.2f bits\n", gscore);
-	  printf("GSMV P-value:         %g\n",        gP);
-	}
-      
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("msv filter raw score: %.2f nats\n", msvraw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", msvscore);
+          printf("P-value:              %g\n",        P);
+          printf("GMSV raw score:       %.2f nats\n", graw);
+          printf("GSMV per-seq score:   %.2f bits\n", gscore);
+          printf("GSMV P-value:         %g\n",        gP);
+        }
+
       esl_sq_Reuse(sq);
     }
 

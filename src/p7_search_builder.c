@@ -29,7 +29,7 @@ typedef struct {
 #ifdef HMMER_THREADS
   ESL_WORK_QUEUE   *queue;
 #endif /*HMMER_THREADS*/
-  P7_BG	           *bg;
+  P7_BG            *bg;
   P7_BUILDER       *bld;
 } WORKER_INFO;
 
@@ -90,8 +90,8 @@ static void apply_fixed_gap_params(P7_HMM *hmm, double popen, double pextend);
 /* p7_search_builder()
  * The usual version of hmmbuild, serial or threaded
  * For each MSA, build an HMM and save it.
- * 
- * A master can only return if it's successful. 
+ *
+ * A master can only return if it's successful.
  * All errors are handled immediately and fatally with p7_Fail() or equiv.
  */
 int
@@ -118,7 +118,7 @@ p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *
   cfg.hmmName = NULL;
   cfg.afp     = NULL;
   cfg.sfp     = NULL;
-  cfg.hmmfp   = NULL; 
+  cfg.hmmfp   = NULL;
 
   cfg.nali       = 0;
   cfg.nnamed     = 0;
@@ -133,7 +133,7 @@ p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *
       else if (status == eslEFORMAT)   p7_Fail("Input sequence file %s is empty or misformatted\n",            cfg.infile);
       else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
       else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, cfg.infile);
-    } 
+    }
   }
 
   cfg.hmmfp = fopen(cfg.hmmfile, "w");
@@ -178,7 +178,7 @@ p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *
       }
 
       /* special arguments for bathbuild */
-      info[i].bld->fsprob     = p7P_FSPROB; 
+      info[i].bld->fsprob     = p7P_FSPROB;
       info[i].bld->fs         = (go != NULL && (esl_opt_IsUsed(go, "--fs") || esl_opt_IsOn(go, "--hmmout"))) ? TRUE : FALSE;
       info[i].bld->ct         = (go != NULL && esl_opt_IsUsed (go, "--ct"))     ?  esl_opt_GetInteger(go, "--ct")      : 1;
       info[i].bld->w_len      = (go != NULL && esl_opt_IsOn (go, "--w_length")) ?  esl_opt_GetInteger(go, "--w_length"): -1;
@@ -257,12 +257,12 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
   int         status;
 
 
-  if (cfg->fmt > 100) { 
+  if (cfg->fmt > 100) {
     cfg->nali = 0;
     while ((status = esl_msafile_Read(cfg->afp, &msa)) != eslEOF)
       {
         if (status != eslOK) esl_msafile_ReadFailure(cfg->afp, status);
-        cfg->nali++;  
+        cfg->nali++;
 
         if ((status = set_msa_name(cfg, errmsg, msa)) != eslOK) p7_Fail("%s\n", errmsg); /* cfg->nnamed gets incremented in this call */
 
@@ -282,29 +282,29 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
             apply_fixed_gap_params(hmm, info->bld->popen, info->bld->pextend);
           }
         }
-        if ((status = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, hmm)) != eslOK) p7_Fail("HMM save failed"); 
+        if ((status = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, hmm)) != eslOK) p7_Fail("HMM save failed");
         p7_hmm_Destroy(hmm);
         esl_msa_Destroy(msa);
       }
   } else {
-    
+
     esl_sqfile_SetDigital(cfg->sfp, cfg->abc);
-    sq = esl_sq_CreateDigital(cfg->abc); 
+    sq = esl_sq_CreateDigital(cfg->abc);
     while ((status = esl_sqio_Read(cfg->sfp, sq)) != eslEOF)
-      {  
+      {
          cfg->nali++;
-         if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, status); 
+         if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, status);
          if ((status = p7_SingleBuilder(info->bld, sq, info->bg, &hmm, NULL, NULL, NULL)) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-     
+
          hmm->eff_nseq = 1;
-         if ((status = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, hmm)) != eslOK) p7_Fail("HMM save failed"); 
+         if ((status = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, hmm)) != eslOK) p7_Fail("HMM save failed");
          esl_sq_Reuse(sq);
          p7_hmm_Destroy(hmm);
       }
   }
 
   if(sq != NULL) esl_sq_Destroy(sq);
-   
+
 }
 
 #ifdef HMMER_THREADS
@@ -331,188 +331,188 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
 
   status = esl_workqueue_ReaderUpdate(queue, NULL, &newItem);
   if (status != eslOK) esl_fatal("Work queue reader failed");
-      
+
   /* Main loop: */
   item = (WORK_ITEM *) newItem;
-  
+
   while (sstatus == eslOK) {
- 
+
     if (cfg->fmt > 100) {
       item->sq = NULL;
       sstatus = esl_msafile_Read(cfg->afp, &item->msa);
-      
-      
+
+
       if (sstatus == eslOK) {
         item->nali = ++cfg->nali;
         if (set_msa_name(cfg, errmsg, item->msa) != eslOK) p7_Fail("%s\n", errmsg);
       }
       else if (sstatus == eslEOF && processed < cfg->nali) sstatus = eslOK;
-      else if (sstatus != eslEOF) 
+      else if (sstatus != eslEOF)
         esl_msafile_ReadFailure(cfg->afp, sstatus);
 
       if (sstatus == eslOK) {
         item->force_single = esl_opt_IsUsed(go, "--singlemx");
         status = esl_workqueue_ReaderUpdate(queue, item, &newItem);
         if (status != eslOK) esl_fatal("Work queue reader failed");
-       
+
         /* process any results */
         item = (WORK_ITEM *) newItem;
-        
-        if (item->processed == TRUE) {
-	  ++processed;
 
-	  /* try to keep the input output order the same */
-	  if (item->nali == next) {
+        if (item->processed == TRUE) {
+          ++processed;
+
+          /* try to keep the input output order the same */
+          if (item->nali == next) {
         if ((sstatus = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, item->hmm)) != eslOK) p7_Fail("HMM save failed");
 
-	    p7_hmm_Destroy(item->hmm);
-	    esl_msa_Destroy(item->msa);
-	    esl_msa_Destroy(item->postmsa);
+            p7_hmm_Destroy(item->hmm);
+            esl_msa_Destroy(item->msa);
+            esl_msa_Destroy(item->postmsa);
 
-	    ++next;
+            ++next;
 
-	    /* output any pending msa as long as the order
-	     * remains the same as read in.
-	     */
-	    while (top != NULL && top->nali == next) {
+            /* output any pending msa as long as the order
+             * remains the same as read in.
+             */
+            while (top != NULL && top->nali == next) {
           if ((sstatus = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, top->hmm)) != eslOK) p7_Fail("HMM save failed");
 
-	      p7_hmm_Destroy(top->hmm);
-	      esl_msa_Destroy(top->msa);
-	      esl_msa_Destroy(top->postmsa);
+              p7_hmm_Destroy(top->hmm);
+              esl_msa_Destroy(top->msa);
+              esl_msa_Destroy(top->postmsa);
 
-	      tmp = top;
-	      top = tmp->next;
+              tmp = top;
+              top = tmp->next;
 
-	      tmp->next = empty;
-	      empty     = tmp;
-	    
-	      ++next;
-	    }
-	  } else {
-	    /* queue up the msa so the sequence order is the same in
-	     * the .sto and .hmm
-	     */
-	    if (empty != NULL) {
-	      tmp   = empty;
-	      empty = tmp->next;
-	    } else {
-	      ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
-	    }
+              tmp->next = empty;
+              empty     = tmp;
 
-	    tmp->nali     = item->nali;
-	    tmp->hmm      = item->hmm;
-	    tmp->msa      = item->msa;
-	    tmp->postmsa  = item->postmsa;
+              ++next;
+            }
+          } else {
+            /* queue up the msa so the sequence order is the same in
+             * the .sto and .hmm
+             */
+            if (empty != NULL) {
+              tmp   = empty;
+              empty = tmp->next;
+            } else {
+              ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
+            }
 
-	    /* add the msa to the pending list */
-	    if (top == NULL || tmp->nali < top->nali) {
-	      tmp->next = top;
-	      top       = tmp;
-	    } else {
-	      PENDING_ITEM *ptr = top;
-	      while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
-	        ptr = ptr->next;
-	      }
-	      tmp->next = ptr->next;
-	      ptr->next = tmp;
-	    }
-	  }
+            tmp->nali     = item->nali;
+            tmp->hmm      = item->hmm;
+            tmp->msa      = item->msa;
+            tmp->postmsa  = item->postmsa;
 
-	  item->nali      = 0;
-	  item->processed = FALSE;
-	  item->hmm       = NULL;
-	  item->msa       = NULL;
-	  item->postmsa   = NULL;
+            /* add the msa to the pending list */
+            if (top == NULL || tmp->nali < top->nali) {
+              tmp->next = top;
+              top       = tmp;
+            } else {
+              PENDING_ITEM *ptr = top;
+              while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
+                ptr = ptr->next;
+              }
+              tmp->next = ptr->next;
+              ptr->next = tmp;
+            }
+          }
+
+          item->nali      = 0;
+          item->processed = FALSE;
+          item->hmm       = NULL;
+          item->msa       = NULL;
+          item->postmsa   = NULL;
         }
       }
     } else {  // input is unaligned sequences
       item->msa = NULL;
       esl_sqfile_SetDigital(cfg->sfp, cfg->abc);
-      item->sq = esl_sq_CreateDigital(cfg->abc); 
+      item->sq = esl_sq_CreateDigital(cfg->abc);
       sstatus = esl_sqio_Read(cfg->sfp, item->sq);
 
       if (sstatus == eslOK) item->nali = ++cfg->nali;
       else if (sstatus == eslEOF) {
           if (processed < cfg->nali) sstatus = eslOK;
-          if (item->sq != NULL) { 
+          if (item->sq != NULL) {
             esl_sq_Destroy(item->sq);
             item->sq = NULL;
           }
       }
-      else if (sstatus != eslEOF) 
-        if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, sstatus); 
-	
+      else if (sstatus != eslEOF)
+        if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, sstatus);
+
        if (sstatus == eslOK) {
         item->force_single = esl_opt_IsUsed(go, "--singlemx");
         status = esl_workqueue_ReaderUpdate(queue, item, &newItem);
         if (status != eslOK) esl_fatal("Work queue reader failed");
-        
+
         /* process any results */
         item = (WORK_ITEM *) newItem;
         if (item->processed == TRUE) {
-	  ++processed;
-       
-	  /* try to keep the input output order the same */
-	  if (item->nali == next) {
+          ++processed;
+
+          /* try to keep the input output order the same */
+          if (item->nali == next) {
         if ((sstatus = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, item->hmm)) != eslOK) p7_Fail("HMM save failed");
 
-	    if(item->hmm != NULL) p7_hmm_Destroy(item->hmm);
-	    if(item->sq  != NULL) esl_sq_Destroy(item->sq);
+            if(item->hmm != NULL) p7_hmm_Destroy(item->hmm);
+            if(item->sq  != NULL) esl_sq_Destroy(item->sq);
 
-	    ++next;
+            ++next;
 
-	    /* output any pending msa as long as the order
-	     * remains the same as read in.
-	     */
-	    while (top != NULL && top->nali == next) {
+            /* output any pending msa as long as the order
+             * remains the same as read in.
+             */
+            while (top != NULL && top->nali == next) {
           if ((sstatus = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, top->hmm)) != eslOK) p7_Fail("HMM save failed");
 
-	      if(item->hmm != NULL) p7_hmm_Destroy(top->hmm);
-	      if(item->sq  != NULL) esl_sq_Destroy(top->sq);
+              if(item->hmm != NULL) p7_hmm_Destroy(top->hmm);
+              if(item->sq  != NULL) esl_sq_Destroy(top->sq);
 
-	      tmp = top;
-	      top = tmp->next;
+              tmp = top;
+              top = tmp->next;
 
-	      tmp->next = empty;
-	      empty     = tmp;
-	    
-	      ++next;
-	    }
-	  } else {
-	    /* queue up the msa so the sequence order is the same in
-	     * the .sto and .hmm
-	     */
-	    if (empty != NULL) {
-	      tmp   = empty;
-	      empty = tmp->next;
-	    } else {
-	      ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
-	    }
+              tmp->next = empty;
+              empty     = tmp;
 
-	    tmp->nali     = item->nali;
-	    tmp->hmm      = item->hmm;
-	    tmp->sq       = item->sq;
+              ++next;
+            }
+          } else {
+            /* queue up the msa so the sequence order is the same in
+             * the .sto and .hmm
+             */
+            if (empty != NULL) {
+              tmp   = empty;
+              empty = tmp->next;
+            } else {
+              ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
+            }
 
-	    /* add the msa to the pending list */
-	    if (top == NULL || tmp->nali < top->nali) {
-	      tmp->next = top;
-	      top       = tmp;
-	    } else {
-	      PENDING_ITEM *ptr = top;
-	      while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
-	        ptr = ptr->next;
-	      }
-	      tmp->next = ptr->next;
-	      ptr->next = tmp;
-	    }
-	  }
-    
-	  item->nali      = 0;
-	  item->processed = FALSE;
-	  item->hmm       = NULL;
-	  item->sq       = NULL;
-	  item->postmsa   = NULL;
+            tmp->nali     = item->nali;
+            tmp->hmm      = item->hmm;
+            tmp->sq       = item->sq;
+
+            /* add the msa to the pending list */
+            if (top == NULL || tmp->nali < top->nali) {
+              tmp->next = top;
+              top       = tmp;
+            } else {
+              PENDING_ITEM *ptr = top;
+              while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
+                ptr = ptr->next;
+              }
+              tmp->next = ptr->next;
+              ptr->next = tmp;
+            }
+          }
+
+          item->nali      = 0;
+          item->processed = FALSE;
+          item->hmm       = NULL;
+          item->sq       = NULL;
+          item->postmsa   = NULL;
         }
       }
     }
@@ -532,7 +532,7 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
     {
       /* wait for all the threads to complete */
       esl_threads_WaitForFinish(obj);
-      esl_workqueue_Complete(queue);  
+      esl_workqueue_Complete(queue);
     }
   return;
 
@@ -540,10 +540,10 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
   p7_Fail("thread_loop failed: memory allocation problem");
 }
 
-static void 
+static void
 pipeline_thread(void *arg)
 {
-  
+
   int           workeridx;
   int           status;
 
@@ -568,7 +568,7 @@ pipeline_thread(void *arg)
   while (item->msa != NULL)
     {
       if ( item->msa->nseq == 1 && item->force_single) {
-   
+
         status = esl_sq_FetchFromMSA(item->msa, 0, &sq);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
 
@@ -579,7 +579,7 @@ pipeline_thread(void *arg)
         sq = NULL;
         item->hmm->eff_nseq = 1;
       } else {
-    
+
         status = p7_Builder(info->bld, item->msa, info->bg, &item->hmm, NULL, NULL, NULL, NULL, NULL, &item->postmsa);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
         //if not --singlemx, but the user set the popen/pextend flags, override the computed gap params now:
@@ -593,54 +593,54 @@ pipeline_thread(void *arg)
       if (status != eslOK) esl_fatal("Work queue worker failed");
 
       item = (WORK_ITEM *) newItem;
-     
+
     }
     while (item->sq != NULL)
     {
-        
+
         status = p7_SingleBuilder(info->bld, item->sq, info->bg, &item->hmm, NULL, NULL, NULL);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
 
         item->hmm->eff_nseq = 1;
         item->processed = TRUE;
-      
+
       status = esl_workqueue_WorkerUpdate(info->queue, item, &newItem);
       if (status != eslOK) esl_fatal("Work queue worker failed");
 
       item = (WORK_ITEM *) newItem;
     }
-   
+
   status = esl_workqueue_WorkerUpdate(info->queue, item, NULL);
   if (status != eslOK) esl_fatal("Work queue worker failed");
 
   esl_threads_Finished(obj, workeridx);
-  
+
   return;
 }
 #endif   /* HMMER_THREADS */
- 
 
 
 
-/* set_msa_name() 
+
+/* set_msa_name()
  * Make sure the alignment has a name; this name will
  * then be transferred to the model.
- * 
+ *
  * We can only do this for a single alignment in a file. For multi-MSA
  * files, each MSA is required to have a name already.
  *
  * Priority is:
- *      1. Use -n <name> if set, overriding any name the alignment might already have. 
+ *      1. Use -n <name> if set, overriding any name the alignment might already have.
  *      2. Use alignment's existing name, if non-NULL.
- *      3. Make a name, from alignment file name without path and without filename extension 
+ *      3. Make a name, from alignment file name without path and without filename extension
  *         (e.g. "/usr/foo/globins.slx" gets named "globins")
  * If none of these succeeds, return <eslEINVAL>.
- *         
+ *
  * If a multiple MSA database (e.g. Stockholm/Pfam), and we encounter
  * an MSA that doesn't already have a name, return <eslEINVAL> if nali > 1.
  * (We don't know we're in a multiple MSA database until we're on the second
  * alignment.)
- * 
+ *
  * Because we can't tell whether we've got more than one
  * alignment 'til we're on the second one, these fatal errors
  * only happen after the first HMM has already been built.
@@ -655,22 +655,22 @@ set_msa_name(struct cfg_s *cfg, char *errbuf, ESL_MSA *msa)
   if (cfg->nali == 1) /* first (only?) HMM in file: */
     {
       if  (cfg->hmmName != NULL)
-	{
-	  if ((status = esl_msa_SetName(msa, cfg->hmmName, -1)) != eslOK) return status;
-	}
-      else if (msa->name != NULL) 
-	{
-	  cfg->nnamed++;
-	}
+        {
+          if ((status = esl_msa_SetName(msa, cfg->hmmName, -1)) != eslOK) return status;
+        }
+      else if (msa->name != NULL)
+        {
+          cfg->nnamed++;
+        }
       else if (cfg->afp->bf->filename)
-	{
-	  if ((status = esl_FileTail(cfg->afp->bf->filename, TRUE, &name)) != eslOK) return status; /* TRUE=nosuffix */	  
-	  if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) return status;
-	  free(name);
-	}
+        {
+          if ((status = esl_FileTail(cfg->afp->bf->filename, TRUE, &name)) != eslOK) return status; /* TRUE=nosuffix */
+          if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) return status;
+          free(name);
+        }
       else ESL_FAIL(eslEINVAL, errbuf, "Failed to set model name: msa has no name, no msa filename, and no -n");
     }
-  else 
+  else
     {
       if (cfg->hmmName   != NULL) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. You can't use -n with an alignment database.");
       else if (msa->name != NULL) cfg->nnamed++;

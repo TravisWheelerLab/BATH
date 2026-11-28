@@ -330,13 +330,13 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   while (N--)
     {
-	  k_start = k_end = 0;
-	  while(k_end <= k_start || k_end > L_amino) {
-	    k_start = esl_rnd_Roll(r, L_amino/4) + 1;
-	    k_end   = esl_rnd_Roll(r, L_amino/2) + k_start + L_amino/4;
-	  }
+          k_start = k_end = 0;
+          while(k_end <= k_start || k_end > L_amino) {
+            k_start = esl_rnd_Roll(r, L_amino/4) + 1;
+            k_end   = esl_rnd_Roll(r, L_amino/2) + k_start + L_amino/4;
+          }
       sub_M = k_end - k_start + 1;
-      
+
       L_dna_total = sub_M * 3 + intron_total;
       if (dsq != NULL) free(dsq);
       if ((dsq = malloc(sizeof(ESL_DSQ) * (L_dna_total + 2))) == NULL) esl_fatal("malloc failed");
@@ -362,11 +362,11 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       }
 
       /* --- Score comparison: generic Dummy and SSE Dummy must agree --- */
-	  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
+          p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
       p7_fs_oprofile_ReconfigLength_Log(om_tr, L_dna_total/3);
-	  p7_omx_GrowTo_dpf(ox, sub_M, L_dna_total, L_dna_total);
-	  p7_oivx_GrowTo(pli->acc_ov, sub_M, SPLICE_ROWS);
-	  p7_oivx_GrowTo(pli->don_ov, sub_M, SIGNAL_MEM_SIZE);
+          p7_omx_GrowTo_dpf(ox, sub_M, L_dna_total, L_dna_total);
+          p7_oivx_GrowTo(pli->acc_ov, sub_M, SPLICE_ROWS);
+          p7_oivx_GrowTo(pli->don_ov, sub_M, SIGNAL_MEM_SIZE);
 
       p7_Viterbi_Spliced(dsq, om_tr, ox, signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
       final_oC = ox->xmx[L_dna_total * p7X_NXCELLS + p7X_C];
@@ -374,16 +374,16 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_fs_ReconfigLength(gm_tr, L_dna_total/3);
       p7_gmx_GrowTo(gx, sub_M, L_dna_total, L_dna_total);
       p7_ivx_GrowTo(acc_iv, sub_M, SPLICE_ROWS);
-	  p7_ivx_GrowTo(don_iv, sub_M, SIGNAL_MEM_SIZE);
+          p7_ivx_GrowTo(don_iv, sub_M, SIGNAL_MEM_SIZE);
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, TRUE, TRUE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
 
-      if (fabs(final_gC - final_oC) > 0.001) 
-        esl_fatal("%s: generic %.4f != SSE %.4f", msg, final_gC, final_oC); 
+      if (fabs(final_gC - final_oC) > 0.001)
+        esl_fatal("%s: generic %.4f != SSE %.4f", msg, final_gC, final_oC);
 
-      if(final_gC == -eslINFINITY) continue;   
-      
+      if(final_gC == -eslINFINITY) continue;
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -395,7 +395,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, TRUE, FALSE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
-       
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -407,7 +407,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       p7_GViterbi_Spliced(dsq, gm_tr, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, FALSE, TRUE);
       final_gC = gx->xmx[L_dna_total * p7G_NXCELLS + p7G_C];
-      
+
       p7_Viterbi_SplicedTrace (dsq, ox, gm_tr, signal_scores, rtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       p7_GViterbi_SplicedTrace(dsq, gm_tr, gx, signal_scores, gtr, 1, L_dna_total, k_start, k_end, pli->min_intron, NULL, NULL);
       utest_compare_traces(rtr, gtr, msg);
@@ -597,7 +597,7 @@ static ESL_OPTIONS options[] = {
   { "-s",  eslARG_INT,     "42", NULL, NULL, NULL, NULL, NULL, "set random number seed to <n>",                  0 },
   { "-M",  eslARG_INT,    "200", NULL,"n>=5",NULL,NULL, NULL, "size of random models to sample",                0 },
   { "-N",  eslARG_INT,     "20", NULL, NULL, NULL, NULL, NULL, "number of random sequences to sample",           0 },
-  { "-I",  eslARG_INT,    "500", NULL,"n>0", NULL, NULL, NULL, "simulated intron length",                        0 }, 
+  { "-I",  eslARG_INT,    "500", NULL,"n>0", NULL, NULL, NULL, "simulated intron length",                        0 },
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 static char usage[]  = "[-options]";

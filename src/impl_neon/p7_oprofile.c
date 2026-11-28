@@ -15,9 +15,9 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <math.h>		/* roundf() */
+#include <math.h>               /* roundf() */
 
-#include <arm_neon.h>		/* NEON */
+#include <arm_neon.h>           /* NEON */
 
 #include "easel.h"
 #include "esl_random.h"
@@ -208,7 +208,7 @@ size_t
 p7_oprofile_Sizeof(P7_OPROFILE *om)
 {
   size_t n   = 0;
-  int    nqb = om->allocQ16;	/* # of uchar vectors needed for query */
+  int    nqb = om->allocQ16;    /* # of uchar vectors needed for query */
   int    nqw = om->allocQ8;     /* # of sword vectors needed for query */
   int    nqf = om->allocQ4;     /* # of float vectors needed for query */
   int    nqs = nqb + p7O_EXTRA_SB;
@@ -284,7 +284,7 @@ p7_oprofile_Copy(P7_OPROFILE *om1)
   om2->tfv     = NULL;
 
   /* level 1 */
-  ESL_ALLOC(om2->rbv_mem, sizeof(uint8x16_t)  * nqb  * abc->Kp    +15);	/* +15 is for manual 16-byte alignment */
+  ESL_ALLOC(om2->rbv_mem, sizeof(uint8x16_t)  * nqb  * abc->Kp    +15); /* +15 is for manual 16-byte alignment */
   ESL_ALLOC(om2->sbv_mem, sizeof(uint8x16_t)  * nqs  * abc->Kp    +15);
   ESL_ALLOC(om2->rwv_mem, sizeof(int16x8_t)   * nqw  * abc->Kp    +15);
   ESL_ALLOC(om2->twv_mem, sizeof(int16x8_t)   * nqw  * p7O_NTRANS +15);
@@ -345,8 +345,8 @@ p7_oprofile_Copy(P7_OPROFILE *om1)
   for (x = 0; x < p7O_NXSTATES; x++)
     for (y = 0; y < p7O_NXTRANS; y++)
       {
-	om2->xw[x][y] = om1->xw[x][y];
-	om2->xf[x][y] = om1->xf[x][y];
+        om2->xw[x][y] = om1->xw[x][y];
+        om2->xf[x][y] = om1->xf[x][y];
       }
 
   if ((status = esl_strdup(om1->name, -1, &om2->name)) != eslOK) goto ERROR;
@@ -460,9 +460,9 @@ p7_oprofile_UpdateFwdEmissionScores(P7_OPROFILE *om, P7_BG *bg, float *fwd_emiss
      */
     for (z = 0; z < 4; z++)
       {
-	sc_arr[z*Kp + K]        = -eslINFINITY; /* gap char -     */
-	sc_arr[z*Kp + (Kp - 2)] = -eslINFINITY; /* nonresidue *   */
-	sc_arr[z*Kp + (Kp - 1)] = -eslINFINITY; /* missing data ~ */
+        sc_arr[z*Kp + K]        = -eslINFINITY; /* gap char -     */
+        sc_arr[z*Kp + (Kp - 2)] = -eslINFINITY; /* nonresidue *   */
+        sc_arr[z*Kp + (Kp - 1)] = -eslINFINITY; /* missing data ~ */
       }
 
     // Then compute corresponding scores for ambiguity codes.
@@ -669,7 +669,7 @@ biased_byteify(P7_OPROFILE *om, float sc)
   float b;
   sc  = -1.0f * roundf(om->scale_b * sc);
   b   = (sc > 255.0 - om->bias_b) ? 255.0 : sc + om->bias_b;
-  return (uint8_t) b;                                       
+  return (uint8_t) b;
 }
 
 /* unbiased_byteify()
@@ -684,7 +684,7 @@ unbiased_byteify(P7_OPROFILE *om, float sc)
   uint8_t b;
 
   sc  = -1.0f * roundf(om->scale_b * sc);       /* ugh. sc is now an integer cost represented in a float...    */
-  b   = (sc > 255.) ? 255 : (uint8_t) sc;	/* and now we cast and saturate it to an unsigned char cost... */
+  b   = (sc > 255.) ? 255 : (uint8_t) sc;       /* and now we cast and saturate it to an unsigned char cost... */
   return b;
 }
 
@@ -719,10 +719,10 @@ wordify(P7_OPROFILE *om, float sc)
 static int
 sf_conversion(P7_OPROFILE *om)
 {
-  int             M   = om->M;		/* length of the query                                          */
+  int             M   = om->M;          /* length of the query                                          */
   int             nq  = p7O_NQB(M);     /* segment length; total # of striped vectors needed            */
-  int             x;			/* counter over residues                                        */
-  int             q;			/* q counts over total # of striped vectors, 0..nq-1            */
+  int             x;                    /* counter over residues                                        */
+  int             q;                    /* q counts over total # of striped vectors, 0..nq-1            */
   uint8x16_t tmp;
   uint8x16_t tmp2;
 
@@ -771,13 +771,13 @@ sf_conversion(P7_OPROFILE *om)
  static int
  mf_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
  {
-   int     M   = gm->M;		/* length of the query                                          */
+   int     M   = gm->M;         /* length of the query                                          */
    int     nq  = p7O_NQB(M);     /* segment length; total # of striped vectors needed            */
-   float   max = 0.0;		/* maximum residue score: used for unsigned emission score bias */
-   int     x;			/* counter over residues                                        */
-   int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-   int     k;			/* the usual counter over model nodes 1..M                      */
-   int     z;			/* counter within elements of one SIMD minivector               */
+   float   max = 0.0;           /* maximum residue score: used for unsigned emission score bias */
+   int     x;                   /* counter over residues                                        */
+   int     q;                   /* q counts over total # of striped vectors, 0..nq-1            */
+   int     k;                   /* the usual counter over model nodes 1..M                      */
+   int     z;                   /* counter within elements of one SIMD minivector               */
    union { uint8x16_t v; uint8_t i[16]; } tmp; /* used to align and load simd minivectors           */
 
    if (nq > om->allocQ16) ESL_EXCEPTION(eslEINVAL, "optimized profile is too small to hold conversion");
@@ -824,18 +824,18 @@ sf_conversion(P7_OPROFILE *om)
 static int
 vf_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
 {
-  int     M   = gm->M;		/* length of the query                                          */
+  int     M   = gm->M;          /* length of the query                                          */
   int     nq  = p7O_NQW(M);     /* segment length; total # of striped vectors needed            */
-  int     x;			/* counter over residues                                        */
-  int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-  int     k;			/* the usual counter over model nodes 1..M                      */
-  int     kb;			/* possibly offset base k for loading om's TSC vectors          */
-  int     z;			/* counter within elements of one SIMD minivector               */
-  int     t;			/* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
-  int     tg;			/* transition index in gm                                       */
-  int     j;			/* counter in interleaved vector arrays in the profile          */
-  int     ddtmp;		/* used in finding worst DD transition bound                    */
-  int16_t  maxval;		/* used to prevent zero cost II                                 */
+  int     x;                    /* counter over residues                                        */
+  int     q;                    /* q counts over total # of striped vectors, 0..nq-1            */
+  int     k;                    /* the usual counter over model nodes 1..M                      */
+  int     kb;                   /* possibly offset base k for loading om's TSC vectors          */
+  int     z;                    /* counter within elements of one SIMD minivector               */
+  int     t;                    /* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
+  int     tg;                   /* transition index in gm                                       */
+  int     j;                    /* counter in interleaved vector arrays in the profile          */
+  int     ddtmp;                /* used in finding worst DD transition bound                    */
+  int16_t  maxval;              /* used to prevent zero cost II                                 */
   int16_t  val;
   union { int16x8_t v; int16_t i[8]; } tmp; /* used to align and load simd minivectors            */
 
@@ -852,31 +852,31 @@ vf_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
   for (x = 0; x < gm->abc->Kp; x++)
     for (k = 1, q = 0; q < nq; q++, k++)
       {
-	for (z = 0; z < 8; z++) tmp.i[z] = ((k+ z*nq <= M) ? wordify(om, p7P_MSC(gm, k+z*nq, x)) : -32768);
-	om->rwv[x][q]   = tmp.v;
+        for (z = 0; z < 8; z++) tmp.i[z] = ((k+ z*nq <= M) ? wordify(om, p7P_MSC(gm, k+z*nq, x)) : -32768);
+        om->rwv[x][q]   = tmp.v;
       }
 
   /* Transition costs, all but the DD's. */
   for (j = 0, k = 1, q = 0; q < nq; q++, k++)
     {
       for (t = p7O_BM; t <= p7O_II; t++) /* this loop of 7 transitions depends on the order in p7o_tsc_e */
-	{
-	  switch (t) {
-	  case p7O_BM: tg = p7P_BM;  kb = k-1; maxval =  0; break; /* gm has tBMk stored off by one! start from k=0 not 1   */
-	  case p7O_MM: tg = p7P_MM;  kb = k-1; maxval =  0; break; /* MM, DM, IM vectors are rotated by -1, start from k=0  */
-	  case p7O_IM: tg = p7P_IM;  kb = k-1; maxval =  0; break;
-	  case p7O_DM: tg = p7P_DM;  kb = k-1; maxval =  0; break;
-	  case p7O_MD: tg = p7P_MD;  kb = k;   maxval =  0; break; /* the remaining ones are straight up  */
-	  case p7O_MI: tg = p7P_MI;  kb = k;   maxval =  0; break;
-	  case p7O_II: tg = p7P_II;  kb = k;   maxval = -1; break;
-	  }
+        {
+          switch (t) {
+          case p7O_BM: tg = p7P_BM;  kb = k-1; maxval =  0; break; /* gm has tBMk stored off by one! start from k=0 not 1   */
+          case p7O_MM: tg = p7P_MM;  kb = k-1; maxval =  0; break; /* MM, DM, IM vectors are rotated by -1, start from k=0  */
+          case p7O_IM: tg = p7P_IM;  kb = k-1; maxval =  0; break;
+          case p7O_DM: tg = p7P_DM;  kb = k-1; maxval =  0; break;
+          case p7O_MD: tg = p7P_MD;  kb = k;   maxval =  0; break; /* the remaining ones are straight up  */
+          case p7O_MI: tg = p7P_MI;  kb = k;   maxval =  0; break;
+          case p7O_II: tg = p7P_II;  kb = k;   maxval = -1; break;
+          }
 
-	  for (z = 0; z < 8; z++) {
-	    val      = ((kb+ z*nq < M) ? wordify(om, p7P_TSC(gm, kb+ z*nq, tg)) : -32768);
-	    tmp.i[z] = (val <= maxval) ? val : maxval; /* do not allow an II transition cost of 0, or hell may occur. */
-	  }
-	  om->twv[j++] = tmp.v;
-	}
+          for (z = 0; z < 8; z++) {
+            val      = ((kb+ z*nq < M) ? wordify(om, p7P_TSC(gm, kb+ z*nq, tg)) : -32768);
+            tmp.i[z] = (val <= maxval) ? val : maxval; /* do not allow an II transition cost of 0, or hell may occur. */
+          }
+          om->twv[j++] = tmp.v;
+        }
     }
 
   /* Finally the DD's, which are at the end of the optimized tsc vector; (j is already sitting there) */
@@ -904,7 +904,7 @@ vf_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
 
   om->ncj_roundoff = 0.0; /* goes along with NN=CC=JJ=0, -3.0 nat approximation */
                           /* otherwise, would be = om->scale_w * gm->xsc[p7P_N][p7P_LOOP] -  om->xw[p7O_N][p7O_LOOP];   */
-			  /* see J4/150 for discussion of VF error suppression, superseded by the -3.0 nat approximation */
+                          /* see J4/150 for discussion of VF error suppression, superseded by the -3.0 nat approximation */
 
   /* Transition score bound for "lazy F" DD path evaluation (xref J2/52) */
   om->ddbound_w = -32768;
@@ -927,16 +927,16 @@ vf_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
 static int
 fb_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
 {
-  int     M   = gm->M;		/* length of the query                                          */
+  int     M   = gm->M;          /* length of the query                                          */
   int     nq  = p7O_NQF(M);     /* segment length; total # of striped vectors needed            */
-  int     x;			/* counter over residues                                        */
-  int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-  int     k;			/* the usual counter over model nodes 1..M                      */
-  int     kb;			/* possibly offset base k for loading om's TSC vectors          */
-  int     z;			/* counter within elements of one SIMD minivector               */
-  int     t;			/* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
-  int     tg;			/* transition index in gm                                       */
-  int     j;			/* counter in interleaved vector arrays in the profile          */
+  int     x;                    /* counter over residues                                        */
+  int     q;                    /* q counts over total # of striped vectors, 0..nq-1            */
+  int     k;                    /* the usual counter over model nodes 1..M                      */
+  int     kb;                   /* possibly offset base k for loading om's TSC vectors          */
+  int     z;                    /* counter within elements of one SIMD minivector               */
+  int     t;                    /* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
+  int     tg;                   /* transition index in gm                                       */
+  int     j;                    /* counter in interleaved vector arrays in the profile          */
   union { float32x4_t v; float x[4]; } tmp; /* used to align and load simd minivectors               */
 
   if (nq > om->allocQ4) ESL_EXCEPTION(eslEINVAL, "optimized profile is too small to hold conversion");
@@ -961,20 +961,20 @@ fb_conversion(const P7_PROFILE *gm, P7_OPROFILE *om)
   for (j = 0, k = 1, q = 0; q < nq; q++, k++)
     {
       for (t = p7O_BM; t <= p7O_II; t++) /* this loop of 7 transitions depends on the order in the definition of p7o_tsc_e */
-	{
-	  switch (t) {
-	  case p7O_BM: tg = p7P_BM;  kb = k-1; break; /* gm has tBMk stored off by one! start from k=0 not 1 */
-	  case p7O_MM: tg = p7P_MM;  kb = k-1; break; /* MM, DM, IM quads are rotated by -1, start from k=0  */
-	  case p7O_IM: tg = p7P_IM;  kb = k-1; break;
-	  case p7O_DM: tg = p7P_DM;  kb = k-1; break;
-	  case p7O_MD: tg = p7P_MD;  kb = k;   break; /* the remaining ones are straight up  */
-	  case p7O_MI: tg = p7P_MI;  kb = k;   break;
-	  case p7O_II: tg = p7P_II;  kb = k;   break;
-	  }
+        {
+          switch (t) {
+          case p7O_BM: tg = p7P_BM;  kb = k-1; break; /* gm has tBMk stored off by one! start from k=0 not 1 */
+          case p7O_MM: tg = p7P_MM;  kb = k-1; break; /* MM, DM, IM quads are rotated by -1, start from k=0  */
+          case p7O_IM: tg = p7P_IM;  kb = k-1; break;
+          case p7O_DM: tg = p7P_DM;  kb = k-1; break;
+          case p7O_MD: tg = p7P_MD;  kb = k;   break; /* the remaining ones are straight up  */
+          case p7O_MI: tg = p7P_MI;  kb = k;   break;
+          case p7O_II: tg = p7P_II;  kb = k;   break;
+          }
 
-	  for (z = 0; z < 4; z++) tmp.x[z] = (kb+z*nq < M) ? p7P_TSC(gm, kb+z*nq, tg) : -eslINFINITY;
-	  om->tfv[j++] = esl_neon_expf((esl_neon_128f_t) tmp.v).f32x4;
-	}
+          for (z = 0; z < 4; z++) tmp.x[z] = (kb+z*nq < M) ? p7P_TSC(gm, kb+z*nq, tg) : -eslINFINITY;
+          om->tfv[j++] = esl_neon_expf((esl_neon_128f_t) tmp.v).f32x4;
+        }
     }
 
   /* And finally the DD's, which are at the end of the optimized tfv vector; (j is already there) */
@@ -1614,12 +1614,12 @@ p7_oprofile_GetFwdEmissionArray(const P7_OPROFILE *om, P7_BG *bg, float *arr )
 static int
 oprofile_dump_mf(FILE *fp, const P7_OPROFILE *om)
 {
-  int     M   = om->M;		/* length of the query                                          */
+  int     M   = om->M;          /* length of the query                                          */
   int     nq  = p7O_NQB(M);     /* segment length; total # of striped vectors needed            */
-  int     x;			/* counter over residues                                        */
-  int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-  int     k;			/* counter over nodes 1..M                                      */
-  int     z;			/* counter within elements of one SIMD minivector               */
+  int     x;                    /* counter over residues                                        */
+  int     q;                    /* q counts over total # of striped vectors, 0..nq-1            */
+  int     k;                    /* counter over nodes 1..M                                      */
+  int     z;                    /* counter within elements of one SIMD minivector               */
   union { uint8x16_t v; uint8_t i[16]; } tmp; /* used to align and read simd minivectors           */
 
   /* Header (rearranged column numbers, in the vectors)  */
@@ -1628,8 +1628,8 @@ oprofile_dump_mf(FILE *fp, const P7_OPROFILE *om)
     {
       fprintf(fp, "[ ");
       for (z = 0; z < 16; z++)
-	if (k+z*nq <= M) fprintf(fp, "%4d ", k+z*nq);
-	else             fprintf(fp, "%4s ", "xx");
+        if (k+z*nq <= M) fprintf(fp, "%4d ", k+z*nq);
+        else             fprintf(fp, "%4s ", "xx");
       fprintf(fp, "]");
     }
   fprintf(fp, "\n");
@@ -1640,13 +1640,13 @@ oprofile_dump_mf(FILE *fp, const P7_OPROFILE *om)
       fprintf(fp, "(%c): ", om->abc->sym[x]);
 
       for (q = 0; q < nq; q++)
-	{
-	  fprintf(fp, "[ ");
+        {
+          fprintf(fp, "[ ");
     // _mm_store_si128(&tmp.v, om->rbv[x][q]);
     tmp.v = om->rbv[x][q];
-	  for (z = 0; z < 16; z++) fprintf(fp, "%4d ", tmp.i[z]);
-	  fprintf(fp, "]");
-	}
+          for (z = 0; z < 16; z++) fprintf(fp, "%4d ", tmp.i[z]);
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n");
     }
   fprintf(fp, "\n");
@@ -1671,15 +1671,15 @@ oprofile_dump_mf(FILE *fp, const P7_OPROFILE *om)
 static int
 oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
 {
-  int     M   = om->M;		/* length of the query                                          */
+  int     M   = om->M;          /* length of the query                                          */
   int     nq  = p7O_NQW(M);     /* segment length; total # of striped vectors needed            */
-  int     x;			/* counter over residues                                        */
-  int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-  int     k;			/* the usual counter over model nodes 1..M                      */
-  int     kb;			/* possibly offset base k for loading om's TSC vectors          */
-  int     z;			/* counter within elements of one SIMD minivector               */
-  int     t;			/* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
-  int     j;			/* counter in interleaved vector arrays in the profile          */
+  int     x;                    /* counter over residues                                        */
+  int     q;                    /* q counts over total # of striped vectors, 0..nq-1            */
+  int     k;                    /* the usual counter over model nodes 1..M                      */
+  int     kb;                   /* possibly offset base k for loading om's TSC vectors          */
+  int     z;                    /* counter within elements of one SIMD minivector               */
+  int     t;                    /* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
+  int     j;                    /* counter in interleaved vector arrays in the profile          */
   union { int16x8_t v; int16_t i[8]; } tmp; /* used to align and read simd minivectors           */
 
   /* Emission score header (rearranged column numbers, in the vectors)  */
@@ -1688,8 +1688,8 @@ oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
     {
       fprintf(fp, "[ ");
       for (z = 0; z < 8; z++)
-	if (k+z*nq <= M) fprintf(fp, "%6d ", k+z*nq);
-	else             fprintf(fp, "%6s ", "xx");
+        if (k+z*nq <= M) fprintf(fp, "%6d ", k+z*nq);
+        else             fprintf(fp, "%6s ", "xx");
       fprintf(fp, "]");
     }
   fprintf(fp, "\n");
@@ -1701,12 +1701,12 @@ oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
 
       /* Match emission scores (insert emissions are assumed zero by design) */
       for (q = 0; q < nq; q++)
-	{
-	  fprintf(fp, "[ ");
+        {
+          fprintf(fp, "[ ");
     tmp.v = om->rwv[x][q];
-	  for (z = 0; z < 8; z++) fprintf(fp, "%6d ", tmp.i[z]);
-	  fprintf(fp, "]");
-	}
+          for (z = 0; z < 8; z++) fprintf(fp, "%6d ", tmp.i[z]);
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n");
     }
   fprintf(fp, "\n");
@@ -1725,30 +1725,30 @@ oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
       }
 
       for (k = 1, q = 0; q < nq; q++, k++)
-	{
-	  switch (t) {
-	  case p7O_BM: kb = k;                 break;
-	  case p7O_MM: kb = (1 + (nq+k-2)) % nq; break; /* MM, DM, IM quads rotated by +1  */
-	  case p7O_IM: kb = (1 + (nq+k-2)) % nq; break;
-	  case p7O_DM: kb = (1 + (nq+k-2)) % nq; break;
-	  case p7O_MD: kb = k;                 break; /* the remaining ones are straight up  */
-	  case p7O_MI: kb = k;                 break;
-	  case p7O_II: kb = k;                 break;
-	  }
-	  fprintf(fp, "[ ");
-	  for (z = 0; z < 8; z++)
-	    if (kb+z*nq <= M) fprintf(fp, "%6d ", kb+z*nq);
-	    else              fprintf(fp, "%6s ", "xx");
-	  fprintf(fp, "]");
-	}
+        {
+          switch (t) {
+          case p7O_BM: kb = k;                 break;
+          case p7O_MM: kb = (1 + (nq+k-2)) % nq; break; /* MM, DM, IM quads rotated by +1  */
+          case p7O_IM: kb = (1 + (nq+k-2)) % nq; break;
+          case p7O_DM: kb = (1 + (nq+k-2)) % nq; break;
+          case p7O_MD: kb = k;                 break; /* the remaining ones are straight up  */
+          case p7O_MI: kb = k;                 break;
+          case p7O_II: kb = k;                 break;
+          }
+          fprintf(fp, "[ ");
+          for (z = 0; z < 8; z++)
+            if (kb+z*nq <= M) fprintf(fp, "%6d ", kb+z*nq);
+            else              fprintf(fp, "%6s ", "xx");
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n     ");
       for (q = 0; q < nq; q++)
-	{
-	  fprintf(fp, "[ ");
+        {
+          fprintf(fp, "[ ");
     tmp.v = om->twv[q*7 + t];
-	  for (z = 0; z < 8; z++) fprintf(fp, "%6d ", tmp.i[z]);
-	  fprintf(fp, "]");
-	}
+          for (z = 0; z < 8; z++) fprintf(fp, "%6d ", tmp.i[z]);
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n");
     }
 
@@ -1758,8 +1758,8 @@ oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
     {
       fprintf(fp, "[ ");
       for (z = 0; z < 8; z++)
-	if (k+z*nq <= M) fprintf(fp, "%6d ", k+z*nq);
-	else             fprintf(fp, "%6s ", "xx");
+        if (k+z*nq <= M) fprintf(fp, "%6d ", k+z*nq);
+        else             fprintf(fp, "%6s ", "xx");
       fprintf(fp, "]");
     }
   fprintf(fp, "\n     ");
@@ -1796,15 +1796,15 @@ oprofile_dump_vf(FILE *fp, const P7_OPROFILE *om)
 static int
 oprofile_dump_fb(FILE *fp, const P7_OPROFILE *om, int width, int precision)
 {
-  int     M   = om->M;		/* length of the query                                          */
+  int     M   = om->M;          /* length of the query                                          */
   int     nq  = p7O_NQF(M);     /* segment length; total # of striped vectors needed            */
-  int     x;			/* counter over residues                                        */
-  int     q;			/* q counts over total # of striped vectors, 0..nq-1            */
-  int     k;			/* the usual counter over model nodes 1..M                      */
-  int     kb;			/* possibly offset base k for loading om's TSC vectors          */
-  int     z;			/* counter within elements of one SIMD minivector               */
-  int     t;			/* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
-  int     j;			/* counter in interleaved vector arrays in the profile          */
+  int     x;                    /* counter over residues                                        */
+  int     q;                    /* q counts over total # of striped vectors, 0..nq-1            */
+  int     k;                    /* the usual counter over model nodes 1..M                      */
+  int     kb;                   /* possibly offset base k for loading om's TSC vectors          */
+  int     z;                    /* counter within elements of one SIMD minivector               */
+  int     t;                    /* counter over transitions 0..7 = p7O_{BM,MM,IM,DM,MD,MI,II,DD}*/
+  int     j;                    /* counter in interleaved vector arrays in the profile          */
   union { float32x4_t v; float x[4]; } tmp; /* used to align and read simd minivectors               */
 
   /* Residue emissions */
@@ -1812,21 +1812,21 @@ oprofile_dump_fb(FILE *fp, const P7_OPROFILE *om, int width, int precision)
     {
       fprintf(fp, "(%c): ", om->abc->sym[x]);
       for (k =1, q = 0; q < nq; q++, k++)
-	{
-	  fprintf(fp, "[ ");
-	  for (z = 0; z < 4; z++)
-	    if (k+z*nq <= M) fprintf(fp, "%*d ", width, k+z*nq);
-	    else             fprintf(fp, "%*s ", width, "xx");
-	  fprintf(fp, "]");
-	}
+        {
+          fprintf(fp, "[ ");
+          for (z = 0; z < 4; z++)
+            if (k+z*nq <= M) fprintf(fp, "%*d ", width, k+z*nq);
+            else             fprintf(fp, "%*s ", width, "xx");
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\nmat: ");
       for (q = 0; q < nq; q++)
-	{
-	  fprintf(fp, "[ ");
-	  tmp.v = om->rfv[x][q];
-	  for (z = 0; z < 4; z++) fprintf(fp, "%*.*f ", width, precision, tmp.x[z]);
-	  fprintf(fp, "]");
-	}
+        {
+          fprintf(fp, "[ ");
+          tmp.v = om->rfv[x][q];
+          for (z = 0; z < 4; z++) fprintf(fp, "%*.*f ", width, precision, tmp.x[z]);
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n\n");
     }
 
@@ -1843,34 +1843,34 @@ oprofile_dump_fb(FILE *fp, const P7_OPROFILE *om, int width, int precision)
       case p7O_II: fprintf(fp, "\ntII: "); break;
       }
       for (k = 1, q = 0; q < nq; q++, k++)
-	{
-	  switch (t) {
-	  case p7O_MM:/* MM, DM, IM quads rotated by +1  */
-	  case p7O_IM:
-	  case p7O_DM:
-		  kb = (1 + (nq+k-2)) % nq;
-		  break;
-	  case p7O_BM:/* the remaining ones are straight up  */
-	  case p7O_MD:
-	  case p7O_MI:
-	  case p7O_II:
-		  kb = k;
-		  break;
-	  }
-	  fprintf(fp, "[ ");
-	  for (z = 0; z < 4; z++)
-	    if (kb+z*nq <= M) fprintf(fp, "%*d ", width, kb+z*nq);
-	    else              fprintf(fp, "%*s ", width, "xx");
-	  fprintf(fp, "]");
-	}
+        {
+          switch (t) {
+          case p7O_MM:/* MM, DM, IM quads rotated by +1  */
+          case p7O_IM:
+          case p7O_DM:
+                  kb = (1 + (nq+k-2)) % nq;
+                  break;
+          case p7O_BM:/* the remaining ones are straight up  */
+          case p7O_MD:
+          case p7O_MI:
+          case p7O_II:
+                  kb = k;
+                  break;
+          }
+          fprintf(fp, "[ ");
+          for (z = 0; z < 4; z++)
+            if (kb+z*nq <= M) fprintf(fp, "%*d ", width, kb+z*nq);
+            else              fprintf(fp, "%*s ", width, "xx");
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n     ");
       for (q = 0; q < nq; q++)
-	{
-	  fprintf(fp, "[ ");
-	  tmp.v = om->tfv[q*7 + t];
-	  for (z = 0; z < 4; z++) fprintf(fp, "%*.*f ", width, precision, tmp.x[z]);
-	  fprintf(fp, "]");
-	}
+        {
+          fprintf(fp, "[ ");
+          tmp.v = om->tfv[q*7 + t];
+          for (z = 0; z < 4; z++) fprintf(fp, "%*.*f ", width, precision, tmp.x[z]);
+          fprintf(fp, "]");
+        }
       fprintf(fp, "\n");
     }
 
@@ -1880,8 +1880,8 @@ oprofile_dump_fb(FILE *fp, const P7_OPROFILE *om, int width, int precision)
     {
       fprintf(fp, "[ ");
       for (z = 0; z < 4; z++)
-	if (k+z*nq <= M) fprintf(fp, "%*d ", width, k+z*nq);
-	else             fprintf(fp, "%*s ", width, "xx");
+        if (k+z*nq <= M) fprintf(fp, "%*d ", width, k+z*nq);
+        else             fprintf(fp, "%*s ", width, "xx");
       fprintf(fp, "]");
     }
   fprintf(fp, "\n     ");
@@ -1965,7 +1965,7 @@ p7_oprofile_Dump(FILE *fp, const P7_OPROFILE *om)
  */
 int
 p7_oprofile_Sample(ESL_RANDOMNESS *r, const ESL_ALPHABET *abc, const P7_BG *bg, int M, int L,
-		   P7_HMM **opt_hmm, P7_PROFILE **opt_gm, P7_OPROFILE **ret_om)
+                   P7_HMM **opt_hmm, P7_PROFILE **opt_gm, P7_OPROFILE **ret_om)
 {
   P7_HMM         *hmm  = NULL;
   P7_PROFILE     *gm   = NULL;
@@ -2038,8 +2038,8 @@ p7_oprofile_Compare(const P7_OPROFILE *om1, const P7_OPROFILE *om2, float tol, c
   for (x = 0; x < om1->abc->Kp; x++)
     for (q = 0; q < Q16; q++)
       {
-	a16.v = om1->rbv[x][q]; b16.v = om2->rbv[x][q];
-	for (r = 0; r < 16; r++) if (a16.c[r] != b16.c[r]) ESL_FAIL(eslFAIL, errmsg, "comparison failed: rb[%d] elem %d", q, r);
+        a16.v = om1->rbv[x][q]; b16.v = om2->rbv[x][q];
+        for (r = 0; r < 16; r++) if (a16.c[r] != b16.c[r]) ESL_FAIL(eslFAIL, errmsg, "comparison failed: rb[%d] elem %d", q, r);
       }
   if (om1->tbm_b     != om2->tbm_b)     ESL_FAIL(eslFAIL, errmsg, "comparison failed: tbm_b");
   if (om1->tec_b     != om2->tec_b)     ESL_FAIL(eslFAIL, errmsg, "comparison failed: tec_b");
@@ -2052,8 +2052,8 @@ p7_oprofile_Compare(const P7_OPROFILE *om1, const P7_OPROFILE *om2, float tol, c
   for (x = 0; x < om1->abc->Kp; x++)
     for (q = 0; q < Q8; q++)
       {
-	a8.v = om1->rwv[x][q]; b8.v = om2->rwv[x][q];
-	for (r = 0; r < 8; r++) if (a8.w[r] != b8.w[r]) ESL_FAIL(eslFAIL, errmsg, "comparison failed: rw[%d] elem %d", q, r);
+        a8.v = om1->rwv[x][q]; b8.v = om2->rwv[x][q];
+        for (r = 0; r < 8; r++) if (a8.w[r] != b8.w[r]) ESL_FAIL(eslFAIL, errmsg, "comparison failed: rw[%d] elem %d", q, r);
       }
   for (q = 0; q < 8*Q16; q++)
     {
@@ -2072,8 +2072,8 @@ p7_oprofile_Compare(const P7_OPROFILE *om1, const P7_OPROFILE *om2, float tol, c
   for (x = 0; x < om1->abc->Kp; x++)
     for (q = 0; q < Q4; q++)
       {
-	a4.v = om1->rfv[x][q]; b4.v = om2->rfv[x][q];
-	for (r = 0; r < 4; r++) if (esl_FCompare_old(a4.x[r], b4.x[r], tol) != eslOK)  ESL_FAIL(eslFAIL, errmsg, "comparison failed: rf[%d] elem %d", q, r);
+        a4.v = om1->rfv[x][q]; b4.v = om2->rfv[x][q];
+        for (r = 0; r < 4; r++) if (esl_FCompare_old(a4.x[r], b4.x[r], tol) != eslOK)  ESL_FAIL(eslFAIL, errmsg, "comparison failed: rf[%d] elem %d", q, r);
       }
   for (q = 0; q < 8*Q4; q++)
     {
@@ -2130,8 +2130,8 @@ p7_profile_SameAsMF(const P7_OPROFILE *om, P7_PROFILE *gm)
   for (x = 0; x < gm->abc->Kp; x++)
     for (k = 0; k <= gm->M; k++)
       {
-	gm->rsc[x][k*2]   = (gm->rsc[x][k*2] <= -eslINFINITY) ? -eslINFINITY : roundf(om->scale_b * gm->rsc[x][k*2]);
-	gm->rsc[x][k*2+1] = 0;	/* insert score: VF makes it zero no matter what. */
+        gm->rsc[x][k*2]   = (gm->rsc[x][k*2] <= -eslINFINITY) ? -eslINFINITY : roundf(om->scale_b * gm->rsc[x][k*2]);
+        gm->rsc[x][k*2+1] = 0;  /* insert score: VF makes it zero no matter what. */
       }
 
    /* Specials */
@@ -2195,8 +2195,8 @@ p7_profile_SameAsVF(const P7_OPROFILE *om, P7_PROFILE *gm)
   for (x = 0; x < gm->abc->Kp; x++)
     for (k = 0; k <= gm->M; k++)
       {
-	gm->rsc[x][k*2]   = (gm->rsc[x][k*2]   <= -eslINFINITY) ? -eslINFINITY : roundf(om->scale_w * gm->rsc[x][k*2]);
-	gm->rsc[x][k*2+1] = 0.0;	/* insert score: VF makes it zero no matter what. */
+        gm->rsc[x][k*2]   = (gm->rsc[x][k*2]   <= -eslINFINITY) ? -eslINFINITY : roundf(om->scale_w * gm->rsc[x][k*2]);
+        gm->rsc[x][k*2+1] = 0.0;        /* insert score: VF makes it zero no matter what. */
       }
 
   /* Specials */

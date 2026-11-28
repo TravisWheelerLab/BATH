@@ -19,8 +19,8 @@ typedef struct _splice_edge {
   int downstream_node_id;
 
   /* Spliced coordinates */
-  int upstream_amino_end;      
-  int downstream_amino_start; 
+  int upstream_amino_end;
+  int downstream_amino_start;
 
   int64_t upstream_nuc_end;
   int64_t downstream_nuc_start;
@@ -49,12 +49,12 @@ typedef struct _splice_graph {
   int nalloc;
   int num_nodes;
   int anchor_N;
- 
+
   /* Target sequence info */
   int          revcomp;
-  int64_t      seqidx;      
+  int64_t      seqidx;
   int64_t      seqL;
-  char        *seqname;    
+  char        *seqname;
 
   /* Node info */
   int         *node_in_graph;   /* Is the hit part of the current graph */
@@ -62,12 +62,12 @@ typedef struct _splice_graph {
   int         *extension;       /* Node added to a path durring path extension */
   int         *orig_hit_idx;    /* index of hits in original P7_TOPHITS  */
 
-  /*Edge info */  
+  /*Edge info */
   int   *best_out_edge;
-  
+
   /* Scores */
   float *path_scores;  //Path score pulled upstream
-  float *ali_scores;   
+  float *ali_scores;
 
   P7_TOPHITS  *th;
   SPLICE_EDGE **edges;
@@ -96,7 +96,7 @@ typedef struct _splice_path {
 
   int *ihmm;
   int *jhmm;
-  
+
   int64_t *iali;
   int64_t *jali;
 
@@ -105,14 +105,14 @@ typedef struct _splice_path {
 } SPLICE_PATH;
 
 
-typedef struct _splice_pipeline 
+typedef struct _splice_pipeline
 {
-  
+
   int by_E;
   int inc_by_E;
   int do_null2;
   int do_biasfilter;
-  int show_cigar; 
+  int show_cigar;
 
   int min_intron;
   int max_intron;
@@ -121,7 +121,7 @@ typedef struct _splice_pipeline
   double E;
   double T;
   double Z;
-  double F1;  
+  double F1;
   double F2;
   double F3;
   double incE;
@@ -132,7 +132,7 @@ typedef struct _splice_pipeline
   float *signal_scores;
 
   ESL_SQ  *nuc_sq;
-  ESL_SQ  *amino_sq; 
+  ESL_SQ  *amino_sq;
 
   P7_OIVX    *acc_ov;
   P7_OIVX    *don_ov;
@@ -171,12 +171,12 @@ typedef struct _splice_info
   SPLICE_PIPELINE    *pli;        /* work pipeline                            */
   P7_PROFILE         *gm;         /* non-optimized query profile              */
   P7_OPROFILE        *om;         /* optimized query profile                  */
-  P7_OPROFILE        *om_log;     /* log-space optimized query profile        */ 
+  P7_OPROFILE        *om_log;     /* log-space optimized query profile        */
   P7_FS_PROFILE      *gm_tr;      /* non optimized translated query profile   */
   P7_FS_OPROFILE     *om_tr;      /* optimized translated query profile       */
   P7_TOPHITS         *tophits;    /* original tophits                         */
-  P7_TOPHITS         *new_hits;   /* hits created by AlignSplicedPath that 
-									 don't replace an existing anchor; */ 
+  P7_TOPHITS         *new_hits;   /* hits created by AlignSplicedPath that
+                                                                         don't replace an existing anchor; */
   P7_TOPHITS         *seeds;      /* seed hits from SSV                       */
   ESL_GENCODE        *gcode;      /* used for translation                     */
   ESL_SQFILE         *seq_file;         /* target sequence file (reference only)    */

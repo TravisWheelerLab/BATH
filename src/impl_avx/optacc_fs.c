@@ -412,7 +412,7 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
   while (N--)
     {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, seq_L, dsq);
-      
+
       /* SSE pipeline: Forward -> Backward -> Decoding (in-place into ox_fwd) -> OA -> Trace */
       if (forward(dsq, seq_L, om_fs,         ox_fwd,      ov5, &fsc) == eslERANGE) continue;
       if (backward(dsq, seq_L, om_fs, ox_fwd, ox_bck, ov5, &bsc) == eslERANGE) continue;
@@ -438,7 +438,7 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
 
       /* Convert SSE OA to scalar GMX for matrix-level comparison */
       if (omx_deconvert(ox_oa, gx_oa2)                                     != eslOK) esl_fatal(msg);
-      
+
       if (esl_FCompare_old(accscore_sse, accscore_ref, tol) != eslOK) esl_fatal(msg);
       if (oa_fs_compare(gx_oa, gx_oa2, tol)                != eslOK) esl_fatal(msg);
       if (p7_trace_Compare(tr_sse, tr_ref, pptol)           != eslOK) esl_fatal(msg);
@@ -453,7 +453,7 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
       if (omx_deconvert(ox_fwd, gx_pp)                                        != eslOK) esl_fatal(msg);
       if (oa_fs_compare(gx_pp, gx_oa2, 0.0)                                       != eslOK) esl_fatal(msg);
       if (p7_trace_Compare(tr_ip, tr_sse, 0.0)                                   != eslOK) esl_fatal(msg);
-      
+
       if (esl_opt_GetBoolean(go, "--traces"))
         {
           p7_trace_fs_Dump(stdout, tr_sse, gm_fs, dsq, abcDNA);

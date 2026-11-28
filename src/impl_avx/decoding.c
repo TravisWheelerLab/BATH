@@ -216,7 +216,7 @@ utest_decoding(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, in
       if (p7_Backward      (dsq, L, om, fwd, bck, &bsc1) != eslOK) esl_fatal(msg);
       if (p7_Decoding(om, fwd, bck, pp)                  != eslOK) esl_fatal(msg);
       if (p7_omx_FDeconvert(pp, gxp1)                    != eslOK) esl_fatal(msg);
-      
+
       if (p7_GForward (dsq, L, gm, gxf, &fsc2)           != eslOK) esl_fatal(msg);
       if (p7_GBackward(dsq, L, gm, gxb, &bsc2)           != eslOK) esl_fatal(msg);
       if (p7_GDecoding(gm, gxf, gxb, gxp2)               != eslOK) esl_fatal(msg);
@@ -355,13 +355,13 @@ main(int argc, char **argv)
   int             L    = esl_opt_GetInteger(go, "-L");
   int             N    = esl_opt_GetInteger(go, "-N");
   float           tol  = esl_opt_GetReal   (go, "-t");
-  
+
   p7_FLogsumInit();
    impl_Init();
 
   utest_decoding(r, abc, bg, M, L, N, tol);
   utest_domdecoding(r, abc, bg, M, L, N);
-  
+
   esl_getopts_Destroy(go);
   esl_randomness_Destroy(r);
   esl_alphabet_Destroy(abc);

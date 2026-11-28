@@ -1,5 +1,5 @@
 /* Miscellaneous summary statistics calculated for HMMs and profiles.
- * 
+ *
  * SRE, Fri May  4 11:43:20 2007 [Janelia]
  */
 
@@ -17,15 +17,15 @@
  *
  * Purpose:   Calculate the mean information content per match state
  *            emission distribution, in bits:
- *            
+ *
  *            \[
  *              \frac{1}{M} \sum_{k=1}^{M}
- *                \left[ 
+ *                \left[
  *                     \sum_x f(x)   \log_2 f(x)
- *                   - \sum_x p_k(x) \log_2 p_k(x) 
- *                \right] 
+ *                   - \sum_x p_k(x) \log_2 p_k(x)
+ *                \right]
  *            \]
- *            
+ *
  *            where $p_k(x)$ is emission probability for symbol $x$
  *            from match state $k$, and $f(x)$ is the null model's
  *            background emission probability for $x$.
@@ -41,11 +41,11 @@ p7_MeanMatchInfo(const P7_HMM *hmm, const P7_BG *bg)
  *
  * Purpose:   Calculate the mean entropy per match state emission
  *            distribution, in bits:
- *            
+ *
  *            \[
  *              - \frac{1}{M} \sum_{k=1}^{M} \sum_x p_k(x) \log_2 p_k(x)
  *            \]
- *       
+ *
  *            where $p_k(x)$ is emission probability for symbol $x$
  *            from match state $k$.
  */
@@ -67,14 +67,14 @@ p7_MeanMatchEntropy(const P7_HMM *hmm)
  *
  * Purpose:   Calculate the mean relative entropy per match state emission
  *            distribution, in bits:
- *            
+ *
  *            \[
  *              \frac{1}{M} \sum_{k=1}^{M} \sum_x p_k(x) \log_2 \frac{p_k(x)}{f(x)}
  *            \]
- *       
+ *
  *            where $p_k(x)$ is emission probability for symbol $x$
- *            from match state $k$, and $f(x)$ is the null model's 
- *            background emission probability for $x$. 
+ *            from match state $k$, and $f(x)$ is the null model's
+ *            background emission probability for $x$.
  */
 double
 p7_MeanMatchRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg)
@@ -85,9 +85,9 @@ p7_MeanMatchRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg)
 #if 0
   p7_bg_Dump(stdout, hmm->bg);
   for (k = 1; k <= hmm->M; k++)
-    printf("Match %d : %.2f %.2f\n", k, 
-	   esl_vec_FRelEntropy(hmm->mat[k], hmm->bg->f, hmm->abc->K),
-	   esl_vec_FEntropy(bg->f, hmm->abc->K) - esl_vec_FEntropy(hmm->mat[k], hmm->abc->K));
+    printf("Match %d : %.2f %.2f\n", k,
+           esl_vec_FRelEntropy(hmm->mat[k], hmm->bg->f, hmm->abc->K),
+           esl_vec_FEntropy(bg->f, hmm->abc->K) - esl_vec_FEntropy(hmm->mat[k], hmm->abc->K));
 #endif
 
   for (k = 1; k <= hmm->M; k++)
@@ -127,7 +127,7 @@ p7_MeanForwardScore(const P7_HMM *hmm, const P7_BG *bg)
 
       sum += bitscore;
     }
-  
+
   esl_randomness_Destroy(r);
   esl_sq_Destroy(sq);
   p7_gmx_Destroy(gx);
@@ -140,16 +140,16 @@ p7_MeanForwardScore(const P7_HMM *hmm, const P7_BG *bg)
  * Synopsis:  Calculate the mean score per match position, including gap cost.
  * Incept:    SRE, Thu Sep  6 10:26:14 2007 [Janelia]
  *
- * Purpose:   Calculate the mean score (relative entropy) in bits per 
+ * Purpose:   Calculate the mean score (relative entropy) in bits per
  *            match (consensus) position in model <hmm>, given background
  *            model <bg>.
- *            
+ *
  *            More specifically: the mean bitscore is weighted by
  *            match state occupancy (match states that aren't used
  *            much are downweighted), and the log transitions into
  *            that match state from the previous M, D, or I are
  *            counted against it, weighted by their probability.
- *            
+ *
  *            This isn't a complete accounting of the average score
  *            per model position nor per aligned residue; most
  *            notably, it doesn't include the contribution of
@@ -168,16 +168,16 @@ p7_MeanPositionRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg, double *ret_e
   int     k;
   double  mre, tre;
   double  xm, xi, xd;
-  
+
   ESL_ALLOC(mocc, sizeof(float) * (hmm->M+1));
   if ((status = p7_hmm_CalculateOccupancy(hmm, mocc, NULL)) != eslOK) goto ERROR;
-  
+
   /* mre = the weighted relative entropy per match emission */
   for (mre = 0., k = 1; k <= hmm->M; k++)
     mre += mocc[k] * esl_vec_FRelEntropy(hmm->mat[k], bg->f, hmm->abc->K);
   mre /= esl_vec_FSum(mocc+1, hmm->M);
 
-  /* The weighted relative entropy per match entry transition, 2..M 
+  /* The weighted relative entropy per match entry transition, 2..M
    */
   for (tre = 0., k = 2; k <= hmm->M; k++)
     {
@@ -207,12 +207,12 @@ p7_MeanPositionRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg, double *ret_e
  *            the average match state residue composition in model
  *            <hmm> and the background frequency distribution in <bg>;
  *            return it in <ret_KL>, in bits.
- *            
+ *
  *            Optionally return the average match state residue
  *            composition in <opt_avp>. This vector, of length
  *            <hmm->abc->K> is allocated here and becomes the caller's
- *            responsibility if <opt_avp> is non-<NULL>. 
- *            
+ *            responsibility if <opt_avp> is non-<NULL>.
+ *
  *            The average match composition is an occupancy-weighted
  *            average (see <p7_hmm_CalculateOccupancy()>).
  *
@@ -223,7 +223,7 @@ p7_MeanPositionRelativeEntropy(const P7_HMM *hmm, const P7_BG *bg, double *ret_e
  *            \begin{eqnarray*}
  *                 \sum_a p_a \log_2 \frac{p_a}{q_a}
  *            \end{eqnarray*}
- *            
+ *
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation error.
@@ -240,7 +240,7 @@ p7_hmm_CompositionKLD(const P7_HMM *hmm, const P7_BG *bg, float *ret_KL, float *
   ESL_ALLOC(occ, sizeof(float) * (hmm->M+1));
   ESL_ALLOC(p,   sizeof(float) * K);
 
-  p7_hmm_CalculateOccupancy(hmm, occ, NULL);         // match state occupancy probabilities 
+  p7_hmm_CalculateOccupancy(hmm, occ, NULL);         // match state occupancy probabilities
 
   esl_vec_FSet(p, K, 0.);                            // average composition over match states
   for (k = 1; k <= hmm->M; k++)
@@ -248,10 +248,10 @@ p7_hmm_CompositionKLD(const P7_HMM *hmm, const P7_BG *bg, float *ret_KL, float *
   esl_vec_FNorm(p, K);
 
   *ret_KL = esl_vec_FRelEntropy(p, bg->f, K);       // easel returns this value in bits
-  if (opt_avp != NULL) *opt_avp = p;  else free(p); 
+  if (opt_avp != NULL) *opt_avp = p;  else free(p);
   free(occ);
   return eslOK;
-  
+
  ERROR:
   free(occ);
   free(p);

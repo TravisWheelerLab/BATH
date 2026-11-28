@@ -1,12 +1,12 @@
-/* Model configuration: 
+/* Model configuration:
  * Converting a core model to a fully configured Plan7 search profile.
- * 
+ *
  * Contents:
  *     1. Routines in the exposed API.
  *     2. Unit tests.
  *     3. Test driver.
  *     4. Statistics collection driver.
- * 
+ *
  * Revised May 2005: xref STL9/77-81.       (Uniform fragment distribution)
  * Again, Sept 2005: xref STL10/24-26.      (Inherent target length dependency)
  * Again, Jan 2007:  xref STL11/125,136-137 (HMMER3)
@@ -28,7 +28,7 @@
 /*****************************************************************
  * 1. Routines in the exposed API.
  *****************************************************************/
- 
+
 /* Function:  p7_ProfileConfig()
  * Synopsis:  Configure a search profile.
  *
@@ -38,10 +38,10 @@
  *            expected target sequence length <L>; configure the
  *            search model in <gm> with lod scores relative to the
  *            background frequencies in <bg>.
- *            
- * Returns:   <eslOK> on success; the profile <gm> now contains 
+ *
+ * Returns:   <eslOK> on success; the profile <gm> now contains
  *            scores and is ready for searching target sequences.
- *            
+ *
  * Throws:    <eslEMEM> on allocation error.
  */
 int
@@ -53,7 +53,7 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
   float *tp, *rp;
   float  sc[p7_MAXCODE];
   float  Z;
- 
+
   /* Contract checks */
   if (gm->abc->type != hmm->abc->type) ESL_XEXCEPTION(eslEINVAL, "HMM and profile alphabet don't match");
   if (hmm->M > gm->allocM)             ESL_XEXCEPTION(eslEINVAL, "profile too small to hold HMM");
@@ -91,11 +91,11 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
      ESL_ALLOC(occ, sizeof(float) * (hmm->M+1));
 
      if ((status = p7_hmm_CalculateOccupancy(hmm, occ, NULL)) != eslOK) goto ERROR;
-     for (k = 1; k <= hmm->M; k++) 
+     for (k = 1; k <= hmm->M; k++)
        Z += occ[k] * (float) (hmm->M-k+1);
-     for (k = 1; k <= hmm->M; k++) 
+     for (k = 1; k <= hmm->M; k++)
        p7P_TSC(gm, k-1, p7P_BM) = log(occ[k] / Z); /* note off-by-one: entry at Mk stored as [k-1][BM] */
-     
+
      free(occ);
      occ = NULL;
    }
@@ -103,7 +103,7 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
    {
      Z = log(hmm->t[0][p7H_MD]);
      p7P_TSC(gm, 0, p7P_BM) = log(1.0 - hmm->t[0][p7H_MD]);
-     for (k = 1; k < hmm->M; k++) 
+     for (k = 1; k < hmm->M; k++)
      {
        p7P_TSC(gm, k, p7P_BM) = Z + log(hmm->t[k][p7H_DM]);
        Z += log(hmm->t[k][p7H_DD]);
@@ -111,15 +111,15 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
    }
 
   /* E state loop/move probabilities: nonzero for MOVE allows loops/multihits
-   * N,C,J transitions are set later by length config 
+   * N,C,J transitions are set later by length config
    */
   if (p7_profile_IsMultihit(gm)) {
-    gm->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;   
-    gm->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;   
+    gm->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
+    gm->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
     gm->nj                   = 1.0f;
   } else {
-    gm->xsc[p7P_E][p7P_MOVE] = 0.0f;   
-    gm->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;  
+    gm->xsc[p7P_E][p7P_MOVE] = 0.0f;
+    gm->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
     gm->nj                   = 0.0f;
   }
 
@@ -134,16 +134,16 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
     tp[p7P_DM] = log(hmm->t[k][p7H_DM]);
     tp[p7P_DD] = log(hmm->t[k][p7H_DD]);
   }
-  
+
   //* Match emission scores. */
   sc[hmm->abc->K]     = -eslINFINITY; /* gap character */
   sc[hmm->abc->Kp-2]  = -eslINFINITY; /* nonresidue character */
   sc[hmm->abc->Kp-1]  = -eslINFINITY; /* missing data character */
   for (k = 1; k <= hmm->M; k++) {
-    for (x = 0; x < hmm->abc->K; x++) 
+    for (x = 0; x < hmm->abc->K; x++)
      sc[x] = log((double)hmm->mat[k][x] / bg->f[x]);
-    esl_abc_FExpectScVec(hmm->abc, sc, bg->f); 
-     
+    esl_abc_FExpectScVec(hmm->abc, sc, bg->f);
+
     for (x = 0; x < hmm->abc->Kp; x++) {
       rp = gm->rsc[x] + k * p7P_NR;
       rp[p7P_MSC] = sc[x];
@@ -172,14 +172,14 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
 #if 0
   /* original (informative) insert setting: relies on sc[K, Kp-1] initialization to -inf above */
   for (k = 1; k < hmm->M; k++) {
-    for (x = 0; x < hmm->abc->K; x++) 
-      sc[x] = log(hmm->ins[k][x] / bg->f[x]); 
-    esl_abc_FExpectScVec(hmm->abc, sc, bg->f); 
+    for (x = 0; x < hmm->abc->K; x++)
+      sc[x] = log(hmm->ins[k][x] / bg->f[x]);
+    esl_abc_FExpectScVec(hmm->abc, sc, bg->f);
     for (x = 0; x < hmm->abc->Kp; x++) {
       rp = gm->rsc[x] + k*p7P_NR;
       rp[p7P_ISC] = sc[x];
     }
-  }    
+  }
   for (x = 0; x < hmm->abc->Kp; x++)
     p7P_ISC(gm, hmm->M, x) = -eslINFINITY;   /* init I_M to impossible.   */
 #endif
@@ -230,7 +230,7 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
   float   *tp;
   float    sc[p7_MAXCODE];
   float    Z;
-  float    one_indel  = 0.f; 
+  float    one_indel  = 0.f;
   float    two_indel  = 0.f;
   float    no_indel   = 0.f;
   float    stop_codon = 0.f;
@@ -242,13 +242,13 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
   if (gm_fs->codon_lengths == 5) {
     maxcodons  = p7P_MAXCODONS5;
-	one_indel  = log(hmm->fsprob);
+        one_indel  = log(hmm->fsprob);
     two_indel  = log(hmm->fsprob / 2.);
     stop_codon = log(hmm->fsprob);
     no_indel   = log(1.- hmm->fsprob * 4.);
   } else if (gm_fs->codon_lengths == 3) {
     maxcodons = p7P_MAXCODONS3;
-	one_indel  = log(hmm->fsprob);
+        one_indel  = log(hmm->fsprob);
     stop_codon = log(hmm->fsprob);
     no_indel  = log(1. - hmm->fsprob * 3.);
   } else if (gm_fs->codon_lengths == 1) {
@@ -296,7 +296,7 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
     free(occ);
   }
   else { /* glocal modes: left wing retraction; must be in log space for precision */
-  
+
     Z = log(hmm->t[0][p7H_MD]);
     p7P_TSC(gm_fs, 0, p7P_BM) = log(1.0 - hmm->t[0][p7H_MD]);
     for (k = 1; k < hmm->M; k++)
@@ -360,26 +360,26 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
       for (x = 0; x < 4; x++) {
         for (w = 0; w < 4; w++) {
           for (v = 0; v < 4; v++) {
-		   
-			codon = 16 * v + 4 * w + x;
-			a = gcode->basic[codon];
+
+                        codon = 16 * v + 4 * w + x;
+                        a = gcode->basic[codon];
 
             /* one-nucleotide quasicodons (__X or X__) */
-			codon_idx = p7P_CODON1_FS5(x); //__X
+                        codon_idx = p7P_CODON1_FS5(x); //__X
             if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
               p7P_AMINO(gm_fs, k, codon_idx) = a;
               p7P_INDEL(gm_fs, k, codon_idx) = p7P___X;
             }
 
-			codon_idx = p7P_CODON1_FS5(v); //X__
+                        codon_idx = p7P_CODON1_FS5(v); //X__
             if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
               p7P_AMINO(gm_fs, k, codon_idx) = a;
               p7P_INDEL(gm_fs, k, codon_idx) = p7P_X__;
             }
 
-			/* two-nucleotide quasicodons (_XX, X_X, XX_) */
+                        /* two-nucleotide quasicodons (_XX, X_X, XX_) */
             codon_idx = p7P_CODON2_FS5(w, x); //_XX
             if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
@@ -388,13 +388,13 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             }
 
             codon_idx = p7P_CODON2_FS5(v, x); //X_X
-			if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
+                        if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
               p7P_AMINO(gm_fs, k, codon_idx) = a;
               p7P_INDEL(gm_fs, k, codon_idx) = p7P_X_X;
             }
 
-			codon_idx = p7P_CODON2_FS5(v, w); //XX_
+                        codon_idx = p7P_CODON2_FS5(v, w); //XX_
             if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
               p7P_AMINO(gm_fs, k, codon_idx) = a;
@@ -405,75 +405,75 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             codon_idx = p7P_CODON3_FS5(v, w, x);
             if (a == hmm->abc->Kp-2) { /* stop codon: use best single-substitution */
               for (subn = 0; subn < 4; subn++) {
-				suba = gcode->basic[16 * subn + 4 * w + x];
-                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) { 
-				  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
+                                suba = gcode->basic[16 * subn + 4 * w + x];
+                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
+                                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
                   p7P_AMINO(gm_fs, k, codon_idx) = suba;
                   p7P_INDEL(gm_fs, k, codon_idx) = p7P_xXX;
                 }
 
-				suba = gcode->basic[16 * v + 4 * subn + x];
-				if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
+                                suba = gcode->basic[16 * v + 4 * subn + x];
+                                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                   p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
                   p7P_AMINO(gm_fs, k, codon_idx) = suba;
                   p7P_INDEL(gm_fs, k, codon_idx) = p7P_XxX;
                 }
 
-				suba = gcode->basic[16 * v + 4 * w + subn];
-				if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
+                                suba = gcode->basic[16 * v + 4 * w + subn];
+                                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                   p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
                   p7P_AMINO(gm_fs, k, codon_idx) = suba;
                   p7P_INDEL(gm_fs, k, codon_idx) = p7P_XXx;
                 }
-			  }
-		    }
+                          }
+                    }
             else {
               p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
               p7P_AMINO(gm_fs, k, codon_idx) = a;
               p7P_INDEL(gm_fs, k, codon_idx) = p7P_XXX;
             }
             for (u = 0; u < 4; u++) {
-			  /* four-nucleotide quasicodons (XXxX, XxXX, xXXX) */
+                          /* four-nucleotide quasicodons (XXxX, XxXX, xXXX) */
 
-			  codon_idx = p7P_CODON4_FS5(u, v, w, x);
+                          codon_idx = p7P_CODON4_FS5(u, v, w, x);
 
-			  codon = 16 * u + 4 * v + x;  //XXxX
-			  a = gcode->basic[codon];
-			  if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
+                          codon = 16 * u + 4 * v + x;  //XXxX
+                          a = gcode->basic[codon];
+                          if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                 p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
                 p7P_AMINO(gm_fs, k, codon_idx) = a;
                 p7P_INDEL(gm_fs, k, codon_idx) = p7P_XXxX;
               }
 
               codon = 16 * u + 4 * w + x;  //XxXX
-			  a = gcode->basic[codon];
+                          a = gcode->basic[codon];
               if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                 p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
                 p7P_AMINO(gm_fs, k, codon_idx) = a;
                 p7P_INDEL(gm_fs, k, codon_idx) = p7P_XxXX;
               }
-              
+
               codon = 16 * v + 4 * w + x; //xXXX
-			  a = gcode->basic[codon];
+                          a = gcode->basic[codon];
               if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                 p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
                 p7P_AMINO(gm_fs, k, codon_idx) = a;
                 p7P_INDEL(gm_fs, k, codon_idx) = p7P_xXXX;
               }
 
-			  for (t = 0; t < 4; t++) {
-                /* five-nucleotide quasicodons (XXxxX, XxxXX, xxXXX) */ 
+                          for (t = 0; t < 4; t++) {
+                /* five-nucleotide quasicodons (XXxxX, XxxXX, xxXXX) */
                 codon_idx = p7P_CODON5_FS5(t, u, v, w, x);
 
-				codon = 16 * t + 4 * u + x; //XXxxX
-				a = gcode->basic[codon];
+                                codon = 16 * t + 4 * u + x; //XXxxX
+                                a = gcode->basic[codon];
                 if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                   p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
                   p7P_AMINO(gm_fs, k, codon_idx) = a;
                   p7P_INDEL(gm_fs, k, codon_idx) = p7P_XXxxX;
                 }
 
-				codon = 16 * t + 4 * w + x; //XxxXX
+                                codon = 16 * t + 4 * w + x; //XxxXX
                 a = gcode->basic[codon];
                 if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
                   p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
@@ -488,36 +488,36 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
                   p7P_AMINO(gm_fs, k, codon_idx) = a;
                   p7P_INDEL(gm_fs, k, codon_idx) = p7P_xxXXX;
                 }
-		      }
-	        }
-	      }
+                      }
+                }
+              }
         }
       }
 
-	  /* add indel costs */
-	  for (x = 0; x < 4; x++) {
-	    codon_idx = p7P_CODON1_FS5(x);
-		p7P_MSC_CODON(gm_fs, k, codon_idx) += two_indel;
-	    for (w = 0; w < 4; w++) {
-          codon_idx = p7P_CODON2_FS5(w, x);
-		  p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
-		  for (v = 0; v < 4; v++) {
-		    codon_idx = p7P_CODON3_FS5(v, w, x);
-			codon = 16 * v + 4 * w + x;
-			a = gcode->basic[codon];
-			p7P_MSC_CODON(gm_fs, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
-			for (u = 0; u < 4; u++) {
-			  codon_idx = p7P_CODON4_FS5(u, v, w, x);
-			  p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
-			  for (t = 0; t < 4; t++) {
-			    codon_idx = p7P_CODON5_FS5(t, u, v, w, x);
+          /* add indel costs */
+          for (x = 0; x < 4; x++) {
+            codon_idx = p7P_CODON1_FS5(x);
                 p7P_MSC_CODON(gm_fs, k, codon_idx) += two_indel;
-			  }
-			}
-	      }
-		}
-	  }
-  
+            for (w = 0; w < 4; w++) {
+          codon_idx = p7P_CODON2_FS5(w, x);
+                  p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+                  for (v = 0; v < 4; v++) {
+                    codon_idx = p7P_CODON3_FS5(v, w, x);
+                        codon = 16 * v + 4 * w + x;
+                        a = gcode->basic[codon];
+                        p7P_MSC_CODON(gm_fs, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
+                        for (u = 0; u < 4; u++) {
+                          codon_idx = p7P_CODON4_FS5(u, v, w, x);
+                          p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+                          for (t = 0; t < 4; t++) {
+                            codon_idx = p7P_CODON5_FS5(t, u, v, w, x);
+                p7P_MSC_CODON(gm_fs, k, codon_idx) += two_indel;
+                          }
+                        }
+              }
+                }
+          }
+
       /* degenerate nucleotide placeholders */
       a = hmm->abc->Kp-3;
 
@@ -670,23 +670,23 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             a = gcode->basic[codon];
             codon_idx = p7P_CODON3_FS1(v, w, x);
             p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO1(gm_fs, k, a);
-			p7P_AMINO(gm_fs, k, codon_idx) = a;
+                        p7P_AMINO(gm_fs, k, codon_idx) = a;
             p7P_INDEL(gm_fs, k, codon_idx) = p7P_XXX;
-		  }
-		}
-	  }
+                  }
+                }
+          }
       /* degenerate nucleotide placeholders */
       a = hmm->abc->Kp-3;
       codon_idx = p7P_DEGEN1_C;
       p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO1(gm_fs, k, a);
       p7P_AMINO(gm_fs, k, codon_idx) = a;
       p7P_INDEL(gm_fs, k, codon_idx) = p7P_xxx;
-    }	  
+    }
   }
 
   gm_fs->fs = hmm->fs;
   gm_fs->fsprob = hmm->fsprob;
-    
+
   /* Remaining specials, [NCJ][MOVE | LOOP] are set by ReconfigLength() */
   gm_fs->L = 0;            /* force ReconfigLength to reconfig */
   if ((status = p7_fs_ReconfigLength(gm_fs, L_amino)) != eslOK) goto ERROR;
@@ -707,11 +707,11 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
  *
  *            This doesn't affect the length distribution of the null
  *            model. That must also be reset, using <p7_bg_SetLength()>.
- *            
+ *
  *            We want this routine to run as fast as possible, because
  *            the caller needs to dynamically reconfigure the model
  *            for the length of each target sequence in a database
- *            search. The profile has precalculated <gm->nj>, 
+ *            search. The profile has precalculated <gm->nj>,
  *            the number of times the J state is expected to be used,
  *            based on the E state loop transition in the current
  *            configuration.
@@ -723,9 +723,9 @@ int
 p7_ReconfigLength(P7_PROFILE *gm, int L)
 {
   float ploop, pmove;
-  
+
   /* Configure N,J,C transitions so they bear L/(2+nj) of the total
-   * unannotated sequence length L. 
+   * unannotated sequence length L.
    */
   pmove = (2.0f + gm->nj) / ((float) L + 2.0f + gm->nj); /* 2/(L+2) for uni; 3/(L+3) for multi */
   ploop = 1.0f - pmove;
@@ -744,11 +744,11 @@ p7_ReconfigLength(P7_PROFILE *gm, int L)
  *
  *            This doesn't affect the length distribution of the null
  *            model. That must also be reset, using <p7_bg_SetLength()>.
- *            
+ *
  *            We want this routine to run as fast as possible, because
  *            the caller needs to dynamically reconfigure the model
  *            for the length of each target sequence in a database
- *            search. The profile has precalculated <gm_fs->nj>, 
+ *            search. The profile has precalculated <gm_fs->nj>,
  *            the number of times the J state is expected to be used,
  *            based on the E state loop transition in the current
  *            configuration.
@@ -760,9 +760,9 @@ int
 p7_fs_ReconfigLength(P7_FS_PROFILE *gm_fs, int L_amino)
 {
   float ploop, pmove;
-  
+
   /* Configure N,J,C transitions so they bear L/(2+nj) of the total
-   * unannotated sequence length L. 
+   * unannotated sequence length L.
    */
   pmove = (2.0f + gm_fs->nj) / ((float) L_amino + 2.0f + gm_fs->nj); /* 2/(L+2) for sw; 3/(L+3) for fs */
   ploop = 1.0f - pmove;
@@ -778,13 +778,13 @@ p7_fs_ReconfigLength(P7_FS_PROFILE *gm_fs, int L_amino)
  * Synopsis:  Quickly reconfig model into multihit mode for target length <L>.
  *
  * Purpose:   Given a profile <gm> that's already been configured once,
- *            quickly reconfigure it into a multihit mode for target 
- *            length <L>. 
- *            
+ *            quickly reconfigure it into a multihit mode for target
+ *            length <L>.
+ *
  *            This gets called in domain definition, when we need to
  *            flip the model in and out of unihit <L=0> mode to
  *            process individual domains.
- *            
+ *
  * Note:      You can't just flip uni/multi mode alone, because that
  *            parameterization also affects target length
  *            modeling. You need to make sure uni vs. multi choice is
@@ -796,8 +796,8 @@ p7_fs_ReconfigLength(P7_FS_PROFILE *gm_fs, int L_amino)
 int
 p7_ReconfigMultihit(P7_PROFILE *gm, int L)
 {
-  gm->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;   
-  gm->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;   
+  gm->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
+  gm->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
   gm->nj                   = 1.0f;
   return p7_ReconfigLength(gm, L);
 }
@@ -806,13 +806,13 @@ p7_ReconfigMultihit(P7_PROFILE *gm, int L)
  * Synopsis:  Quickly reconfig model into multihit mode for target length <L>.
  *
  * Purpose:   Given a profile <gm_fs> that's already been configured once,
- *            quickly reconfigure it into a multihit mode for target 
- *            length <L>. 
- *            
+ *            quickly reconfigure it into a multihit mode for target
+ *            length <L>.
+ *
  *            This gets called in domain definition, when we need to
  *            flip the model in and out of unihit <L=0> mode to
  *            process individual domains.
- *            
+ *
  * Note:      You can't just flip uni/multi mode alone, because that
  *            parameterization also affects target length
  *            modeling. You need to make sure uni vs. multi choice is
@@ -824,8 +824,8 @@ p7_ReconfigMultihit(P7_PROFILE *gm, int L)
 int
 p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino)
 {
-  gm_fs->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;   
-  gm_fs->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;   
+  gm_fs->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
+  gm_fs->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
   gm_fs->nj                   = 1.0f;
   return p7_fs_ReconfigLength(gm_fs, L_amino);
 }
@@ -837,9 +837,9 @@ p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino)
  * Synopsis:  Quickly reconfig model into unihit mode for target length <L>.
  *
  * Purpose:   Given a profile <gm> that's already been configured once,
- *            quickly reconfigure it into a unihit mode for target 
- *            length <L>. 
- *            
+ *            quickly reconfigure it into a unihit mode for target
+ *            length <L>.
+ *
  *            This gets called in domain definition, when we need to
  *            flip the model in and out of unihit <L=0> mode to
  *            process individual domains.
@@ -847,8 +847,8 @@ p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino)
 int
 p7_ReconfigUnihit(P7_PROFILE *gm, int L)
 {
-  gm->xsc[p7P_E][p7P_MOVE] = 0.0f;   
-  gm->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;  
+  gm->xsc[p7P_E][p7P_MOVE] = 0.0f;
+  gm->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
   gm->nj                   = 0.0f;
   return p7_ReconfigLength(gm, L);
 }
@@ -886,7 +886,7 @@ p7_fs_UpdateEmissionScores(P7_FS_PROFILE *gm_fs5, P7_BG *bg, const P7_HMM *hmm)
   int     K, Kp;
   float   sc[p7_MAXCODE];
 
-  if (gm_fs5->codon_lengths != 5)  ESL_EXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths"); 
+  if (gm_fs5->codon_lengths != 5)  ESL_EXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths");
   K  = gm_fs5->abc->K;
   Kp = gm_fs5->abc->Kp;
 
@@ -895,9 +895,9 @@ p7_fs_UpdateEmissionScores(P7_FS_PROFILE *gm_fs5, P7_BG *bg, const P7_HMM *hmm)
   sc[Kp-2] = -eslINFINITY;
 
   for (k = 1; k <= gm_fs5->M; k++) {
-    for (x = 0; x < hmm->abc->K; x++) 
+    for (x = 0; x < hmm->abc->K; x++)
      sc[x] = log((double)hmm->mat[k][x] / bg->f[x]);
-    
+
     esl_abc_FExpectScVec(gm_fs5->abc, sc, bg->f);
 
     for (x = 0; x < gm_fs5->abc->Kp; x++)
@@ -925,7 +925,7 @@ utest_Config(P7_HMM *hmm, P7_BG *bg)
   if ((gm = p7_profile_Create(hmm->M, hmm->abc))    == NULL)   esl_fatal(msg);
   if (p7_ProfileConfig(hmm, bg, gm, 350, p7_LOCAL)  != eslOK)  esl_fatal(msg);
   if (p7_profile_Validate(gm, NULL, 0.0001)         != eslOK)  esl_fatal(msg);
- 
+
 
   p7_profile_Destroy(gm);
   return;
@@ -947,7 +947,7 @@ utest_Config_fs(P7_HMM *hmm, P7_BG *bg, ESL_GENCODE *gcode)
 }
 
 /* Note that calculate_occupancy has moved to p7_hmm.c, but
- * unit tests over there aren't hooked up yet; so leave a copy of the unit test 
+ * unit tests over there aren't hooked up yet; so leave a copy of the unit test
  * here for now.
  */
 static void
@@ -984,7 +984,7 @@ utest_occupancy(P7_HMM *hmm)
 
 int
 main(int argc, char **argv)
-{  
+{
   ESL_ALPHABET   *abcAA  = NULL;
   ESL_ALPHABET   *abcDNA = NULL;
   ESL_GENCODE    *gcode  = NULL;
@@ -992,7 +992,7 @@ main(int argc, char **argv)
   P7_HMM         *hmm    = NULL;
   P7_BG          *bg     = NULL;
   int             M      = 10000;
-  
+
   if ((abcAA  = esl_alphabet_Create(eslAMINO))     == NULL)  esl_fatal("failed to create amino alphabet");
   if ((abcDNA = esl_alphabet_Create(eslDNA))       == NULL)  esl_fatal("failed to create DNA alphabet");
   if ((gcode  = esl_gencode_Create(abcDNA, abcAA)) == NULL)  esl_fatal("failed to create gencode");
@@ -1095,7 +1095,7 @@ main(int argc, char **argv)
   int              Lbins;
   int              status;
   char             errbuf[eslERRBUFSIZE];
-  
+
   /*****************************************************************
    * Parse the command line
    *****************************************************************/
@@ -1134,8 +1134,8 @@ main(int argc, char **argv)
       status = p7_hmmfile_OpenE(hmmfile, NULL, &hfp, errbuf);
       if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile, errbuf);
       else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile, errbuf);
-      else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);  
-    
+      else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);
+
       if ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslOK) {
   if      (status == eslEOD)       esl_fatal("read failed, HMM file %s may be truncated?", hmmfile);
   else if (status == eslEFORMAT)   esl_fatal("bad file format in HMM file %s", hmmfile);
@@ -1147,7 +1147,7 @@ main(int argc, char **argv)
     }
   else
     {      /* Or sample the HMM (create alphabet first) */
-      abc = esl_alphabet_Create(eslAMINO);    
+      abc = esl_alphabet_Create(eslAMINO);
       if      (do_ungapped) p7_hmm_SampleUngapped(r, M, abc, &hmm);
       else if (do_swlike)   p7_hmm_SampleUniform (r, M, abc, 0.05, 0.5, 0.05, 0.2, &hmm); /* tmi, tii, tmd, tdd */
       else                  p7_hmm_Sample        (r, M, abc, &hmm);
@@ -1179,16 +1179,16 @@ main(int argc, char **argv)
    * Also sample an ideal reference distribution for i endpoints.  i
    * endpoints are prone to discretization artifacts, when emitted
    * sequences have varying lengths. Taking log odds w.r.t. an ideal
-   * reference that is subject to the same discretization artifacts 
+   * reference that is subject to the same discretization artifacts
    * cancels out the effect.
    */
   for (iseq = 0; iseq < nseq; iseq++)
-    {        
+    {
       if (do_ilocal) ideal_local_endpoints  (r, core,     sq, tr, Lbins, &i1, &i2, &k1, &k2);
       else           profile_local_endpoints(r, core, gm, sq, tr, Lbins, &i1, &i2, &k1, &k2);
 
       imx->mx[i1-1][i2-1] += 1.;
-      kmx->mx[k1-1][k2-1] += 1.; 
+      kmx->mx[k1-1][k2-1] += 1.;
 
       /* reference distribution for i */
       ideal_local_endpoints  (r, core, sq, tr, Lbins, &i1, &i2, &k1, &k2);
@@ -1209,7 +1209,7 @@ main(int argc, char **argv)
 
   for (i = 0; i < imx->m; i++)
     for (j = i; j < imx->m; j++)
-      if (iref->mx[i][j] == 0. && imx->mx[i][j] == 0.) 
+      if (iref->mx[i][j] == 0. && imx->mx[i][j] == 0.)
   imx->mx[i][j] = 0.;
       else if (iref->mx[i][j] == 0.)
   imx->mx[i][j] = eslINFINITY;
@@ -1217,7 +1217,7 @@ main(int argc, char **argv)
   imx->mx[i][j] = -eslINFINITY;
       else
   imx->mx[i][j] = log(imx->mx[i][j] / iref->mx[i][j]) / log(2.0);
-  
+
   /* Print ps files */
   if (kpsfile != NULL) {
     if ((fp = fopen(kpsfile, "w")) == NULL) esl_fatal("Failed to open output postscript file %s", kpsfile);
@@ -1226,7 +1226,7 @@ main(int argc, char **argv)
   }
   if (ipsfile != NULL) {
     if ((fp = fopen(ipsfile, "w")) == NULL) esl_fatal("Failed to open output postscript file %s", ipsfile);
-    dmx_Visualize(fp, imx, -4., 5.); 
+    dmx_Visualize(fp, imx, -4., 5.);
     /* dmx_Visualize(fp, imx, dmx_upper_min(imx), dmx_upper_max(imx)); */
     fclose(fp);
   }
@@ -1235,7 +1235,7 @@ main(int argc, char **argv)
   printf("i matrix values range from %f to %f\n", dmx_upper_min(imx), dmx_upper_max(imx));
   printf("k matrix values range from %f to %f\n", dmx_upper_min(kmx), dmx_upper_max(kmx));
 
-  
+
   p7_profile_Destroy(gm);
   p7_bg_Destroy(bg);
   p7_hmm_Destroy(core);
@@ -1263,29 +1263,29 @@ main(int argc, char **argv)
  *           with match states. (Thus, if the initially selected
  *           i1 or i2 were generated by insert states, bounds
  *           are moved to reach first/last match state.)
- *           
+ *
  *           The caller also provides an allocated sequence <sq> and
  *           traceback <tr>, as storage to be provided to
  *           <p7_CoreEmit()>. They contain the generated global
  *           sequence and trace upon return (not a local trace, note).
- *           
+ *
  *           i endpoints are normalized/discretized to 1..<Lbins>, so
  *           we can collate i statistics from sampled sequences of
  *           varying L. Note this causes discretization artifacts,
  *           leading to underrepresentation of j=M and
  *           overrepresentation of i=1.
- *           
+ *
  *           This routine is only intended for collecting endpoint
  *           statistics (i1,i2,k1,k2); it does not generate a local
  *           alignment trace. (xref milestone 2, STL11/115).
- *           
+ *
  * Returns:  <eslOK> on success; returns normalized/binned sequence
  *           coords in <*ret_i1> and <*ret_i2> in range <1..Lbins> and
  *           the model entry/exit coords in <*ret_k1> and <*ret_k2> in
  *           range <1..M>. By internal def'n of local alignment endpoints,
  *           M_k1 emits residue x_i1, M_k2 emits residue x_i2.
- *           
- * Xref:     STL11/142-143 
+ *
+ * Xref:     STL11/142-143
  */
 static int
 ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, int Lbins,
@@ -1302,15 +1302,15 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
 
     if ((status = p7_CoreEmit(r, hmm, sq, tr)) != eslOK) goto ERROR;
 
-    /* a simple way to sample uniformly from upper triangle is by rejection 
-     * this do/while cannot infinite loop, doesn't need failsafe 
+    /* a simple way to sample uniformly from upper triangle is by rejection
+     * this do/while cannot infinite loop, doesn't need failsafe
      */
     do {
       i1 = 1 + esl_rnd_Roll(r, sq->n);
       i2 = 1 + esl_rnd_Roll(r, sq->n);
     } while (i1 > i2);
 
-    /* Get initial k1,k2 coords: this step must work in a core model, 
+    /* Get initial k1,k2 coords: this step must work in a core model,
      * i1/i2 were generated by an M or I. Also record t1,t2 endpoints
      * on core's trace.
      */
@@ -1320,7 +1320,7 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
       if (tr->i[tpos] == i2) { t2 = tpos; k2 = tr->k[tpos]; break; }
 
     /* Enforce the definition of local alignment endpoints being
-     * match-delimited - roll up any leading/trailing I states. 
+     * match-delimited - roll up any leading/trailing I states.
      * Watch out for pathological case of a local fragment that
      * includes no M state at all.
      */
@@ -1356,12 +1356,12 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
  *            (which may be the implicit model of HMMER3, or the
  *            Plan7 model of HMMER2), and reporting coordinates
  *            of the fragment w.r.t. both model and sequence.
- *            
+ *
  *            To simplify the implementation, the profile must be in
  *            <p7_UNILOCAL> mode, not <p7_LOCAL> mode, so we know we
  *            only have to deal with a single hit per sampled
- *            sequence. 
- *            
+ *            sequence.
+ *
  *            We want <i1..i2> to be relative to the sequence coords
  *            of a complete (global) sampled sequence that we could
  *            have sampled this local alignment from; but the <i1..i2>
@@ -1375,7 +1375,7 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
  *            at *initial* entry/exit points <k1>,<k2>, then use
  *            that sample's sequence to determine offsets and correct
  *            <i1..i2> reference frame.
- *            
+ *
  *            Local alignment endpoints are defined to be
  *            match-delimited. However, an H3 model allows exit on
  *            either a D or M state. Thus, the initially sampled end
@@ -1385,7 +1385,7 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
  *            a M state. (This rollback has to occur after we've
  *            matched a core trace to the profile trace to determine
  *            i offsets.)
- *            
+ *
  *            Then, sampling from both the core model and the profile
  *            in the same routine introduces a complication:
  *            conceivably, profile configuration alters the transition
@@ -1395,18 +1395,18 @@ ideal_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *hmm, ESL_SQ *sq, P7_TRACE *tr, 
  *            though H3 does not). So you can't <CoreSample()> the
  *            <gm->hmm> safely. To avoid such things, the caller
  *            provides a clean copy of the core model in <core>.
- *            
+ *
  *           i endpoints are normalized/discretized to 1..<Lbins>, so
  *           we can collate i statistics from sampled sequences of
  *           varying L. Note this causes discretization artifacts,
  *           leading to underrepresentation of j=M and
  *           overrepresentation of i=1.
- *           
+ *
  * Returns:  <eslOK> on success; returns normalized sequence coords in
  *           <*ret_i1> and <*ret_i2>, and the model entry/exit coords
- *           in <*ret_k1> and <*ret_k2>. 
- *           
- * Xref:     STL11/142-143 
+ *           in <*ret_k1> and <*ret_k2>.
+ *
+ * Xref:     STL11/142-143
  */
 static int
 profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ *sq, P7_TRACE *tr, int Lbins,
@@ -1423,7 +1423,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
   ESL_SQ *sq2   = NULL;
   P7_TRACE *tr2 = NULL;
   int failsafe  = 0;
-  
+
   if (gm->mode != p7_UNILOCAL) ESL_XEXCEPTION(eslEINVAL, "profile must be unilocal");
   if ((sq2 = esl_sq_CreateDigital(gm->abc))  == NULL)   { status = eslEMEM; goto ERROR; }
   if ((tr  = p7_trace_Create())              == NULL)   { status = eslEMEM; goto ERROR; }
@@ -1434,11 +1434,11 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
   } else {
     if ((status = p7_ProfileEmit(r, gm, sq, tr)) != eslOK) goto ERROR;
   }
-    
+
   /* Get initial trace coords */
   for (tpos = 0;       tpos < tr->N; tpos++)  if (tr->st[tpos] == p7T_B) { t1 = tpos+1; break; }
   for (tpos = tr->N-1; tpos >= 0;    tpos--)  if (tr->st[tpos] == p7T_E) { t2 = tpos-1; break; }
-  
+
   /* Match a core trace to this local trace by rejection sampling;
    * this is to let us calculate sequence offsets; see comments above in preamble
    */
@@ -1456,16 +1456,16 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
    * Calculate # of residues preceding tg1 and following tg2 in the core trace.
    * A core trace can only generate residues from M or I states.
    */
-  for (nterm = 0, tpos = 0; tpos < tg1; tpos++) 
+  for (nterm = 0, tpos = 0; tpos < tg1; tpos++)
     if (tr2->st[tpos] == p7T_M || tr2->st[tpos] == p7T_I) nterm++;
   for (cterm = 0, tpos = tr2->N-1; tpos > tg2; tpos--)
     if (tr2->st[tpos] == p7T_M || tr2->st[tpos] == p7T_I) cterm++;
 
-  /* rectify the t2 endpoint, rolling back any trailing D path 
+  /* rectify the t2 endpoint, rolling back any trailing D path
    */
   for (; t2 >= 0; t2--) if (tr->st[t2] == p7T_M) break;
-  if (t2 < t1) ESL_XEXCEPTION(eslEINCONCEIVABLE, "this only happens on an all-D path through profile");  
-  
+  if (t2 < t1) ESL_XEXCEPTION(eslEINCONCEIVABLE, "this only happens on an all-D path through profile");
+
   /* determine initial endpoint coords from t1 and t2 */
   i1 = tr->i[t1];  i2 = tr->i[t2];
   k1 = tr->k[t1];  k2 = tr->k[t2];
@@ -1510,7 +1510,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
 
 /*----------------------------------------------------------------------
  * Preamble.
- * 
+ *
  * There are four search modes:
  *                  single-hit              multi-hit
  *              --------------------  ------------------------
@@ -1522,19 +1522,19 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  * multihit alignment of a target sequence of length 400.
  *
  *-----------------------------------------------------------------------
- * Exegesis. 
- * 
+ * Exegesis.
+ *
  * When you enter this module, you've got an HMM (P7_HMM) in "core"
  * probability form: t[], mat[], ins[] are all valid, normalized
  * probabilities. The routines here are used to create the "profile"
  * form (P7_PROFILE) of the model: tsc[], msc[], isc[], bsc[], esc[],
  * and xsc[] fields as integer log-odds scores.
- * 
+ *
  * Also in the process, xt[] are set to their algorithm-dependent
  * probabilities, though these probabilities are only for reference.
- * 
+ *
  * The configuration process breaks down into distinct conceptual steps:
- * 
+ *
  * 1. Algorithm configuration.
  *    An "algorithm mode" is chosen. This determines whether
  *    alignments will allow local entry/exit in the model, and sets
@@ -1543,7 +1543,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    also set here (the expected # of times the J state will be used;
  *    0 for single-hit mode and 1 for the default parameterization of
  *    multihit modes).
- *    
+ *
  * 2. Wing retraction.
  *    In a profile, the D_1 and D_M states of the core model are
  *    removed. The probability of the paths B->D1...->Mk ("BMk") that
@@ -1552,26 +1552,26 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    probability of paths Mk->Dk+1...D_M->E ("MkE") is treated
  *    instead as an additional dollop of Mk->E exit probability.  The
  *    MkE path probability is subtracted from the Mk->Dk+1 transition.
- *    
+ *
  *    In local algorithm modes, these extra dollops are ignored, and
  *    the model is renormalized appropriately. That is, the algorithm
  *    overrides all B->DDDD->M and/or M->DDDD->E path probabilities
  *    with its own internal entry/exit probabilities.
- *    
+ *
  *    If the algorithm mode is "global" at either entry or exit, then
  *    the internal entries are set to BMk and internal exits are set
  *    to MkE, and the model is renormalized appropriately.  That is,
  *    the algorithm treats B->DDDD->M and/or M->DDDD->E path
  *    probabilities as internal entries/exits, instead of allowing
  *    dynamic programming algorithms to use the D_1 or D_M states.
- *    
+ *
  *    These two alternatives are represented differently in traces,
  *    where an X state is used to signal 'missing data' in a local
  *    alignment. Thus B->X->Mk indicates local entry, whereas B->Mk in
  *    a trace indicates a wing-retracted B->DDD->Mk entry with respect
  *    to the core HMM; similarly Mk->X->E indicates local exit, and
  *    Mk->E indicates a Mk->DDDD->E path in the core HMM.
- *    
+ *
  *    Wing retraction is a compulsive detail with two purposes. First,
  *    it removes a mute cycle from the model, B->D1 ...D_M->E, which
  *    cannot be correctly and efficiently dealt with by DP
@@ -1582,16 +1582,16 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    that impose local internal entry/exit, we don't want there to be
  *    any additional probability coming from "internal" B->DDD->M and
  *    M->DDD->E paths, so wing retraction takes it away.
- *  
+ *
  *  3. Local alignment D-path leveling.
  *    For fully local alignments, we want every fragment ij (starting
  *    at match i, ending from match j) to be equiprobable. There are
  *    M(M+1)/2 possible such fragments, so the probability of each
- *    one is 2/M(M+1). 
- *    
+ *    one is 2/M(M+1).
+ *
  *    Notionally, we imagine a "model" consisting of the M(M+1)/2
  *    possible fragments, with entry probability of 2/M(M+1) for each.
- *    
+ *
  *    Operationally, we achieve this by a trick inspired by a
  *    suggestion from Bill Bruno. Bill suggested that for a model with
  *    no delete states, if we set begin[k] = 1/(M-k+1) and end[k] =
@@ -1601,13 +1601,13 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    that is, the fragment also includes (j-i) penalizing terms for
  *    *not* ending at i..j-1. Remarkably, this gives the result we
  *    want: this product is always 2/M(M+1), for any ij.
- *    
+ *
  *    However, D->D transitions throw a wrench into this trick,
  *    though. A local alignment that goes M_i->D...D->M_j, for
  *    example, only gets hit with one not-end penalty (for the
  *    M_i->D). This means that paths including deletions will be
  *    artifactually favored.
- *    
+ *
  *    A solution is to subtract log(1-e_k) from the deletion
  *    transition scores as well as the match transition scores.  Thus
  *    one log(1-e_k) penalty is always exacted upon transitioning from
@@ -1625,12 +1625,12 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    is one term consisting of a product of all these penalties * b_i
  *    * e_j = 2/M(M+1), and another term consisting of the actual
  *    model transition path score between i,j.
- *    
- * 4. Target length dependence. 
+ *
+ * 4. Target length dependence.
  *    Given a particular target sequence of length L, we want our HMM score
  *    to be as independent as possible of L. Otherwise, long sequences will
- *    give higher scores, even if they are nonhomologous. 
- *    
+ *    give higher scores, even if they are nonhomologous.
+ *
  *    The traditional solution to this is Karlin/Altschul statistics,
  *    which tells us that E(s=x) = KMNe^-{\lambda x}, so we expect to
  *    have to make a -1 bit score correction for every 2x increase in
@@ -1642,7 +1642,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *    form of the distribution) holds for any single-hit alignment
  *    (local or glocal, Viterbi or forward) but it does not
  *    hold for multihit alignment modes.
- *    
+ *
  *    HMMER's solution is to build the length dependence right into
  *    the probabilistic model, so that we have a full probabilistic
  *    model of the target sequence. We match the expected lengths of
@@ -1658,7 +1658,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  * 5. Conversion of probabilities to integer log-odds scores.
  *    This step incorporates the contribution of the null model,
  *    and converts floating-point probs to the scaled integer log-odds
- *    score values that are used by the DP alignment routines. 
+ *    score values that are used by the DP alignment routines.
  *
  * Step 1 is done by the main p7_ProfileConfig() function, which takes
  * a choice of algorithm mode as an argument.
@@ -1667,14 +1667,14 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *  go ahead and convert the affected transitions to log-odds scores;
  *  left wing retraction sets bsc[], right wing retraction sets
  *  esc[] and tsc[TM*].
- *  
+ *
  * Step 3 is carried out by one of two delete path accounting routines,
  *  which go ahead and set tsc[TD*].
- *  
+ *
  * Step 4 is carried out by the p7_ReconfigLength() routine.
- * 
- * Step 5 is carried out for all remaining scores by logoddsify_the_rest().   
- * 
+ *
+ * Step 5 is carried out for all remaining scores by logoddsify_the_rest().
+ *
  * Note that the profile never exists in a configured probability
  * form. The probability model for the search profile is implicit, not
  * explicit, because of the handling of local entry/exit transitions.
@@ -1688,8 +1688,8 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *   tsc[TM*] :  wing retraction          (section 2)
  *   tsc[TI*] :  logoddsify_the_rest()    (section 4)
  *   tsc[TD*] :  dpath leveling           (section 3)
- *   p1       :  target_ldependence()     (section 4)  
- *   xt[NCJ]  :  target_ldependence()     (section 4)  
+ *   p1       :  target_ldependence()     (section 4)
+ *   xt[NCJ]  :  target_ldependence()     (section 4)
  *   xsc (all):  logoddsify_the_rest()    (section 4)
  *   msc      :  logoddsify_the_rest()    (section 5)
  *   isc      :  logoddsify_the_rest()    (section 5)
@@ -1706,7 +1706,7 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  * The following functions are the Plan7 equivalent of choosing
  * different alignment styles (fully local, fully global,
  * global/local, multihit, etc.)
- * 
+ *
  * When you come into a configuration routine, the following
  * probabilities are valid in the model:
  *    1. t[1..M-1][0..6]: all the state transitions.
@@ -1717,30 +1717,30 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  *       no insert state in node M.
  *    4. tbd1: the B->D1 probability. The B->M1 probability is 1-tbd1.
  * These are the "data-dependent" probabilities in the model.
- * 
+ *
  * The configuration routine gets to set the "algorithm-dependent"
  * probabilities:
  *    1. xt[XTN][MOVE,LOOP] dist controls unaligned N-terminal seq.
  *       The higher xt[XTN][LOOP] is, the more unaligned seq we allow.
- *       Similarly, xt[XTC][MOVE,LOOP] dist controls unaligned C-terminal 
+ *       Similarly, xt[XTC][MOVE,LOOP] dist controls unaligned C-terminal
  *       seq, and xt[XTJ][MOVE,LOOP] dist controls length of unaligned sequence
  *       between multiple copies of a domain. Normally, if these are nonzero,
  *       they are all set to be equal to hmm->p1, the loop probability
  *       for the null hypothesis (see below).
- *    2. xt[XTE][MOVE,LOOP] distribution controls multihits. 
+ *    2. xt[XTE][MOVE,LOOP] distribution controls multihits.
  *       Setting xt[XTE][LOOP] to 0.0 forces one hit per model.
- *    3. begin[1..M] controls entry probabilities. An algorithm 
- *       mode either imposes internal begin probabilities, or leaves begin[1] 
+ *    3. begin[1..M] controls entry probabilities. An algorithm
+ *       mode either imposes internal begin probabilities, or leaves begin[1]
  *       as 1.0 and begin[k] = 0.0 for k>1.
  *    4. end[1..M] controls exit probabilities. An algorithm mode either
  *       imposes internal exit probabilities, or leaves end[M] = 1.0
  *       and end[k] = 0.0 for k<M.
- *    
+ *
  * The configuration routine then calls routines as appropriate to set
  * up all the model's scores, given these configured probabilities. When
  * the config routine returns, all scores are ready for alignment:
  * bsc, esc, tsc, msc, isc, and xsc.
- * 
+ *
  *****************************************************************
  *
  * SRE: REVISIT THE ISSUE BELOW. THE CONDITIONS ARE NO LONGER MET!
@@ -1749,14 +1749,14 @@ profile_local_endpoints(ESL_RANDOMNESS *r, P7_HMM *core, P7_PROFILE *gm, ESL_SQ 
  * If you want per-domain scores to sum up to per-sequence scores, which is
  * generally desirable if you don't want "bug" reports from vigilant users,
  * then one of the following two sets of conditions must be met:
- *   
- *   1) t(E->J) = 0    
+ *
+ *   1) t(E->J) = 0
  *      e.g. no multidomain hits
- *      
- *   2) t(N->N) = t(C->C) = t(J->J) = hmm->p1 
- *      e.g. unmatching sequence scores zero, and 
+ *
+ *   2) t(N->N) = t(C->C) = t(J->J) = hmm->p1
+ *      e.g. unmatching sequence scores zero, and
  *      N->B first-model score is equal to J->B another-model score.
- *      
+ *
  * These constraints are obeyed in the default Config() functions below,
  * but in the future (say, when HMM editing may be allowed) we'll have
  * to remember this. Non-equality of the summed domain scores and

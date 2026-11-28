@@ -1,5 +1,5 @@
 /* P7_TOPHITS: implementation of ranked list of top-scoring hits
- * 
+ *
  * Contents:
  *    1. The P7_TOPHITS object.
  *    2. Standard (human-readable) output of pipeline results.
@@ -84,7 +84,7 @@ p7_tophits_Grow(P7_TOPHITS *h)
   ESL_RALLOC(h->unsrt, p, sizeof(P7_HIT)   * Nalloc);
 
   /* If we grow a sorted list, we have to translate the pointers
-   * in h->hit, because h->unsrt might have just moved in memory. 
+   * in h->hit, because h->unsrt might have just moved in memory.
    */
   if (h->is_sorted_by_seqidx || h->is_sorted_by_sortkey)
   {
@@ -105,7 +105,7 @@ p7_tophits_Grow(P7_TOPHITS *h)
  *
  * Purpose:   Ask the top hits object <h> to do any necessary
  *            internal allocation and bookkeeping to add a new,
- *            empty hit to its list; return a pointer to 
+ *            empty hit to its list; return a pointer to
  *            this new <P7_HIT> structure for data to be filled
  *            in by the caller.
  *
@@ -122,7 +122,7 @@ p7_tophits_CreateNextHit(P7_TOPHITS *h, P7_HIT **ret_hit)
   if ((status = p7_tophits_Grow(h)) != eslOK) goto ERROR;
   hit = &(h->unsrt[h->N]);
   h->N++;
-  if (h->N >= 2) 
+  if (h->N >= 2)
   {
       h->is_sorted_by_seqidx = FALSE;
       h->is_sorted_by_sortkey = FALSE;
@@ -171,23 +171,23 @@ p7_tophits_CreateNextHit(P7_TOPHITS *h, P7_HIT **ret_hit)
 /* Function:  p7_tophits_Add()
  * Synopsis:  Add a hit to the top hits list.
  *
- * Purpose:   Adds a hit to the top hits list <h>. 
- * 
+ * Purpose:   Adds a hit to the top hits list <h>.
+ *
  *            <name>, <acc>, and <desc> are copied, so caller may free
  *            them if it likes.
- *            
+ *
  *            Only the pointer <ali> is kept. Caller turns over memory
  *            management of <ali> to the top hits object; <ali> will
  *            be free'd when the top hits structure is free'd.
  *
  * Args:      h        - active top hit list
- *            name     - name of target  
+ *            name     - name of target
  *            acc      - accession of target (may be NULL)
- *            desc     - description of target (may be NULL) 
+ *            desc     - description of target (may be NULL)
  *            sortkey  - value to sort by: bigger is better
  *            score    - score of this hit
- *            lnP      - log P-value of this hit 
- *            mothersc - score of parent whole sequence 
+ *            lnP      - log P-value of this hit
+ *            mothersc - score of parent whole sequence
  *            mother_lnP - log P-value of parent whole sequence
  *            sqfrom   - 1..L pos in target seq  of start
  *            sqto     - 1..L pos; sqfrom > sqto if rev comp
@@ -195,17 +195,17 @@ p7_tophits_CreateNextHit(P7_TOPHITS *h, P7_HIT **ret_hit)
  *            hmmfrom  - 0..M+1 pos in HMM of start
  *            hmmto    - 0..M+1 pos in HMM of end
  *            hmmlen   - length of HMM, M
- *            domidx   - number of this domain 
+ *            domidx   - number of this domain
  *            ndom     - total # of domains in sequence
  *            ali      - optional printable alignment info
  *
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> if reallocation failed.
- * 
- * Note:      Is this actually used anywhere? (SRE, 10 Dec 08) 
+ *
+ * Note:      Is this actually used anywhere? (SRE, 10 Dec 08)
  *            I think it's not up to date.
- *            
+ *
  *            That's right. This function is obsolete.
  *            But it is used in benchmark and test code, so you can't
  *            delete it yet; benchmarks and test code should be
@@ -274,9 +274,9 @@ hit_sorter_by_sortkey(const void *vh1, const void *vh2)
     int dir1 = (h1->dcl[0].iali < h1->dcl[0].jali ? 1 : -1);
     int dir2 = (h2->dcl[0].iali < h2->dcl[0].jali ? 1 : -1);
     if (dir1 != dir2) return dir2; // so if dir1 is pos (1), and dir2 is neg (-1), this will return -1, placing h1 before h2;  otherwise, vice versa
-    else { 
-      if     (h1->dcl[0].iali > h2->dcl[0].iali) return  1; 
-      else if(h1->dcl[0].iali < h2->dcl[0].iali) return -1; 
+    else {
+      if     (h1->dcl[0].iali > h2->dcl[0].iali) return  1;
+      else if(h1->dcl[0].iali < h2->dcl[0].iali) return -1;
       else                                       return  0;
     }
   }
@@ -286,7 +286,7 @@ hit_sorter_by_sortkey(const void *vh1, const void *vh2)
 static int
 hit_sorter_by_seqidx_aliposition(const void *vh1, const void *vh2)
 {
-  P7_HIT  *h1 = *((P7_HIT **) vh1);  
+  P7_HIT  *h1 = *((P7_HIT **) vh1);
   P7_HIT  *h2 = *((P7_HIT **) vh2);
   int64_t  s1, e1, s2, e2;
   int      dir1, dir2;
@@ -311,7 +311,7 @@ hit_sorter_by_seqidx_aliposition(const void *vh1, const void *vh2)
 static int
 hit_sorter_by_modelname_aliposition(const void *vh1, const void *vh2)
 {
-  P7_HIT  *h1 = *((P7_HIT **) vh1);  
+  P7_HIT  *h1 = *((P7_HIT **) vh1);
   P7_HIT  *h2 = *((P7_HIT **) vh2);
   int64_t  s1, e1, s2, e2;
   int      dir1, dir2;
@@ -322,11 +322,11 @@ hit_sorter_by_modelname_aliposition(const void *vh1, const void *vh2)
   s1 = h1->dcl[0].iali;  e1 = h1->dcl[0].jali;  if (s1 < e1) { dir1 = 1; } else { dir1 = -1; ESL_SWAP(s1, e1, int64_t); }
   s2 = h2->dcl[0].iali;  e2 = h2->dcl[0].jali;  if (s2 < e2) { dir2 = 1; } else { dir2 = -1; ESL_SWAP(s2, e2, int64_t); }
 
-  if (dir1 != dir2) return dir2; 
+  if (dir1 != dir2) return dir2;
 
-  if      (s1 > s2) return  1;   
+  if      (s1 > s2) return  1;
   else if (s1 < s2) return -1;
-  else if (e1 < e2) return  1;   
+  else if (e1 < e2) return  1;
   else if (e1 > e2) return -1;
   else              return  0;
 }
@@ -336,7 +336,7 @@ hit_sorter_by_modelname_aliposition(const void *vh1, const void *vh2)
  * Synopsis:  Sorts a hit list.
  *
  * Purpose:   Sorts a top hit list. After this call,
- *            <h->hit[i]> points to the i'th ranked 
+ *            <h->hit[i]> points to the i'th ranked
  *            <P7_HIT> for all <h->N> hits.
  *
  * Returns:   <eslOK> on success.
@@ -347,7 +347,7 @@ p7_tophits_SortBySortkey(P7_TOPHITS *h)
   int i;
   if (h->is_sorted_by_sortkey)  return eslOK;
   for (i = 0; i < h->N; i++) h->hit[i] = h->unsrt + i;
-                               
+
   if (h->N > 1)  qsort(h->hit, h->N, sizeof(P7_HIT *), hit_sorter_by_sortkey);
 
   h->is_sorted_by_seqidx  = FALSE;
@@ -368,7 +368,7 @@ p7_tophits_SortBySortkey(P7_TOPHITS *h)
  *            coords). Correctness of logic of
  *            `p7_tophits_RemoveDuplicates()` is sensitive to this
  *            ordering.
- * 
+ *
  *            After this call, <h->hit[i]> points to the i'th ranked
  *            <P7_HIT> for all <h->N> hits.
  *
@@ -432,14 +432,14 @@ p7_tophits_Merge(P7_TOPHITS *h1, P7_TOPHITS *h2)
   int      i,j,k;
   uint64_t Nalloc = h1->N + h2->N;
   int      status;
-	
+
   if(h2->N <= 0) return eslOK;
-  
+
   /* Make sure the two lists are sorted */
   if ((status = p7_tophits_SortBySortkey(h1)) != eslOK) goto ERROR;
   if ((status = p7_tophits_SortBySortkey(h2)) != eslOK) goto ERROR;
 
-  /* Attempt our allocations, so we fail early if we fail. 
+  /* Attempt our allocations, so we fail early if we fail.
    * Reallocating h1->unsrt screws up h1->hit, so fix it.
    */
   ESL_RALLOC(h1->unsrt, p, sizeof(P7_HIT) * Nalloc);
@@ -475,7 +475,7 @@ p7_tophits_Merge(P7_TOPHITS *h1, P7_TOPHITS *h2)
   h1->N     += h2->N;
   /* and is_sorted is TRUE, as a side effect of p7_tophits_SortBySortkey() above. */
   return eslOK;
-  
+
  ERROR:
   if (new_hit != NULL) free(new_hit);
   return status;
@@ -505,7 +505,7 @@ p7_tophits_GetMaxPositionLength(P7_TOPHITS *h)
   int64_t i;
   int max = 0;
   int n;
-  char buffer [26];  // SRE: this was [13], not sufficient for int64. 
+  char buffer [26];  // SRE: this was [13], not sufficient for int64.
                      //      rule of thumb: 3*sizeof(int) + 2
 
   for (i = 0; i < h->N; i++) {
@@ -525,12 +525,12 @@ p7_tophits_GetMaxPositionLength(P7_TOPHITS *h)
  * Purpose:   Returns the maximum name length of all the registered
  *            hits, in chars. This is useful when deciding how to
  *            format output.
- *            
+ *
  *            The maximum is taken over all registered hits. This
  *            opens a possible side effect: caller might print only
  *            the top hits, and the max name length in these top hits
  *            may be different than the max length over all the hits.
- *            
+ *
  *            If there are no hits in <h>, or none of the
  *            hits have names, returns 0.
  */
@@ -587,9 +587,9 @@ p7_tophits_GetMaxORFnameLength(P7_TOPHITS *h)
 /* Function:  p7_tophits_GetMaxShownLength()
  * Synopsis:  Returns max shown name/accession length in hit list.
  *
- * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but 
+ * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but
  *            for the case when --acc is on, where
- *            we show accession if one is available, and 
+ *            we show accession if one is available, and
  *            fall back to showing the name if it is not.
  *            Returns the max length of whatever is being
  *            shown as the reported "name".
@@ -618,7 +618,7 @@ p7_tophits_GetMaxShownLength(P7_TOPHITS *h)
 /* Function:  p7_tophits_Reuse()
  * Synopsis:  Reuse a hit list, freeing internals.
  *
- * Purpose:   Reuse the tophits list <h>; save as 
+ * Purpose:   Reuse the tophits list <h>; save as
  *            many malloc/free cycles as possible,
  *            as opposed to <Destroy()>'ing it and
  *            <Create>'ing a new one.
@@ -629,7 +629,7 @@ p7_tophits_Reuse(P7_TOPHITS *h)
   int i, j;
 
   if (h == NULL) return eslOK;
-  if (h->unsrt != NULL) 
+  if (h->unsrt != NULL)
   {
     for (i = 0; i < h->N; i++)
     {
@@ -660,7 +660,7 @@ p7_tophits_Destroy(P7_TOPHITS *h)
   int i,j;
   if (h == NULL) return;
   if (h->hit   != NULL) free(h->hit);
-  if (h->unsrt != NULL) 
+  if (h->unsrt != NULL)
   {
     for (i = 0; i < h->N; i++)
     {
@@ -673,9 +673,9 @@ p7_tophits_Destroy(P7_TOPHITS *h)
 
           if (h->unsrt[i].dcl[j].ad             != NULL) p7_alidisplay_Destroy(h->unsrt[i].dcl[j].ad);
           if (h->unsrt[i].dcl[j].tr             != NULL) p7_trace_splice_Destroy(h->unsrt[i].dcl[j].tr);
-	      if (h->unsrt[i].dcl[j].scores_per_pos != NULL) free (h->unsrt[i].dcl->scores_per_pos);
+              if (h->unsrt[i].dcl[j].scores_per_pos != NULL) free (h->unsrt[i].dcl->scores_per_pos);
           if (h->unsrt[i].dcl[j].k_per_pos      != NULL) free (h->unsrt[i].dcl->k_per_pos);
-	}
+        }
         free(h->unsrt[i].dcl);
       }
     }
@@ -695,12 +695,12 @@ p7_tophits_Destroy(P7_TOPHITS *h)
  * 2. Standard (human-readable) output of pipeline results
  *****************************************************************/
 
-/* workaround_bug_h74(): 
+/* workaround_bug_h74():
  * Different envelopes, identical alignment
- * 
+ *
  * Bug #h74, though extremely rare, arises from a limitation in H3's
  * implementation of Forward/Backward, as follows:
- * 
+ *
  *  1. A multidomain region is analyzed by stochastic clustering
  *  2. Overlapping envelopes are found (w.r.t sequence coords), though
  *     trace clusters are distinct if HMM endpoints are also considered.
@@ -709,19 +709,19 @@ p7_tophits_Destroy(P7_TOPHITS *h)
  *     rescore_isolated_domain() and analyzed independently.
  *  4. Optimal accuracy alignment may identify exactly the same alignment
  *     in the overlap region shared by the two envelopes.
- *     
+ *
  * The disturbing result is two different envelopes that have
  * identical alignments and alignment endpoints.
- * 
+ *
  * The correct fix is to define envelopes not only by sequence
  * endpoints but also by profile endpoints, passing them to
  * rescore_isolated_domain(), and limiting F/B calculations to these
  * pieces of the DP lattice. This requires a fair amount of work,
  * adding to the optimized API.
- * 
+ *
  * The workaround is to detect when there are duplicate alignments,
  * and only display one. We show the one with the best bit score.
- * 
+ *
  * If we ever implement envelope-limited versions of F/B, revisit this
  * fix.
  *
@@ -735,7 +735,7 @@ workaround_bug_h74(P7_TOPHITS *th)
   int d1, d2;
   int dremoved;
 
-  for (h = 0; h < th->N; h++)  
+  for (h = 0; h < th->N; h++)
     if (th->hit[h]->noverlaps)
     {
         for (d1 = 0; d1 < th->hit[h]->ndom; d1++)
@@ -751,14 +751,14 @@ workaround_bug_h74(P7_TOPHITS *th)
   return eslOK;
 }
 
-int 
+int
 p7_tophits_frame(int nuc_from, int nuc_to)
 {
   int frame = 0;
   if (nuc_from < nuc_to)
   {
     frame = nuc_from % 3;
-    if (frame == 0) 
+    if (frame == 0)
       frame = 3;
   }
   else
@@ -773,13 +773,13 @@ p7_tophits_frame(int nuc_from, int nuc_to)
 /* Function:  p7_tophits_ComputeEvalues_BATH()
  * Synopsis:  Compute e-values based on pvalues and window sizes.
  *
- * Purpose:      After bathsearch pipeline has completed, the th object 
- *               contains hits where the p-values haven't yet been converted 
+ * Purpose:      After bathsearch pipeline has completed, the th object
+ *               contains hits where the p-values haven't yet been converted
  *               to e-values. That modification depends on an established
  *               number of sequences. In bathsearch, this is computed as N/W,
  *               for a database of N residues, where W is some standardized
- *               window length (bathsearch passes om->max_length*3). E-values 
- *               are set here based on that formula. We also set the sortkey 
+ *               window length (bathsearch passes om->max_length*3). E-values
+ *               are set here based on that formula. We also set the sortkey
  *               so the output will be sorted correctly.
  *
  * Returns:   <eslOK> on success.
@@ -865,7 +865,7 @@ p7_tophits_RemoveDuplicates(P7_TOPHITS *th, int using_bit_cutoffs)
                ( e_i >= e_j-3 && e_i <= e_j+3) ||
                ( intersect_alilen >= len_i * 0.95) || // or one of the hits covers >90% of the other
                ( intersect_alilen >= len_j * 0.95)
-	   ))
+           ))
       {
 
         /* Force one to go unreported.  I prefer to keep the one with the
@@ -893,7 +893,7 @@ p7_tophits_RemoveDuplicates(P7_TOPHITS *th, int using_bit_cutoffs)
 
         j = (remove == j ? i : j);
       }
-      else j = i; 
+      else j = i;
   }
   return eslOK;
 }
@@ -904,9 +904,9 @@ p7_tophits_RemoveDuplicates(P7_TOPHITS *th, int using_bit_cutoffs)
  * Synopsis:  Apply score and E-value thresholds to a hitlist before output.
  *
  * Purpose:   After a pipeline has completed, go through it and mark all
- *            the hits that are "significant" (satisfying the reporting 
- *            thresholds set for the pipeline). 
- *            
+ *            the hits that are "significant" (satisfying the reporting
+ *            thresholds set for the pipeline).
+ *
  * Returns:   <eslOK> on success.
  */
 int
@@ -914,8 +914,8 @@ p7_tophits_Threshold(P7_TOPHITS *th, P7_PIPELINE *pli)
 {
   int h, d;    /* counters over sequence hits, domains in sequences */
   /* Flag reported, included targets (if we're using general thresholds) */
-  if (! pli->use_bit_cutoffs) 
-  {  
+  if (! pli->use_bit_cutoffs)
+  {
     for (h = 0; h < th->N; h++)
     {
       if ( !(th->hit[h]->flags & p7_IS_DUPLICATE) &&
@@ -924,10 +924,10 @@ p7_tophits_Threshold(P7_TOPHITS *th, P7_PIPELINE *pli)
         th->hit[h]->flags |= p7_IS_REPORTED;
         if (p7_pli_TargetIncludable(pli, th->hit[h]->score, th->hit[h]->lnP))
             th->hit[h]->flags |= p7_IS_INCLUDED;
-       
+
         th->hit[h]->dcl[0].is_reported = th->hit[h]->flags & p7_IS_REPORTED;
         th->hit[h]->dcl[0].is_included = th->hit[h]->flags & p7_IS_INCLUDED;
-      
+
       }
     }
   }
@@ -940,13 +940,13 @@ p7_tophits_Threshold(P7_TOPHITS *th, P7_PIPELINE *pli)
       if (th->hit[h]->flags & p7_IS_REPORTED)  th->nreported++;
       if (th->hit[h]->flags & p7_IS_INCLUDED)  th->nincluded++;
   }
-  
+
   /* Now we can determine domZ, the effective search space in which additional domains are found */
   if (pli->domZ_setby == p7_ZSETBY_NTARGETS) pli->domZ = (double) th->nreported;
 
 
   /* Count the reported, included domains */
-  for (h = 0; h < th->N; h++)  
+  for (h = 0; h < th->N; h++)
     for (d = 0; d < th->hit[h]->ndom; d++)
     {
         if (th->hit[h]->dcl[d].is_reported) th->hit[h]->nreported++;
@@ -965,37 +965,37 @@ p7_tophits_Threshold(P7_TOPHITS *th, P7_PIPELINE *pli)
  * Purpose:   Using a keyhash <kh> of the previous top hits and
  *            their ranks, look at the current top hits list <th>
  *            and flag new hits that are included for the first time
- *            (by setting <p7_IS_NEW> flag) and hits that were 
+ *            (by setting <p7_IS_NEW> flag) and hits that were
  *            included previously, but are now below the inclusion
  *            threshold in the list (by setting <p7_IS_DROPPED>
- *            flag). 
+ *            flag).
  *
  *            The <th> must already have been processed by
  *            <p7_tophits_Threshold()>. We assume the <is_included>,
  *            <is_reported> flags are set on the appropriate hits.
- * 
+ *
  *            Upon return, the keyhash <kh> is updated to hash the
- *            current top hits list and their ranks. 
- *            
- *            Optionally, <*opt_nnew> is set to the number of 
+ *            current top hits list and their ranks.
+ *
+ *            Optionally, <*opt_nnew> is set to the number of
  *            newly included hits. jackhmmer uses this as part of
  *            its convergence criteria, for example.
- *            
+ *
  *            These flags affect output of top target hits from
- *            <p7_tophits_Targets()>. 
- *            
+ *            <p7_tophits_Targets()>.
+ *
  *            It only makes sense to call this function in context of
  *            an iterative search.
- *            
+ *
  *            The <p7_IS_NEW> flag is comprehensive: all new hits
- *            are flagged (and counted in <*opt_nnew>). The <p7_IS_DROPPED> 
- *            flag is not comprehensive: only those hits that still 
- *            appear in the current top hits list are flagged. If a 
+ *            are flagged (and counted in <*opt_nnew>). The <p7_IS_DROPPED>
+ *            flag is not comprehensive: only those hits that still
+ *            appear in the current top hits list are flagged. If a
  *            hit dropped entirely off the list, it isn't counted
  *            as "dropped". (This could be done, but we would want
  *            to have two keyhashes, one old and one new, to do the
  *            necessary comparisons efficiently.)
- *            
+ *
  *            If the target names in <th> are not unique, results may
  *            be strange.
  *
@@ -1021,12 +1021,12 @@ p7_tophits_CompareRanking(P7_TOPHITS *th, ESL_KEYHASH *kh, int *opt_nnew)
   for (h = 0; h < th->N; h++)
   {
     esl_keyhash_Lookup(kh, th->hit[h]->name, -1, &oldrank);
-      
-    if (th->hit[h]->flags & p7_IS_INCLUDED) 
+
+    if (th->hit[h]->flags & p7_IS_INCLUDED)
     {
       if (oldrank == -1) { th->hit[h]->flags |= p7_IS_NEW; nnew++; }
     }
-    else 
+    else
     {
       if (oldrank >=  0) th->hit[h]->flags |= p7_IS_DROPPED;
     }
@@ -1043,7 +1043,7 @@ p7_tophits_CompareRanking(P7_TOPHITS *th, ESL_KEYHASH *kh, int *opt_nnew)
       if (status != eslOK && status != eslEDUP) goto ERROR;
     }
   }
-  
+
   if (opt_nnew != NULL) *opt_nnew = nnew;
   return eslOK;
 
@@ -1056,16 +1056,16 @@ p7_tophits_CompareRanking(P7_TOPHITS *th, ESL_KEYHASH *kh, int *opt_nnew)
 /* Function:  p7_tophits_Targets()
  * Synopsis:  Format and write a top target hits list to an output stream.
  *
- * Purpose:   Output a list of the reportable top target hits in <th> 
+ * Purpose:   Output a list of the reportable top target hits in <th>
  *            in human-readable ASCII text format to stream <ofp>, using
- *            final pipeline accounting stored in <pli>. 
- * 
+ *            final pipeline accounting stored in <pli>.
+ *
  *            The tophits list <th> should already be sorted (see
  *            <p7_tophits_Sort()> and thresholded (see
  *            <p7_tophits_Threshold>).
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  * Throws:    <eslEWRITE> on write failure.
  */
 int
@@ -1106,9 +1106,9 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
       ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
 
   }
-  else if(pli->fs_pipe) 
+  else if(pli->fs_pipe)
   {
-      /* E-value  score  bias  Sequence    start end  shifts  stops  Description */ 
+      /* E-value  score  bias  Sequence    start end  shifts  stops  Description */
       if (fprintf(ofp, "  %9s %6s %5s  %-*s %*s %*s  %6s  %5s  %s\n",
       "E-value", " score", " bias", namew, (pli->mode == p7_SEARCH_SEQS ? "Sequence":"Model"), posw, "start", posw, "end", "shifts", "stops", "Description") < 0)
         ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
@@ -1129,15 +1129,15 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
       ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
 
   }
-  
+
 
   for (h = 0; h < th->N; h++)
-  {	
+  {
     if (th->hit[h]->flags & p7_IS_REPORTED)
     {
       d  = th->hit[h]->best_domain;
-  
-      if (! (th->hit[h]->flags & p7_IS_INCLUDED) && ! have_printed_incthresh) 
+
+      if (! (th->hit[h]->flags & p7_IS_INCLUDED) && ! have_printed_incthresh)
       {
         if (fprintf(ofp, "  ------ inclusion threshold ------\n") < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
@@ -1151,7 +1151,7 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
       }
       else
         showname = th->hit[h]->name;
-        
+
       if      (th->hit[h]->flags & p7_IS_NEW)     newness = '+';
       else if (th->hit[h]->flags & p7_IS_DROPPED) newness = '-';
       else                                        newness = ' ';
@@ -1169,7 +1169,7 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
         th->hit[h]->dcl[d].ad->exon_cnt) < 0)
         ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
       }
-	  else
+          else
       {
         if (fprintf(ofp, "%c %9.2g %6.1f %5.1f  %-*s %*" PRId64 " %*" PRId64 "  ",
           newness,
@@ -1178,7 +1178,7 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
           eslCONST_LOG2R * th->hit[h]->dcl[d].dombias,
           namew, showname,
           posw, th->hit[h]->dcl[d].iali,
-          posw, th->hit[h]->dcl[d].jali) < 0)         
+          posw, th->hit[h]->dcl[d].jali) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
 
         if(pli->fs_pipe) {
@@ -1189,21 +1189,21 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
         }
       }
 
-      if (textw > 0) 
+      if (textw > 0)
       {
         if (fprintf(ofp, "  %-.*s\n", descw, th->hit[h]->desc == NULL ? "" : th->hit[h]->desc) < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
       }
-      else 
+      else
       {
         if (fprintf(ofp, "  %s\n",           th->hit[h]->desc == NULL ? "" : th->hit[h]->desc) < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
       }
     }
   }
-  
+
   if (th->nreported == 0)
-  { 
+  {
     if (fprintf(ofp, "\n   [No hits detected that satisfy reporting thresholds]\n") < 0)
       ESL_EXCEPTION_SYS(eslEWRITE, "per-sequence hit list: write failed");
   }
@@ -1219,11 +1219,11 @@ p7_tophits_Targets(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
  * Purpose:   For each reportable target sequence, output a tabular summary
  *            of reportable domains found in it, followed by alignments of
  *            each domain.
- * 
+ *
  *            Similar to <p7_tophits_Targets()>; see additional notes there.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  * Throws:    <eslEWRITE> if a write to <ofp> fails; for example, if
  *            the disk fills up.
  */
@@ -1244,15 +1244,15 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
     {
       if (pli->show_accessions && th->hit[h]->acc != NULL && th->hit[h]->acc[0] != '\0')
       {
-	    showname = th->hit[h]->acc;
-	    namew    = strlen(th->hit[h]->acc);
-	  }
+            showname = th->hit[h]->acc;
+            namew    = strlen(th->hit[h]->acc);
+          }
       else
-	  {
+          {
         showname = th->hit[h]->name;
         namew = strlen(th->hit[h]->name);
-	  }
-     
+          }
+
       if (textw > 0)
       {
         descw = ESL_MAX(32, textw - namew - 5);
@@ -1264,15 +1264,15 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
         if (fprintf(ofp, ">> %s  %s\n",    showname,        (th->hit[h]->desc == NULL ? "" : th->hit[h]->desc)) < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
       }
-     
-     
+
+
       if(pli->spliced)
       {
-        /* 
+        /*
           score  bias    Evalue hmmfrom  hmm to     alifrom    ali to      exons    sq len      acc
           ------ ----- --------- ------- -------    --------- ---------    -----    ---------    ----
         */
-        
+
         if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %5s  %9s   %4s\n",
           "score",  "bias",   "   Evalue", "hmm-from", " hmm-to", " ali-from", "   ali-to", "exons", "   sq-len", "acc")  < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
@@ -1282,19 +1282,19 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
           ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
       }
-      else if(pli->fs_pipe) 
+      else if(pli->fs_pipe)
       {
-        /* 
+        /*
            score  bias    Evalue hmmfrom  hmm to     alifrom    ali to      shifts     stops   sq len      acc
            ------ ----- --------- ------- -------    --------- ---------    ------     ----- ---------    ----
         */
 
-          if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %6s  %5s %9s   %4s\n",  
+          if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %6s  %5s %9s   %4s\n",
            "score",  "bias",   "   Evalue", "hmm-from", " hmm-to", " ali-from", "   ali-to", "shifts", "stops", "   sq-len", "acc")  < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
 
-          if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %6s  %5s %9s   %4s\n",  
+          if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %6s  %5s %9s   %4s\n",
             "------", "-----", "---------", "--------", "-------", "---------", "---------", "------",  "-----", "---------", "----") < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
@@ -1304,7 +1304,7 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
            score  bias    Evalue hmmfrom  hmm to     alifrom    ali to      sq len      acc
            ------ ----- --------- ------- -------    --------- ---------    ---------    ----
         */
-  
+
         if (fprintf(ofp, "   %6s %5s %9s %10s %9s    %9s %9s    %9s   %4s\n",
         "score",  "bias",   "   Evalue", "hmm-from", " hmm-to", " ali-from", "   ali-to", "   sq-len", "acc")  < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
@@ -1313,9 +1313,9 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
         "------", "-----", "---------", "--------", "-------", "---------", "---------", "---------", "----") < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
-      }  
-    
-		 
+      }
+
+
       if (pli->spliced)
       {
         if (fprintf(ofp, " %c %6.1f %5.1f %9.2g %10d %9d %c%c %9" PRId64 " %9" PRId64 " %c%c %5d  %9" PRId64 "   %4.2f\n",
@@ -1336,7 +1336,7 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
             (th->hit[h]->dcl[0].oasc / (1.0 + fabs((float) (th->hit[h]->dcl[0].jenv - th->hit[h]->dcl[0].ienv) / 3.0)))) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
       }
-      else if(pli->fs_pipe) 
+      else if(pli->fs_pipe)
       {
         if (fprintf(ofp, " %c %6.1f %5.1f %9.2g %10d %9d %c%c %9" PRId64 " %9" PRId64 " %c%c %6d  %5d %9" PRId64 "   %4.2f\n",
             th->hit[h]->dcl[0].is_included ? '!' : '?',
@@ -1354,11 +1354,11 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
             th->hit[h]->dcl[0].ad->frameshifts,
             th->hit[h]->dcl[0].ad->stops,
             th->hit[h]->dcl[0].ad->L,
-            (th->hit[h]->dcl[0].oasc / (1.0 + fabs((float) (th->hit[h]->dcl[0].jenv - th->hit[h]->dcl[0].ienv) / 3)))) < 0) 
+            (th->hit[h]->dcl[0].oasc / (1.0 + fabs((float) (th->hit[h]->dcl[0].jenv - th->hit[h]->dcl[0].ienv) / 3)))) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
       }
       else
-	  {
+          {
         if (fprintf(ofp, " %c %6.1f %5.1f %9.2g %10d %9d %c%c %9" PRId64 " %9" PRId64 " %c%c %9" PRId64 "   %4.2f\n",
             th->hit[h]->dcl[0].is_included ? '!' : '?',
             th->hit[h]->dcl[0].bitscore,
@@ -1375,26 +1375,26 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
             th->hit[h]->dcl[0].ad->L,
             (th->hit[h]->dcl[0].oasc / (1.0 + fabs((float) (th->hit[h]->dcl[0].jenv - th->hit[h]->dcl[0].ienv) / 3)))) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
-               
+
       }
-	   
-	  /* Alignment data for each reported hit. */
-	  if (pli->show_alignments)
- 	  {
-	    if (fprintf(ofp, "\n  Alignment:\n") < 0)
-	      ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
-		if (fprintf(ofp, "  score: %.1f bits", th->hit[h]->dcl[0].bitscore) < 0)
-		  ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
-		  
-		if (fprintf(ofp, "\n") < 0)
-	      ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
+          /* Alignment data for each reported hit. */
+          if (pli->show_alignments)
+          {
+            if (fprintf(ofp, "\n  Alignment:\n") < 0)
+              ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
 
-		if ((status = p7_alidisplay_Print_BATH(ofp, th->hit[h]->dcl[0].ad, 30, 40, textw, pli)) != eslOK) return status;
-		  
-		if (fprintf(ofp, "\n") < 0)
-		  ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
-        
+                if (fprintf(ofp, "  score: %.1f bits", th->hit[h]->dcl[0].bitscore) < 0)
+                  ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
+
+                if (fprintf(ofp, "\n") < 0)
+              ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
+
+                if ((status = p7_alidisplay_Print_BATH(ofp, th->hit[h]->dcl[0].ad, 30, 40, textw, pli)) != eslOK) return status;
+
+                if (fprintf(ofp, "\n") < 0)
+                  ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
+
       }
       else // alignment reporting is off:
       {
@@ -1403,11 +1403,11 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
       }
     }
   } // end, loop over all reported hits
- 
+
 
   if (th->nreported == 0)
   {
-    if (fprintf(ofp, "\n   [No hits detected that satisfy reporting thresholds]\n") < 0) 
+    if (fprintf(ofp, "\n   [No hits detected that satisfy reporting thresholds]\n") < 0)
       ESL_EXCEPTION_SYS(eslEWRITE, "domain hit list: write failed");
   }
 
@@ -1427,13 +1427,13 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
 /* Function:  p7_tophits_TabularFrameshifts()
  * Synopsis:  Output parsable table of per-alignment frameshift locations.
  *
- * Purpose:   Output a parseable table of frameshift and stop codon 
- *            locations from reportable hits in sorted tophits list 
- *            <th> in an easily parsed ASCII tabular form to stream 
+ * Purpose:   Output a parseable table of frameshift and stop codon
+ *            locations from reportable hits in sorted tophits list
+ *            <th> in an easily parsed ASCII tabular form to stream
  *            <ofp>.
  *
  * Returns:   <eslOK> on success.
- *          
+ *
  * Throws:    <eslEWRITE> if a write to <ofp> fails; for example, if
  *            the disk fills up.
  */
@@ -1447,7 +1447,7 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
   int tnamew        = ESL_MAX(20, p7_tophits_GetMaxNameLength(th));
   int qaccw         = ((qacc != NULL) ? ESL_MAX(10, strlen(qacc)) : 10);
   int taccw         = ESL_MAX(10, p7_tophits_GetMaxAccessionLength(th));
-  int posw          = ESL_MAX(9, p7_tophits_GetMaxPositionLength(th)); 
+  int posw          = ESL_MAX(9, p7_tophits_GetMaxPositionLength(th));
   int z, h,d;
   int z1, z2;
   int ali_pos;
@@ -1460,7 +1460,7 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
 
     if (show_header)
   {
-      
+
       if (th->N > 0 && th->hit[0]->ndom > 0)
       {
           if (fprintf(ofp, "#%-*s %-*s %-*s %-*s %-9s %-*s %-*s  %5s %6s %-*s %9s\n",
@@ -1473,27 +1473,27 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
     }
 
   for (h = 0; h < th->N; h++)
-    if (th->hit[h]->flags & p7_IS_REPORTED && th->hit[h]->frameshift)    
+    if (th->hit[h]->flags & p7_IS_REPORTED && th->hit[h]->frameshift)
     {
         d    = th->hit[h]->best_domain;
         tr = th->hit[h]->dcl[d].tr;
         ad = th->hit[h]->dcl[d].ad;
         seq_from = th->hit[h]->dcl[d].iali;
         seq_to   = th->hit[h]->dcl[d].jali;
-        
+
         for (z1 = 0; z1 < tr->N; z1++) if (tr->st[z1] == p7T_M) break;            /* find first M state      */
 
         for (z2 = z1; z2 < tr->N; z2++) if (tr->st[z2] == p7T_E) break;           /* find the E state  */
         for (; z2 >= 0;    z2--) if (tr->st[z2] == p7T_M) break;                    /* find prev M state      */
         if (z2 == -1) ESL_XEXCEPTION(eslFAIL, "corrupt trace - no M state");           /* no M? corrupt trace    */
          ali_pos = 1;
-        for(z = z1; z <= z2; z++) 
+        for(z = z1; z <= z2; z++)
         {
           if(tr->st[z] == p7T_M)
           {
-	    if(tr->c[z] == 1)
+            if(tr->c[z] == 1)
             {
-              fs = TRUE;  
+              fs = TRUE;
               fs_type = 'D';
               fs_length = 2;
               ali_start = ali_pos;
@@ -1506,7 +1506,7 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
               fs_type = 'D';
               fs_length = 1;
               ali_start = ali_pos;
-              seq_start = (seq_from < seq_to) ? seq_from + ali_pos - 1: seq_from - ali_pos + 1; 
+              seq_start = (seq_from < seq_to) ? seq_from + ali_pos - 1: seq_from - ali_pos + 1;
               ali_pos += 2;
             }
             else if(tr->c[z] == 3 && ad->codon[z-z1] == 6)
@@ -1518,7 +1518,7 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
               seq_start = (seq_from < seq_to) ? seq_from + ali_pos - 1 : seq_from - ali_pos + 1;
               ali_pos += 3;
             }
-	     else if(tr->c[z] == 4)
+             else if(tr->c[z] == 4)
             {
               fs = TRUE;
               fs_type = 'I';
@@ -1533,15 +1533,15 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
               fs_type = 'I';
               fs_length = 2;
               ali_start = ali_pos;
-              seq_start = (seq_from < seq_to) ? seq_from + ali_pos - 1: seq_from - ali_pos + 1; 
+              seq_start = (seq_from < seq_to) ? seq_from + ali_pos - 1: seq_from - ali_pos + 1;
               ali_pos += 5;
              }
              else
-            { 
+            {
               fs = FALSE;
               ali_pos += 3;
             }
-          } 
+          }
           else if (tr->st[z] == p7T_I)
           {
              fs = FALSE;
@@ -1552,13 +1552,13 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
           else
           {
              printf("state %d\n", tr->st[z]);
-             printf("target %s query %s\n", th->hit[h]->name, qname);	
+             printf("target %s query %s\n", th->hit[h]->name, qname);
              ESL_XEXCEPTION(eslFAIL, "impossible trace");
-          } 
+          }
 
-           if(fs) 
+           if(fs)
            {
- 	      if (fprintf(ofp," %-*s %-*s %-*s %-*s %9.2g %-*" PRId64 " %-*" PRId64 "  %5c  %6d  %-*" PRId64 "  %9d\n",
+              if (fprintf(ofp," %-*s %-*s %-*s %-*s %9.2g %-*" PRId64 " %-*" PRId64 "  %5c  %6d  %-*" PRId64 "  %9d\n",
                  tnamew, th->hit[h]->name,
                  taccw,  th->hit[h]->acc ? th->hit[h]->acc : "-",
                  qnamew, qname,
@@ -1569,7 +1569,7 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
                  fs_type,
                  fs_length,
                  posw, seq_start,
-                 ali_start) < 0)            
+                 ali_start) < 0)
                  ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-aligment frameshift list: write failed");
              }
        }
@@ -1589,12 +1589,12 @@ p7_tophits_TabularFrameshifts(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th
  *            in sorted tophits list <th> in an easily parsed ASCII
  *            tabular form to stream <ofp>, using final pipeline
  *            accounting stored in <pli>.
- *            
+ *
  *            Designed to be concatenated for multiple queries and
  *            multiple top hits lists.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  * Throws:    <eslEWRITE> if a write to <ofp> fails; for example, if
  *            the disk fills up.
  */
@@ -1608,10 +1608,10 @@ p7_tophits_TabularTargets(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7
   int posw   = ESL_MAX(9, p7_tophits_GetMaxPositionLength(th));
   int     h;
   int     id;
-	
+
   if (show_header)
   {
-  
+
     if (fprintf(ofp, "#%7s %-*s %-*s %-*s %-*s %9s %9s %9s %9s %9s %9s",
         " hit ID", tnamew-1, " target name",        taccw, " accession",  qnamew, " query name",          qaccw, " accession",  "  hmm len",  " hmm from", "   hmm to", "  seq len", " ali from", "   ali to") < 0)
          ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
@@ -1631,7 +1631,7 @@ p7_tophits_TabularTargets(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7
 
     if (fprintf(ofp, " %s\n", (pli->show_cigar ? "CIGAR" : " description of target")) < 0)
       ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
-     
+
     if (fprintf(ofp, "#%7s %-*s %-*s %-*s %-*s %9s %9s %9s %9s %9s %9s",
         "-------", tnamew-1, "-------------------", taccw, "----------", qnamew, "--------------------", qaccw, "----------", "---------", "---------", "---------", "---------", "---------", "---------") < 0)
         ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
@@ -1651,39 +1651,39 @@ p7_tophits_TabularTargets(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7
 
     if (fprintf(ofp, " %s\n", "---------------------") < 0)
       ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
-  
+
   }
- 
+
   id = 0;
   for (h = 0; h < th->N; h++)
   {
-    if (th->hit[h]->flags & p7_IS_REPORTED)    
+    if (th->hit[h]->flags & p7_IS_REPORTED)
     {
       id++;
- 
+
       if (fprintf(ofp, "%8d %-*s %-*s %-*s %-*s %8d  %8d  %8d  %*" PRId64 " %*" PRId64 " %*" PRId64 "",
             id,
             tnamew, th->hit[h]->name,
             taccw,  th->hit[h]->acc ? th->hit[h]->acc : "-",
             qnamew, qname,
             qaccw,  ( (qacc != NULL && qacc[0] != '\0') ? qacc : "-"),
-            th->hit[h]->dcl[0].ad->M,          
-		    th->hit[h]->dcl[0].ad->hmmfrom,
+            th->hit[h]->dcl[0].ad->M,
+                    th->hit[h]->dcl[0].ad->hmmfrom,
             th->hit[h]->dcl[0].ad->hmmto,
             posw, th->hit[h]->dcl[0].ad->L,
             posw, th->hit[h]->dcl[0].iali,
             posw, th->hit[h]->dcl[0].jali) < 0)
-	        ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
+                ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
 
       if(pli->spliced) {
-                  
+
         if (fprintf(ofp, " %8d ",
             th->hit[h]->dcl[0].ad->exon_cnt) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
       }
 
       if (fprintf(ofp, " %9.2g %6.1f %5.1f %5.2f",
-        exp(th->hit[h]->lnP), 
+        exp(th->hit[h]->lnP),
         th->hit[h]->score,
         th->hit[h]->dcl[0].dombias * eslCONST_LOG2R,
         th->hit[h]->dcl[0].ad->pid) < 0) /* convert NATS to BITS at last moment */
@@ -1699,12 +1699,12 @@ p7_tophits_TabularTargets(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7
       if(pli->show_cigar) {
         if (fprintf(ofp, " %s\n", th->hit[h]->dcl[0].ad->cigar) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
-      } 
+      }
       else {
          if (fprintf(ofp, " %s\n", (th->hit[h]->desc == NULL ? "-" : th->hit[h]->desc)) < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-sequence hit list: write failed");
       }
-	   
+
     }
   }
 
@@ -1721,12 +1721,12 @@ p7_tophits_TabularTargets(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7
  *            in sorted tophits list <th> in an easily parsed ASCII
  *            tabular form to stream <ofp>, using final pipeline
  *            accounting stored in <pli>.
- *            
+ *
  *            Designed to be concatenated for multiple queries and
  *            multiple top hits lists.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  * Throws:    <eslEWRITE> if a write to <ofp> fails; for example, if
  *            the disk fills up.
  */
@@ -1738,14 +1738,14 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
   int tnamew = ESL_MAX(20, p7_tophits_GetMaxNameLength(th));
   int qaccw  = (qacc ? ESL_MAX(10, strlen(qacc)) : 10);
   int taccw  = ESL_MAX(10, p7_tophits_GetMaxAccessionLength(th));
-  int posw   = ESL_MAX(9, p7_tophits_GetMaxPositionLength(th)); 
+  int posw   = ESL_MAX(9, p7_tophits_GetMaxPositionLength(th));
   int h,x,id;
   char splice[4];
-    
+
   if (show_header)
   {
 
-    if (fprintf(ofp, "#%*s %22s %47s \n", tnamew+qnamew+31+taccw+qaccw, 
+    if (fprintf(ofp, "#%*s %22s %47s \n", tnamew+qnamew+31+taccw+qaccw,
     "",  "------ full hit ------ ", "----------------------------- this exon ------------------------------") < 0)
       ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
 
@@ -1754,7 +1754,7 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
             ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
 
     if(node_info) {
-      if (fprintf(ofp, " %7s %7s %7s\n", " anchor", " extend", "temp") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); 
+      if (fprintf(ofp, " %7s %7s %7s\n", " anchor", " extend", "temp") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
     }
     else {
       if (fprintf(ofp, "\n")  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
@@ -1764,11 +1764,11 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
             "-------", tnamew, "-------------------", taccw, "----------", qnamew, "--------------------", qaccw, "----------", "---------", "---------", "---------", "------", "-----", "---", "---", "---------", "---------", "---------", "---------", "---------", "-----", "-------") < 0)
             ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
 
-    if(node_info) { 
-      if (fprintf(ofp, " %7s %7s %7s\n", "-------", "-------", "-------") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); 
+    if(node_info) {
+      if (fprintf(ofp, " %7s %7s %7s\n", "-------", "-------", "-------") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
     }
     else {
-      if (fprintf(ofp, "\n")  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); 
+      if (fprintf(ofp, "\n")  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
     }
   }
 
@@ -1800,12 +1800,12 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
                 th->hit[h]->dcl->ad->exon_hmm_ends[x],
                 posw, th->hit[h]->dcl->ad->exon_seq_starts[x],
                 posw, th->hit[h]->dcl->ad->exon_seq_ends[x],
-                exp(th->hit[h]->dcl->ad->exon_lnP[x]),       
+                exp(th->hit[h]->dcl->ad->exon_lnP[x]),
                 th->hit[h]->dcl->ad->exon_pid[x]) < 0)
                 ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
 
-          if     (th->hit[h]->dcl->ad->exon_splice[x] == p7S_GTAG) { if (fprintf(ofp, "%7s ", "gtag") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); } 
-          else if(th->hit[h]->dcl->ad->exon_splice[x] == p7S_GCAG) { if (fprintf(ofp, "%7s ", "gcag") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); } 
+          if     (th->hit[h]->dcl->ad->exon_splice[x] == p7S_GTAG) { if (fprintf(ofp, "%7s ", "gtag") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); }
+          else if(th->hit[h]->dcl->ad->exon_splice[x] == p7S_GCAG) { if (fprintf(ofp, "%7s ", "gcag") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); }
           else if(th->hit[h]->dcl->ad->exon_splice[x] == p7S_ATAC) { if (fprintf(ofp, "%7s ", "atac") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); }
           else                                                     { if (fprintf(ofp, "%7s ", "----") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed"); }
 
@@ -1821,14 +1821,14 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
                 th->hit[h]->dcl->ad->pid,
                 "----") < 0)
                 ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
-         
+
         }
 
         if(node_info) {
           if (fprintf(ofp, "%7s %7s %7s\n",
                   ((th->hit[h]->dcl->ad->exon_cnt == 1 || th->hit[h]->dcl->ad->exon_anchor[x]) ? "True" : "False"),
                   ((th->hit[h]->dcl->ad->exon_cnt  > 1 && th->hit[h]->dcl->ad->exon_extend[x]) ? "True" : "False"),
-				  ((th->hit[h]->dcl->ad->exon_cnt  > 1 && th->hit[h]->dcl->ad->exon_tmp[x])    ? "True" : "False")) < 0)
+                                  ((th->hit[h]->dcl->ad->exon_cnt  > 1 && th->hit[h]->dcl->ad->exon_tmp[x])    ? "True" : "False")) < 0)
                   ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");
         }
         else {
@@ -1845,7 +1845,7 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
  * Synopsis:  Print a trailer on a tabular output file.
  *
  * Purpose:   Print some metadata as a trailer on a tabular output file:
- *            date/time, the program, HMMER3 version info, the pipeline mode (SCAN or SEARCH), 
+ *            date/time, the program, HMMER3 version info, the pipeline mode (SCAN or SEARCH),
  *            the query and target filenames, a spoof commandline
  *            recording the entire program configuration, and
  *            a "fini!" that's useful for detecting successful
@@ -1863,7 +1863,7 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
  * Throws:    <eslEMEM> on allocation failure.
  *            <eslESYS> if time() or ctime_r() system calls fail.
  *            <eslEWRITE> on write failure.
- *                        
+ *
  * Xref:      SRE:J7/54
  */
 int
@@ -1914,13 +1914,13 @@ p7_tophits_TabularTail(FILE *ofp, const char *progname, enum p7_pipemodes_e pipe
  * 4. Benchmark driver
  *****************************************************************/
 #ifdef p7TOPHITS_BENCHMARK
-/* 
-  gcc -o benchmark-tophits -std=gnu99 -g -O2 -I. -L. -I../easel -L../easel -Dp7TOPHITS_BENCHMARK p7_tophits.c -lhmmer -leasel -lm 
+/*
+  gcc -o benchmark-tophits -std=gnu99 -g -O2 -I. -L. -I../easel -L../easel -Dp7TOPHITS_BENCHMARK p7_tophits.c -lhmmer -leasel -lm
   ./benchmark-tophits
 
   As of 28 Dec 07, shows 0.20u for 10 lists of 10,000 hits each (at least ~100x normal expectation),
   so we expect top hits list time to be negligible for typical hmmsearch/hmmscan runs.
-  
+
   If needed, we do have opportunity for optimization, however - especially in memory handling.
  */
 #include "p7_config.h"
@@ -1961,7 +1961,7 @@ main(int argc, char **argv)
 
   /* prep work: generate our sort keys before starting to time anything    */
   ESL_ALLOC(h,        sizeof(P7_TOPHITS *) * M); /* allocate pointers for M lists */
-  ESL_ALLOC(sortkeys, sizeof(double) * N * M);   
+  ESL_ALLOC(sortkeys, sizeof(double) * N * M);
   for (i = 0; i < N*M; i++) sortkeys[i] = esl_random(r);
 
   esl_stopwatch_Start(w);
@@ -2007,7 +2007,7 @@ main(int argc, char **argv)
 
 #ifdef p7TOPHITS_TESTDRIVE
 /*
-  gcc -o tophits_utest -std=gnu99 -g -O2 -I. -L. -I../easel -L../easel -Dp7TOPHITS_TESTDRIVE p7_tophits.c -lhmmer -leasel -lm 
+  gcc -o tophits_utest -std=gnu99 -g -O2 -I. -L. -I../easel -L../easel -Dp7TOPHITS_TESTDRIVE p7_tophits.c -lhmmer -leasel -lm
   ./tophits_utest
 */
 #include "p7_config.h"
@@ -2048,8 +2048,8 @@ main(int argc, char **argv)
   h1 = p7_tophits_Create();
   h2 = p7_tophits_Create();
   h3 = p7_tophits_Create();
-  
-  for (i = 0; i < N; i++) 
+
+  for (i = 0; i < N; i++)
   {
       key = esl_random(r);
       p7_tophits_Add(h1, name, acc, desc, key, (float) key, key, (float) key, key, i, i, N, i, i, N, 1, 1, NULL);
@@ -2072,7 +2072,7 @@ main(int argc, char **argv)
   p7_tophits_Merge(h3, h1);
   if (strcmp(h3->hit[0]->name,     "first") != 0) esl_fatal("after merge 2, sort failed (top is %s = %f)", h3->hit[0]->name,     h3->hit[0]->sortkey);
   if (strcmp(h3->hit[3*N+1]->name, "last")  != 0) esl_fatal("after merge 2, sort failed (last is %s = %f)", h3->hit[3*N+1]->name,     h3->hit[3*N+1]->sortkey);
-  
+
   if (p7_tophits_GetMaxNameLength(h3) != strlen(name)) esl_fatal("GetMaxNameLength() failed");
 
   p7_tophits_Destroy(h1);

@@ -1,10 +1,10 @@
 /* Optimal accuracy alignment; frameshift version.
- * 
+ *
  * Contents:
  *   1. Optimal alignment accuracy fill.
  *   2. Optimal alignment accuracy traceback.
  *   3. Benchmark driver
- * 
+ *
  */
 #include "p7_config.h"
 
@@ -179,15 +179,15 @@ p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, 
 
 
 /* Function:  p7_GOptimalAccuracy_Frameshift()
- * Synopsis:  Optimal accuracy decoding for frameshift aware alignments: fill. 
+ * Synopsis:  Optimal accuracy decoding for frameshift aware alignments: fill.
  *
  * Purpose:   Calculates the fill step of the optimal accuracy decoding
  *            algorithm.
- *            
+ *
  *            Caller provides the posterior decoding matrix <pp>,
  *            which was calculated by Forward/Backward on a target sequence
  *            of length <L> using the query model <gm_fs5>.
- *            
+ *
  *            Caller also provides a DP matrix <gx> with the frameshift
  *            cell layout (<p7G_NSCELLS_FS>), allocated for the
  *            <gm_fs5->M> by <pp->L> comparison, which may be <pp>
@@ -205,10 +205,10 @@ p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, 
  *            when <gx> is <pp>, the caller copies <pp->xmx> before the
  *            fill.
  *
- * Args:      gm_fs5 - query profile      
+ * Args:      gm_fs5 - query profile
  *            pp    - posterior decoding matrix created by <p7_GDecoding_Frameshift()>
- *            gx    - RESULT: caller provided DP matrix for <gm_fs5->M> by <L>; may be <pp> 
- *            ret_e - RETURN: expected number of correctly decoded positions 
+ *            gx    - RESULT: caller provided DP matrix for <gm_fs5->M> by <L>; may be <pp>
+ *            ret_e - RETURN: expected number of correctly decoded positions
  *
  * Returns:   <eslOK> on success, and <*ret_e> contains the final OA
  *            score, which is the expected number of correctly decoded
@@ -268,7 +268,7 @@ p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7
   return status;
 }
 
-   
+
 /*---------------------- end, oa fill ---------------------------*/
 
 /*****************************************************************
@@ -289,9 +289,9 @@ static inline int select_codon(const P7_GMX *gx, int i, int k);
 /* Function:  p7_GOATrace_Frameshift()
  * Synopsis:  Optimal accuracy decoding: traceback.
  *
- * Purpose:   The traceback stage of the frameshift aware optimal 
+ * Purpose:   The traceback stage of the frameshift aware optimal
  *            accuracy decoding algorithm
- *            
+ *
  *            Caller provides the OA DP matrix <gx> that was just
  *            calculated by <p7_GOptimalAccuracy_Frameshift()> for a
  *            target sequence of length <L> and the query model
@@ -300,14 +300,14 @@ static inline int select_codon(const P7_GMX *gx, int i, int k);
  *            the fill when the fill wrote <gx> over <pp>). The codon
  *            length of each M, and the posteriors of M and I, are in
  *            the cells of <gx>.
- *            
+ *
  *            Caller provides an empty traceback structure <tr> to
  *            hold the result, allocated to hold optional posterior
  *            probability annotation on residues (with
  *            <p7_trace_fs_CreateWithPP()>).  This will be
  *            internally reallocated as needed for larger traces.
  *
- * Args:      gm_fs5 - query profile      
+ * Args:      gm_fs5 - query profile
  *            ppx   - posteriors of the special states, <p7G_NXCELLS> per row 0..L
  *            gx    - OA DP matrix calculated by  <p7_GOptimalAccuracy_Frameshift()>
  *            tr    - RESULT: OA traceback, allocated with posterior probs
@@ -377,13 +377,13 @@ static inline float
 get_postprob(const P7_GMX *gx, const float *ppx, int scur, int sprv, int k, int i)
 {
   float **dp  = gx->dp;
-  
+
   switch (scur) {
   case p7T_M: return MMX_FS(i,k,p7G_C0);
   case p7T_I: return IMX_FS(i,k);
   case p7T_N: if (sprv == scur) return ppx[i*p7G_NXCELLS + p7G_N];
-  case p7T_C: if (sprv == scur) return ppx[i*p7G_NXCELLS + p7G_C]; 
-  case p7T_J: if (sprv == scur) return ppx[i*p7G_NXCELLS + p7G_J]; 
+  case p7T_C: if (sprv == scur) return ppx[i*p7G_NXCELLS + p7G_C];
+  case p7T_J: if (sprv == scur) return ppx[i*p7G_NXCELLS + p7G_J];
   default:    return 0.0;
   }
 }
@@ -399,7 +399,7 @@ select_m(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
 
   path[0] = TSCDELTA(p7P_MM, k-1) * MMX_OA(i,k-1);
   path[1] = TSCDELTA(p7P_IM, k-1) * IMX_OA(i,k-1);
-  path[2] = TSCDELTA(p7P_DM, k-1) * DMX_OA(i,k-1); 
+  path[2] = TSCDELTA(p7P_DM, k-1) * DMX_OA(i,k-1);
   path[3] = TSCDELTA(p7P_BM, k-1) * XMX(i,p7G_B);
 
   return state[esl_vec_FArgMax(path, 4)];
@@ -417,8 +417,8 @@ select_d(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
   path[1] = TSCDELTA(p7P_DD, k-1) * DMX_OA(i, k-1);
   return ((path[0] >= path[1]) ? p7T_M : p7T_D);
 }
- 
-  
+
+
 static inline int
 select_i(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
 {
@@ -571,7 +571,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for optimal accuracy alignment, frameshift version";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -629,10 +629,10 @@ main(int argc, char **argv)
     {
       p7_GOATrace_Frameshift(gm_fs5, gx1->xmx, gx2, tr);
       p7_trace_Reuse(tr);
-    }  
+    }
 
   }
-   
+
   esl_stopwatch_Stop(w);
   Mcs        = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / w->user;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");

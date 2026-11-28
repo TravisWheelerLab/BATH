@@ -28,7 +28,7 @@ typedef struct {
 #ifdef HMMER_THREADS
   ESL_WORK_QUEUE   *queue;
 #endif /*HMMER_THREADS*/
-  P7_BG	           *bg;
+  P7_BG            *bg;
   P7_BUILDER       *bld;
 } WORKER_INFO;
 
@@ -66,7 +66,7 @@ static ESL_OPTIONS options[] = {
   { "-n",          eslARG_STRING, NULL,     NULL, NULL,             NULL, NULL,     NULL, "name the HMM <s>",                                      1 },
   { "-o",          eslARG_OUTFILE,FALSE,    NULL, NULL,             NULL, NULL,     NULL, "direct summary output to file <f>, not stdout",         1 },
   { "-O",          eslARG_OUTFILE,FALSE,    NULL, NULL,             NULL, NULL,     NULL, "resave annotated, possibly modified MSA to file <f>",   1 },
-  { "--ct",        eslARG_INT,    "1",      NULL, NULL,             NULL, NULL,     NULL, "use alt genetic code of NCBI transl table <n>",         1 }, 
+  { "--ct",        eslARG_INT,    "1",      NULL, NULL,             NULL, NULL,     NULL, "use alt genetic code of NCBI transl table <n>",         1 },
   { "--fs",        eslARG_NONE,   FALSE,    NULL, NULL,             NULL, NULL,     NULL, "calculate frameshift stats, for bathsearch --fs",       1 },
 
   /* Alternate model construction strategies */
@@ -98,7 +98,7 @@ static ESL_OPTIONS options[] = {
   { "--plaplace",  eslARG_NONE,   FALSE,    NULL, NULL,       NULL,  NULL,   "--pnone", "use a Laplace +1 prior",                               9 },
 
   /* Single sequence methods */
-  { "--singlemx",  eslARG_NONE,   FALSE,      NULL,   NULL,   NULL,  NULL,           "",   "use substitution score matrix for single-sequence inputs",     10 },  
+  { "--singlemx",  eslARG_NONE,   FALSE,      NULL,   NULL,   NULL,  NULL,           "",   "use substitution score matrix for single-sequence inputs",     10 },
   { "--mx",        eslARG_STRING, "BLOSUM62", NULL, NULL,   NULL, NULL,   "--mxfile",   "substitution score matrix (built-in matrices, with --singlemx)", 10 },
   { "--mxfile",    eslARG_INFILE,     NULL, NULL,   NULL,   NULL, NULL,       "--mx",   "read substitution score matrix from file <f> (with --singlemx)", 10 },
   { "--popen",     eslARG_REAL,  NULL,  NULL,"0<=x<0.5",NULL, NULL,           "",   "force gap open prob. (w/ --singlemx, aa default 0.02, nt 0.031)",  10 },
@@ -106,16 +106,16 @@ static ESL_OPTIONS options[] = {
 
   /* Control of E-value calibration */
   { "--nostats",   eslARG_NONE,  FALSE, NULL, NULL,        NULL,    NULL, "--fs,--ct", "build without E-value statistics (for bathalign only)", 6 },
-  { "--EmL",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for MSV Gumbel mu fit",            6 },   
-  { "--EmN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for MSV Gumbel mu fit",            6 },   
-  { "--EvL",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for Viterbi Gumbel mu fit",        6 },   
-  { "--EvN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for Viterbi Gumbel mu fit",        6 },   
-  { "--EfL",       eslARG_INT,    "100", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for Forward exp tail tau fit",     6 },   
-  { "--EfN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for Forward exp tail tau fit",     6 },   
-  { "--Eft",       eslARG_REAL,  "0.04", NULL,"0<x<1",     NULL,    NULL,      NULL, "tail mass for Forward exponential tail tau fit",       6 },   
+  { "--EmL",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for MSV Gumbel mu fit",            6 },
+  { "--EmN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for MSV Gumbel mu fit",            6 },
+  { "--EvL",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for Viterbi Gumbel mu fit",        6 },
+  { "--EvN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for Viterbi Gumbel mu fit",        6 },
+  { "--EfL",       eslARG_INT,    "100", NULL,"n>0",       NULL,    NULL,      NULL, "length of sequences for Forward exp tail tau fit",     6 },
+  { "--EfN",       eslARG_INT,    "200", NULL,"n>0",       NULL,    NULL,      NULL, "number of sequences for Forward exp tail tau fit",     6 },
+  { "--Eft",       eslARG_REAL,  "0.04", NULL,"0<x<1",     NULL,    NULL,      NULL, "tail mass for Forward exponential tail tau fit",       6 },
 
   /* Other options */
-#ifdef HMMER_THREADS 
+#ifdef HMMER_THREADS
   { "--cpu",       eslARG_INT,    p7_NCPU,"HMMER_NCPU","n>=0",NULL,   NULL,    NULL, "number of parallel CPU workers for multithreads",       8 },
 #endif
   { "--informat",  eslARG_STRING,     NULL, NULL, NULL,    NULL,     NULL,    NULL, "assert input infile is in format <s> (no autodetect)", 8 },
@@ -139,34 +139,34 @@ static ESL_OPTIONS options[] = {
     overall observed counts (e.g. an alignment of 2 or 4 sequences)
     */
     { "--eentexp", eslARG_NONE,"default",NULL, NULL,    EFFOPTS,    NULL,      NULL, "adjust eff seq # to reach rel. ent. target using exp scaling",  99 },
-    
+
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
 
 /* struct cfg_s : "Global" application configuration shared by all threads/processes
- * 
+ *
  * This structure is passed to routines within main.c, as a means of semi-encapsulation
- * of shared data amongst different parallel processes 
+ * of shared data amongst different parallel processes
  */
 struct cfg_s {
-  FILE         *ofp;		/* output file (default is stdout) */
+  FILE         *ofp;            /* output file (default is stdout) */
 
-  char         *infile;	        /* name of the input file we're building HMMs from  */
-  int           fmt;		/* format code for inputfile */
+  char         *infile;         /* name of the input file we're building HMMs from  */
+  int           fmt;            /* format code for inputfile */
   ESL_MSAFILE  *afp;            /* open infile if MSA */
   ESL_SQFILE   *sfp;            /* open infile if sequence */
-  ESL_ALPHABET *abc;		/* digital alphabet */
+  ESL_ALPHABET *abc;            /* digital alphabet */
 
   char         *hmmName;        /* hmm file name supplied from -n          */
   char         *hmmfile;        /* file to write HMM to                    */
   FILE         *hmmfp;          /* HMM output file handle                  */
 
-  char         *postmsafile;	/* optional file to resave annotated, modified MSAs to  */
-  FILE         *postmsafp;	/* open <postmsafile>, or NULL */
+  char         *postmsafile;    /* optional file to resave annotated, modified MSAs to  */
+  FILE         *postmsafp;      /* open <postmsafile>, or NULL */
 
-  int           nali;		/* which # alignment this is in file (only valid in serial mode)   */
-  int           nnamed;		/* number of alignments that had their own names */
+  int           nali;           /* which # alignment this is in file (only valid in serial mode)   */
+  int           nnamed;         /* number of alignments that had their own names */
 
 };
 
@@ -239,21 +239,21 @@ process_commandline(int argc, char **argv, ESL_GETOPTS **ret_go, char **ret_hmmf
   if ((*ret_hmmfile = esl_opt_GetArg(go, 1)) == NULL) { if (puts("Failed to get <hmmfile_out> argument on command line") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "write failed"); goto FAILURE; }
   if ((*ret_infile = esl_opt_GetArg(go, 2)) == NULL) { if (puts("Failed to get <msafile> argument on command line")     < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "write failed"); goto FAILURE; }
 
-  if (strcmp(*ret_hmmfile, "-") == 0) 
+  if (strcmp(*ret_hmmfile, "-") == 0)
     { if (puts("Can't write <hmmfile_out> to stdout: don't use '-'")         < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "write failed"); goto FAILURE; }
   if (strcmp(*ret_infile, "-") == 0 && ! esl_opt_IsOn(go, "--informat"))
     { if (puts("Must specify --informat to read <infile> from stdin ('-')") < 0) ESL_XEXCEPTION_SYS(eslEWRITE, "write failed"); goto FAILURE; }
 
   *ret_go = go;
   return eslOK;
-  
+
  FAILURE:  /* all errors handled here are user errors, so be polite.  */
   esl_usage(stdout, argv[0], usage);
   puts("\nwhere basic options are:");
   esl_opt_DisplayHelp(stdout, go, 1, 2, 80);
   printf("\nTo see more help on other available options, do:\n  %s -h\n\n", argv[0]);
   esl_getopts_Destroy(go);
-  exit(1);  
+  exit(1);
 
  ERROR:
   if (go) esl_getopts_Destroy(go);
@@ -306,7 +306,7 @@ output_header(const ESL_GETOPTS *go, const struct cfg_s *cfg)
   if (esl_opt_IsUsed(go, "--maxinsertlen")  && fprintf(cfg->ofp, "# max insert length:                %d\n",         esl_opt_GetInteger (go, "--maxinsertlen"))  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
 
 #ifdef HMMER_THREADS
-  if (esl_opt_IsUsed(go, "--cpu")        && fprintf(cfg->ofp, "# number of worker threads:         %d\n",        esl_opt_GetInteger(go, "--cpu"))     < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");  
+  if (esl_opt_IsUsed(go, "--cpu")        && fprintf(cfg->ofp, "# number of worker threads:         %d\n",        esl_opt_GetInteger(go, "--cpu"))     < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
 #endif
   if (esl_opt_IsUsed(go, "--seed"))  {
     if (esl_opt_GetInteger(go, "--seed") == 0  && fprintf(cfg->ofp,"# random number seed:               one-time arbitrary\n")                        < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
@@ -353,7 +353,7 @@ int
 main(int argc, char **argv)
 {
 
-  ESL_GETOPTS     *go = NULL;	/* command line processing                 */
+  ESL_GETOPTS     *go = NULL;   /* command line processing                 */
   ESL_STOPWATCH   *w  = esl_stopwatch_Create();
   struct cfg_s     cfg;
 
@@ -365,21 +365,21 @@ main(int argc, char **argv)
 
   /* Parse the command line
    */
-  process_commandline(argc, argv, &go, &cfg.hmmfile, &cfg.infile);    
+  process_commandline(argc, argv, &go, &cfg.hmmfile, &cfg.infile);
 
   /* Initialize what we can in the config structure (without knowing the alphabet yet).
    */
-  cfg.ofp         = NULL;	           
-  cfg.fmt         = eslMSAFILE_UNKNOWN;    /* autodetect alignment format by default. */ 
-  cfg.afp         = NULL;	           
+  cfg.ofp         = NULL;
+  cfg.fmt         = eslMSAFILE_UNKNOWN;    /* autodetect alignment format by default. */
+  cfg.afp         = NULL;
   cfg.sfp         = NULL;
-  cfg.abc         = NULL;	           
-  cfg.hmmfp       = NULL;	           
+  cfg.abc         = NULL;
+  cfg.hmmfp       = NULL;
   cfg.postmsafile = esl_opt_GetString(go, "-O"); /* NULL by default */
   cfg.postmsafp         = NULL;
 
-  cfg.nali       = 0;		           /* this counter is incremented in masters */
-  cfg.nnamed     = 0;		           /* 0 or 1 if a single MSA; == nali if multiple MSAs */
+  cfg.nali       = 0;                      /* this counter is incremented in masters */
+  cfg.nnamed     = 0;                      /* 0 or 1 if a single MSA; == nali if multiple MSAs */
   cfg.hmmName    = esl_opt_GetString(go, "-n"); /* NULL by default */
 
   if (esl_opt_IsOn(go, "--informat")) {
@@ -404,17 +404,17 @@ main(int argc, char **argv)
   fputc('\n', cfg.ofp);
   esl_stopwatch_Display(cfg.ofp, w, "# CPU time: ");
 
-  /* Clean up the shared cfg. 
+  /* Clean up the shared cfg.
    */
   if (esl_opt_IsOn(go, "-o")) { fclose(cfg.ofp); }
   if (cfg.afp)   esl_msafile_Close(cfg.afp);
-  if (cfg.sfp)   esl_sqfile_Close(cfg.sfp); 
+  if (cfg.sfp)   esl_sqfile_Close(cfg.sfp);
   if (cfg.abc)   esl_alphabet_Destroy(cfg.abc);
   if (cfg.hmmfp) fclose(cfg.hmmfp);
-  
+
   esl_getopts_Destroy(go);
   esl_stopwatch_Destroy(w);
-  
+
   return 0;
 }
 
@@ -422,14 +422,14 @@ main(int argc, char **argv)
 /* usual_master()
  * The usual version of hmmbuild, serial or threaded
  * For each MSA, build an HMM and save it.
- * 
- * A master can only return if it's successful. 
+ *
+ * A master can only return if it's successful.
  * All errors are handled immediately and fatally with p7_Fail() or equiv.
  */
 static int
 usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
 {
-  
+
   int              ncpus    = 0;
   int              infocnt  = 0;
   WORKER_INFO     *info     = NULL;
@@ -537,14 +537,14 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
   cfg->hmmfp = fopen(cfg->hmmfile, "w");
   if (cfg->hmmfp == NULL) p7_Fail("Failed to open HMM file %s for writing", cfg->hmmfile);
 
-  if (esl_opt_IsUsed(go, "-o")) 
+  if (esl_opt_IsUsed(go, "-o"))
     {
       cfg->ofp = fopen(esl_opt_GetString(go, "-o"), "w");
       if (cfg->ofp == NULL) p7_Fail("Failed to open -o output file %s\n", esl_opt_GetString(go, "-o"));
-    } 
+    }
   else cfg->ofp = stdout;
 
-  if (cfg->postmsafile) 
+  if (cfg->postmsafile)
     {
       cfg->postmsafp = fopen(cfg->postmsafile, "w");
       if (cfg->postmsafp == NULL) p7_Fail("Failed to resave MSA file %s", cfg->postmsafile);
@@ -556,7 +556,7 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
    */
   p7_banner(cfg->ofp, go->argv[0], banner);
   output_header(go, cfg);                                          /* cheery output header                                */
-  output_result(cfg, NULL, 0, NULL, NULL, NULL, NULL, 0.0);	   /* tabular results header (with no args, special-case) */
+  output_result(cfg, NULL, 0, NULL, NULL, NULL, NULL, 0.0);        /* tabular results header (with no args, special-case) */
 
 #ifdef HMMER_THREADS
   /* initialize thread data */
@@ -611,7 +611,7 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
       }
 
       /* special arguments for hmmbuild */
-	  info[i].bld->fsprob = p7P_FSPROB;
+          info[i].bld->fsprob = p7P_FSPROB;
       //frameshift stats are opt-in, as in bathsearch; bathconvert adds them later if needed
       info[i].bld->nostats    = esl_opt_GetBoolean(go, "--nostats");
       info[i].bld->fs         = esl_opt_GetBoolean(go, "--fs");
@@ -667,7 +667,7 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
       esl_threads_Destroy(threadObj);
   }
 #endif
-  
+
   free(info);
   return eslOK;
 
@@ -696,7 +696,7 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
     while ((status = esl_msafile_Read(cfg->afp, &msa)) != eslEOF)
       {
         if (status != eslOK) esl_msafile_ReadFailure(cfg->afp, status);
-        cfg->nali++;  
+        cfg->nali++;
 
         if ((status = set_msa_name(cfg, errmsg, msa)) != eslOK) p7_Fail("%s\n", errmsg); /* cfg->nnamed gets incremented in this call */
 
@@ -725,24 +725,24 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
       }
   } else {
     esl_sqfile_SetDigital(cfg->sfp, cfg->abc);
-    sq = esl_sq_CreateDigital(cfg->abc); 
+    sq = esl_sq_CreateDigital(cfg->abc);
     while ((status = esl_sqio_Read(cfg->sfp, sq)) != eslEOF)
-      {  
+      {
          cfg->nali++;
-         if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, status); 
+         if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, status);
          if ((status = p7_SingleBuilder(info->bld, sq, info->bg, &hmm, NULL, NULL, NULL)) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-     
+
          hmm->eff_nseq = 1;
          entropy = p7_MeanMatchRelativeEntropy(hmm, info->bg);
          if ((status = output_result(cfg, errmsg, cfg->nali, NULL, sq, hmm, postmsa, entropy))         != eslOK) p7_Fail(errmsg);
-      
+
          esl_sq_Reuse(sq);
          p7_hmm_Destroy(hmm);
       }
   }
 
   if(sq != NULL) esl_sq_Destroy(sq);
-   
+
 }
 
 #ifdef HMMER_THREADS
@@ -767,195 +767,195 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
 
   status = esl_workqueue_ReaderUpdate(queue, NULL, &newItem);
   if (status != eslOK) esl_fatal("Work queue reader failed");
-      
+
   /* Main loop: */
   item = (WORK_ITEM *) newItem;
   while (sstatus == eslOK) {
     if (cfg->afp != NULL) {
       item->sq = NULL;
       sstatus = esl_msafile_Read(cfg->afp, &item->msa);
-      
-      
+
+
       if (sstatus == eslOK) {
         item->nali = ++cfg->nali;
         if (set_msa_name(cfg, errmsg, item->msa) != eslOK) p7_Fail("%s\n", errmsg);
       }
       else if (sstatus == eslEOF && processed < cfg->nali) sstatus = eslOK;
-      else if (sstatus != eslEOF) 
+      else if (sstatus != eslEOF)
         esl_msafile_ReadFailure(cfg->afp, sstatus);
 
       if (sstatus == eslOK) {
         item->force_single = esl_opt_IsUsed(go, "--singlemx");
         status = esl_workqueue_ReaderUpdate(queue, item, &newItem);
         if (status != eslOK) esl_fatal("Work queue reader failed");
-       
+
         /* process any results */
         item = (WORK_ITEM *) newItem;
-        
+
         if (item->processed == TRUE) {
-	  ++processed;
+          ++processed;
 
-	  /* try to keep the input output order the same */
-	  if (item->nali == next) {
-	    sstatus = output_result(cfg, errmsg, item->nali, item->msa, NULL, item->hmm, item->postmsa, item->entropy);
-	    if (sstatus != eslOK) p7_Fail(errmsg);
+          /* try to keep the input output order the same */
+          if (item->nali == next) {
+            sstatus = output_result(cfg, errmsg, item->nali, item->msa, NULL, item->hmm, item->postmsa, item->entropy);
+            if (sstatus != eslOK) p7_Fail(errmsg);
 
-	    p7_hmm_Destroy(item->hmm);
-	    esl_msa_Destroy(item->msa);
-	    esl_msa_Destroy(item->postmsa);
+            p7_hmm_Destroy(item->hmm);
+            esl_msa_Destroy(item->msa);
+            esl_msa_Destroy(item->postmsa);
 
-	    ++next;
+            ++next;
 
-	    /* output any pending msa as long as the order
-	     * remains the same as read in.
-	     */
-	    while (top != NULL && top->nali == next) {
-	      sstatus = output_result(cfg, errmsg, top->nali, top->msa, NULL, top->hmm, top->postmsa, top->entropy);
-	      if (sstatus != eslOK) p7_Fail(errmsg);
+            /* output any pending msa as long as the order
+             * remains the same as read in.
+             */
+            while (top != NULL && top->nali == next) {
+              sstatus = output_result(cfg, errmsg, top->nali, top->msa, NULL, top->hmm, top->postmsa, top->entropy);
+              if (sstatus != eslOK) p7_Fail(errmsg);
 
-	      p7_hmm_Destroy(top->hmm);
-	      esl_msa_Destroy(top->msa);
-	      esl_msa_Destroy(top->postmsa);
+              p7_hmm_Destroy(top->hmm);
+              esl_msa_Destroy(top->msa);
+              esl_msa_Destroy(top->postmsa);
 
-	      tmp = top;
-	      top = tmp->next;
+              tmp = top;
+              top = tmp->next;
 
-	      tmp->next = empty;
-	      empty     = tmp;
-	    
-	      ++next;
-	    }
-	  } else {
-	    /* queue up the msa so the sequence order is the same in
-	     * the .sto and .hmm
-	     */
-	    if (empty != NULL) {
-	      tmp   = empty;
-	      empty = tmp->next;
-	    } else {
-	      ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
-	    }
+              tmp->next = empty;
+              empty     = tmp;
 
-	    tmp->nali     = item->nali;
-	    tmp->hmm      = item->hmm;
-	    tmp->msa      = item->msa;
-	    tmp->postmsa  = item->postmsa;
-	    tmp->entropy  = item->entropy;
+              ++next;
+            }
+          } else {
+            /* queue up the msa so the sequence order is the same in
+             * the .sto and .hmm
+             */
+            if (empty != NULL) {
+              tmp   = empty;
+              empty = tmp->next;
+            } else {
+              ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
+            }
 
-	    /* add the msa to the pending list */
-	    if (top == NULL || tmp->nali < top->nali) {
-	      tmp->next = top;
-	      top       = tmp;
-	    } else {
-	      PENDING_ITEM *ptr = top;
-	      while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
-	        ptr = ptr->next;
-	      }
-	      tmp->next = ptr->next;
-	      ptr->next = tmp;
-	    }
-	  }
+            tmp->nali     = item->nali;
+            tmp->hmm      = item->hmm;
+            tmp->msa      = item->msa;
+            tmp->postmsa  = item->postmsa;
+            tmp->entropy  = item->entropy;
 
-	  item->nali      = 0;
-	  item->processed = FALSE;
-	  item->hmm       = NULL;
-	  item->msa       = NULL;
-	  item->postmsa   = NULL;
-	  item->entropy   = 0.0;
+            /* add the msa to the pending list */
+            if (top == NULL || tmp->nali < top->nali) {
+              tmp->next = top;
+              top       = tmp;
+            } else {
+              PENDING_ITEM *ptr = top;
+              while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
+                ptr = ptr->next;
+              }
+              tmp->next = ptr->next;
+              ptr->next = tmp;
+            }
+          }
+
+          item->nali      = 0;
+          item->processed = FALSE;
+          item->hmm       = NULL;
+          item->msa       = NULL;
+          item->postmsa   = NULL;
+          item->entropy   = 0.0;
         }
       }
     } else {  // input is unaligned sequences
       item->msa = NULL;
       esl_sqfile_SetDigital(cfg->sfp, cfg->abc);
-      item->sq = esl_sq_CreateDigital(cfg->abc); 
+      item->sq = esl_sq_CreateDigital(cfg->abc);
       sstatus = esl_sqio_Read(cfg->sfp, item->sq);
-      
+
       if (sstatus == eslOK) item->nali = ++cfg->nali;
-      
+
       else if (sstatus == eslEOF) {
           if (processed < cfg->nali) sstatus = eslOK;
-          if (item->sq != NULL) { 
+          if (item->sq != NULL) {
             esl_sq_Destroy(item->sq);
             item->sq = NULL;
           }
       }
-      else if (sstatus != eslEOF) 
-        if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, sstatus); 
-	
+      else if (sstatus != eslEOF)
+        if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, sstatus);
+
        if (sstatus == eslOK) {
         item->force_single = esl_opt_IsUsed(go, "--singlemx");
         status = esl_workqueue_ReaderUpdate(queue, item, &newItem);
         if (status != eslOK) esl_fatal("Work queue reader failed");
-        
+
         /* process any results */
         item = (WORK_ITEM *) newItem;
         if (item->processed == TRUE) {
-	  ++processed;
-       
-	  /* try to keep the input output order the same */
-	  if (item->nali == next) {
-	    sstatus = output_result(cfg, errmsg, item->nali, NULL, item->sq, item->hmm, NULL, item->entropy);
-	    if (sstatus != eslOK) p7_Fail(errmsg);
+          ++processed;
 
-	    if(item->hmm != NULL) p7_hmm_Destroy(item->hmm);
-	    if(item->sq  != NULL) esl_sq_Destroy(item->sq);
+          /* try to keep the input output order the same */
+          if (item->nali == next) {
+            sstatus = output_result(cfg, errmsg, item->nali, NULL, item->sq, item->hmm, NULL, item->entropy);
+            if (sstatus != eslOK) p7_Fail(errmsg);
 
-	    ++next;
+            if(item->hmm != NULL) p7_hmm_Destroy(item->hmm);
+            if(item->sq  != NULL) esl_sq_Destroy(item->sq);
 
-	    /* output any pending msa as long as the order
-	     * remains the same as read in.
-	     */
-	    while (top != NULL && top->nali == next) {
-	      sstatus = output_result(cfg, errmsg, top->nali, NULL, top->sq, top->hmm, NULL, top->entropy);
-	      if (sstatus != eslOK) p7_Fail(errmsg);
+            ++next;
 
-	      if(item->hmm != NULL) p7_hmm_Destroy(top->hmm);
-	      if(item->sq  != NULL) esl_sq_Destroy(top->sq);
+            /* output any pending msa as long as the order
+             * remains the same as read in.
+             */
+            while (top != NULL && top->nali == next) {
+              sstatus = output_result(cfg, errmsg, top->nali, NULL, top->sq, top->hmm, NULL, top->entropy);
+              if (sstatus != eslOK) p7_Fail(errmsg);
 
-	      tmp = top;
-	      top = tmp->next;
+              if(item->hmm != NULL) p7_hmm_Destroy(top->hmm);
+              if(item->sq  != NULL) esl_sq_Destroy(top->sq);
 
-	      tmp->next = empty;
-	      empty     = tmp;
-	    
-	      ++next;
-	    }
-	  } else {
-	    /* queue up the msa so the sequence order is the same in
-	     * the .sto and .hmm
-	     */
-	    if (empty != NULL) {
-	      tmp   = empty;
-	      empty = tmp->next;
-	    } else {
-	      ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
-	    }
+              tmp = top;
+              top = tmp->next;
 
-	    tmp->nali     = item->nali;
-	    tmp->hmm      = item->hmm;
-	    tmp->sq       = item->sq;
-	    tmp->entropy  = item->entropy;
+              tmp->next = empty;
+              empty     = tmp;
 
-	    /* add the msa to the pending list */
-	    if (top == NULL || tmp->nali < top->nali) {
-	      tmp->next = top;
-	      top       = tmp;
-	    } else {
-	      PENDING_ITEM *ptr = top;
-	      while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
-	        ptr = ptr->next;
-	      }
-	      tmp->next = ptr->next;
-	      ptr->next = tmp;
-	    }
-	  }
-    
-	  item->nali      = 0;
-	  item->processed = FALSE;
-	  item->hmm       = NULL;
-	  item->sq       = NULL;
-	  item->postmsa   = NULL;
-	  item->entropy   = 0.0;
+              ++next;
+            }
+          } else {
+            /* queue up the msa so the sequence order is the same in
+             * the .sto and .hmm
+             */
+            if (empty != NULL) {
+              tmp   = empty;
+              empty = tmp->next;
+            } else {
+              ESL_ALLOC(tmp, sizeof(PENDING_ITEM));
+            }
+
+            tmp->nali     = item->nali;
+            tmp->hmm      = item->hmm;
+            tmp->sq       = item->sq;
+            tmp->entropy  = item->entropy;
+
+            /* add the msa to the pending list */
+            if (top == NULL || tmp->nali < top->nali) {
+              tmp->next = top;
+              top       = tmp;
+            } else {
+              PENDING_ITEM *ptr = top;
+              while (ptr->next != NULL && tmp->nali > ptr->next->nali) {
+                ptr = ptr->next;
+              }
+              tmp->next = ptr->next;
+              ptr->next = tmp;
+            }
+          }
+
+          item->nali      = 0;
+          item->processed = FALSE;
+          item->hmm       = NULL;
+          item->sq       = NULL;
+          item->postmsa   = NULL;
+          item->entropy   = 0.0;
         }
       }
     }
@@ -975,7 +975,7 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
     {
       /* wait for all the threads to complete */
       esl_threads_WaitForFinish(obj);
-      esl_workqueue_Complete(queue);  
+      esl_workqueue_Complete(queue);
     }
   return;
 
@@ -983,7 +983,7 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
   p7_Fail("thread_loop failed: memory allocation problem");
 }
 
-static void 
+static void
 pipeline_thread(void *arg)
 {
   int           workeridx;
@@ -1010,7 +1010,7 @@ pipeline_thread(void *arg)
   while (item->msa != NULL)
     {
       if ( item->msa->nseq == 1 && item->force_single) {
-   
+
         status = esl_sq_FetchFromMSA(item->msa, 0, &sq);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
 
@@ -1021,7 +1021,7 @@ pipeline_thread(void *arg)
         sq = NULL;
         item->hmm->eff_nseq = 1;
       } else {
-    
+
         status = p7_Builder(info->bld, item->msa, info->bg, &item->hmm, NULL, NULL, NULL, NULL, NULL, &item->postmsa);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
         //if not --singlemx, but the user set the popen/pextend flags, override the computed gap params now:
@@ -1036,7 +1036,7 @@ pipeline_thread(void *arg)
       if (status != eslOK) esl_fatal("Work queue worker failed");
 
       item = (WORK_ITEM *) newItem;
-     
+
     }
     while (item->sq != NULL)
     {
@@ -1046,13 +1046,13 @@ pipeline_thread(void *arg)
         item->hmm->eff_nseq = 1;
         item->entropy   = p7_MeanMatchRelativeEntropy(item->hmm, info->bg);
         item->processed = TRUE;
-      
+
       status = esl_workqueue_WorkerUpdate(info->queue, item, &newItem);
       if (status != eslOK) esl_fatal("Work queue worker failed");
 
       item = (WORK_ITEM *) newItem;
     }
-    
+
   status = esl_workqueue_WorkerUpdate(info->queue, item, NULL);
   if (status != eslOK) esl_fatal("Work queue worker failed");
 
@@ -1060,7 +1060,7 @@ pipeline_thread(void *arg)
   return;
 }
 #endif   /* HMMER_THREADS */
- 
+
 
 
 
@@ -1068,8 +1068,8 @@ static int
 output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_SQ *sq, P7_HMM *hmm, ESL_MSA *postmsa, double entropy)
 {
   int status;
-  
-  /* Special case: output the tabular results header. 
+
+  /* Special case: output the tabular results header.
    * Arranged this way to keep the two fprintf()'s close together in the code,
    * so we can keep the data and labels properly sync'ed.
    */
@@ -1085,8 +1085,8 @@ output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_
     return eslOK;
   }
   if ((status = p7_hmmfile_WriteASCII(cfg->hmmfp, p7_BATH_3f, hmm)) != eslOK) ESL_FAIL(status, errbuf, "HMM save failed");
-	             /* #   name nseq alen M max_length eff_nseq re/pos description */
-  if (msa != NULL) 
+                     /* #   name nseq alen M max_length eff_nseq re/pos description */
+  if (msa != NULL)
   {
     if (cfg->abc->type == eslAMINO) {
       if (fprintf(cfg->ofp, "  %-6d %-20s %5d %5" PRId64 " %5d %4d %8.2f %6.3f %s\n",
@@ -1133,7 +1133,7 @@ output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_
           (sq->desc != NULL) ? sq->desc : "") < 0)
           ESL_EXCEPTION_SYS(eslEWRITE, "output_result: write failed");
       } else {
-		if (fprintf(cfg->ofp, "%-5d %-20s %5d %5" PRId64 " %5d %5d %8.2f %6.3f %s\n",
+                if (fprintf(cfg->ofp, "%-5d %-20s %5d %5" PRId64 " %5d %5d %8.2f %6.3f %s\n",
           idx,
           (sq->name != NULL) ? sq->name : "",
           1,
@@ -1143,7 +1143,7 @@ output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_
           hmm->eff_nseq,
           entropy,
           (sq->desc != NULL) ? sq->desc : "") < 0)
-          ESL_EXCEPTION_SYS(eslEWRITE, "output_result: write failed"); 
+          ESL_EXCEPTION_SYS(eslEWRITE, "output_result: write failed");
       }
     }
   return eslOK;
@@ -1151,25 +1151,25 @@ output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_
 
 
 
-/* set_msa_name() 
+/* set_msa_name()
  * Make sure the alignment has a name; this name will
  * then be transferred to the model.
- * 
+ *
  * We can only do this for a single alignment in a file. For multi-MSA
  * files, each MSA is required to have a name already.
  *
  * Priority is:
- *      1. Use -n <name> if set, overriding any name the alignment might already have. 
+ *      1. Use -n <name> if set, overriding any name the alignment might already have.
  *      2. Use alignment's existing name, if non-NULL.
- *      3. Make a name, from alignment file name without path and without filename extension 
+ *      3. Make a name, from alignment file name without path and without filename extension
  *         (e.g. "/usr/foo/globins.slx" gets named "globins")
  * If none of these succeeds, return <eslEINVAL>.
- *         
+ *
  * If a multiple MSA database (e.g. Stockholm/Pfam), and we encounter
  * an MSA that doesn't already have a name, return <eslEINVAL> if nali > 1.
  * (We don't know we're in a multiple MSA database until we're on the second
  * alignment.)
- * 
+ *
  * Because we can't tell whether we've got more than one
  * alignment 'til we're on the second one, these fatal errors
  * only happen after the first HMM has already been built.
@@ -1207,6 +1207,6 @@ set_msa_name(struct cfg_s *cfg, char *errbuf, ESL_MSA *msa)
   /* special kind of failure: the *first* alignment didn't have a name, and we used the filename to
   * construct one; now that we see a second alignment, we realize this was a boo-boo*/
   if (cfg->nnamed != cfg->nali)            ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
-    
+
   return eslOK;
 }

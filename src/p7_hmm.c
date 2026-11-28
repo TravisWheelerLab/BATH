@@ -1,5 +1,5 @@
 /* The Plan7 core HMM data structure.
- * 
+ *
  * Contents:
  *   1. The P7_HMM object: allocation, initialization, destruction.
  *   2. Convenience routines for setting fields in an HMM.
@@ -7,7 +7,7 @@
  *   4. Debugging and development code.
  *   5. Other routines in the API.
  *   6. Unit tests.
- *   7. Test driver. 
+ *   7. Test driver.
  */
 #include "p7_config.h"
 
@@ -36,7 +36,7 @@
  *
  * Purpose:   Allocate a <P7_HMM> of <M> nodes, for symbol
  *            alphabet <abc>, and return a pointer to it.
- *            
+ *
  *            The HMM only keeps a copy of the <abc> alphabet
  *            pointer. The caller is responsible for providing the
  *            alphabet, keeping it around while the HMM is in use,
@@ -47,22 +47,22 @@
  * Throws:    <NULL> on allocation failure.
  */
 P7_HMM *
-p7_hmm_Create(int M, const ESL_ALPHABET *abc) 
+p7_hmm_Create(int M, const ESL_ALPHABET *abc)
 {
   P7_HMM *hmm = NULL;
 
   if ((hmm = p7_hmm_CreateShell()) == NULL) return NULL;
   p7_hmm_CreateBody(hmm, M, abc);
   return hmm;
-}  
+}
 
 
 /* Function:  p7_hmm_CreateShell()
  * Synopsis:  Allocate the ``shell'' of a <P7_HMM>.
  *
  * Purpose:   Allocate the shell of a <P7_HMM>: everything that
- *            doesn't depend on knowing the number of nodes M. 
- *            
+ *            doesn't depend on knowing the number of nodes M.
+ *
  *            HMM input (<hmmio.c>) uses two-step shell/body
  *            allocation because it has to read for a ways from the
  *            HMM file before it reads the model size M or the
@@ -73,7 +73,7 @@ p7_hmm_Create(int M, const ESL_ALPHABET *abc)
  * Throws:    <NULL> on allocation failure.
  */
 P7_HMM *
-p7_hmm_CreateShell(void) 
+p7_hmm_CreateShell(void)
 {
   P7_HMM *hmm = NULL;
   int     z;
@@ -96,7 +96,7 @@ p7_hmm_CreateShell(void)
   hmm->consensus  = NULL;
   hmm->cs         = NULL;
   hmm->ca         = NULL;
-  hmm->comlog     = NULL; 
+  hmm->comlog     = NULL;
   hmm->nseq       = -1;
   hmm->eff_nseq   = -1.0;
   hmm->max_length = -1;
@@ -115,7 +115,7 @@ p7_hmm_CreateShell(void)
 
  ERROR:
   return NULL;
-}  
+}
 
 /* Function:  p7_hmm_CreateBody()
  * Synopsis:  Allocate the ``body'' of a <P7_HMM>.
@@ -130,7 +130,7 @@ p7_hmm_CreateShell(void)
  *            is likely corrupted, and the caller should destroy it.
  */
 int
-p7_hmm_CreateBody(P7_HMM *hmm, int M, const ESL_ALPHABET *abc) 
+p7_hmm_CreateBody(P7_HMM *hmm, int M, const ESL_ALPHABET *abc)
 {
   int k;
   int status;
@@ -161,7 +161,7 @@ p7_hmm_CreateBody(P7_HMM *hmm, int M, const ESL_ALPHABET *abc)
    */
   if ((status = p7_hmm_Zero(hmm)) != eslOK) goto ERROR;
   hmm->mat[0][0]    = 1.0;
-  hmm->t[0][p7H_DM] = 1.0; 
+  hmm->t[0][p7H_DM] = 1.0;
 
   /* Optional allocation, status flag dependent */
   if (hmm->flags & p7H_RF)    ESL_ALLOC(hmm->rf,         (M+2) * sizeof(char));
@@ -170,12 +170,12 @@ p7_hmm_CreateBody(P7_HMM *hmm, int M, const ESL_ALPHABET *abc)
   if (hmm->flags & p7H_CS)    ESL_ALLOC(hmm->cs,         (M+2) * sizeof(char));
   if (hmm->flags & p7H_CA)    ESL_ALLOC(hmm->ca,         (M+2) * sizeof(char));
   if (hmm->flags & p7H_MAP)   ESL_ALLOC(hmm->map,        (M+1) * sizeof(int));
-  
+
   return eslOK;
 
  ERROR:
   return status;
-}  
+}
 
 
 /* Function:  p7_hmm_Destroy()
@@ -219,9 +219,9 @@ p7_hmm_Destroy(P7_HMM *hmm)
  * Synopsis:  Copy parameters from one HMM to another.
  *
  * Purpose:   Copy parameters of <src> to <dest>. The HMM <dest> must
- *            be allocated by the caller for the same 
- *            alphabet and M as <src>. 
- *            
+ *            be allocated by the caller for the same
+ *            alphabet and M as <src>.
+ *
  *            Both core and search model parameters are copied.
  *
  *            No annotation is copied.  This is because several
@@ -249,11 +249,11 @@ p7_hmm_CopyParameters(const P7_HMM *src, P7_HMM *dest)
  * Synopsis:  Make an exact duplicate of an HMM.
  *
  * Purpose:   Duplicates an hmm.
- * 
+ *
  *            Note: does not duplicate the objects the HMM refers to,
  *            if any (profile, null model, or alphabet); only copies
  *            the reference pointers.
- * 
+ *
  * Returns:   a pointer to the duplicate.
  *
  * Throws:    <NULL> on allocation failure.
@@ -267,7 +267,7 @@ p7_hmm_Clone(const P7_HMM *hmm)
 
   if ((new = p7_hmm_Create(hmm->M, hmm->abc)) == NULL) goto ERROR;
   p7_hmm_CopyParameters(hmm, new);
-  
+
   if ((status = esl_strdup(hmm->name,   -1, &(new->name)))   != eslOK) goto ERROR;
   if ((status = esl_strdup(hmm->acc,    -1, &(new->acc)))    != eslOK) goto ERROR;
   if ((status = esl_strdup(hmm->desc,   -1, &(new->desc)))   != eslOK) goto ERROR;
@@ -319,9 +319,9 @@ p7_hmm_Zero(P7_HMM *hmm)
   int k;
 
   for (k = 0; k <= hmm->M; k++) {
-    esl_vec_FSet(hmm->t[k],   p7H_NTRANSITIONS, 0.);  
-    esl_vec_FSet(hmm->mat[k], hmm->abc->K, 0.);  
-    esl_vec_FSet(hmm->ins[k], hmm->abc->K, 0.);  
+    esl_vec_FSet(hmm->t[k],   p7H_NTRANSITIONS, 0.);
+    esl_vec_FSet(hmm->mat[k], hmm->abc->K, 0.);
+    esl_vec_FSet(hmm->ins[k], hmm->abc->K, 0.);
   }
   esl_vec_FSet(hmm->compo, p7_MAXABET, 0.);
   return eslOK;
@@ -335,7 +335,7 @@ p7_hmm_Zero(P7_HMM *hmm)
  * Purpose:   Converts state type string <typestring> case insensitively to
  *            an internal code, and returns the code. For example,
  *            <p7_hmm_EncodeStatetype("M")> returns <p7T_M>.
- *            
+ *
  *            If the string isn't recognized, returns <p7T_BOGUS>.
  */
 char
@@ -358,12 +358,12 @@ p7_hmm_EncodeStatetype(char *typestring)
 /* Function:  p7_hmm_DecodeStatetype()
  * Synopsis:  Convert an internal state type code to a string.
  *
- * Purpose:   Returns the state type in text, as a string of length 1 
+ * Purpose:   Returns the state type in text, as a string of length 1
  *            (2 if you count <NUL>). For example, <p7_hmm_DecodeStatetype(p7T_S)>
  *            returns "S".
- *            
- * Throws:    an internal <eslEINVAL> exception if the code doesn't 
- *            exist, and returns <NULL>.           
+ *
+ * Throws:    an internal <eslEINVAL> exception if the code doesn't
+ *            exist, and returns <NULL>.
  */
 char *
 p7_hmm_DecodeStatetype(char st)
@@ -394,17 +394,17 @@ p7_hmm_DecodeStatetype(char st)
 
 /*****************************************************************
  * 2. Convenience routines for setting fields in an HMM.
- *****************************************************************/ 
+ *****************************************************************/
 
 /* Function: p7_hmm_SetName()
  * Synopsis: Set or change the name of an HMM.
- * 
+ *
  * Purpose:  Set or change the name of a Plan7 HMM to <name>.
- *           Any trailing whitespace (including newline) is chopped off.     
- *      
+ *           Any trailing whitespace (including newline) is chopped off.
+ *
  * Returns:  <eslOK> on success.
  *
- * Throws:   <eslEMEM> on allocation error, and original name (if any) 
+ * Throws:   <eslEMEM> on allocation error, and original name (if any)
  *           remains.
  */
 int
@@ -415,7 +415,7 @@ p7_hmm_SetName(P7_HMM *hmm, char *name)
   int   n;
 
   if (name == NULL) {
-    if (hmm->name != NULL) free(hmm->name); 
+    if (hmm->name != NULL) free(hmm->name);
     hmm->name = NULL;
   } else {
     n = strlen(name);
@@ -431,17 +431,17 @@ p7_hmm_SetName(P7_HMM *hmm, char *name)
 
 /* Function: p7_hmm_SetAccession()
  * Synopsis: Set or change the accession of an HMM.
- * 
+ *
  * Purpose:  Set or change the accession number of a Plan7 HMM to <acc>,
- *           and raise the <P7_ACC> flag. Trailing whitespace (including newline) 
- *           is chopped.  
- *           
- *           If <acc> is <NULL>, unset the HMM's accession (if any) and drop 
+ *           and raise the <P7_ACC> flag. Trailing whitespace (including newline)
+ *           is chopped.
+ *
+ *           If <acc> is <NULL>, unset the HMM's accession (if any) and drop
  *           the <P7_ACC> flag.
  *
  * Returns:  <eslOK> on success.
  *
- * Throws:   <eslEMEM> on allocation error, and original accession (if any) 
+ * Throws:   <eslEMEM> on allocation error, and original accession (if any)
  *           remains.
  */
 int
@@ -452,15 +452,15 @@ p7_hmm_SetAccession(P7_HMM *hmm, char *acc)
   int   n;
 
   if (acc == NULL) {
-    if (hmm->acc != NULL) free(hmm->acc); 
+    if (hmm->acc != NULL) free(hmm->acc);
     hmm->acc = NULL;
-    hmm->flags &= ~p7H_ACC;	/* legacy */
+    hmm->flags &= ~p7H_ACC;     /* legacy */
   } else {
     n = strlen(acc);
     ESL_RALLOC(hmm->acc, tmp, sizeof(char)*(n+1));
     strcpy(hmm->acc, acc);
     if ((status = esl_strchop(hmm->acc, n)) != eslOK) goto ERROR;
-    hmm->flags |= p7H_ACC;	/* legacy */
+    hmm->flags |= p7H_ACC;      /* legacy */
   }
   return eslOK;
 
@@ -470,8 +470,8 @@ p7_hmm_SetAccession(P7_HMM *hmm, char *acc)
 
 /* Function: p7_hmm_SetDescription()
  * Synopsis: Set or change the description line of an HMM.
- * 
- * Purpose:  Set or change the description line of a Plan7 HMM. 
+ *
+ * Purpose:  Set or change the description line of a Plan7 HMM.
  *           Trailing whitespace (including newline) is chopped.
  */
 int
@@ -481,11 +481,11 @@ p7_hmm_SetDescription(P7_HMM *hmm, char *desc)
   void *tmp;
   int   n;
 
-  if (desc == NULL) 
+  if (desc == NULL)
     {
-      if (hmm->desc != NULL) free(hmm->desc); 
+      if (hmm->desc != NULL) free(hmm->desc);
       hmm->desc   = NULL;
-      hmm->flags &= ~p7H_DESC;	/* legacy */
+      hmm->flags &= ~p7H_DESC;  /* legacy */
     }
   else
     {
@@ -493,7 +493,7 @@ p7_hmm_SetDescription(P7_HMM *hmm, char *desc)
       ESL_RALLOC(hmm->desc, tmp, sizeof(char)*(n+1));
       strcpy(hmm->desc, desc);
       if ((status = esl_strchop(hmm->desc, n)) != eslOK) goto ERROR;
-      hmm->flags |= p7H_DESC;	/* legacy */
+      hmm->flags |= p7H_DESC;   /* legacy */
     }
   return eslOK;
 
@@ -503,14 +503,14 @@ p7_hmm_SetDescription(P7_HMM *hmm, char *desc)
 
 /* Function: p7_hmm_AppendComlog()
  * Synopsis: Concatenate and append command line to the command line log.
- * 
+ *
  * Purpose:  Concatenate command line options and append as a new line in the
  *           command line log. Command line log is multiline, with each line
  *           ending in newline char, except for last line.
- *           
+ *
  * Returns:  <eslOK> on success.
- * 
- * Throws:   <eslEMEM> on allocation failure.          
+ *
+ * Throws:   <eslEMEM> on allocation failure.
  */
 int
 p7_hmm_AppendComlog(P7_HMM *hmm, int argc, char **argv)
@@ -521,7 +521,7 @@ p7_hmm_AppendComlog(P7_HMM *hmm, int argc, char **argv)
   int   i;
 
   /* figure out length of added command line, and (re)allocate comlog */
-  n = argc-1;	/* account for 1 space per arg, except last one */
+  n = argc-1;   /* account for 1 space per arg, except last one */
   for (i = 0; i < argc; i++)
     n += strlen(argv[i]);
 
@@ -548,14 +548,14 @@ p7_hmm_AppendComlog(P7_HMM *hmm, int argc, char **argv)
 
 /* Function: p7_hmm_SetCtime()
  * Synopsis: Timestamp an HMM.
- * 
+ *
  * Purpose:  Set the <ctime> field in a new HMM to the current time.
- * 
+ *
  * Returns:  <eslOK> on success.
- * 
- * Throws:   <eslEMEM> on allocation failure. 
+ *
+ * Throws:   <eslEMEM> on allocation failure.
  *           <eslESYS> if system calls fail to obtain (or format) the time.
- *           
+ *
  * Notes:    This function calls <ctime_r()>, supposedly a part of the
  *           ISO/IEC 9945-1:1996 (POSIX.1) standard, but not ANSI
  *           C99, so we have potential portability problems here.
@@ -563,13 +563,13 @@ p7_hmm_AppendComlog(P7_HMM *hmm, int argc, char **argv)
  *           A known one: <ctime_r()> is by default a three-argument
  *           call on Solaris 10 systems. Our autoconf script sets
  *           -D_POSIX_PTHREAD_SEMANTICS on Solaris systems to fix this
- *           issue, requesting Solaris to use a compliant version of 
+ *           issue, requesting Solaris to use a compliant version of
  *           ctime_r().
  *
- *           We might want to use strftime() instead; that's what 
+ *           We might want to use strftime() instead; that's what
  *           POSIX 2008 recommends; but we'd still need localtime_r() or
  *           its equivalent, and that has its own portability issues.
- *           
+ *
  *           Note to porters: it really doesn't matter what this
  *           timestamp is. HMMER doesn't look at it, it's for human
  *           notetaking. If you have to, set it to an empty string.
@@ -589,7 +589,7 @@ p7_hmm_SetCtime(P7_HMM *hmm)
   if ((date = time(NULL)) == -1)               { status = eslESYS; goto ERROR; }
   if (ctime_r(&date, s) == NULL)               { status = eslESYS; goto ERROR; }
   if ((status = esl_strchop(s, -1)) != eslOK)  {                   goto ERROR; }
-  
+
   if (hmm->ctime != NULL) free(hmm->ctime);
   hmm->ctime = s;
   return eslOK;
@@ -609,22 +609,22 @@ p7_hmm_SetCtime(P7_HMM *hmm)
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEMEM> on allocation failure, in which case 
+ * Throws:    <eslEMEM> on allocation failure, in which case
  *            values in <hmm->compo[]> are unchanged.
- *            
+ *
  * Note:      In principle, you should be able to normalize
  *            hmm->compo[] by dividing thru by the sum of
  *            mocc[] and iocc[] vectors, and that's what the
  *            3.0 release version did. This allowed p7_hmm_Validate()
  *            to check compo[] for summation to 1.0, as a smoke
- *            check for bugs here. The problem with that 
+ *            check for bugs here. The problem with that
  *            is numerical roundoff error accumulation, when
  *            hmm->M is large [bug #h84]. To fix #h84, we
  *            simply renormalize compo[], rather than the fancier
  *            previous version. This avoids error accumulation,
  *            but it also guarantees that compo[] will trivially
  *            pass the p7_hmm_Validate() step; it's not really
- *            validating the SetComposition() calculation at all.                                 
+ *            validating the SetComposition() calculation at all.
  *            (For description of #h84, error analysis, and the fix,
  *            xref J7/7; SRE, Tue Nov  2 14:32:29 2010)
  */
@@ -660,31 +660,31 @@ p7_hmm_SetComposition(P7_HMM *hmm)
   if (iocc != NULL) free(iocc);
   return status;
 }
-  
+
 
 /* Function:  p7_hmm_SetConsensus()
  * Synopsis:  Set the consensus residue line of the HMM.
  *
  * Purpose:   Sets the consensus annotation line of the model <hmm>.
- *            
+ *
  *            Behavior differs, depending on whether this is a
  *            single-sequence model (i.e. phmmer) or a standard
  *            model of a multiple sequence alignment. If <sq> is
  *            non-<NULL> this is a single-sequence model and <sq> is
  *            the digital sequence it was built from. If <sq> is <NULL>
  *            this is a standard multiple-sequence model.
- *            
+ *
  *            In a standard model, the most likely (highest emission
  *            probability) residue is the consensus at each position.
  *            In a single-sequence model, the consensus is the
  *            sequence itself.
- *            
+ *
  *            In both cases, if the emission probability is $\geq$
  *            a certain threshold, the residue is upper cased. The
  *            threshold is arbitrarily set to 0.9 for nucleic acid
  *            alphabets (<eslDNA>, <eslRNA>) and 0.5 for amino acid
  *            alphabets (<eslAMINO>) and all other alphabets.
- *            
+ *
  *            The special handling of single-sequence models avoids
  *            a counterintuitive case where the most likely residue is
  *            not the original residue. For example, under the
@@ -695,7 +695,7 @@ p7_hmm_SetComposition(P7_HMM *hmm)
  * Args:      hmm    - model with valid probability parameters mat[1..M][x]
  *            sq     - NULL if a standard model;
  *                     or the query sequence for a single-sequence model.
- *           
+ *
  * Returns:   <eslOK> on success. The <p7H_CONS> flag on the <hmm> is raised
  *            if it wasn't already. The <hmm->consensus> line is set.
  *
@@ -711,7 +711,7 @@ p7_hmm_SetConsensus(P7_HMM *hmm, ESL_SQ *sq)
   int   k, x;
   float mthresh;
   int   status;
-  
+
   /* allocation, if needed */
   if (! hmm->consensus) ESL_ALLOC(hmm->consensus, sizeof(char) * (hmm->M+2));
 
@@ -722,22 +722,22 @@ p7_hmm_SetConsensus(P7_HMM *hmm, ESL_SQ *sq)
   else                                 mthresh = 0.5;
 
   hmm->consensus[0] = ' ';
-  for (k = 1; k <= hmm->M; k++) 
+  for (k = 1; k <= hmm->M; k++)
     {
       x = (sq ?  sq->dsq[k] : esl_vec_FArgMax(hmm->mat[k], hmm->abc->K));
-      if (x < hmm->abc->K) 
+      if (x < hmm->abc->K)
         hmm->consensus[k] = ((hmm->mat[k][x] >= mthresh) ? toupper(hmm->abc->sym[x]) : tolower(hmm->abc->sym[x]));
       else
         hmm->consensus[k] = tolower(hmm->abc->sym[x]);
     }
   hmm->consensus[hmm->M+1] = '\0';
-  hmm->flags  |= p7H_CONS;	
+  hmm->flags  |= p7H_CONS;
   return eslOK;
 
  ERROR:
   if (hmm->consensus) free(hmm->consensus);
   hmm->consensus = NULL;
-  hmm->flags    &= (~p7H_CONS);	
+  hmm->flags    &= (~p7H_CONS);
   return status;
 }
 /*---------------- end, internal-setting routines ---------------*/
@@ -747,7 +747,7 @@ p7_hmm_SetConsensus(P7_HMM *hmm, ESL_SQ *sq)
 
 /*****************************************************************
  * 3. Renormalization and rescaling counts in core HMMs.
- *****************************************************************/ 
+ *****************************************************************/
 
 /* Function:  p7_hmm_Scale()
  * Synopsis:  In a model containing counts, rescale counts by a factor.
@@ -755,7 +755,7 @@ p7_hmm_SetConsensus(P7_HMM *hmm, ESL_SQ *sq)
  * Purpose:   Given a counts-based model <hmm>, scale core
  *            by a multiplicative factor of <scale>, where <scale> is
  *            often <eff_nseq/nseq> for absolute sequence weighting.
- *            Only affects core probability model emissions and 
+ *            Only affects core probability model emissions and
  *            transitions (<t>, <ins>, and <mat>).
  *
  * Args:      hmm        - counts based HMM.
@@ -769,9 +769,9 @@ p7_hmm_Scale(P7_HMM *hmm, double scale)
   int k;
 
   for (k = 0; k <= hmm->M; k++) {
-    esl_vec_FScale(hmm->t[k],   p7H_NTRANSITIONS, scale);  
-    esl_vec_FScale(hmm->mat[k], hmm->abc->K,      scale);  
-    esl_vec_FScale(hmm->ins[k], hmm->abc->K,      scale);  
+    esl_vec_FScale(hmm->t[k],   p7H_NTRANSITIONS, scale);
+    esl_vec_FScale(hmm->mat[k], hmm->abc->K,      scale);
+    esl_vec_FScale(hmm->ins[k], hmm->abc->K,      scale);
   }
   return eslOK;
 }
@@ -845,7 +845,7 @@ p7_hmm_ScaleExponential(P7_HMM *hmm, double exp)
 
 /* Function: p7_hmm_Renormalize()
  * Synopsis: Renormalize all parameter vectors (emissions/transitions).
- * 
+ *
  * Purpose:  Take a core HMM in counts form, and renormalize
  *           all probability vectors in the core probability model. Enforces
  *           Plan7 restrictions on nonexistent transitions.
@@ -855,22 +855,22 @@ p7_hmm_ScaleExponential(P7_HMM *hmm, double exp)
  *           has stats and profile scores wouldn't usually invalidate
  *           those data; and if we're renormalizing a counts model, we
  *           shouldn't have stats or profile scores yet anyway.
- *           
+ *
  * Args:     hmm - the model to renormalize.
- *                 
+ *
  * Return:   <eslOK> on success.
- */                          
+ */
 int
 p7_hmm_Renormalize(P7_HMM *hmm)
 {
-  int   k;			/* counter for model position */
+  int   k;                      /* counter for model position */
 
   for (k = 0; k <= hmm->M; k++) {
     esl_vec_FNorm(hmm->mat[k], hmm->abc->K);
     esl_vec_FNorm(hmm->ins[k], hmm->abc->K);
-    esl_vec_FNorm(P7H_TMAT(hmm, k), p7H_NTMAT);	/* TMX */
-    esl_vec_FNorm(P7H_TDEL(hmm, k), p7H_NTDEL);	/* TIX */
-    esl_vec_FNorm(P7H_TINS(hmm, k), p7H_NTINS);	/* TDX */
+    esl_vec_FNorm(P7H_TMAT(hmm, k), p7H_NTMAT); /* TMX */
+    esl_vec_FNorm(P7H_TDEL(hmm, k), p7H_NTDEL); /* TIX */
+    esl_vec_FNorm(P7H_TINS(hmm, k), p7H_NTINS); /* TDX */
   }
   /* If t[M][TD*] distribution was all zeros, we just made TDD nonzero. Oops.
    * Re-enforce t's on that final delete state. */
@@ -889,7 +889,7 @@ p7_hmm_Renormalize(P7_HMM *hmm)
 
   return eslOK;
 }
-  
+
 /*****************************************************************
  * 4. Debugging and development code
  *****************************************************************/
@@ -898,31 +898,31 @@ p7_hmm_Renormalize(P7_HMM *hmm)
  * Synopsis:  Dump HMM data structure to a stream.
  *
  * Purpose:   Debugging: dump the probabilities (or counts) from a core HMM.
- * 
+ *
  * Returns:   <eslOK> on success.
  */
 int
 p7_hmm_Dump(FILE *fp, P7_HMM *hmm)
 {
-  int k;			/* counter for nodes */
-  int x;			/* counter for symbols */
-  int ts;			/* counter for state transitions */
-  
+  int k;                        /* counter for nodes */
+  int x;                        /* counter for symbols */
+  int ts;                       /* counter for state transitions */
+
   for (k = 0; k <= hmm->M; k++)
-    {				/* Line 1: k, match emissions */
+    {                           /* Line 1: k, match emissions */
       fprintf(fp, " %5d ", k);
-      for (x = 0; x < hmm->abc->K; x++) 
+      for (x = 0; x < hmm->abc->K; x++)
         fprintf(fp, "%9.4f ", hmm->mat[k][x]);
       fputs("\n", fp);
-				/* Line 2: insert emissions */
+                                /* Line 2: insert emissions */
       fprintf(fp, "       ");
-      for (x = 0; x < hmm->abc->K; x++) 
-	fprintf(fp, "%9.4f ", hmm->ins[k][x]);
+      for (x = 0; x < hmm->abc->K; x++)
+        fprintf(fp, "%9.4f ", hmm->ins[k][x]);
       fputs("\n", fp);
-				/* Line 3: transition probs */
+                                /* Line 3: transition probs */
       fprintf(fp, "       ");
       for (ts = 0; ts < 7; ts++)
-	fprintf(fp, "%9.4f ", hmm->t[k][ts]); 
+        fprintf(fp, "%9.4f ", hmm->t[k][ts]);
       fputs("\n", fp);
     }
   fputs("//\n", fp);
@@ -935,15 +935,15 @@ p7_hmm_Dump(FILE *fp, P7_HMM *hmm)
  * Purpose:   Creates a random HMM of length <M> nodes,
  *            for alphabet <abc>, obtaining randomness from
  *            <r>.
- * 
+ *
  *            Probably only useful for debugging.
- *            
+ *
  * Note:      Compare p7_hmm_Renormalize(), which has a similar
  *            structure, except it normalizes instead of
- *            sampling each probability vector.           
+ *            sampling each probability vector.
  *
  * Returns:   <eslOK> on success, and the new hmm is returned
- *            through <ret_hmm); caller is responsible for 
+ *            through <ret_hmm); caller is responsible for
  *            freeing this object with <p7_hmm_Destroy()>.
  *
  * Throws:    <eslEMEM> on allocation error.
@@ -958,7 +958,7 @@ p7_hmm_Sample(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM **ret_hm
 
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
-  
+
   for (k = 0; k <= M; k++)
     {
       if (k > 0) esl_dirichlet_FSampleUniform(r, abc->K, hmm->mat[k]);
@@ -972,19 +972,19 @@ p7_hmm_Sample(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM **ret_hm
    * what we did in node M.
    */
   esl_dirichlet_FSampleUniform(r, 2, hmm->t[M]);    /* TMM,TMI only */
-  hmm->t[M][p7H_MD] = 0.;	
+  hmm->t[M][p7H_MD] = 0.;
   hmm->t[M][p7H_DM] = 1.0;
   hmm->t[M][p7H_DD] = 0.0;
-  
+
   /* Add mandatory annotation, and some relevant optional annotation  */
   p7_hmm_SetName(hmm, "sampled-hmm");
   p7_hmm_AppendComlog(hmm, 1, &logmsg);
   p7_hmm_SetCtime(hmm);
   p7_hmm_SetConsensus(hmm, NULL);
-  
+
   *ret_hmm = hmm;
   return eslOK;
-  
+
  ERROR:
   if (hmm != NULL) p7_hmm_Destroy(hmm);
   *ret_hmm = NULL;
@@ -995,13 +995,13 @@ p7_hmm_Sample(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM **ret_hm
 /* Function:  p7_hmm_SampleUngapped()
  * Synopsis:  Sample a random HMM with no nonzero indel transitions.
  *
- * Purpose:   Same as <p7_hmm_Sample()>, except all 
+ * Purpose:   Same as <p7_hmm_Sample()>, except all
  *            M $\rightarrow$ M transitions are 1.0:
- *            an ungapped model. Useful for testing 
+ *            an ungapped model. Useful for testing
  *            as a limit case.
- *            
+ *
  * Returns:   <eslOK> on success, and the new hmm is returned
- *            through <ret_hmm); caller is responsible for 
+ *            through <ret_hmm); caller is responsible for
  *            freeing this object with <p7_hmm_Destroy()>.
  *
  * Throws:    <eslEMEM> on allocation error.
@@ -1033,22 +1033,22 @@ p7_hmm_SampleUngapped(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM 
 /* Function:  p7_hmm_SampleEnumerable()
  * Synopsis:  Sample a random HMM with no nonzero insertion transitions.
  *
- * Purpose:   Sample a random HMM with random emission and 
+ * Purpose:   Sample a random HMM with random emission and
  *            transition probabilities with the exception that
  *            all transitions to insert are zero. This makes
  *            it possible to create a model with a finite,
  *            easily enumerable sequence space (all seqs of
  *            length $\leq M).
- *            
+ *
  *            To achieve this in the profile as well as the core HMM,
  *            the caller must configure a unihit mode
  *            (<p7_ProfileConfig(hmm, bg, gm, p7_UNILOCAL)> or
  *            <p7_UNIGLOCAL>), and a target length of zero
  *            (<p7_ReconfigLength(gm, 0)>).
- *            
+ *
  *            Useful for debugging and validating Forward/Viterbi
  *            algorithms.
- *            
+ *
  * Returns:   <eslOK> on success. The newly allocated hmm is returned through
  *            <ret_hmm>. The caller is responsible for freeing this object
  *            with <p7_hmm_Destroy()>.
@@ -1063,7 +1063,7 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
   int     k;
   float   tmp[2];
   int     status;
-  
+
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
 
@@ -1071,7 +1071,7 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
     {
       if (k > 0) esl_dirichlet_FSampleUniform(r, abc->K, hmm->mat[k]); /* match emission probs  */
       esl_dirichlet_FSampleUniform(r, abc->K, hmm->ins[k]);            /* insert emission probs */
-      esl_dirichlet_FSampleUniform(r, 2,      tmp);       
+      esl_dirichlet_FSampleUniform(r, 2,      tmp);
       hmm->t[k][p7H_MM] = tmp[0];
       hmm->t[k][p7H_MI] = 0.;
       hmm->t[k][p7H_MD] = tmp[1];
@@ -1085,10 +1085,10 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
    * what we did in node M.
    */
   hmm->t[M][p7H_MM] = 1.;
-  hmm->t[M][p7H_MD] = 0.;	
+  hmm->t[M][p7H_MD] = 0.;
   hmm->t[M][p7H_DM] = 1.;
   hmm->t[M][p7H_DD] = 0.;
-  
+
   /* Add mandatory annotation
    */
   p7_hmm_SetName(hmm, "sampled-hmm");
@@ -1101,7 +1101,7 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
 
   *ret_hmm = hmm;
   return eslOK;
-  
+
  ERROR:
   if (hmm != NULL) p7_hmm_Destroy(hmm);
   *ret_hmm = NULL;
@@ -1115,12 +1115,12 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
  *            determined by <tmi>, <tii>, <tmd>, and <tdd>,
  *            the probabilistic equivalent of gap-open/gap-extend for
  *            inserts, deletes.
- *            
+ *
  *            Useful for testing expected behavior on single-sequence
  *            models, where transitions are position-independent.
  *
  * Returns:   <eslOK> on success, and the new hmm is returned
- *            through <ret_hmm); caller is responsible for 
+ *            through <ret_hmm); caller is responsible for
  *            freeing this object with <p7_hmm_Destroy()>.
  *
  * Throws:    <eslEMEM> on allocation error.
@@ -1128,9 +1128,9 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
  * Xref:      J1/5.
  */
 int
-p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, 
-		     float tmi, float tii, float tmd, float tdd,
-		     P7_HMM **ret_hmm)
+p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
+                     float tmi, float tii, float tmd, float tdd,
+                     P7_HMM **ret_hmm)
 {
   int     status;
   P7_HMM *hmm    = NULL;
@@ -1139,7 +1139,7 @@ p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
 
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
-  
+
   for (k = 0; k <= M; k++)
     {
       if (k > 0) esl_dirichlet_FSampleUniform(r, abc->K, hmm->mat[k]);
@@ -1154,13 +1154,13 @@ p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
     }
 
   /* Deal w/ special stuff at node 0, M, overwriting some of what we
-   * just did. 
+   * just did.
    */
   hmm->t[M][p7H_MM] = 1.0 - tmi;
   hmm->t[M][p7H_MD] = 0.;
   hmm->t[M][p7H_DM] = 1.0;
   hmm->t[M][p7H_DD] = 0.;
-  
+
   /* Add mandatory annotation
    */
   p7_hmm_SetName(hmm, "sampled-hmm");
@@ -1170,7 +1170,7 @@ p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
 
   *ret_hmm = hmm;
   return eslOK;
-  
+
  ERROR:
   if (hmm != NULL) p7_hmm_Destroy(hmm);
   *ret_hmm = NULL;
@@ -1184,20 +1184,20 @@ p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
  *
  * Purpose:   Compare two HMMs <h1> and <h2> to each other;
  *            return <eslOK> if they're identical, and <eslFAIL>
- *            if they differ. Floating-point probabilities are 
+ *            if they differ. Floating-point probabilities are
  *            compared for equality within a fractional tolerance
- *            <tol>. 
+ *            <tol>.
  */
 int
 p7_hmm_Compare(P7_HMM *h1, P7_HMM *h2, float tol)
 {
   int k, z;
-  
+
   if (h1->abc->type != h2->abc->type) return eslFAIL;
   if (h1->M         != h2->M)         return eslFAIL;
   if (h1->flags     != h2->flags)     return eslFAIL;
-  
-  for (k = 0; k <= h1->M; k++)	/* (it's safe to include 0 here.) */
+
+  for (k = 0; k <= h1->M; k++)  /* (it's safe to include 0 here.) */
     {
       if (esl_vec_FCompare(h1->mat[k], h2->mat[k], h1->abc->K, tol) != eslOK) return eslFAIL;
       if (esl_vec_FCompare(h1->ins[k], h2->ins[k], h1->abc->K, tol) != eslOK) return eslFAIL;
@@ -1247,7 +1247,7 @@ p7_hmm_Compare(P7_HMM *h1, P7_HMM *h2, float tol)
  * Synopsis:  Validate a <P7_HMM> data structure.
  *
  * Purpose:   Validates the internals of the HMM structure <hmm>.
- * 
+ *
  *            Probability vectors are validated to sum up to
  *            within a fractional tolerance <tol> of 1.0.
  *
@@ -1267,7 +1267,7 @@ p7_hmm_Validate(P7_HMM *hmm, char *errbuf, float tol)
   if (hmm->M         <  1)          ESL_XFAIL(eslFAIL, errbuf, "HMM has M < 1");
   if (hmm->abc       == NULL)       ESL_XFAIL(eslFAIL, errbuf, "HMM has no alphabet reference");
   if (hmm->abc->type == eslUNKNOWN) ESL_XFAIL(eslFAIL, errbuf, "HMM's alphabet is set to unknown");
-  
+
   for (k = 0; k <= hmm->M; k++)
     {
       if (esl_vec_FValidate(hmm->mat[k], hmm->abc->K, tol, NULL) != eslOK) ESL_XFAIL(eslFAIL, errbuf, "mat[%d] fails pvector validation", k);
@@ -1285,7 +1285,7 @@ p7_hmm_Validate(P7_HMM *hmm, char *errbuf, float tol)
   /* ctime, ditto */
   if ( (hmm->nseq     != -1)     && hmm->nseq     <= 0)    ESL_XFAIL(eslFAIL, errbuf, "invalid nseq");
   if ( (hmm->eff_nseq != -1.0f)  && hmm->eff_nseq <= 0.0f) ESL_XFAIL(eslFAIL, errbuf, "invalid eff_nseq");
-  if (!(hmm->flags & p7H_CHKSUM) && hmm->checksum != 0 )   ESL_XFAIL(eslFAIL, errbuf, "p7H_CHKSUM flag down, but nonzero checksum present"); 
+  if (!(hmm->flags & p7H_CHKSUM) && hmm->checksum != 0 )   ESL_XFAIL(eslFAIL, errbuf, "p7H_CHKSUM flag down, but nonzero checksum present");
 
   if (hmm->flags & p7H_RF)   { if (hmm->rf == NULL        || strlen(hmm->rf)        != hmm->M+1) ESL_XFAIL(eslFAIL, errbuf, "p7H_RF flag up, but rf string is invalid");            }
   else if (hmm->rf)          {                                                                   ESL_XFAIL(eslFAIL, errbuf, "p7H_RF flag down, but rf string is present");          }
@@ -1293,7 +1293,7 @@ p7_hmm_Validate(P7_HMM *hmm, char *errbuf, float tol)
   if (hmm->flags & p7H_MMASK) { if (hmm->mm == NULL        || strlen(hmm->mm)        != hmm->M+1) ESL_XFAIL(eslFAIL, errbuf, "p7H_MMASK flag up, but mm string is invalid");            }
   else if (hmm->mm)           {                                                                   ESL_XFAIL(eslFAIL, errbuf, "p7H_MMASK flag down, but mm string is present");          }
 
-  if (hmm->flags & p7H_CONS) { if (hmm->consensus == NULL || strlen(hmm->consensus) != hmm->M+1) ESL_XFAIL(eslFAIL, errbuf, "p7H_CONS flag up, but consensus string is invalid");   } 
+  if (hmm->flags & p7H_CONS) { if (hmm->consensus == NULL || strlen(hmm->consensus) != hmm->M+1) ESL_XFAIL(eslFAIL, errbuf, "p7H_CONS flag up, but consensus string is invalid");   }
   else if (hmm->consensus)   {                                                                   ESL_XFAIL(eslFAIL, errbuf, "p7H_CONS flag down, but consensus string is present"); }
 
   if (hmm->flags & p7H_CS)   { if (hmm->cs == NULL        || strlen(hmm->cs)        != hmm->M+1) ESL_XFAIL(eslFAIL, errbuf, "p7H_CS flag up, but cs string is invalid");   }
@@ -1334,7 +1334,7 @@ p7_hmm_Validate(P7_HMM *hmm, char *errbuf, float tol)
  *            that each match state is used in a sampled glocal path through
  *            the model. Caller provides allocated space (<M+1> floats)
  *            for <mocc>.
- *            
+ *
  *            Caller may optionally provide an array <iocc[0..M]> as
  *            well, which (if provided) will be set to contain the
  *            expected number of times that a sampled path would contain
@@ -1347,7 +1347,7 @@ p7_hmm_CalculateOccupancy(const P7_HMM *hmm, float *mocc, float *iocc)
 {
   int k;
 
-  mocc[0] = 0.;			                     /* no M_0 state */
+  mocc[0] = 0.;                                      /* no M_0 state */
   mocc[1] = hmm->t[0][p7H_MI] + hmm->t[0][p7H_MM];   /* initialize w/ 1 - B->D_1 */
   for (k = 2; k <= hmm->M; k++)
       mocc[k] = mocc[k-1] * (hmm->t[k-1][p7H_MM] + hmm->t[k-1][p7H_MI]) +
@@ -1374,7 +1374,7 @@ p7_hmm_CalculateOccupancy(const P7_HMM *hmm, float *mocc, float *iocc)
 #ifdef p7HMM_TESTDRIVE
 
 /* The occupancy unit test is based on the principle that
- * the stationary match occupancy probability in a random HMM 
+ * the stationary match occupancy probability in a random HMM
  * converges to 0.6, for long enough M (STL11/138)
  */
 static void
@@ -1406,8 +1406,8 @@ utest_occupancy(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
 /* The composition unit test validates the SetComposition()
  * calculation against the composition of a large number of sampled
  * core HMM traces. This also exercises the correctness of
- * p7_hmm_Sample() and p7_hmm_CalculateOccupancy(). 
- * 
+ * p7_hmm_Sample() and p7_hmm_CalculateOccupancy().
+ *
  * SRE, Fri Dec  4 13:04:52 2009 [#h71; J5/120]
  */
 static void
@@ -1430,10 +1430,10 @@ utest_composition(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
       p7_CoreEmit(r, hmm, sq, NULL);
 
       for (pos = 1; pos <= sq->n; pos++)
-	fq[sq->dsq[pos]] += 1.0;
+        fq[sq->dsq[pos]] += 1.0;
 
       esl_sq_Reuse(sq);
-    }  
+    }
   esl_vec_FNorm(fq, abc->K);
 
   if (esl_opt_GetBoolean(go, "-v") == TRUE)
@@ -1442,11 +1442,11 @@ utest_composition(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc)
       printf("  %6s %6s\n", "calced", "sample");
       printf("  %6s %6s\n", "------", "------");
       for (i = 0; i < abc->K; i++)
-	printf("%c %6.3f %6.3f\n", abc->sym[i], hmm->compo[i], fq[i]);
+        printf("%c %6.3f %6.3f\n", abc->sym[i], hmm->compo[i], fq[i]);
       printf("\n");
     }
 
-  if (esl_vec_FCompare(fq, hmm->compo, abc->K, 0.03) != eslOK) esl_fatal(msg); 
+  if (esl_vec_FCompare(fq, hmm->compo, abc->K, 0.03) != eslOK) esl_fatal(msg);
 
   free(fq);
   esl_sq_Destroy(sq);

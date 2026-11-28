@@ -37,7 +37,7 @@
 #include <stdio.h>
 #include <math.h>
 
-#include <arm_neon.h>		/* NEON  */
+#include <arm_neon.h>           /* NEON  */
 
 #include "easel.h"
 #include "esl_neon.h"
@@ -91,7 +91,7 @@ static int backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPRO
 int
 p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *opt_sc)
 {
-#if eslDEBUGLEVEL > 0		
+#if eslDEBUGLEVEL > 0
   if (om->M >  ox->allocQ4*4)    ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
   if (L     >= ox->validR)       ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few MDI rows)");
   if (L     >= ox->allocXR)      ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
@@ -111,16 +111,16 @@ p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
  *            (BENCJ) states. These are sufficient to do posterior
  *            decoding to identify high-probability regions where
  *            domains are.
- * 
+ *
  *            The caller must provide a suitably allocated "parsing"
  *            <ox> by calling <ox = p7_omx_Create(M, 0, L)> or
  *            <p7_omx_GrowTo(ox, M, 0, L)>.
- *            
+ *
  * Args:      dsq     - digital target sequence, 1..L
- *            L       - length of dsq in residues          
+ *            L       - length of dsq in residues
  *            om      - optimized profile
  *            ox      - RETURN: Forward DP matrix
- *            ret_sc  - RETURN: Forward score (in nats)          
+ *            ret_sc  - RETURN: Forward score (in nats)
  *
  *            The caller must provide a suitably allocated "parsing"
  *            <ox> by calling <ox = p7_omx_Create(M, 0, L)> or
@@ -520,12 +520,12 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xC  = om->xf[p7O_C][p7O_MOVE];      /* C<-T */
       xE  = xC * om->xf[p7O_E][p7O_MOVE]; /* E<-C, no tail */
       xEv = vmovq_n_f32(xE);
-      dcv = vmovq_n_f32(0.0);		/* solely to silence a compiler warning */
+      dcv = vmovq_n_f32(0.0);           /* solely to silence a compiler warning */
       for (q = 0; q < Q; q++) MMO(dpc,q) = DMO(dpc,q) = xEv;
       for (q = 0; q < Q; q++) IMO(dpc,q) = zerov;
 
       /* init row L's DD paths, 1) first segment includes xE, from DMO(q) */
-      tp  = om->tfv + 8*Q - 1;	                        /* <*tp> now the [4 8 12 x] TDD quad         */
+      tp  = om->tfv + 8*Q - 1;                          /* <*tp> now the [4 8 12 x] TDD quad         */
       dpv = vextq_f32(DMO(dpc,Q-1), zerov, 1);          /* leftshift:[x 5 9 13] -> [5 9 13 x] */
       for (q = Q-1; q >= 0; q--)
         {
@@ -536,16 +536,16 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       /* 2) three more passes, only extending DD component (dcv only; no xE contrib from DMO(q)) */
       for (j = 1; j < 4; j++)
         {
-          tp  = om->tfv + 8*Q - 1;	          /* <*tp> now the [4 8 12 x] TDD quad         */
+          tp  = om->tfv + 8*Q - 1;                /* <*tp> now the [4 8 12 x] TDD quad         */
           dcv = vextq_f32(dcv, zerov, 1);     /* leftshift:[x 5 9 13] -> [5 9 13 x] */
           for (q = Q-1; q >= 0; q--)
-    	{
-    	  dcv        = vmulq_f32(dcv, *tp); tp--;
-    	  DMO(dpc,q) = vaddq_f32(DMO(dpc,q), dcv);
-    	}
+        {
+          dcv        = vmulq_f32(dcv, *tp); tp--;
+          DMO(dpc,q) = vaddq_f32(DMO(dpc,q), dcv);
+        }
         }
       /* now MD init */
-      tp  = om->tfv + 7*Q - 3;	                  /* <*tp> now the [4 8 12 x] Mk->Dk+1 quad    */
+      tp  = om->tfv + 7*Q - 3;                    /* <*tp> now the [4 8 12 x] Mk->Dk+1 quad    */
       dcv = vextq_f32(DMO(dpc, 0), zerov, 1);     /* leftshift:[x 5 9 13] -> [5 9 13 x] */
       for (q = Q-1; q >= 0; q--)
         {
@@ -566,9 +566,9 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
           xB  = xB / sc;
           xEv = vmovq_n_f32(1.0 / sc);
           for (q = 0; q < Q; q++) {
-    	MMO(dpc,q) = vmulq_f32(MMO(dpc,q), xEv);
-    	DMO(dpc,q) = vmulq_f32(DMO(dpc,q), xEv);
-    	IMO(dpc,q) = vmulq_f32(IMO(dpc,q), xEv);
+        MMO(dpc,q) = vmulq_f32(MMO(dpc,q), xEv);
+        DMO(dpc,q) = vmulq_f32(DMO(dpc,q), xEv);
+        IMO(dpc,q) = vmulq_f32(IMO(dpc,q), xEv);
           }
         }
       xmx[L*p7X_NXCELLS+p7X_SCALE] = sc;
@@ -640,7 +640,7 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     xC = xmx[(i+1)*p7X_NXCELLS+p7X_C];
 
     rp  = om->rfv[dsq[i+1]] + Q-1; /* <*rp> is now the [4 8 12 x] match emission quad */
-    tp  = om->tfv + 7*Q - 1;	     /* <*tp> is now the [4 8 12 x] TII transition quad  */
+    tp  = om->tfv + 7*Q - 1;         /* <*tp> is now the [4 8 12 x] TII transition quad  */
 
     /* leftshift the first transition quads */
     tmmv = vextq_f32(om->tfv[1], zerov, 1);
@@ -652,21 +652,21 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
 
     xBv = vmovq_n_f32(0.0);
     for (q = Q-1; q >= 0; q--)     /* backwards stride */
-  	{
-  	  ipv        = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
-  	  IMO(dpc,q) = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, timv)); tp--;
-  	  DMO(dpc,q) =                                vmulq_f32(mpv, tdmv);
-  	  mcv        = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, tmmv)); tp-= 2;
+        {
+          ipv        = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
+          IMO(dpc,q) = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, timv)); tp--;
+          DMO(dpc,q) =                                vmulq_f32(mpv, tdmv);
+          mcv        = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, tmmv)); tp-= 2;
 
-  	  mpv        = vmulq_f32(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
-  	  MMO(dpc,q) = mcv;
+          mpv        = vmulq_f32(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
+          MMO(dpc,q) = mcv;
 
-  	  tdmv = *tp;   tp--;
-  	  timv = *tp;   tp--;
-  	  tmmv = *tp;   tp--;
+          tdmv = *tp;   tp--;
+          timv = *tp;   tp--;
+          tmmv = *tp;   tp--;
 
-  	  xBv = vaddq_f32(xBv, vmulq_f32(mpv, *tp)); tp--;
-  	}
+          xBv = vaddq_f32(xBv, vmulq_f32(mpv, *tp)); tp--;
+        }
 
     /* phase 2: now that we have accumulated the B->Mk transitions in xBv, we can do the specials */
     esl_neon_hsum_float((esl_neon_128f_t) xBv, &xB);
@@ -676,42 +676,42 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     xJ  = (xB * om->xf[p7O_J][p7O_MOVE]) + (xJ * om->xf[p7O_J][p7O_LOOP]); /* must come after xB */
     xN  = (xB * om->xf[p7O_N][p7O_MOVE]) + (xN * om->xf[p7O_N][p7O_LOOP]); /* must come after xB */
     xE  = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]); /* must come after xJ, xC */
-    xEv = vmovq_n_f32(xE);	/* splat */
+    xEv = vmovq_n_f32(xE);      /* splat */
 
 
     /* phase 3: {MD}->E paths and one step of the D->D paths */
-    tp  = om->tfv + 8*Q - 1;	/* <*tp> now the [4 8 12 x] TDD quad */
+    tp  = om->tfv + 8*Q - 1;    /* <*tp> now the [4 8 12 x] TDD quad */
     dpv = vaddq_f32(DMO(dpc,0), xEv);
     dpv = vextq_f32(dpv, zerov, 1);
     for (q = Q-1; q >= 0; q--)
-  	{
-  	  dcv        = vmulq_f32(dpv, *tp); tp--;
-  	  DMO(dpc,q) = vaddq_f32(DMO(dpc,q), vaddq_f32(dcv, xEv));
-  	  dpv        = DMO(dpc,q);
-  	  MMO(dpc,q) = vaddq_f32(MMO(dpc,q), xEv);
-  	}
+        {
+          dcv        = vmulq_f32(dpv, *tp); tp--;
+          DMO(dpc,q) = vaddq_f32(DMO(dpc,q), vaddq_f32(dcv, xEv));
+          dpv        = DMO(dpc,q);
+          MMO(dpc,q) = vaddq_f32(MMO(dpc,q), xEv);
+        }
 
     /* phase 4: finish extending the DD paths */
     /* fully serialized for now */
-    for (j = 1; j < 4; j++)	/* three passes: we've already done 1 segment, we need 4 total */
-  	{
+    for (j = 1; j < 4; j++)     /* three passes: we've already done 1 segment, we need 4 total */
+        {
   dcv = vextq_f32(dcv, zerov, 1);
-  	  tp  = om->tfv + 8*Q - 1;	/* <*tp> now the [4 8 12 x] TDD quad */
-  	  for (q = Q-1; q >= 0; q--)
-  	    {
-  	      dcv        = vmulq_f32(dcv, *tp); tp--;
-  	      DMO(dpc,q) = vaddq_f32(DMO(dpc,q), dcv);
-  	    }
-  	}
+          tp  = om->tfv + 8*Q - 1;      /* <*tp> now the [4 8 12 x] TDD quad */
+          for (q = Q-1; q >= 0; q--)
+            {
+              dcv        = vmulq_f32(dcv, *tp); tp--;
+              DMO(dpc,q) = vaddq_f32(DMO(dpc,q), dcv);
+            }
+        }
 
     /* phase 5: add M->D paths */
     dcv = vextq_f32(DMO(dpc,0), zerov, 1);
-    tp  = om->tfv + 7*Q - 3;	/* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
+    tp  = om->tfv + 7*Q - 3;    /* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
     for (q = Q-1; q >= 0; q--)
-  	{
-  	  MMO(dpc,q) = vaddq_f32(MMO(dpc,q), vmulq_f32(dcv, *tp)); tp -= 7;
-  	  dcv        = DMO(dpc,q);
-  	}
+        {
+          MMO(dpc,q) = vaddq_f32(MMO(dpc,q), vmulq_f32(dcv, *tp)); tp -= 7;
+          dcv        = DMO(dpc,q);
+        }
 
     /* Sparse rescaling  */
 
@@ -732,20 +732,20 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xmx[i*p7X_NXCELLS+p7X_SCALE] = (xB > 1.0e4) ? xB : 1.0;
 
     if (xmx[i*p7X_NXCELLS+p7X_SCALE] > 1.0)
-  	{
-  	  xE /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xN /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xJ /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xB /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xC /= xmx[i*p7X_NXCELLS+p7X_SCALE];
-  	  xBv = vmovq_n_f32(1.0 / xmx[i*p7X_NXCELLS+p7X_SCALE]);
-  	  for (q = 0; q < Q; q++) {
-  	    MMO(dpc,q) = vmulq_f32(MMO(dpc,q), xBv);
-  	    DMO(dpc,q) = vmulq_f32(DMO(dpc,q), xBv);
-  	    IMO(dpc,q) = vmulq_f32(IMO(dpc,q), xBv);
-  	  }
-  	  if (totscale != NULL) *totscale += log(xmx[i*p7X_NXCELLS+p7X_SCALE]);
-  	}
+        {
+          xE /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xN /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xJ /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xB /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xC /= xmx[i*p7X_NXCELLS+p7X_SCALE];
+          xBv = vmovq_n_f32(1.0 / xmx[i*p7X_NXCELLS+p7X_SCALE]);
+          for (q = 0; q < Q; q++) {
+            MMO(dpc,q) = vmulq_f32(MMO(dpc,q), xBv);
+            DMO(dpc,q) = vmulq_f32(DMO(dpc,q), xBv);
+            IMO(dpc,q) = vmulq_f32(IMO(dpc,q), xBv);
+          }
+          if (totscale != NULL) *totscale += log(xmx[i*p7X_NXCELLS+p7X_SCALE]);
+        }
 
     /* Stores are separate only for pedagogical reasons: easy to
      * turn this into a more memory efficient version just by
@@ -769,7 +769,7 @@ backward_engine(int do_full, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, c
 
   bck->M = om->M;
   bck->L = L;
-  bck->has_own_scales = FALSE;	/* backwards scale factors are *usually* given by <fwd> */
+  bck->has_own_scales = FALSE;  /* backwards scale factors are *usually* given by <fwd> */
 
   /* rows L down to 0; row 0 returns the N value */
   for (i = L; i >= 0; i--)
@@ -894,19 +894,19 @@ main(int argc, char **argv)
     {
       esl_rsq_xfIID(r, bg->f, abc->K, L, dsq);
       if (esl_opt_GetBoolean(go, "-P")) {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_ForwardParser (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_BackwardParser(dsq, L, om, fwd, bck, &bsc);
       } else {
-	if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
-	if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
+        if (! esl_opt_GetBoolean(go, "-B"))  p7_Forward (dsq, L, om,      fwd, &fsc);
+        if (! esl_opt_GetBoolean(go, "-F"))  p7_Backward(dsq, L, om, fwd, bck, &bsc);
       }
 
       if (esl_opt_GetBoolean(go, "-c") || esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GForward (dsq, L, gm, gx, &fsc2);
-	  p7_GBackward(dsq, L, gm, gx, &bsc2);
-	  printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);
-	}
+        {
+          p7_GForward (dsq, L, gm, gx, &fsc2);
+          p7_GBackward(dsq, L, gm, gx, &bsc2);
+          printf("%.4f %.4f %.4f %.4f\n", fsc, bsc, fsc2, bsc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -1271,7 +1271,7 @@ main(int argc, char **argv)
 #include "bath.h"
 #include "impl_neon.h"
 
-#define STYLES     "--fs,--sw,--ls,--s"	               /* Exclusive choice for alignment mode     */
+#define STYLES     "--fs,--sw,--ls,--s"                /* Exclusive choice for alignment mode     */
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range  toggles reqs incomp  help                                       docgroup*/
@@ -1380,26 +1380,26 @@ main(int argc, char **argv)
       gP = esl_exp_surv(gfsc,  gm->evparam[p7_FTAU],  gm->evparam[p7_FLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%6.1f\t%9.2g\t%6.1f\n", sq->name, hmm->name, P, fsc, gP, gfsc);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, fsc, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("fwd filter raw score: %.2f nats\n", fraw);
-	  printf("bck filter raw score: %.2f nats\n", braw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", fsc);
-	  printf("P-value:              %g\n",        P);
-	  printf("GForward raw score:   %.2f nats\n", gfraw);
-	  printf("GBackward raw score:  %.2f nats\n", gbraw);
-	  printf("GForward seq score:   %.2f bits\n", gfsc);
-	  printf("GForward P-value:     %g\n",        gP);
-	}
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("fwd filter raw score: %.2f nats\n", fraw);
+          printf("bck filter raw score: %.2f nats\n", braw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", fsc);
+          printf("P-value:              %g\n",        P);
+          printf("GForward raw score:   %.2f nats\n", gfraw);
+          printf("GBackward raw score:  %.2f nats\n", gbraw);
+          printf("GForward seq score:   %.2f bits\n", gfsc);
+          printf("GForward P-value:     %g\n",        gP);
+        }
 
       esl_sq_Reuse(sq);
     }

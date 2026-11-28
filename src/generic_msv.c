@@ -1,12 +1,12 @@
 /* MSV algorithm; generic (non-SIMD) version.
- * 
+ *
  * Contents:
  *   1. MSV implementation.
  *   2. Benchmark driver.
  *   3. Unit tests.
  *   4. Test driver.
  *   5. Example.
- * 
+ *
  * SRE, Fri Aug 15 10:38:21 2008 [Janelia]
  */
 
@@ -31,7 +31,7 @@
  *            pair alignments, taking advantage of the fact that this
  *            is simply equivalent to setting all MM transitions to 1.0
  *            in a multihit local profile.
- *            
+ *
  * Args:      dsq          - sequence in digitized form, 1..L
  *            L            - length of dsq
  *            gm           - profile (can be in any mode)
@@ -40,7 +40,7 @@
  *            opt_sc       - optRETURN: MSV lod score in nats.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  * Note:      This is written deliberately as a modified p7_GViterbi
  *            routine. It could be faster -- we don't need the
  *            interleaved dp matrix or residue scores, since we aren't
@@ -50,8 +50,8 @@
  *            here is to establish a stable, probabilistically correct
  *            reference calculation. (Thus, the CC, NN, JJ transitions
  *            are real scores here, not fixed to 0 as in the optimized
- *            versions.)  
- */            
+ *            versions.)
+ */
 int
 p7_GMSV(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, float *opt_sc)
 {
@@ -75,16 +75,16 @@ p7_GMSV(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, f
   for (i = 1; i <= L; i++)
   {
 
-	  float const *rsc = gm->rsc[dsq[i]];
+          float const *rsc = gm->rsc[dsq[i]];
       MMX(i,0)     = -eslINFINITY;
       XMX(i,p7G_E) = -eslINFINITY;
-      for (k = 1; k <= gm->M; k++) 
-		{
-		  MMX(i,k)     = MSC(k) + ESL_MAX(MMX(i-1,k-1), XMX(i-1,p7G_B) + tbmk);
-		  XMX(i,p7G_E) = ESL_MAX(XMX(i,p7G_E), MMX(i,k));
-		}
+      for (k = 1; k <= gm->M; k++)
+                {
+                  MMX(i,k)     = MSC(k) + ESL_MAX(MMX(i-1,k-1), XMX(i-1,p7G_B) + tbmk);
+                  XMX(i,p7G_E) = ESL_MAX(XMX(i,p7G_E), MMX(i,k));
+                }
 
-   
+
       XMX(i,p7G_J) = ESL_MAX( XMX(i-1,p7G_J) + tloop,     XMX(i, p7G_E) + tej);
       XMX(i,p7G_C) = ESL_MAX( XMX(i-1,p7G_C) + tloop,     XMX(i, p7G_E) + tec);
       XMX(i,p7G_N) =          XMX(i-1,p7G_N) + tloop;
@@ -98,7 +98,7 @@ p7_GMSV(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, f
   if (opt_sc != NULL) *opt_sc = XMX(L,p7G_C) + tmove;
   return eslOK;
 }
-/*---------------------- end, msv -------------------------------*/ 
+/*---------------------- end, msv -------------------------------*/
 
 
 /*****************************************************************
@@ -139,7 +139,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for generic MSV";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -317,7 +317,7 @@ main(int argc, char **argv)
  * 5. Example
  *****************************************************************/
 #ifdef p7GENERIC_MSV_EXAMPLE
-/* 
+/*
    gcc -g -O2 -Dp7GENERIC_MSV_EXAMPLE -I. -I../easel -L. -L../easel -o generic_msv_example generic_msv.c -lhmmer -leasel -lm
  */
 #include "p7_config.h"
@@ -341,7 +341,7 @@ static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of generic MSV algorithm";
 
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -365,7 +365,7 @@ main(int argc, char **argv)
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
   p7_hmmfile_Close(hfp);
- 
+
   /* Open sequence file */
   sq     = esl_sq_CreateDigital(abc);
   status = esl_sqfile_Open(seqfile, format, NULL, &sqfp);
@@ -386,7 +386,7 @@ main(int argc, char **argv)
     {
       p7_ReconfigLength(gm,  sq->n);
       p7_bg_SetLength(bg,    sq->n);
-      p7_gmx_GrowTo(fwd, gm->M, sq->n, sq->ni, p7G_NSCELLS); 
+      p7_gmx_GrowTo(fwd, gm->M, sq->n, sq->ni, p7G_NSCELLS);
 
       /* Run MSV */
       p7_GMSV(sq->dsq, sq->n, gm, fwd, nu, &sc);
@@ -407,7 +407,7 @@ main(int argc, char **argv)
   else if (status != eslEOF)     esl_fatal("Unexpected error %d reading sequence file %s", status, sqfp->filename);
 
   /* Cleanup */
-  esl_sqfile_Close(sqfp); 
+  esl_sqfile_Close(sqfp);
   esl_sq_Destroy(sq);
   p7_trace_Destroy(tr);
   p7_gmx_Destroy(fwd);

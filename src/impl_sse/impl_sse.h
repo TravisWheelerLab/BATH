@@ -1,6 +1,6 @@
 /* SSE optimized implementation of various MSV, Viterbi, and Forward
  * routines: structures, declarations, and macros.
- * 
+ *
  * SRE, Sun Nov 25 11:23:02 2007
  */
 #ifndef P7_IMPL_SSE_INCLUDED
@@ -33,36 +33,36 @@
  *****************************************************************/
 /* The OPROFILE is striped [Farrar07] and interleaved, as is the DP matrix.
  * For example, the layout of a profile for an M=14 model (xref J2/46):
- * 
+ *
  * rsc[x] : striped blocks of M emissions, starting with q=0
- *                1     11     1      1  
- *             1593   2604   371x   482x 
- * 
+ *                1     11     1      1
+ *             1593   2604   371x   482x
+ *
  * tsc:  grouped in order of accession in DP for 7 transition scores;
  *       starting at q=0 for all but the three transitions to M, which
- *       are rotated by -1 and rightshifted. DD's follow separately, 
+ *       are rotated by -1 and rightshifted. DD's follow separately,
  *       starting at q=0.
  *
  *        {     1      1     1     1     1     1     1 }
- *        {  1593   x482  x482  x482  1593  1593  1593 }    
+ *        {  1593   x482  x482  x482  1593  1593  1593 }
  *        { [tBMk] [tMM] [tIM] [tDM] [tMD] [tMI] [tII] }
- * 
+ *
  *        {    11      1     1     1    11    11    11 }
- *        {  2604   1593  1593  1593  2604  2604  2604 } 
+ *        {  2604   1593  1593  1593  2604  2604  2604 }
  *        { [tBMk] [tMM] [tIM] [tDM] [tMD] [tMI] [tII] }
- *        
+ *
  *        {    1      11    11    11    1     1     1  }
  *        {  371x   2604  2604  2604  371x  371x  371x }
  *        { [tBMk] [tMM] [tIM] [tDM] [tMD] [tMI] [tII] }
- *        
+ *
  *        {    1      1     1     1     1     1     1  }
  *        {  482x   371x  371x  371x  482x  482x  482x }
  *        { [tBMk] [tMM] [tIM] [tDM] [tMD] [tMI] [tII] }
- *        
+ *
  *        {     1    11    1     1  }
  *        {  1593  2604  371x  482x }
  *        { [TDD] [TDD] [TDD] [TDD] }
- *        
+ *
  */
 
 #define p7O_NXSTATES  4    /* special states stored: ENJC                       */
@@ -104,7 +104,7 @@ typedef struct p7_oprofile_s {
   __m128i  *twv_mem;
   __m128   *tfv_mem;
   __m128   *rfv_mem;
-  
+
   /* Disk offset information for hmmpfam's fast model retrieval                      */
   off_t  offs[p7_NOFFSETS];     /* p7_{MFP}OFFSET, or -1                             */
 
@@ -149,7 +149,7 @@ typedef struct {
 
 /* retrieve match odds ratio [k][x]
  * this gets used in p7_alidisplay.c, when we're deciding if a residue is conserved or not */
-static inline float 
+static inline float
 p7_oprofile_FGetEmission(const P7_OPROFILE *om, int k, int x)
 {
   union { __m128 v; float p[4]; } u;
@@ -371,7 +371,7 @@ typedef struct p7_omx_s {
   int       has_own_scales;  /* TRUE to use own scale factors; FALSE if scales provided     */
 
   /* Parsers,scorers only hold a row at a time, so to get them to dump full matrix, it
-   * must be done during a DP calculation, after each row is calculated 
+   * must be done during a DP calculation, after each row is calculated
    */
   int     debugging;    /* TRUE if we're in debugging mode                             */
   FILE   *dfp;      /* output stream for diagnostics                               */
@@ -433,7 +433,7 @@ p7_omx_FSetMDI(const P7_OMX *ox, int s, int i, int k, float val)
   u.p[r]        = val;
   ox->dpf[i][q] = u.v;
 }
-  
+
 /* OATO_*: cells of a P7_OATMX (bath.h) in the striped layout, where
  * <ox->lanes> is the number of floats per vector. Cell k is bit
  * q*lanes + r of each plane row, q = (k-1) % Q and r = (k-1) / Q with
@@ -744,26 +744,26 @@ impl_Init(void)
 #endif /* P7_IMPL_SSE_INCLUDED */
 
 
-/* 
+/*
  * Currently (and this remains in flux as of 14 Dec 07) an optimized
  * implementation is required to provide an MSVFilter(),
  * ViterbiFilter() and a ForwardFilter() implementation. A call to
  * p7_oprofile_Convert() makes an optimized profile that works for
  * all filters.
- * 
+ *
  * Any "Filter" returns a score that may be an approximation (with
  * characterized or at least characterizable error), and which may
  * have limited upper range, such that high scores are returned as
  * eslINFINITY. Additionally, Filters might only work on local
  * alignment modes, because they are allowed to make assumptions about
  * the range of scores.
- * 
+ *
  * Here, MSVFilter() and ViterbiFilter() are 8-bit lspace
  * implementations with limited precision and limited range (max 20
  * bits); ForwardFilter() is a pspace float implementation with
  * correct precision and limited range (max ~127 bits). Both require
  * local mode models.
- * 
+ *
  * An optimized implementation may also provide other optimized
  * routines. It provides specialized Convert*() functions for these,
  * which may no-op (if the OPROFILE already suffices), or may
@@ -771,11 +771,11 @@ impl_Init(void)
  * might need. Therefore, after using a "bonus" function, a fresh
  * Convert() will be needed before a Filter() is called again. This
  * API is tentative.
- * 
+ *
  * A "Score" function might be an additional target for optimization,
  * for example. A "Score" function returns a correct score with full
  * floating-point precision and range, and works for any mode model.
- * 
+ *
  * In the generic implementation, profile scores are 32-bit floating
  * point log-odds scores. In an optimized implementation, internally,
  * profile scores can be of any type, and may be in log space (lspace)
@@ -784,7 +784,7 @@ impl_Init(void)
  * shorthand of "lspace uchar" means log-odds scores stored as
  * unsigned chars, for example; "pspace float" means odds ratios
  * stored as floats.
- * 
+ *
  * A note on memory alignment: malloc() is required to return a
  * pointer "suitably aligned so that it may be assigned to a pointer of
  * any type of object" (C99 7.20.3). __m128 vectors are 128-bits wide,

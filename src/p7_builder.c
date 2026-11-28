@@ -1,10 +1,10 @@
 /* Standardized pipeline for construction of new HMMs.
- * 
+ *
  * Contents:
  *    1. P7_BUILDER: allocation, initialization, destruction
  *    2. Standardized model construction API.
  *    3. Internal functions.
- */   
+ */
 #include "p7_config.h"
 
 #include <stdlib.h>
@@ -31,19 +31,19 @@
  *
  * Purpose:   Create a construction configuration for building
  *            HMMs in alphabet <abc>, and return a pointer to it.
- *            
+ *
  *            An application configuration <go> may optionally be
  *            provided. If <go> is <NULL>, default parameters are
  *            used. If <go> is non-<NULL>, it must include appropriate
  *            settings for all of the following ``standard build options'':
- *            
+ *
  *            Model construction:   --fast --hand --symfrac --fragthresh
  *            Relative weighting:   --wgsc --wblosum --wpb --wgiven --wid
  *            Effective seq #:      --eent --eclust --enone --eset --ere --esigma --eid
  *            Prior scheme:         --pnone --plaplace
  *            E-val calibration:    --EmL --EmN --EvL --EvN --EfL --EfN --Eft
  *            run-to-run variation: --seed
- *            
+ *
  *            See <hmmbuild.c> or other big users of the build
  *            pipeline for an example of appropriate <ESL_GETOPTS>
  *            initializations of these 26 options.
@@ -61,17 +61,17 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
   bld->r            = NULL;
   bld->S            = NULL;
   bld->Q            = NULL;
-  bld->eset         = -1.0;	/* -1.0 = unset; must be set if effn_strategy is p7_EFFN_SET */
+  bld->eset         = -1.0;     /* -1.0 = unset; must be set if effn_strategy is p7_EFFN_SET */
   bld->re_target    = -1.0;
 
-  if (go == NULL) 
+  if (go == NULL)
     {
       bld->arch_strategy = p7_ARCH_FAST;
       bld->wgt_strategy  = p7_WGT_PB;
       bld->effn_strategy = p7_EFFN_ENTROPY;
       seed               = 42;
     }
-  else 
+  else
     {
       if      (esl_opt_GetBoolean(go, "--fast"))    bld->arch_strategy = p7_ARCH_FAST;
       else if (esl_opt_GetBoolean(go, "--hand"))    bld->arch_strategy = p7_ARCH_HAND;
@@ -94,7 +94,7 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
   bld->max_insert_len = 0;
 
   /* The default RE target is alphabet dependent. */
-  if (go != NULL &&  esl_opt_IsOn (go, "--ere")) 
+  if (go != NULL &&  esl_opt_IsOn (go, "--ere"))
     bld->re_target = esl_opt_GetReal(go, "--ere");
   else {
     switch (abc->type) {
@@ -109,8 +109,8 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
   bld->fs         = TRUE;
   bld->nostats    = FALSE;
   bld->ct         = (go != NULL) ?  esl_opt_GetInteger(go, "--ct")         : 1;
-  bld->symfrac    = (go != NULL) ?  esl_opt_GetReal   (go, "--symfrac")    : 0.5; 
-  bld->fragthresh = (go != NULL) ?  esl_opt_GetReal   (go, "--fragthresh") : 0.5; 
+  bld->symfrac    = (go != NULL) ?  esl_opt_GetReal   (go, "--symfrac")    : 0.5;
+  bld->fragthresh = (go != NULL) ?  esl_opt_GetReal   (go, "--fragthresh") : 0.5;
   bld->wid        = (go != NULL) ?  esl_opt_GetReal   (go, "--wid")        : 0.62;
   bld->esigma     = (go != NULL) ?  esl_opt_GetReal   (go, "--esigma")     : 45.0;
   bld->eid        = (go != NULL) ?  esl_opt_GetReal   (go, "--eid")        : 0.62;
@@ -152,7 +152,7 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
   bld->pextend = -1;
 
   return bld;
-  
+
  ERROR:
   p7_builder_Destroy(bld);
   return NULL;
@@ -165,13 +165,13 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
  * Purpose:   Initialize the builder <bld> to be able to parameterize
  *            single sequence queries, using the standard (built-in) score
  *            matrix named <matrix>.
- *            
+ *
  *            Available score matrices <matrix> include PAM30, 70, 120, and 240;
  *            and BLOSUM45, 50, 62, 80, and 90. See <esl_scorematrix.c>.
  *
  *            Set the gap-open and gap-extend probabilities to
  *            <popen>, <pextend>, respectively.
- *            
+ *
  *            Use background residue frequencies in the null model
  *            <bg> to convert substitution matrix scores to
  *            conditional probability parameters.
@@ -180,17 +180,17 @@ p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc)
  *            matrix   - name of built-in score matrix to use
  *            popen    - gap open probability
  *            pextend  - gap extend probability
- *            bg       - null model, containing background frequencies           
+ *            bg       - null model, containing background frequencies
  *
  * Returns:   <eslOK> on success.
- *            
+ *
  *            <eslENOTFOUND> if <matrix> is not the name of a built-in
  *            score matrix.
- *            
+ *
  *            <eslEINVAL> if the score matrix can't be converted into
  *            conditional probabilities; for example, if it has no valid
  *            solution for <lambda>.
- * 
+ *
  *            On either error, <bld->errbuf> contains a useful error message
  *            for the user.
  *
@@ -246,7 +246,7 @@ p7_builder_LoadScoreSystem(P7_BUILDER *bld, const char *matrix, double popen, do
  * Purpose:   Initialize the builder <bld> to be able to parameterize
  *            single sequence queries, using a substitution matrix
  *            from a file.
- *            
+ *
  *            Read a standard substitution score matrix from file
  *            <mxfile>. If <mxfile> is <NULL>, default to BLOSUM62
  *            scores. If <mxfile> is "-", read score matrix from
@@ -254,10 +254,10 @@ p7_builder_LoadScoreSystem(P7_BUILDER *bld, const char *matrix, double popen, do
  *            not found in the current working directory, look for
  *            <mxfile> in colon-delimited directory list contained in
  *            environment variable <env>.
- *            
+ *
  *            Set the gap-open and gap-extend probabilities to
  *            <popen>, <pextend>, respectively.
- *            
+ *
  *            Use background residue frequencies in the null model
  *            <bg> to convert substitution matrix scores to
  *            conditional probability parameters.
@@ -270,14 +270,14 @@ p7_builder_LoadScoreSystem(P7_BUILDER *bld, const char *matrix, double popen, do
  *            bg       - null model, containing background frequencies
  *
  * Returns:   <eslOK> on success.
- *            
+ *
  *            <eslENOTFOUND> if <mxfile> can't be found or opened, even
- *            in any of the directories specified by the <env> variable.   
- *            
+ *            in any of the directories specified by the <env> variable.
+ *
  *            <eslEINVAL> if the score matrix can't be converted into
  *            conditional probabilities; for example, if it has no valid
  *            solution for <lambda>.
- * 
+ *
  *            On either error, <bld->errbuf> contains a useful error message
  *            for the user.
  *
@@ -299,19 +299,19 @@ p7_builder_SetScoreSystem(P7_BUILDER *bld, const char *mxfile, const char *env, 
 
   /* Get the scoring matrix */
   if ((bld->S  = esl_scorematrix_Create(bld->abc)) == NULL) { status = eslEMEM; goto ERROR; }
-  if (mxfile == NULL) 
+  if (mxfile == NULL)
     {
       if (bld->abc->type == eslAMINO) {
         if ((status = esl_scorematrix_Set("BLOSUM62", bld->S)) != eslOK) goto ERROR;
       } else {
         if ((status = esl_scorematrix_Set("DNA1", bld->S)) != eslOK) goto ERROR;
       }
-    } 
-  else 
+    }
+  else
     {
       if ((status = esl_fileparser_Open(mxfile, env, &efp))         != eslOK) ESL_XFAIL(status, bld->errbuf, "Failed to find or open matrix file %s", mxfile);
       if ((status = esl_scorematrix_Read(efp, bld->abc, &(bld->S))) != eslOK) ESL_XFAIL(status, bld->errbuf, "Failed to read matrix from %s:\n%s",    mxfile, efp->errbuf);
-      esl_fileparser_Close(efp); 
+      esl_fileparser_Close(efp);
       efp = NULL;
     }
 
@@ -382,8 +382,8 @@ static int    make_post_msa        (P7_BUILDER *bld, const ESL_MSA *premsa, cons
  * Synopsis:  Build a new HMM from an MSA.
  *
  * Purpose:   Take the multiple sequence alignment <msa> and a build configuration <bld>,
- *            and build a new HMM. 
- * 
+ *            and build a new HMM.
+ *
  *            Effective sequence number determination and calibration steps require
  *            additionally providing a null model <bg>.
  *
@@ -396,16 +396,16 @@ static int    make_post_msa        (P7_BUILDER *bld, const ESL_MSA *premsa, cons
  *            opt_om      - optRETURN: optimized profile corresponding to <gm>
  *            opt_om_fs3  - optRETURN: 3 codon length frameshift profile corresponding to <hmm>
  *            opt_om_fs5  - optRETURN: 5 codon length frameshift profile corresponding to <hmm>
- *            opt_postmsa - optRETURN: RF-annotated, possibly modified MSA 
+ *            opt_postmsa - optRETURN: RF-annotated, possibly modified MSA
  *
  * Returns:   <eslOK> on success. The new HMM is optionally returned in
  *            <*opt_hmm>, along with optional returns of an array of faux tracebacks
  *            for each sequence in <*opt_trarr>, the annotated MSA used to construct
- *            the model in <*opt_postmsa>, a configured search profile in 
+ *            the model in <*opt_postmsa>, a configured search profile in
  *            <*opt_gm>, and an optimized search profile in <*opt_om>. These are
  *            all optional returns because the caller may, for example, be interested
  *            only in an optimized profile, or may only be interested in the HMM.
- *            
+ *
  *            Returns <eslENORESULT> if no consensus columns were annotated.
  *            Returns <eslEFORMAT> on MSA format problems, such as a missing RF annotation
  *            line in hand architecture construction. On any returned error,
@@ -421,18 +421,18 @@ p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE 
 {
 
   int i,j;
-  uint32_t    checksum = 0;	/* checksum calculated for the input MSA. hmmalign --mapali verifies against this. */
+  uint32_t    checksum = 0;     /* checksum calculated for the input MSA. hmmalign --mapali verifies against this. */
   P7_HMM     *hmm      = NULL;
   P7_TRACE  **tr       = NULL;
   P7_TRACE ***tr_ptr   = (opt_trarr != NULL || opt_postmsa != NULL) ? &tr : NULL;
   int         status;
- 
+
   if ((status =  validate_msa         (bld, msa))                       != eslOK) goto ERROR;
-  if ((status =  esl_msa_Checksum     (msa, &checksum))                 != eslOK) ESL_XFAIL(status, bld->errbuf, "Failed to calculate checksum"); 
+  if ((status =  esl_msa_Checksum     (msa, &checksum))                 != eslOK) ESL_XFAIL(status, bld->errbuf, "Failed to calculate checksum");
   if ((status =  relative_weights     (bld, msa))                       != eslOK) goto ERROR;
   if ((status =  esl_msa_MarkFragments_old(msa, bld->fragthresh))           != eslOK) goto ERROR;
   if ((status =  build_model          (bld, msa, &hmm, tr_ptr))         != eslOK) goto ERROR;
-  
+
   //Ensures that the weighted-average I->I count <=  bld->max_insert_len
   //(MI currently contains the number of observed insert-starts)
   if (bld->max_insert_len>0)
@@ -442,7 +442,7 @@ p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE 
   hmm->fs     = bld->fs;
   hmm->fsprob = bld->fsprob;
   hmm->ct     = bld->ct;
-  
+
   if ((status =  effective_seqnumber  (bld, msa, hmm, bg))                                    != eslOK) goto ERROR;
   if ((status =  parameterize         (bld, hmm))                                             != eslOK) goto ERROR;
   if ((status =  annotate             (bld, msa, hmm))                                        != eslOK) goto ERROR;
@@ -481,11 +481,11 @@ p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE 
  *
  * Purpose:   Take the sequence <sq> and a build configuration <bld>, and
  *            build a new HMM.
- *            
+ *
  *            The single sequence scoring system in the <bld>
  *            configuration must have been previously initialized by
  *            <p7_builder_SetScoreSystem()>.
- *            
+ *
  * Args:      bld       - build configuration
  *            sq        - query sequence
  *            bg        - null model (needed to parameterize insert emission probs)
@@ -500,17 +500,17 @@ p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE 
  */
 int
 p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
-		 P7_TRACE **opt_tr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om)
+                 P7_TRACE **opt_tr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om)
 {
   P7_HMM   *hmm = NULL;
   P7_TRACE *tr  = NULL;
   ESL_SQ   *sq_cp = NULL;
   int       i, j, k;
   int       status;
-  
+
   bld->errbuf[0] = '\0';
   if (! bld->Q) ESL_XEXCEPTION(eslEINVAL, "score system not initialized");
-  
+
    /* Remove all non-residues from the sequence */
   sq_cp = esl_sq_CreateDigital(sq->abc);
   esl_sq_Copy(sq, sq_cp);
@@ -523,10 +523,10 @@ p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
   }
   sq_cp->n = j-1;
   sq_cp->dsq[j] = sq->dsq[sq->n+1];
-   
+
   if ((status = p7_Seqmodel(bld->abc, sq_cp->dsq, sq_cp->n, sq_cp->name, bld->Q, bg->f, bld->popen, bld->pextend, &hmm)) != eslOK) goto ERROR;
   if ((status = p7_hmm_SetComposition(hmm))                                                                              != eslOK) goto ERROR;
-  if ((status = p7_hmm_SetConsensus(hmm, sq_cp))                                                                         != eslOK) goto ERROR; 
+  if ((status = p7_hmm_SetConsensus(hmm, sq_cp))                                                                         != eslOK) goto ERROR;
 
   hmm->fs     = bld->fs;
   hmm->fsprob = bld->fsprob;
@@ -543,13 +543,13 @@ p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
   hmm->ct     = bld->ct;
 
   /* build a faux trace: relative to core model (B->M_1..M_L->E) */
-  if (opt_tr != NULL) 
+  if (opt_tr != NULL)
     {
       if ((tr = p7_trace_Create())                      == NULL)  goto ERROR;
-      if ((status = p7_trace_Append(tr, p7T_B, 0, 0))   != eslOK) goto ERROR; 
+      if ((status = p7_trace_Append(tr, p7T_B, 0, 0))   != eslOK) goto ERROR;
       for (k = 1; k <= sq_cp->n; k++)
         if ((status = p7_trace_Append(tr, p7T_M, k, k)) != eslOK) goto ERROR;
-      if ((status = p7_trace_Append(tr, p7T_E, 0, 0))   != eslOK) goto ERROR; 
+      if ((status = p7_trace_Append(tr, p7T_E, 0, 0))   != eslOK) goto ERROR;
       tr->M = sq_cp->n;
       tr->L = sq_cp->n;
     }
@@ -557,7 +557,7 @@ p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
   /* note that <opt_gm> and <opt_om> were already set by calibrate() call above. */
   if (opt_hmm   != NULL) *opt_hmm = hmm; else p7_hmm_Destroy(hmm);
   if (opt_tr    != NULL) *opt_tr  = tr;
-  if(sq_cp      != NULL) esl_sq_Destroy(sq_cp);  
+  if(sq_cp      != NULL) esl_sq_Destroy(sq_cp);
   return eslOK;
 
  ERROR:
@@ -694,7 +694,7 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
   int      length_bound = ESL_MAX(model_len, ESL_MIN(20*model_len, 100000)); // cap on # iterations (aka max model length)
   int      n            = model_len+1;
   int      status;
-  
+
   if (model_len==1) {
     hmm->max_length = 1;
     return eslOK;
@@ -784,7 +784,7 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
 
   if (hmm->max_length > length_bound) return eslERANGE;
   return eslOK;
-  
+
  ERROR:
   if (buf) free(buf);
   return status;
@@ -802,7 +802,7 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
 
 /* validate_msa:
  * SRE, Thu Dec  3 16:10:31 2009 [J5/119; bug #h70 fix]
- * 
+ *
  * HMMER uses a convention for missing data characters: they
  * indicate that a sequence is a fragment.  (See
  * esl_msa_MarkFragments_old()).
@@ -810,7 +810,7 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
  * Because of the way these fragments will be handled in tracebacks,
  * we reject any alignment that uses missing data characters in any
  * other way.
- * 
+ *
  * This validation step costs negligible time.
  */
 static int
@@ -827,7 +827,7 @@ validate_msa(P7_BUILDER *bld, ESL_MSA *msa)
       while (  esl_abc_XIsMissing(msa->abc, msa->ax[idx][apos]) && apos <= msa->alen) apos++;
       if (apos != msa->alen+1) ESL_FAIL(eslEINVAL, bld->errbuf, "msa %s; sequence %s\nhas missing data chars (~) other than at fragment edges", msa->name, msa->sqname[idx]);
     }
-  
+
   return eslOK;
 }
 
@@ -845,9 +845,9 @@ relative_weights(P7_BUILDER *bld, ESL_MSA *msa)
 
   if      (bld->wgt_strategy == p7_WGT_NONE)                    { esl_vec_DSet(msa->wgt, msa->nseq, 1.); }
   else if (bld->wgt_strategy == p7_WGT_GIVEN)                   ;
-  else if (bld->wgt_strategy == p7_WGT_PB)                      status = esl_msaweight_PB_adv(cfg, msa, /*ESL_MSAWEIGHT_DAT=*/ NULL); 
-  else if (bld->wgt_strategy == p7_WGT_GSC)                     status = esl_msaweight_GSC(msa); 
-  else if (bld->wgt_strategy == p7_WGT_BLOSUM)                  status = esl_msaweight_BLOSUM(msa, bld->wid); 
+  else if (bld->wgt_strategy == p7_WGT_PB)                      status = esl_msaweight_PB_adv(cfg, msa, /*ESL_MSAWEIGHT_DAT=*/ NULL);
+  else if (bld->wgt_strategy == p7_WGT_GSC)                     status = esl_msaweight_GSC(msa);
+  else if (bld->wgt_strategy == p7_WGT_BLOSUM)                  status = esl_msaweight_BLOSUM(msa, bld->wid);
   else ESL_EXCEPTION(eslEINCONCEIVABLE, "no such weighting strategy");
 
   if (status != eslOK) ESL_FAIL(status, bld->errbuf, "failed to set relative weights in alignment");
@@ -867,19 +867,19 @@ static int
 build_model(P7_BUILDER *bld, ESL_MSA *msa, P7_HMM **ret_hmm, P7_TRACE ***opt_tr)
 {
   int status;
-  
+
   if      (bld->arch_strategy == p7_ARCH_FAST)
     {
       status = p7_Fastmodelmaker( msa, bld->symfrac, bld, ret_hmm, opt_tr);
       if      (status == eslENORESULT) ESL_XFAIL(status, bld->errbuf, "Alignment %s has no consensus columns w/ > %d%% residues - can't build a model.\n", msa->name != NULL ? msa->name : "", (int) (100 * bld->symfrac));
       else if (status == eslEMEM)      ESL_XFAIL(status, bld->errbuf, "Memory allocation failure in model construction.\n");
-      else if (status != eslOK)        ESL_XFAIL(status, bld->errbuf, "internal error in model construction.\n");      
+      else if (status != eslOK)        ESL_XFAIL(status, bld->errbuf, "internal error in model construction.\n");
     }
   else if (bld->arch_strategy == p7_ARCH_HAND)
     {
       status = p7_Handmodelmaker( msa, bld, ret_hmm, opt_tr);
       if      (status == eslENORESULT) ESL_XFAIL(status, bld->errbuf, "Alignment %s has no annotated consensus columns - can't build a model.\n", msa->name != NULL ? msa->name : "");
-      else if (status == eslEFORMAT)   ESL_XFAIL(status, bld->errbuf, "Alignment %s has no reference annotation line\n", msa->name != NULL ? msa->name : "");            
+      else if (status == eslEFORMAT)   ESL_XFAIL(status, bld->errbuf, "Alignment %s has no reference annotation line\n", msa->name != NULL ? msa->name : "");
       else if (status == eslEMEM)      ESL_XFAIL(status, bld->errbuf, "Memory allocation failure in model construction.\n");
       else if (status != eslOK)        ESL_XFAIL(status, bld->errbuf, "internal error in model construction.\n");
     }
@@ -895,9 +895,9 @@ build_model(P7_BUILDER *bld, ESL_MSA *msa, P7_HMM **ret_hmm, P7_TRACE ***opt_tr)
  *
  * <hmm> comes in with weighted observed counts. It goes out with
  * those observed counts rescaled to sum to the "effective sequence
- * number". 
+ * number".
  *
- * <msa> is needed because we may need to see the sequences in order 
+ * <msa> is needed because we may need to see the sequences in order
  * to determine effective seq #. (for --eclust)
  *
  * <prior> is needed because we may need to parameterize test models
@@ -910,7 +910,7 @@ effective_seqnumber(P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm, const P7_B
   int    i;
 
   if (bld->effn_strategy == p7_EFFN_ENTROPY_EXP) {
-      double etarget; 
+      double etarget;
       double eff_nseq = 0.0;
       double exp;
       etarget = (bld->esigma - eslCONST_LOG2R * log( 2.0 / ((double) hmm->M * (double) (hmm->M+1)))) / (double) hmm->M; /* xref J5/36. */
@@ -995,7 +995,7 @@ annotate(P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm)
   int status;
 
   /* Name. */
-  if (msa->name) p7_hmm_SetName(hmm, msa->name);  
+  if (msa->name) p7_hmm_SetName(hmm, msa->name);
   else ESL_XFAIL(eslEINVAL, bld->errbuf, "Unable to name the HMM.");
 
   if ((status = p7_hmm_SetAccession  (hmm, msa->acc))           != eslOK) ESL_XFAIL(status, bld->errbuf, "Failed to record MSA accession");
@@ -1031,7 +1031,7 @@ annotate(P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm)
 }
 
 /* calibrate()
- * 
+ *
  * Sets the E value parameters of the model with two short simulations.
  * A profile and an oprofile are created here. If caller wants to keep either
  * of them, it can pass non-<NULL> <opt_gm>, <opt_om> pointers.
@@ -1045,7 +1045,7 @@ calibrate(P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROF
   if (opt_om     != NULL) *opt_om     = NULL;
   if (opt_om_fs3 != NULL) *opt_om_fs3 = NULL;
   if (opt_om_fs5 != NULL) *opt_om_fs5 = NULL;
-  
+
   if ((status = p7_Calibrate(hmm, bld, &(bld->r), &bg, opt_gm, opt_om, opt_om_fs3, opt_om_fs5)) != eslOK) goto ERROR;
   return eslOK;
 
@@ -1055,10 +1055,10 @@ calibrate(P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROF
 
 
 /* make_post_msa()
- * 
+ *
  * Optionally, we can return the alignment we actually built the model
  * from (including RF annotation on assigned consensus columns, and any
- * trace doctoring to enforce Plan7 consistency). 
+ * trace doctoring to enforce Plan7 consistency).
  */
 static int
 make_post_msa(P7_BUILDER *bld, const ESL_MSA *premsa, const P7_HMM *hmm, P7_TRACE **tr, ESL_MSA **opt_postmsa)
@@ -1071,10 +1071,10 @@ make_post_msa(P7_BUILDER *bld, const ESL_MSA *premsa, const P7_HMM *hmm, P7_TRAC
 
   /* someday we might want to transfer more info from HMM to postmsa */
   if ((status = p7_tracealign_MSA(premsa, tr, hmm->M, optflags, &postmsa)) != eslOK) goto ERROR;
-  
+
   *opt_postmsa = postmsa;
   return eslOK;
-  
+
  ERROR:
   if (postmsa != NULL) esl_msa_Destroy(postmsa);
   return status;

@@ -1,5 +1,5 @@
 /* Input/output of HMMs.
- * 
+ *
  * Contents:
  *     1. The P7_HMMFILE object for reading HMMs
  *     2. Writing HMMER3 HMM files.
@@ -39,7 +39,7 @@ static uint32_t  v11swap  = 0xb2edede8; /* byteswapped v1.1                 */
 static uint32_t  v17magic = 0xe8ededb3; /* v1.7 binary: "hmm3" + 0x80808080 */
 static uint32_t  v17swap  = 0xb3edede8; /* byteswapped v1.7                 */
 static uint32_t  v19magic = 0xe8ededb4; /* V1.9 binary: "hmm4" + 0x80808080 */
-static uint32_t  v19swap  = 0xb4edede8; /* V1.9 binary, byteswapped         */ 
+static uint32_t  v19swap  = 0xb4edede8; /* V1.9 binary, byteswapped         */
 static uint32_t  v20magic = 0xe8ededb5; /* V2.0 binary: "hmm5" + 0x80808080 */
 static uint32_t  v20swap  = 0xb5edede8; /* V2.0 binary, byteswapped         */
 #endif
@@ -81,11 +81,11 @@ static int open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, in
 
 
 /* Function:  p7_hmmfile_OpenE()
- * Synopsis:  Open an HMM file <filename>. 
+ * Synopsis:  Open an HMM file <filename>.
  *
  * Purpose:   Open an HMM file <filename>, and prepare to read the first
  *            HMM from it.
- *            
+ *
  *            We look for <filename> relative to the current working
  *            directory. Additionally, if we don't find it in the cwd
  *            and <env> is non-NULL, we will look for <filename>
@@ -94,20 +94,20 @@ static int open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, in
  *            example, if we had <setenv HMMERDB
  *            /misc/db/Pfam:/misc/db/Rfam> in the environment, a
  *            profile HMM application might pass "HMMERDB" as <env>.
- *            
+ *
  *            As a special case, if <filename> is "-", then HMMs will
  *            be read from <stdin>. In this case, <env> has no effect.
- *            
+ *
  *            As another special case, if <filename> ends in a <.gz>
  *            suffix, the file is assumed to be compressed by GNU
  *            <gzip>, and it is opened for reading from a pipe with
  *            <gunzip -dc>. This feature is only available on
  *            POSIX-compliant systems that have a <popen()> call, and
  *            <HAVE_POPEN> is defined by the configure script at
- *            compile time. 
- *            
+ *            compile time.
+ *
  * Args:      filename - HMM file to open; or "-" for <stdin>
- *            env      - list of paths to look for <filename> in, in 
+ *            env      - list of paths to look for <filename> in, in
  *                       addition to current working dir; or <NULL>
  *            ret_hfp  - RETURN: opened <P7_HMMFILE>.
  *            errbuf   - error message buffer: <NULL>, or a ptr
@@ -115,14 +115,14 @@ static int open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, in
  *
  * Returns:   <eslOK> on success, and the open <P7_HMMFILE> is returned
  *            in <*ret_hfp>.
- *            
+ *
  *            <eslENOTFOUND> if <filename> can't be opened for
  *            reading, even after the list of directories in <env> (if
  *            any) is checked.
- *            
+ *
  *            <eslEFORMAT> if <filename> is not in a recognized HMMER
  *            HMM file format.
- *            
+ *
  *            On either type of error, if a non-NULL <errbuf> was provided,
  *            a useful user error message is left in it.
  *
@@ -140,7 +140,7 @@ p7_hmmfile_OpenE(const char *filename, char *env, P7_HMMFILE **ret_hfp, char *er
  *
  * Purpose:   Same as <p7_hmmfile_OpenE()>, above, but without the <errbuf>.
  *            This older version is now deprecated. Use <p7_hmmfile_OpenE()>.
- *            
+ *
  *            When we have squashed out all usage of legacy <p7_hmmfile_Open()>,
  *            <OpenE()> will become <Open()>.
  */
@@ -156,7 +156,7 @@ p7_hmmfile_Open(const char *filename, char *env, P7_HMMFILE **ret_hfp)
  * Purpose:   Same as <p7_hmmfile_OpenE()> except that if a pressed
  *            database exists for <filename>, it is ignored. Only
  *            <filename> itself is opened.
- *            
+ *
  *            hmmpress needs this call. Otherwise, it opens a press'ed
  *            database that it may be about to overwrite.
  */
@@ -174,7 +174,7 @@ p7_hmmfile_OpenENoDB(const char *filename, char *env, P7_HMMFILE **ret_hfp, char
  * Purpose:   Same as <p7_hmmfile_OpenENoDB()>, but without the <errbuf>:
  *            if a pressed database exists for <filename>, it is ignored. Only
  *            <filename> itself is opened.
- *            
+ *
  *            hmmpress needs this call. Otherwise, it opens a press'ed
  *            database that it may be about to overwrite.
  */
@@ -188,22 +188,22 @@ p7_hmmfile_OpenNoDB(const char *filename, char *env, P7_HMMFILE **ret_hfp)
 /* Function:  p7_hmmfile_OpenBuffer()
  *
  * Purpose:   Perparse a buffer containing an ascii HMM for parsing.
- *            
+ *
  *            As another special case, if <filename> ends in a <.gz>
  *            suffix, the file is assumed to be compressed by GNU
  *            <gzip>, and it is opened for reading from a pipe with
  *            <gunzip -dc>. This feature is only available on
  *            POSIX-compliant systems that have a <popen()> call, and
  *            <HAVE_POPEN> is defined by the configure script at
- *            compile time. 
- *            
+ *            compile time.
+ *
  * Args:      buffer   - buffer containing an ASCII HMM
  *            size     - length of <buffer> in bytes
  *            ret_hfp  - RETURN: opened <P7_HMMFILE>.
  *
  * Returns:   <eslOK> on success, and the open <P7_HMMFILE> is returned
  *            in <*ret_hfp>.
- *            
+ *
  *            <eslEFORMAT> if <buffer> is not in a recognized HMMER
  *            HMM file format.
  *
@@ -237,7 +237,7 @@ p7_hmmfile_OpenBuffer(const char *buffer, int size, P7_HMMFILE **ret_hfp)
   if ((hfp->efp = esl_fileparser_CreateMapped(buffer, size))         == NULL)   { status = eslEMEM; goto ERROR; }
   if ((status = esl_fileparser_SetCommentChar(hfp->efp, '#'))        != eslOK)  goto ERROR;
   if ((status = esl_fileparser_GetToken(hfp->efp, &tok, &toklen))    != eslOK)  goto ERROR;
-  
+
   if      (strcmp("BATH3/f", tok) == 0)  { hfp->format = p7_BATH_3f;    hfp->parser = read_asc30hmm; }
   else if (strcmp("HMMER3/f", tok) == 0) { hfp->format = p7_HMMFILE_3f; hfp->parser = read_asc30hmm; }
   else if (strcmp("HMMER3/e", tok) == 0) { hfp->format = p7_HMMFILE_3e; hfp->parser = read_asc30hmm; }
@@ -264,18 +264,18 @@ p7_hmmfile_OpenBuffer(const char *buffer, int size, P7_HMMFILE **ret_hfp)
 /* open_engine()
  *
  * Implements all of the file opening functions:
- * <p7_hmmfile_Open()>, <p7_hmmfile_OpenE()>, <p7_hmmfile_OpenNoDB()>, 
+ * <p7_hmmfile_Open()>, <p7_hmmfile_OpenE()>, <p7_hmmfile_OpenNoDB()>,
  * and <p7_hmmfile_OpenENoDB()>.
  * See their comments above.
- * 
- * Only returns three types of errors: 
+ *
+ * Only returns three types of errors:
  *    eslENOTFOUND - file (the HMM file) or program (gzip, for .gz files) not found
- *    eslEFORMAT   - bad HMM file format (or format of associated file)           
+ *    eslEFORMAT   - bad HMM file format (or format of associated file)
  *    eslEMEM      - allocation failure somewhere
- * <errbuf>, if non-NULL, will contain a useful error message.             
- *              
+ * <errbuf>, if non-NULL, will contain a useful error message.
+ *
  */
-static int 
+static int
 open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_only, char *errbuf)
 {
   P7_HMMFILE *hfp      = NULL;
@@ -306,7 +306,7 @@ open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_
   hfp->errbuf[0]    = '\0';
 
   /* 1. There are two special reading modes that have limited indexing
-   *    and optimization capability: reading from standard input, and 
+   *    and optimization capability: reading from standard input, and
    *    reading a gzip'ped file. Once we've set one of these up and set
    *    either the <do_stdin> or <do_gzip> flag, we won't try to open
    *    any associated indexes or binary database files.
@@ -328,8 +328,8 @@ open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_
     free(cmd); cmd = NULL;
   }
 #endif /*HAVE_POPEN: gzip mode */
-  
-  
+
+
   /* 2. If <hfp->f> is still NULL, then we're in the usual situation
    *    of looking for a file on disk. It may either be in the cwd, or
    *    in one of the directories listed in the <env> string. Find it,
@@ -353,13 +353,13 @@ open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_
 
 
   /* 3. Look for the binary model file component of a press'ed HMM database.
-   * 
-   *    If <hfp->f> is still NULL, this is our last chance to find it. 
+   *
+   *    If <hfp->f> is still NULL, this is our last chance to find it.
    *    (The ASCII base file may have been deleted to save space, leaving
    *    binary press'ed files.)
-   *    
+   *
    * If we've been asked to open only an ASCII file -- because we're being
-   * called by hmmpress, for example! -- then don't do this.   
+   * called by hmmpress, for example! -- then don't do this.
    */
   if (! do_ascii_only && ! hfp->do_stdin && ! hfp->do_gzip) {
     FILE *tmpfp;
@@ -383,19 +383,19 @@ open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_
     free(dbfile); dbfile = NULL;
   }
 
-  /* 4. <hfp->f> must now point to a valid model input stream: if not, we fail. 
+  /* 4. <hfp->f> must now point to a valid model input stream: if not, we fail.
    */
-  if (hfp->f == NULL)  
+  if (hfp->f == NULL)
   {
     if (env) ESL_XFAIL(eslENOTFOUND, errbuf, "HMM file %s not found (nor an .h3m binary of it); also looked in %s", filename, env);
     else     ESL_XFAIL(eslENOTFOUND, errbuf, "HMM file %s not found (nor an .h3m binary of it)",                    filename);
   }
 
 
-  /* 5. If we found and opened a binary model file .h3m, open the rest of 
+  /* 5. If we found and opened a binary model file .h3m, open the rest of
    *     the press'd model files. (this can't be true if do_ascii_only is set)
    */
-  if (hfp->is_pressed) 
+  if (hfp->is_pressed)
   {
   /* here we rely on the fact that the suffixes are .h3{mfpi}, to construct other names from .h3m file name !! */
     n = strlen(hfp->fname);   /* so, n = '\0', n-1 = 'm'  */
@@ -459,7 +459,7 @@ open_engine(const char *filename, char *env, P7_HMMFILE **ret_hfp, int do_ascii_
     else if (strcmp("HMMER2.0", tok) == 0) { hfp->format = p7_HMMFILE_20; hfp->parser = read_asc20hmm; }
     else ESL_XFAIL(eslEFORMAT, errbuf, "Format tag is '%s': unrecognized.\nCurrent H3 format is 'HMMER3/f'. Current BATH format is 'BATH3/f'. Previous H2/H3 formats also supported.", tok);
   }
-  
+
   *ret_hfp = hfp;
   return eslOK;
 
@@ -567,10 +567,10 @@ p7_hmmfile_WriteASCII(FILE *fp, int format, P7_HMM *hmm)
 {
   int k, x;
   int status;
-  
+
   if (format == -1) format = p7_HMMFILE_3f;
   if(hmm == NULL) printf("NULL\n");
-  
+
   if      (format == p7_BATH_3f)     { if (fprintf(fp, "BATH3/f\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");}
   else if (format == p7_HMMFILE_3f)  { if (fprintf(fp, "HMMER3/f [%s | %s]\n",                             HMMER_VERSION, HMMER_DATE) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");}
   else if (format == p7_HMMFILE_3e)  { if (fprintf(fp, "HMMER3/e [%s | %s; reverse compatibility mode]\n", HMMER_VERSION, HMMER_DATE) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed"); }
@@ -579,7 +579,7 @@ p7_hmmfile_WriteASCII(FILE *fp, int format, P7_HMM *hmm)
   else if (format == p7_HMMFILE_3b)  { if (fprintf(fp, "HMMER3/b [%s | %s; reverse compatibility mode]\n", HMMER_VERSION, HMMER_DATE) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed"); }
   else if (format == p7_HMMFILE_3a)  { if (fprintf(fp, "HMMER3/a [%s | %s; reverse compatibility mode]\n", HMMER_VERSION, HMMER_DATE) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed"); }
   else ESL_EXCEPTION(eslEINVAL, "invalid HMM file format code");
-  
+
   if (fprintf(fp, "NAME  %s\n", hmm->name)                                                          < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   if (hmm->acc  && fprintf(fp, "ACC   %s\n", hmm->acc)                                              < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   if (hmm->desc && fprintf(fp, "DESC  %s\n", hmm->desc)                                             < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
@@ -611,43 +611,43 @@ p7_hmmfile_WriteASCII(FILE *fp, int format, P7_HMM *hmm)
       if (fprintf(fp, "STATS LOCAL     VLAMBDA %f\n", hmm->evparam[p7_MLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if (fprintf(fp, "STATS LOCAL         VMU %f\n", hmm->evparam[p7_MMU])     < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if (fprintf(fp, "STATS LOCAL        FTAU %f\n", hmm->evparam[p7_FTAU])    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-	  if(hmm->fs) if (fprintf(fp, "STATS LOCAL        FTAUFS3 %f\n", hmm->evparam[p7_FTAUFS3])    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
+          if(hmm->fs) if (fprintf(fp, "STATS LOCAL        FTAUFS3 %f\n", hmm->evparam[p7_FTAUFS3])    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if(hmm->fs) if (fprintf(fp, "STATS LOCAL        FTAUFS5 %f\n", hmm->evparam[p7_FTAUFS5])    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
 
     } else {        /* default stats lines */
       if (fprintf(fp, "STATS LOCAL MSV         %8.4f %8.5f\n", hmm->evparam[p7_MMU],  hmm->evparam[p7_MLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if (fprintf(fp, "STATS LOCAL VITERBI     %8.4f %8.5f\n", hmm->evparam[p7_VMU],  hmm->evparam[p7_VLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if (fprintf(fp, "STATS LOCAL FORWARD     %8.4f %8.5f\n", hmm->evparam[p7_FTAU], hmm->evparam[p7_FLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-	  if(hmm->fs) if (fprintf(fp, "STATS LOCAL FS3 FORWARD %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS3], hmm->evparam[p7_FLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
+          if(hmm->fs) if (fprintf(fp, "STATS LOCAL FS3 FORWARD %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS3], hmm->evparam[p7_FLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if(hmm->fs) if (fprintf(fp, "STATS LOCAL FS5 FORWARD %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS5], hmm->evparam[p7_FLAMBDA]) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if(hmm->fs) if (fprintf(fp, "FRAMESHIFT PROB  %8.4f\n", hmm->fsprob) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
       if(hmm->ct) if (fprintf(fp, "CODON TABLE  %d\n", hmm->ct) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
     }
-      
+
   }
 
   if (fprintf(fp, "HMM     ")                                         < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-  for (x = 0; x < hmm->abc->K; x++) 
+  for (x = 0; x < hmm->abc->K; x++)
     { if (fprintf(fp, "     %c   ", hmm->abc->sym[x])                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed"); }
   if (fputc('\n', fp)                                                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   if (fprintf(fp, "        %8s %8s %8s %8s %8s %8s %8s\n",
         "m->m", "m->i", "m->d", "i->m", "i->i", "d->m", "d->d") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   if (hmm->flags & p7H_COMPO) {
     if (fprintf(fp, "  COMPO ") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-    for (x = 0; x < hmm->abc->K; x++) 
+    for (x = 0; x < hmm->abc->K; x++)
       { if ( (status = printprob(fp, 8, hmm->compo[x])) != eslOK) return status; }
     if (fputc('\n', fp)         < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   }
 
   /* node 0 is special: insert emissions, and B-> transitions */
   if (fputs("        ", fp) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-  for (x = 0; x < hmm->abc->K;      x++) 
-    { if ( (status = printprob(fp, 8, hmm->ins[0][x])) != eslOK) return status; }  
+  for (x = 0; x < hmm->abc->K;      x++)
+    { if ( (status = printprob(fp, 8, hmm->ins[0][x])) != eslOK) return status; }
   if (fputc('\n', fp)       < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
 
   if (fputs("        ", fp) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
-  for (x = 0; x < p7H_NTRANSITIONS; x++) 
-    { if ( (status = printprob(fp, 8, hmm->t[0][x])) != eslOK) return status; }    
+  for (x = 0; x < p7H_NTRANSITIONS; x++)
+    { if ( (status = printprob(fp, 8, hmm->t[0][x])) != eslOK) return status; }
   if (fputc('\n', fp)       < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");
   for (k = 1; k <= hmm->M; k++) {
     /* Line 1: k; match emissions; optional map, RF, MM, CS */
@@ -777,13 +777,13 @@ p7_hmmfile_WriteToString(char **ascii_hmm, int format, P7_HMM *hmm)
             ((format == p7_HMMFILE_3a) ? ( 75 + sprintf(buff, "%f", hmm->evparam[p7_MLAMBDA]) +
                                                 sprintf(buff, "%f", hmm->evparam[p7_MMU])     +
                                                 sprintf(buff, "%f", hmm->evparam[p7_FTAU])    +
-												sprintf(buff, "%f", hmm->evparam[p7_FTAUFS3]) +
- 					                            sprintf(buff, "%f", hmm->evparam[p7_FTAUFS5])) :
+                                                                                                sprintf(buff, "%f", hmm->evparam[p7_FTAUFS3]) +
+                                                                    sprintf(buff, "%f", hmm->evparam[p7_FTAUFS5])) :
                                          ( 75 + sprintf(buff, "%8.4f", hmm->evparam[p7_MMU])     + sprintf(buff, "%8.5f", hmm->evparam[p7_MLAMBDA]) +
                                                 sprintf(buff, "%8.4f", hmm->evparam[p7_VMU])     + sprintf(buff, "%8.5f", hmm->evparam[p7_VLAMBDA]) +
                                                 sprintf(buff, "%8.4f", hmm->evparam[p7_FTAU])    + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA]) +
-												sprintf(buff, "%8.4f", hmm->evparam[p7_FTAUFS3]) + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA]) +
-						                        sprintf(buff, "%8.4f", hmm->evparam[p7_FTAUFS5]) + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA])))
+                                                                                                sprintf(buff, "%8.4f", hmm->evparam[p7_FTAUFS3]) + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA]) +
+                                                                        sprintf(buff, "%8.4f", hmm->evparam[p7_FTAUFS5]) + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA])))
              : 0); /* No STATS */
     } else {
       size += ((hmm->flags & p7H_STATS) ?
@@ -793,7 +793,7 @@ p7_hmmfile_WriteToString(char **ascii_hmm, int format, P7_HMM *hmm)
                                          ( 75 + sprintf(buff, "%8.4f", hmm->evparam[p7_MMU])  + sprintf(buff, "%8.5f", hmm->evparam[p7_MLAMBDA]) +
                                                 sprintf(buff, "%8.4f", hmm->evparam[p7_VMU])  + sprintf(buff, "%8.5f", hmm->evparam[p7_VLAMBDA]) +
                                                 sprintf(buff, "%8.4f", hmm->evparam[p7_FTAU]) + sprintf(buff, "%8.5f", hmm->evparam[p7_FLAMBDA])))
-	: 0); /* No STATS */
+        : 0); /* No STATS */
     }
 
 
@@ -922,10 +922,10 @@ p7_hmmfile_WriteToString(char **ascii_hmm, int format, P7_HMM *hmm)
       if ((offset =sprintf(ret_hmm + coffset, "STATS LOCAL        FTAU %f\n", hmm->evparam[p7_FTAU]))                                  < 0) return eslEWRITE;
       coffset += offset;
       if(hmm->abc->type == eslAMINO) {
-	    if ((offset =sprintf(ret_hmm + coffset, "STATS LOCAL        FTAUFS3 %f\n", hmm->evparam[p7_FTAUFS3]))                                  < 0) return eslEWRITE;
+            if ((offset =sprintf(ret_hmm + coffset, "STATS LOCAL        FTAUFS3 %f\n", hmm->evparam[p7_FTAUFS3]))                                  < 0) return eslEWRITE;
         coffset += offset;
         if ((offset =sprintf(ret_hmm + coffset, "STATS LOCAL        FTAUFS5 %f\n", hmm->evparam[p7_FTAUFS5]))                                  < 0) return eslEWRITE;
-      	coffset += offset;
+        coffset += offset;
       }
     }else{
       if ((offset =sprintf(ret_hmm + coffset, "STATS LOCAL MSV         %8.4f %8.5f\n", hmm->evparam[p7_MMU],  hmm->evparam[p7_MLAMBDA]))  < 0) return eslEWRITE;
@@ -935,7 +935,7 @@ p7_hmmfile_WriteToString(char **ascii_hmm, int format, P7_HMM *hmm)
       if ((offset = sprintf(ret_hmm + coffset, "STATS LOCAL FORWARD     %8.4f %8.5f\n", hmm->evparam[p7_FTAU], hmm->evparam[p7_FLAMBDA])) < 0) return eslEWRITE;
       coffset += offset;
       if(hmm->fs) {
-	    if ((offset = sprintf(ret_hmm + coffset, "STATS LOCAL FS3 FORWARD  %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS3], hmm->evparam[p7_FLAMBDA])) < 0) return eslEWRITE;
+            if ((offset = sprintf(ret_hmm + coffset, "STATS LOCAL FS3 FORWARD  %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS3], hmm->evparam[p7_FLAMBDA])) < 0) return eslEWRITE;
         coffset += offset;
         if ((offset = sprintf(ret_hmm + coffset, "STATS LOCAL FS5 FORWARD  %8.4f %8.5f\n", hmm->evparam[p7_FTAUFS5], hmm->evparam[p7_FLAMBDA])) < 0) return eslEWRITE;
         coffset += offset;
@@ -1061,7 +1061,7 @@ p7_hmmfile_WriteToString(char **ascii_hmm, int format, P7_HMM *hmm)
 }
 
 /* Function:  p7_hmmfile_WriteBinary()
- * 
+ *
  * Purpose:   Writes an HMM to a file in HMMER3 binary format.
  *
  *            Legacy binary file formats in the 3.x release series are
@@ -1088,15 +1088,15 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
    * the <NULL> convention. The reason to use the flags was for
    * saving binary files - we thought we needed to know whether
    * the acc, desc were present in the binary file before trying
-   * to read them, and having <flags> as one of the first 
+   * to read them, and having <flags> as one of the first
    * data fields in the file solved that problem. It's not
-   * necessary - the {read,write}_bin_string() convention is fine.                      
+   * necessary - the {read,write}_bin_string() convention is fine.
    * But write_bin_string() writes a 0 for length for a NULL string,
    * whereas we weren't writing anything with the previous
    * flag convention - so to maintain consistency with previous
    * HMMER binary save files, we use the HMM flags fields here
    * and in binary file reads. [xref J5/114]
-   * 
+   *
    * If binary format is ever revised substantially - revisit this
    * issue too - and remove the flags.
    */
@@ -1114,8 +1114,8 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
 
   /* info necessary for sizes of things
    */
-  if (fwrite((char *) &(hmm->flags),      sizeof(int),  1,   fp) != 1) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed"); 
-  if (fwrite((char *) &(hmm->M),          sizeof(int),  1,   fp) != 1) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed"); 
+  if (fwrite((char *) &(hmm->flags),      sizeof(int),  1,   fp) != 1) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
+  if (fwrite((char *) &(hmm->M),          sizeof(int),  1,   fp) != 1) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
   if (fwrite((char *) &(hmm->abc->type),  sizeof(int),  1,   fp) != 1) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
 
   /* The core model probabilities
@@ -1129,7 +1129,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
 
   /* annotation section
    */
-  if (                           (status = write_bin_string(fp, hmm->name))                   != eslOK)     return status;                  
+  if (                           (status = write_bin_string(fp, hmm->name))                   != eslOK)     return status;
   if ((hmm->flags & p7H_ACC)  && (status = write_bin_string(fp, hmm->acc))                    != eslOK)     return status;
   if ((hmm->flags & p7H_DESC) && (status = write_bin_string(fp, hmm->desc))                   != eslOK)     return status;
   if ((hmm->flags & p7H_RF)   && (fwrite((char *) hmm->rf,        sizeof(char), hmm->M+2, fp) != hmm->M+2)) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed"); /* +2: 1..M and trailing \0 */
@@ -1137,7 +1137,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
   if ((hmm->flags & p7H_CONS) && (fwrite((char *) hmm->consensus, sizeof(char), hmm->M+2, fp) != hmm->M+2)) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed"); /* don't need to test for >=3e format; p7H_CONS flag suffices (didn't exist pre-3e) */
   if ((hmm->flags & p7H_CS)   && (fwrite((char *) hmm->cs,        sizeof(char), hmm->M+2, fp) != hmm->M+2)) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
   if ((hmm->flags & p7H_CA)   && (fwrite((char *) hmm->ca,        sizeof(char), hmm->M+2, fp) != hmm->M+2)) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
-  if ( (status = write_bin_string(fp, hmm->comlog))                                           != eslOK)     return status;                                          
+  if ( (status = write_bin_string(fp, hmm->comlog))                                           != eslOK)     return status;
   if (                            fwrite((char *) &(hmm->nseq),       sizeof(int),    1,  fp) != 1)         ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
   if (                            fwrite((char *) &(hmm->eff_nseq),   sizeof(float),  1,  fp) != 1)         ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
   if (format >= p7_HMMFILE_3c &&  fwrite((char *) &(hmm->max_length), sizeof(int),    1,  fp) != 1)         ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
@@ -1160,7 +1160,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
   }
   if (fwrite((char *) hmm->cutoff,  sizeof(float), p7_NCUTOFFS, fp) != p7_NCUTOFFS) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
   if ((hmm->flags & p7H_COMPO) && (fwrite((char *) hmm->compo, sizeof(float), hmm->abc->K, fp) != hmm->abc->K)) ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
-  
+
   return eslOK;
 }
 /*----------------- end, save file output  ----------------------*/
@@ -1180,7 +1180,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
  *            HMM or not -- for example, to verify that a file contains
  *            only a single HMM instead of a database of them -- can
  *            skip it.)
- *            
+ *
  *            Caller may or may not already know what alphabet the HMM
  *            is expected to be in.  A reference to the pointer to the
  *            current alphabet is passed in <*ret_abc>. If the alphabet
@@ -1193,7 +1193,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
  *            application to let the first HMM determine the alphabet
  *            type for the application, while still keeping the
  *            alphabet under the application's scope of control.
- *            
+ *
  * Returns:   <eslOK> on success, and the newly allocated HMM is
  *            optionally returned via <opt_hmm>. Additionally, if
  *            <ret_abc> pointed to <NULL>, it now points to a newly
@@ -1202,7 +1202,7 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
  *            Returns <eslEOF> if no HMMs remain in the file; this may
  *            indicate success or failure, depending on what the
  *            caller is expecting.
- *            
+ *
  *            Returns <eslEFORMAT> on any format problems, including
  *            premature end of data or bad magic at the start of a
  *            binary file. An informative error message is left in
@@ -1213,11 +1213,11 @@ p7_hmmfile_WriteBinary(FILE *fp, int format, P7_HMM *hmm)
  *            obtain the line number at which the format error was
  *            detected, in <hfp->efp->linenumber>, and use it to
  *            format informative output for a user.
- *            
+ *
  *            Returns <eslEINCOMPAT> if the caller passed a known
  *            alphabet (a non-<NULL> <*ret_abc>), but the alphabet
  *            of the HMM doesn't match this expectation.
- *            
+ *
  *            Upon any return that is not <eslOK>, <*opt_hmm> is
  *            <NULL> and <*ret_abc> is left unchanged from what caller
  *            passed it as.
@@ -1242,20 +1242,20 @@ p7_hmmfile_Read(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc,  P7_HMM **opt_hmm)
  *            one named (or accessioned) <key>.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  *            Returns <eslENOTFOUND> if <key> isn't found in the index for
  *            <hfp>.
- *            
+ *
  *            Returns <eslEFORMAT> if something goes wrong trying to
  *            read the index, indicating a file format problem in the
  *            SSI file.
- *            
+ *
  *            In the event of either error, the state of <hfp> is left
  *            unchanged.
  *
  * Throws:    <eslEMEM> on allocation failure, or <eslESYS> on system i/o
- *            call failure, or <eslEINVAL> if <hfp> doesn't have an SSI 
- *            index or is not a seekable stream. 
+ *            call failure, or <eslEINVAL> if <hfp> doesn't have an SSI
+ *            index or is not a seekable stream.
  */
 int
 p7_hmmfile_PositionByKey(P7_HMMFILE *hfp, const char *key)
@@ -1279,12 +1279,12 @@ p7_hmmfile_PositionByKey(P7_HMMFILE *hfp, const char *key)
  * Purpose:   Reposition <hfp> to the start of the requested HMM.
  *
  * Returns:   <eslOK> on success.
- * 
+ *
  *            In the event of either error, the state of <hfp> is left
  *            unchanged.
  *
  * Throws:    <eslESYS> on system i/o call failure, or <eslEINVAL> if
- *            <hfp> is not a seekable stream. 
+ *            <hfp> is not a seekable stream.
  */
 int
 p7_hmmfile_Position(P7_HMMFILE *hfp, const off_t offset)
@@ -1304,7 +1304,7 @@ p7_hmmfile_Position(P7_HMMFILE *hfp, const off_t offset)
 
 /* Parsing save files from HMMER 3.x
  * All parsers follow the same API.
- * 
+ *
  * Returns <eslOK> on success, and if <opt_hmm> is non-NULL,
  * <*opt_hmm> points at a newly allocated HMM.
  *
@@ -1315,7 +1315,7 @@ p7_hmmfile_Position(P7_HMMFILE *hfp, const off_t offset)
  * alphabet when the first HMM is read, while also allowing an
  * application to allocate its own alphabet and assure that the
  * input HMMs are appropriate for that alphabet.
- *             
+ *
  * Returns <eslEOF> when no HMM remains in the file, indicating a
  * normal end-of-file.
  *
@@ -1325,15 +1325,15 @@ p7_hmmfile_Position(P7_HMMFILE *hfp, const off_t offset)
  * <eslEINCOMPAT> if the expected alphabet (a non-<NULL> alphabet
  * specified by <*ret_abc>) does not match the alphabet type of the
  * HMM.
- * 
+ *
  * When these normal errors occur, the caller can construct its error
  * message from:
  *    <hfp->errbuf>:    contains an informative error message
  *    <hfp->fname>:     name of the HMM file (or '-' if STDIN)
- * and if <hfp->efp> is non-<NULL>, the HMM file is in ASCII text, 
+ * and if <hfp->efp> is non-<NULL>, the HMM file is in ASCII text,
  * and the caller may also use:
  *    <hfp->efp->linenumber>: line on which the parse error occurred.
- *         
+ *
  * Throws:     <eslEMEM> on allocation error.
  *             <eslESYS> if a system i/o call fails.
  *             In cases of error (including both thrown error and normal error), <*ret_abc>
@@ -1356,7 +1356,7 @@ read_asc30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   int           status;
   uint32_t      statstracker = 0;
 
-  
+
   hfp->errbuf[0] = '\0';
 
   if (hfp->newly_opened)
@@ -1372,7 +1372,7 @@ read_asc30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
       /* First line of file: "HMMER3/f". Allocate shell for HMM annotation information (we don't know K,M yet) */
       if ((status = esl_fileparser_NextLine(hfp->efp))                   != eslOK)  goto ERROR;  /* EOF here is normal; could also be a thrown EMEM */
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tag, NULL)) != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "unexpected absence of tokens on data line");
-      
+
       if      (hfp->format == p7_BATH_3f)    { if (strcmp(tag, "BATH3/f") != 0)      ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Didn't find BATH3/f tag: bad format or not a BATH save file?"); }
       else if (hfp->format == p7_HMMFILE_3f) { if (strcmp(tag, "HMMER3/f") != 0)     ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Didn't find HMMER3/f tag: bad format or not a HMMER save file?"); }
       else if (hfp->format == p7_HMMFILE_3e) { if (strcmp(tag, "HMMER3/e") != 0)     ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Didn't find HMMER3/e tag: bad format or not a HMMER save file?"); }
@@ -1392,157 +1392,157 @@ read_asc30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tag, NULL))     != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "Premature end of line");
 
       if (strcmp(tag, "NAME") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No name found on NAME line");
-	p7_hmm_SetName(hmm, tok1);
-      } 
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No name found on NAME line");
+        p7_hmm_SetName(hmm, tok1);
+      }
 
       else if (strcmp(tag, "ACC") == 0)  {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No accession found on ACC line");
-	p7_hmm_SetAccession(hmm, tok1);
-      }  
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No accession found on ACC line");
+        p7_hmm_SetAccession(hmm, tok1);
+      }
 
       else if (strcmp(tag, "DESC") == 0) {
-	if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))      != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No description found on DESC line");
-	p7_hmm_SetDescription(hmm, tok1);
-      } 
+        if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))      != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No description found on DESC line");
+        p7_hmm_SetDescription(hmm, tok1);
+      }
 
       else if (strcmp(tag, "LENG") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No model length found on LENG line");
-	if ((hmm->M = atoi(tok1))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid model length %s on LENG line", tok1);
-      }  
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No model length found on LENG line");
+        if ((hmm->M = atoi(tok1))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid model length %s on LENG line", tok1);
+      }
 
       else if (hfp->format >= p7_HMMFILE_3c && strcmp(tag, "MAXL") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No max length found on MAXL line");
-	if ((hmm->max_length = atoi(tok1))                                   == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid max length %s on MAXL line", tok1);
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No max length found on MAXL line");
+        if ((hmm->max_length = atoi(tok1))                                   == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid max length %s on MAXL line", tok1);
       }
 
       else if (strcmp(tag, "ALPH") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No alphabet type found on ALPH");
-	if ((alphatype = esl_abc_EncodeType(tok1))                        == eslUNKNOWN) ESL_XFAIL(status,    hfp->errbuf, "Unrecognized alphabet type %s", tok1);
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No alphabet type found on ALPH");
+        if ((alphatype = esl_abc_EncodeType(tok1))                        == eslUNKNOWN) ESL_XFAIL(status,    hfp->errbuf, "Unrecognized alphabet type %s", tok1);
 
 if (*ret_abc == NULL) {
-	  if ((abc = esl_alphabet_Create(alphatype))                        == NULL)    ESL_XFAIL(eslEMEM,   hfp->errbuf, "Failed to create alphabet");
-	} else {
-	  if ((*ret_abc)->type != alphatype)                                           ESL_XFAIL(eslEINCOMPAT,hfp->errbuf,"Alphabet type mismatch: was %s, but current HMM says %s", esl_abc_DecodeType( (*ret_abc)->type), tok1);
-	  abc = *ret_abc;
-	}
-} 
+          if ((abc = esl_alphabet_Create(alphatype))                        == NULL)    ESL_XFAIL(eslEMEM,   hfp->errbuf, "Failed to create alphabet");
+        } else {
+          if ((*ret_abc)->type != alphatype)                                           ESL_XFAIL(eslEINCOMPAT,hfp->errbuf,"Alphabet type mismatch: was %s, but current HMM says %s", esl_abc_DecodeType( (*ret_abc)->type), tok1);
+          abc = *ret_abc;
+        }
+}
       else if (strcmp(tag, "RF") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,    hfp->errbuf, "No yes/no found for RF line");
-	if      (strcasecmp(tok1, "yes") == 0)
-	  hmm->flags |= p7H_RF;
-	else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "RF header line must say yes/no, not %s", tok1);
-      } 
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,    hfp->errbuf, "No yes/no found for RF line");
+        if      (strcasecmp(tok1, "yes") == 0)
+          hmm->flags |= p7H_RF;
+        else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "RF header line must say yes/no, not %s", tok1);
+      }
 
       else if (strcmp(tag, "MM") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,    hfp->errbuf, "No yes/no found for MM line");
-	if      (strcasecmp(tok1, "yes") == 0)
-	  hmm->flags |= p7H_MMASK;
-	else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "MM header line must say yes/no, not %s", tok1);
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,    hfp->errbuf, "No yes/no found for MM line");
+        if      (strcasecmp(tok1, "yes") == 0)
+          hmm->flags |= p7H_MMASK;
+        else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "MM header line must say yes/no, not %s", tok1);
       }
 
 
       else if (strcmp(tag, "CONS") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for CONS line");
-	if (strcasecmp(tok1, "yes") == 0)
-	  hmm->flags |= p7H_CONS;
-	else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "CONS header line must say yes/no, not %s", tok1);
-      } 
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for CONS line");
+        if (strcasecmp(tok1, "yes") == 0)
+          hmm->flags |= p7H_CONS;
+        else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "CONS header line must say yes/no, not %s", tok1);
+      }
 
       else if (strcmp(tag, "CS") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for CS line");
-	if (strcasecmp(tok1, "yes") == 0)
-	  hmm->flags |= p7H_CS;
-	else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "CS header line must say yes/no, not %s", tok1);
-      } 
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for CS line");
+        if (strcasecmp(tok1, "yes") == 0)
+          hmm->flags |= p7H_CS;
+        else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "CS header line must say yes/no, not %s", tok1);
+      }
 
       else if (strcmp(tag, "MAP") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for MAP line");
-	if      (strcasecmp(tok1, "yes") == 0)
-	  hmm->flags |= p7H_MAP;
-	else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "MAP header line must say yes/no, not %s", tok1);
-      } 
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for MAP line");
+        if      (strcasecmp(tok1, "yes") == 0)
+          hmm->flags |= p7H_MAP;
+        else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "MAP header line must say yes/no, not %s", tok1);
+      }
 
       else if (strcmp(tag, "DATE") == 0) {
-	if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))       != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No date found on DATE line");
-	if (esl_strdup(tok1, -1, &(hmm->ctime))                               != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "strdup() failed to set date");
+        if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))       != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No date found on DATE line");
+        if (esl_strdup(tok1, -1, &(hmm->ctime))                               != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "strdup() failed to set date");
       }
 
       else if (strcmp(tag, "COM") == 0) {
-	/* just skip the first token; it's something like [1], numbering the command lines */
-	if ((status = esl_fileparser_GetTokenOnLine  (hfp->efp, &tok1, NULL)) != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No command number on COM line");
-	if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))       != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No command on COM line");
-	if (hmm->comlog == NULL) {
-	  if (esl_strdup(tok1, -1, &(hmm->comlog))                            != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strdup() failed");
-	} else {
-	  if (esl_strcat(&(hmm->comlog), -1, "\n", -1)                        != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strcat() failed");
-	  if (esl_strcat(&(hmm->comlog), -1, tok1,  -1)                       != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strcat() failed");
-	}
+        /* just skip the first token; it's something like [1], numbering the command lines */
+        if ((status = esl_fileparser_GetTokenOnLine  (hfp->efp, &tok1, NULL)) != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No command number on COM line");
+        if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))       != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No command on COM line");
+        if (hmm->comlog == NULL) {
+          if (esl_strdup(tok1, -1, &(hmm->comlog))                            != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strdup() failed");
+        } else {
+          if (esl_strcat(&(hmm->comlog), -1, "\n", -1)                        != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strcat() failed");
+          if (esl_strcat(&(hmm->comlog), -1, tok1,  -1)                       != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strcat() failed");
+        }
       }
-      
+
       else if (strcmp(tag, "NSEQ") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows NSEQ tag");
-	if ((hmm->nseq = atoi(tok1)) == 0)                                               ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Invalid nseq on NSEQ line: should be integer, not %s", tok1);
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows NSEQ tag");
+        if ((hmm->nseq = atoi(tok1)) == 0)                                               ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Invalid nseq on NSEQ line: should be integer, not %s", tok1);
       }
 
       else if (strcmp(tag, "EFFN") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows EFFN tag");
-	if ((hmm->eff_nseq = atof(tok1)) <= 0.0f)                                        ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Invalid eff_nseq on EFFN line: should be a real number, not %s", tok1);
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows EFFN tag");
+        if ((hmm->eff_nseq = atof(tok1)) <= 0.0f)                                        ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Invalid eff_nseq on EFFN line: should be a real number, not %s", tok1);
       }
 
       else if (strcmp(tag, "CKSUM") == 0) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows CKSUM tag");
-	hmm->checksum = atoll(tok1); /* if atoi(), then you may truncate uint32_t checksums > 2^31-1 */
-	hmm->flags |= p7H_CHKSUM;
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows CKSUM tag");
+        hmm->checksum = atoll(tok1); /* if atoi(), then you may truncate uint32_t checksums > 2^31-1 */
+        hmm->flags |= p7H_CHKSUM;
       }
 
       else if (strcmp(tag, "STATS") == 0) {
-	if (hfp->format >= p7_HMMFILE_3b)
-	  {
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* LOCAL */
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* MSV | VITERBI | FORWARD */
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* mu | tau */
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok4, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* lambda */
-	    if (strcasecmp(tok1, "LOCAL") == 0)
-	      {
-		if      (strcasecmp(tok2, "MSV")     == 0)     { hmm->evparam[p7_MMU]  = atof(tok3);   hmm->evparam[p7_MLAMBDA] = atof(tok4); statstracker |= 0x1; }
-		else if (strcasecmp(tok2, "VITERBI") == 0)     { hmm->evparam[p7_VMU]  = atof(tok3);   hmm->evparam[p7_VLAMBDA] = atof(tok4); statstracker |= 0x2; }
-		else if (strcasecmp(tok2, "FORWARD") == 0)     { hmm->evparam[p7_FTAU] = atof(tok3);   hmm->evparam[p7_FLAMBDA] = atof(tok4); statstracker |= 0x4; }
+        if (hfp->format >= p7_HMMFILE_3b)
+          {
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* LOCAL */
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* MSV | VITERBI | FORWARD */
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* mu | tau */
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok4, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* lambda */
+            if (strcasecmp(tok1, "LOCAL") == 0)
+              {
+                if      (strcasecmp(tok2, "MSV")     == 0)     { hmm->evparam[p7_MMU]  = atof(tok3);   hmm->evparam[p7_MLAMBDA] = atof(tok4); statstracker |= 0x1; }
+                else if (strcasecmp(tok2, "VITERBI") == 0)     { hmm->evparam[p7_VMU]  = atof(tok3);   hmm->evparam[p7_VLAMBDA] = atof(tok4); statstracker |= 0x2; }
+                else if (strcasecmp(tok2, "FORWARD") == 0)     { hmm->evparam[p7_FTAU] = atof(tok3);   hmm->evparam[p7_FLAMBDA] = atof(tok4); statstracker |= 0x4; }
         else if (strcasecmp(tok2, "FS3")     == 0)     { hmm->evparam[p7_FTAUFS3] = atof(tok4); hmm->fs = TRUE; }
-		else if (strcasecmp(tok2, "FS5")     == 0)     { hmm->evparam[p7_FTAUFS5] = atof(tok4); hmm->fs = TRUE; }
+                else if (strcasecmp(tok2, "FS5")     == 0)     { hmm->evparam[p7_FTAUFS5] = atof(tok4); hmm->fs = TRUE; }
         else if (strcasecmp(tok2, "FS")      == 0)     { } /* old BATH 1.x single frameshift tau; doesn't map to the FS3/FS5 split, discarded */
-		else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 3", tok2);
-	      } else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 2", tok1);
-	  }
-	else if (hfp->format == p7_HMMFILE_3a) /* reverse compatibility with 30a */
-	  {
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* LOCAL */
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* VLAMBDA | VMU | FTAU */
-	    if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* value */
-	    if (strcasecmp(tok1, "LOCAL") == 0)
-	      {
-		if      (strcasecmp(tok2, "VLAMBDA") == 0)  { hmm->evparam[p7_MLAMBDA] = hmm->evparam[p7_VLAMBDA] = hmm->evparam[p7_FLAMBDA] = atof(tok3);  statstracker |= 0x1; }
-		else if (strcasecmp(tok2, "VMU")     == 0)  {                            hmm->evparam[p7_MMU]     = hmm->evparam[p7_VMU]     = atof(tok3);  statstracker |= 0x2; }
-		else if (strcasecmp(tok2, "FTAU")    == 0)  {                                                       hmm->evparam[p7_FTAU]    = atof(tok3);  statstracker |= 0x4; }
-		else if (strcasecmp(tok2, "FTAUFS3") == 0)  { hmm->evparam[p7_FTAUFS3] = atof(tok3); hmm->fs = TRUE; hmm->fs = TRUE; }
-		else if (strcasecmp(tok2, "FTAUFS5") == 0)  { hmm->evparam[p7_FTAUFS5] = atof(tok3); hmm->fs = TRUE; hmm->fs = TRUE; }
+                else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 3", tok2);
+              } else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 2", tok1);
+          }
+        else if (hfp->format == p7_HMMFILE_3a) /* reverse compatibility with 30a */
+          {
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* LOCAL */
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* VLAMBDA | VMU | FTAU */
+            if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on STATS line"); /* value */
+            if (strcasecmp(tok1, "LOCAL") == 0)
+              {
+                if      (strcasecmp(tok2, "VLAMBDA") == 0)  { hmm->evparam[p7_MLAMBDA] = hmm->evparam[p7_VLAMBDA] = hmm->evparam[p7_FLAMBDA] = atof(tok3);  statstracker |= 0x1; }
+                else if (strcasecmp(tok2, "VMU")     == 0)  {                            hmm->evparam[p7_MMU]     = hmm->evparam[p7_VMU]     = atof(tok3);  statstracker |= 0x2; }
+                else if (strcasecmp(tok2, "FTAU")    == 0)  {                                                       hmm->evparam[p7_FTAU]    = atof(tok3);  statstracker |= 0x4; }
+                else if (strcasecmp(tok2, "FTAUFS3") == 0)  { hmm->evparam[p7_FTAUFS3] = atof(tok3); hmm->fs = TRUE; hmm->fs = TRUE; }
+                else if (strcasecmp(tok2, "FTAUFS5") == 0)  { hmm->evparam[p7_FTAUFS5] = atof(tok3); hmm->fs = TRUE; hmm->fs = TRUE; }
         else if (strcasecmp(tok2, "FSTAU")   == 0)  { hmm->fs = TRUE; }
-		else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 3", tok2);
-	      } else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 2", tok1);
-	  }
+                else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 3", tok2);
+              } else ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Failed to parse STATS, %s unrecognized as field 2", tok1);
+          }
       }
-      
+
       else if (strcmp(tag, "FRAMESHIFT") == 0) {
         if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No frameshift probaility found on FRAMESHIFT PROB line");
         if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No frameshift probaility found on FRAMESHIFT PROB line");
-        if ((hmm->fsprob = atof(tok3))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid frameshift probability %s on FRAMESHIFT PROB line", tok3);	
+        if ((hmm->fsprob = atof(tok3))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid frameshift probability %s on FRAMESHIFT PROB line", tok3);
       }
 
       else if (strcmp(tag, "CODON") == 0) {
         if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok2, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No codon translations table id found on CODON TABLE line");
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No codon translations table id found on CODON TABLE line");
-	if ((hmm->ct = atoi(tok3))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid codon translations table id %s on CODON TABLE line", tok3);
-      }  
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok3, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No codon translations table id found on CODON TABLE line");
+        if ((hmm->ct = atoi(tok3))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid codon translations table id %s on CODON TABLE line", tok3);
+      }
     else if (strcmp(tag, "GA") == 0) {
         if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few fields on GA line");
         hmm->cutoff[p7_GA1] = atof(tok1);
@@ -1579,16 +1579,16 @@ if (*ret_abc == NULL) {
         hmm->flags         |= p7H_NC;
       }
 
-      else if (strcmp(tag, "HMM") == 0) 
+      else if (strcmp(tag, "HMM") == 0)
   break;
     } /* end, loop over possible header tags */
-  
+
   if (status != eslOK) goto ERROR;
 
   /* If we saw one STATS line, we need all 3. (True for both 3/a and 3/b formats) */
   if      (statstracker == 0x7) hmm->flags |= p7H_STATS;
   else if (statstracker != 0x0) ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Missing one or more STATS parameter lines");
-  
+
   /* Skip main model header lines; allocate body of HMM now that K,M are known */
   if ((status = esl_fileparser_NextLine(hfp->efp))                            != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data before main model section");
   if ((status = esl_fileparser_NextLine(hfp->efp))                            != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data before main model section");
@@ -1602,8 +1602,8 @@ if (*ret_abc == NULL) {
       hmm->compo[x] = (*tok1 == '*' ? 0.0 : expf(-1.0 * atof(tok1)));
     }
     hmm->flags |= p7H_COMPO;
-    if ((status = esl_fileparser_NextLine(hfp->efp))                          != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data after COMPO line");  
-    if ((esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))                != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data after COMPO line");  
+    if ((status = esl_fileparser_NextLine(hfp->efp))                          != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data after COMPO line");
+    if ((esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))                != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data after COMPO line");
   }
 
   /* First two lines are node 0: insert emissions, then transitions from node 0 (begin) */
@@ -1626,18 +1626,18 @@ if (*ret_abc == NULL) {
       if ((status = esl_fileparser_NextLine(hfp->efp))                        != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model section, at node %d (expected %d)", k, hmm->M);
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))     != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model section, at node %d (expected %d)", k, hmm->M);
       if (atoi(tok1) != k)                                                               ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Expected match line to start with %d (of %d); saw %s", k, hmm->M, tok1);
-      
+
       for (x = 0; x < abc->K; x++) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on match line, node %d: expected %d, got %d\n", k, abc->K, x);
-	hmm->mat[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on match line, node %d: expected %d, got %d\n", k, abc->K, x);
+        hmm->mat[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
       }
-      
+
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))     != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Missing MAP field on match line for node %d: should at least be -", k);
       if (hmm->flags & p7H_MAP) hmm->map[k] = atoi(tok1);
 
       if (hfp->format >= p7_HMMFILE_3e) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Missing CONS field on match line for node %d: should at least be -", k);
-	if (hmm->flags & p7H_CONS) hmm->consensus[k] = *tok1;
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Missing CONS field on match line for node %d: should at least be -", k);
+        if (hmm->flags & p7H_CONS) hmm->consensus[k] = *tok1;
       }
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))     != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Missing RF field on match line for node %d: should at least be -",  k);
       if (hmm->flags & p7H_RF) hmm->rf[k]   = *tok1;
@@ -1651,16 +1651,16 @@ if (*ret_abc == NULL) {
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))     != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Missing CS field on match line for node %d: should at least be -",  k);
       if (hmm->flags & p7H_CS) hmm->cs[k]   = *tok1;
 
-      
+
       if ((status = esl_fileparser_NextLine(hfp->efp))                        != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model: no insert emission line, node %d", k);
       for (x = 0; x < abc->K; x++) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on insert line, node %d: expected %d, got %d\n", k, abc->K, x);
-	hmm->ins[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on insert line, node %d: expected %d, got %d\n", k, abc->K, x);
+        hmm->ins[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
       }
       if ((status = esl_fileparser_NextLine(hfp->efp))                        != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model: no transition line, node %d", k);
       for (x = 0; x < p7H_NTRANSITIONS; x++) {
-	if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on transition line, node %d: expected %d, got %d\n", k, abc->K, x);
-	hmm->t[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
+        if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on transition line, node %d: expected %d, got %d\n", k, abc->K, x);
+        hmm->t[k][x] = (*tok1 == '*' ? 0.0 : expf(-1.0 *atof(tok1)));
       }
     }
 
@@ -1690,7 +1690,7 @@ if (*ret_abc == NULL) {
   if (*ret_abc == NULL && abc != NULL) esl_alphabet_Destroy(abc);
   if (hmm     != NULL) p7_hmm_Destroy(hmm);
   if (opt_hmm != NULL) *opt_hmm = NULL;
-  if      (status == eslEMEM || status == eslESYS) return status; 
+  if      (status == eslEMEM || status == eslESYS) return status;
   else if (status == eslEOF)                       return status;
   else if (status == eslEINCOMPAT)                 return status;
   else                                             return eslEFORMAT;  /* anything else is a format error: includes premature EOF, EOL, EOD  */
@@ -1711,7 +1711,7 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   hfp->errbuf[0] = '\0';
   if (feof(hfp->f))                                             { status = eslEOF;       goto ERROR; }
 
-  if (hfp->newly_opened) 
+  if (hfp->newly_opened)
     {
       offset = 0;
       hfp->newly_opened = FALSE;
@@ -1729,12 +1729,12 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
       else if (hfp->format == p7_HMMFILE_3c) { if (magic != v3c_magic)  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "bad magic number at start of HMM");  }
       else if (hfp->format == p7_HMMFILE_3b) { if (magic != v3b_magic)  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "bad magic number at start of HMM");  }
       else if (hfp->format == p7_HMMFILE_3a) { if (magic != v3a_magic)  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "bad magic number at start of HMM");  }
-      else                                                              ESL_XFAIL(eslEFORMAT, hfp->errbuf, "no such HMM file format code");      
+      else                                                              ESL_XFAIL(eslEFORMAT, hfp->errbuf, "no such HMM file format code");
     }
 
-  /* Allocate shell of the new HMM. 
-   * Two-step allocation lets us read/set the flags first; 
-   * then the later CreateBody() call will allocate optional internal fields we need. 
+  /* Allocate shell of the new HMM.
+   * Two-step allocation lets us read/set the flags first;
+   * then the later CreateBody() call will allocate optional internal fields we need.
    */
   if ((hmm = p7_hmm_CreateShell()) == NULL)                     ESL_XFAIL(eslEMEM, hfp->errbuf, "allocation failed, HMM shell");
   hmm->offset = offset;
@@ -1744,7 +1744,7 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   if (! fread((char *) &(hmm->flags),  sizeof(int), 1, hfp->f)) ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read flags");
   if (! fread((char *) &(hmm->M),      sizeof(int), 1, hfp->f)) ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read model size M");
   if (! fread((char *) &alphabet_type, sizeof(int), 1, hfp->f)) ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read alphabet_type");
-  
+
   /* Set or verify alphabet. */
   if (*ret_abc == NULL)  {  /* still unknown: set it, pass control of it back to caller */
     if ((abc = esl_alphabet_Create(alphabet_type)) == NULL)     ESL_XFAIL(eslEMEM, hfp->errbuf, "allocation failed, alphabet");
@@ -1756,7 +1756,7 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   /* Finish the allocation of the HMM
    */
   if ((status = p7_hmm_CreateBody(hmm, hmm->M, abc)) != eslOK)  ESL_XFAIL(eslEMEM, hfp->errbuf, "allocation failed, HMM body");
-  
+
   /* Core model probabilities. */
   for (k = 1; k <= hmm->M; k++)
     if (! fread((char *) hmm->mat[k], sizeof(float), hmm->abc->K,      hfp->f))  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read mat[%d]", k);
@@ -1764,7 +1764,7 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
     if (! fread((char *) hmm->ins[k], sizeof(float), hmm->abc->K,      hfp->f))  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read ins[%d]", k);
   for (k = 0; k <= hmm->M; k++)
     if (! fread((char *) hmm->t[k],   sizeof(float), p7H_NTRANSITIONS, hfp->f))  ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read t[%d]", k);
-  
+
   /* Annotations. */
   if (read_bin_string(hfp->f, &(hmm->name)) != eslOK)                                                ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read name");
   if ((hmm->flags & p7H_ACC)  && read_bin_string(hfp->f, &(hmm->acc))  != eslOK)                     ESL_XFAIL(eslEFORMAT, hfp->errbuf, "failed to read acc");
@@ -1808,7 +1808,7 @@ read_bin30hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   if (*ret_abc == NULL) *ret_abc = abc;  /* pass our new alphabet back to caller, if caller didn't know it already */
   if ( opt_hmm != NULL) *opt_hmm = hmm; else p7_hmm_Destroy(hmm);
   return eslOK;
-  
+
  ERROR:
   if (*ret_abc == NULL && abc != NULL) esl_alphabet_Destroy(abc); /* the test is for an alphabet created here, not passed */
   if (hmm     != NULL) p7_hmm_Destroy(hmm);
@@ -1835,7 +1835,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   int           k,x;
   off_t         offset = 0;
   int           status;
- 
+
   hfp->errbuf[0] = '\0';
 
   if (hfp->newly_opened)
@@ -1858,7 +1858,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   hmm->offset = offset;
 
   /* Header */
-  /* H2 save files have no EFFN; 
+  /* H2 save files have no EFFN;
    * COM lines don't have number tags like [1];
    * they have CKSUM but we ignore it because it uses different algorithm;
    * have EVD line, we ignore it, H3 stats are different;
@@ -1871,22 +1871,22 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
       if (strcmp(tag, "NAME") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No name found on NAME line");
   p7_hmm_SetName(hmm, tok1);
-      } 
+      }
 
       else if (strcmp(tag, "ACC") == 0)  {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No accession found on ACC line");
   p7_hmm_SetAccession(hmm, tok1);
-      }  
+      }
 
       else if (strcmp(tag, "DESC") == 0) {
         /* #h106. Allow "DESC" bare, with nothing following. Looks like some SMART models circa 1998 are like this. */
         if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1)) == eslOK) p7_hmm_SetDescription(hmm, tok1);
-      } 
+      }
 
       else if (strcmp(tag, "LENG") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No model length found on LENG line");
   if ((hmm->M = atoi(tok1))                                            == 0)     ESL_XFAIL(status,    hfp->errbuf, "Invalid model length %s on LENG line", tok1);
-      }  
+      }
 
       else if (strcmp(tag, "ALPH") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))  != eslOK)   ESL_XFAIL(status,    hfp->errbuf, "No alphabet type found on ALPH");
@@ -1903,28 +1903,28 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
     if ((*ret_abc)->type != alphatype)                                           ESL_XFAIL(eslEINCOMPAT,hfp->errbuf,"Alphabet type mismatch: was %s, but current HMM says %s", esl_abc_DecodeType( (*ret_abc)->type), tok1);
     abc = *ret_abc;
   }
-      } 
+      }
 
       else if (strcmp(tag, "RF") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,    hfp->errbuf, "No yes/no found for RF line");
   if      (strcasecmp(tok1, "yes") == 0)
     hmm->flags |= p7H_RF;
   else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "RF header line must say yes/no, not %s", tok1);
-      } 
+      }
 
       else if (strcmp(tag, "CS") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for CS line");
   if (strcasecmp(tok1, "yes") == 0)
     hmm->flags |= p7H_CS;
   else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "CS header line must say yes/no, not %s", tok1);
-      } 
+      }
 
       else if (strcmp(tag, "MAP") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No yes/no found for MAP line");
   if      (strcasecmp(tok1, "yes") == 0)
     hmm->flags |= p7H_MAP;
   else if (strcasecmp(tok1, "no")  != 0)                                           ESL_XFAIL(eslEFORMAT, hfp->errbuf, "MAP header line must say yes/no, not %s", tok1);
-      } 
+      }
 
       else if (strcmp(tag, "DATE") == 0) {
   if ((status = esl_fileparser_GetRemainingLine(hfp->efp, &tok1))       != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "No date found on DATE line");
@@ -1941,7 +1941,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
     if (esl_strcat(&(hmm->comlog), -1, tok1,  -1)                       != eslOK)  ESL_XFAIL(eslEMEM,    hfp->errbuf, "esl_strcat() failed");
   }
       }
-      
+
       else if (strcmp(tag, "NSEQ") == 0) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Nothing follows NSEQ tag");
   if ((hmm->nseq = atoi(tok1)) == 0 && strcmp(tok1, "0") != 0)                     ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Invalid nseq on NSEQ line: should be integer, not %s", tok1);
@@ -1979,7 +1979,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   }
       }
 
-      else if (strcmp(tag, "HMM") == 0) 
+      else if (strcmp(tag, "HMM") == 0)
   break;
     } /* end, loop over possible header tags */
   if (status != eslOK) goto ERROR;
@@ -2010,7 +2010,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
       if ((status = esl_fileparser_NextLine(hfp->efp))                        != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model section, at node %d (expected %d)", k, hmm->M);
       if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))     != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Premature end of data in main model section, at node %d (expected %d)", k, hmm->M);
       if (atoi(tok1) != k)                                                               ESL_XFAIL(eslEFORMAT, hfp->errbuf, "Expected match line to start with %d (of %d); saw %s", k, hmm->M, tok1);
-      
+
       /* Line 1: match emissions; optional map info */
       for (x = 0; x < abc->K; x++) {
   if ((status = esl_fileparser_GetTokenOnLine(hfp->efp, &tok1, NULL))   != eslOK)  ESL_XFAIL(status,     hfp->errbuf, "Too few probability fields on match line, node %d: expected %d, got %d\n", k, abc->K, x);
@@ -2079,7 +2079,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   if (hmm     != NULL) p7_hmm_Destroy(hmm);
   if (bg      != NULL) p7_bg_Destroy(bg);
   if (opt_hmm != NULL) *opt_hmm = NULL;
-  if      (status == eslEMEM || status == eslESYS) return status; 
+  if      (status == eslEMEM || status == eslESYS) return status;
   else if (status == eslEOF)                       return status;
   else if (status == eslEINCOMPAT)                 return status;
   else                                             return eslEFORMAT;  /* anything else is a format error: includes premature EOF, EOL, EOD  */
@@ -2096,13 +2096,13 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
 
 
 /* multiline()
- * 
+ *
  * Used to print the command log to ASCII save files.
  *
- * Given a record (like the comlog) that contains 
+ * Given a record (like the comlog) that contains
  * multiple lines, print it as multiple lines with
  * a given prefix. e.g.:
- *           
+ *
  * given:   "COM   ", "foo\nbar\nbaz"
  * print:   COM   1 foo
  *          COM   2 bar
@@ -2111,7 +2111,7 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
  * If <s> is NULL, no-op. Otherwise <s> must be a <NUL>-terminated
  * string.  It does not matter if it ends in <\n> or not. <pfx>
  * must be a valid <NUL>-terminated string; it may be empty.
- *           
+ *
  * Args:     fp:   FILE to print to
  *           pfx:  prefix for each line
  *           s:    line to break up and print; tolerates a NULL
@@ -2138,8 +2138,8 @@ multiline(FILE *fp, const char *pfx, char *s)
   if (fwrite(sptr, sizeof(char), n, fp)    != n) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");  /* using fwrite lets us write fixed # of chars   */
   if (fprintf(fp, "\n")                     < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed");  /* while writing \n w/ printf allows newline conversion */
   sptr += n + 1;                       /* +1 to get past \n */
-      } 
-    else 
+      }
+    else
       {
   if (fprintf(fp, "%s [%d] %s\n", pfx, nline++, sptr) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "hmm write failed"); /* last line */
       }
@@ -2240,20 +2240,20 @@ probToString(char **str , int fieldwidth, float p, int offset)
 }
 
 /* Function: write_bin_string()
- * 
+ *
  * Purpose:  Write a string in binary save format: an integer
  *           for the string length (including \0), followed by
  *           the string.
- *           
+ *
  * Return:   <eslOK> on success;
- * 
+ *
  * Throw:    <eslEWRITE> on write error, such as a filled disk.
  */
 static int
 write_bin_string(FILE *fp, char *s)
 {
   int len;
-  if (s != NULL) 
+  if (s != NULL)
     {
       len = strlen(s) + 1;
       if (fwrite((char *) &len, sizeof(int),  1,   fp) != 1)   ESL_EXCEPTION_SYS(eslEWRITE, "hmm binary write failed");
@@ -2268,7 +2268,7 @@ write_bin_string(FILE *fp, char *s)
 }
 
 /* Function: read_bin_string()
- * 
+ *
  * Purpose:  Read in a string from a binary file, where
  *           the first integer is the length (including '\0').
  *           If the length is 0, <*ret_s> is set to <NULL>.
@@ -2277,16 +2277,16 @@ write_bin_string(FILE *fp, char *s)
  *           strings in binary files. Note that because the length is
  *           inclusive of '\0', there's a difference between a NULL
  *           string and an empty string.
- *           
+ *
  * Args:     fp       - FILE to read from
  *           ret_s    - string to read into
- *                             
+ *
  * Return:   <eslOK> on success. ret_s is malloc'ed here.
  *           <eslEOD> if a read fails - likely because no more
  *             data in file.
- * 
+ *
  * Throws    <eslEMEM> on allocation error.
- */                            
+ */
 static int
 read_bin_string(FILE *fp, char **ret_s)
 {
@@ -2322,7 +2322,7 @@ h2ascii2prob(char *s, float null)
  *****************************************************************/
 #ifdef p7HMMFILE_BENCHMARK
 /*
-  icc  -O3 -static -o p7_hmmfile_benchmark -I. -L. -I../easel -L../easel -Dp7HMMFILE_BENCHMARK p7_hmmfile.c -lhmmer -leasel -lm 
+  icc  -O3 -static -o p7_hmmfile_benchmark -I. -L. -I../easel -L../easel -Dp7HMMFILE_BENCHMARK p7_hmmfile.c -lhmmer -leasel -lm
   ./p7_hmmfile_benchmark Pfam.hmm
  */
 #include "p7_config.h"
@@ -2339,14 +2339,14 @@ h2ascii2prob(char *s, float null)
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp  help                                  docgroup*/
   { "-h",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "show brief help on version and usage",  0 },
-  { "-a",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "include time of profile configuration", 0 }, 
-  { "-v",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "verbose: print model info as they're read", 0 }, 
+  { "-a",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "include time of profile configuration", 0 },
+  { "-v",        eslARG_NONE,   FALSE, NULL, NULL,  NULL,  NULL, NULL, "verbose: print model info as they're read", 0 },
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 static char usage[]  = "[-options] <HMM file>";
 static char banner[] = "benchmark driver for HMM input";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS   *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -2368,7 +2368,7 @@ main(int argc, char **argv)
   status = p7_hmmfile_OpenE(hmmfile, NULL, &hfp, errbuf);
   if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile, errbuf);
   else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile, errbuf);
-  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);  
+  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);
 
   while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) == eslOK)
     {
@@ -2381,7 +2381,7 @@ main(int argc, char **argv)
       nmodel++;
       totM += hmm->M;
 
-      if (esl_opt_GetBoolean(go, "-a") == TRUE) 
+      if (esl_opt_GetBoolean(go, "-a") == TRUE)
   {
     gm = p7_profile_Create(hmm->M, abc);
     p7_ProfileConfig(hmm, bg, gm, 400, p7_LOCAL);
@@ -2403,7 +2403,7 @@ main(int argc, char **argv)
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
   printf("# number of models: %d\n", nmodel);
   printf("# total M:          %" PRId64 "\n", totM);
-  
+
   p7_bg_Destroy(bg);
   p7_hmmfile_Close(hfp);
   esl_alphabet_Destroy(abc);
@@ -2436,19 +2436,19 @@ utest_io_30(char *tmpfile, int format, P7_HMM *hmm)
   P7_HMM       *new    = NULL;
   ESL_ALPHABET *newabc = NULL;
   char          msg[] = "3.0 file i/o unit test failed";
-  
+
   /* Write the HMM to disk as ASCII */
   if ((fp = fopen(tmpfile, "w"))              == NULL)  esl_fatal(msg);
   if (p7_hmmfile_WriteASCII(fp, format, hmm)  != eslOK) esl_fatal(msg);
   fclose(fp);
-  
+
   /* Read it back */
   if (p7_hmmfile_OpenE(tmpfile, NULL, &hfp, NULL) != eslOK)  esl_fatal(msg);
   if (p7_hmmfile_Read(hfp, &newabc, &new)         != eslOK)  esl_fatal(msg);
-  
+
   /* It should have determined the right file format */
   if (format == -1) { if (hfp->format != p7_HMMFILE_3f) esl_fatal(msg); }
-  else              { if (hfp->format != format)        esl_fatal(msg); } 
+  else              { if (hfp->format != format)        esl_fatal(msg); }
 
   /* It should be identical to what we started with, modulo some legacy format issues */
   if (format < p7_HMMFILE_3e) { strcpy(new->consensus, hmm->consensus); }
@@ -2469,7 +2469,7 @@ utest_io_30(char *tmpfile, int format, P7_HMM *hmm)
   if (p7_hmm_Compare(hmm, new, 0.0001)            != eslOK)  esl_fatal(msg);
 
   if (format == -1) { if (hfp->format != p7_HMMFILE_3f)      esl_fatal(msg); }
-  else              { if (hfp->format != format)             esl_fatal(msg); } 
+  else              { if (hfp->format != format)             esl_fatal(msg); }
 
   p7_hmm_Destroy(new);
   p7_hmmfile_Close(hfp);
@@ -2502,8 +2502,8 @@ utest_io_3a(char *tmpfile, P7_HMM *hmm)
   hmm->checksum = 0xffeeddcc;
   hmm->flags |= p7H_CHKSUM;
 
-  /* Make a copy of the old statistics. 
-   * Rearrange stats params to satisfy 3/a's constraints: vmu=mmu, mlambda=vlambda=flambda 
+  /* Make a copy of the old statistics.
+   * Rearrange stats params to satisfy 3/a's constraints: vmu=mmu, mlambda=vlambda=flambda
    */
   esl_vec_FCopy(hmm->evparam, p7_NEVPARAM, oldparam);
   hmm->evparam[p7_VMU]     = hmm->evparam[p7_MMU];
@@ -2511,7 +2511,7 @@ utest_io_3a(char *tmpfile, P7_HMM *hmm)
   hmm->evparam[p7_FLAMBDA] = hmm->evparam[p7_MLAMBDA];
 
   utest_io_30(tmpfile, p7_HMMFILE_3a, hmm);
-  
+
   /* Restore the original statistics */
   esl_vec_FCopy(oldparam, p7_NEVPARAM, hmm->evparam);
   return eslOK;
@@ -2548,7 +2548,7 @@ main(int argc, char **argv)
   FILE         *fp     = NULL;
   char tmpfile[32]     = "tmp-hmmerXXXXXX";
   int           M      = 20;
-  
+
   if ((aa_abc = esl_alphabet_Create(eslAMINO)) == NULL)  esl_fatal("failed to create amino alphabet");
   if ((nt_abc = esl_alphabet_Create(eslDNA))   == NULL)  esl_fatal("failed to create DNA alphabet");
   if ((r      = esl_randomness_CreateFast(0))  == NULL)  esl_fatal("failed to create randomness");
@@ -2591,7 +2591,7 @@ main(int argc, char **argv)
  *  empty file                        \rm test.hmm; touch test.hmm
  *  unrecognized format (binary)      cat testsuite/20aa.hmm > test.hmm; src/hmmpress test.hmm; \rm test.hmm; [edit test.hmm.h3m, delete first byte]
  *  unrecognized format (ascii)       cat testsuite/20aa.hmm | sed -e 's/^HMMER3\/b/HMMER3\/x/' > test.hmm
- *  
+ *
  */
 
 #ifdef p7HMMFILE_EXAMPLE
@@ -2613,12 +2613,12 @@ main(int argc, char **argv)
   ESL_ALPHABET *abc     = NULL;
   char          errbuf[eslERRBUFSIZE];
   int           status;
-  
+
   /* An example of reading a single HMM from a file, and checking that it is the only one. */
   status = p7_hmmfile_OpenE(hmmfile, NULL, &hfp, errbuf);
   if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile, errbuf);
   else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile, errbuf);
-  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);  
+  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",               status, hmmfile, errbuf);
 
   status = p7_hmmfile_Read(hfp, &abc, &hmm);
   if      (status == eslEFORMAT)   p7_Fail("Bad file format in HMM file %s:\n%s\n",          hfp->fname, hfp->errbuf);

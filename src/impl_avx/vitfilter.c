@@ -179,19 +179,19 @@ main(int argc, char **argv)
       p7_ViterbiFilter(dsq, L, om, ox, &sc1);
 
       if (esl_opt_GetBoolean(go, "-c"))
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2);
-	  printf("%.4f %.4f\n", sc1, sc2);
-	}
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
 
       if (esl_opt_GetBoolean(go, "-x"))
-	{
-	  p7_GViterbi(dsq, L, gm, gx, &sc2);
-	  sc2 /= om->scale_w;
-	  if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
-	  else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
-	  printf("%.4f %.4f\n", sc1, sc2);
-	}
+        {
+          p7_GViterbi(dsq, L, gm, gx, &sc2);
+          sc2 /= om->scale_w;
+          if (om->mode == p7_UNILOCAL)   sc2 -= 2.0; /* that's ~ L \log \frac{L}{L+2}, for our NN,CC,JJ */
+          else if (om->mode == p7_LOCAL) sc2 -= 3.0; /* that's ~ L \log \frac{L}{L+3}, for our NN,CC,JJ */
+          printf("%.4f %.4f\n", sc1, sc2);
+        }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -244,14 +244,14 @@ main(int argc, char **argv)
 #include "esl_randomseq.h"
 
 /* ViterbiFilter() unit test
- * 
+ *
  * We can check that scores are identical (within machine error) to
  * scores of generic DP with scores rounded the same way.  Do this for
  * a random model of length <M>, for <N> test sequences of length <L>.
- * 
+ *
  * We assume that we don't accidentally generate a high-scoring random
  * sequence that overflows ViterbiFilter()'s limited range.
- * 
+ *
  */
 static void
 utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N)
@@ -265,7 +265,7 @@ utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
   float sc1, sc2;
 
   p7_oprofile_Sample(r, abc, bg, M, L, &hmm, &gm, &om);
-  p7_profile_SameAsVF(om, gm);	/* round and scale the scores in <gm> the same as in <om> */
+  p7_profile_SameAsVF(om, gm);  /* round and scale the scores in <gm> the same as in <om> */
 
 #if 0
   p7_oprofile_Dump(stdout, om);              // dumps the optimized profile
@@ -282,7 +282,7 @@ utest_viterbi_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int
 #if 0
       p7_gmx_Dump(stdout, gx, p7_DEFAULT);   // dumps a generic DP matrix
 #endif
-      
+
       sc2 /= om->scale_w;
       sc2 -= 3.0;
 
@@ -426,7 +426,7 @@ utest_sse_vs_avx_vitfilter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int 
  * 4. Test driver
  *****************************************************************/
 #ifdef p7VITFILTER_TESTDRIVE
-/* 
+/*
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o vitfilter_utest -Dp7VITFILTER_TESTDRIVE vitfilter.c -lhmmer -leasel -lm
    ./vitfilter_utest
  */
@@ -533,7 +533,7 @@ main(int argc, char **argv)
 
    gcc -g -Wall -msse2 -std=gnu99 -I.. -L.. -I../../easel -L../../easel -o vitfilter_example -Dp7VITFILTER_EXAMPLE vitfilter.c -lhmmer -leasel -lm
    ./vitfilter_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -556,7 +556,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile> <seqfile>";
 static char banner[] = "example of Viterbi filter algorithm";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 2, argc, argv, banner, usage);
@@ -602,7 +602,7 @@ main(int argc, char **argv)
   ox = p7_omx_Create(gm->M, 0, sq->n);
   gx = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
 
-  /* Useful to place and compile in for debugging: 
+  /* Useful to place and compile in for debugging:
      p7_oprofile_Dump(stdout, om);         dumps the optimized profile
      p7_omx_SetDumpMode(ox, TRUE);         makes the fast DP algorithms dump their matrices
      p7_gmx_Dump(stdout, gx, p7_DEFAULT);  dumps a generic DP matrix
@@ -613,7 +613,7 @@ main(int argc, char **argv)
       p7_oprofile_ReconfigLength(om, sq->n);
       p7_ReconfigLength(gm,          sq->n);
       p7_bg_SetLength(bg,            sq->n);
-      p7_omx_GrowTo(ox, om->M, 0,    sq->n); 
+      p7_omx_GrowTo(ox, om->M, 0,    sq->n);
       p7_gmx_GrowTo(gx, gm->M,       sq->n, sq->n);
 
       p7_ViterbiFilter  (sq->dsq, sq->n, om, ox, &vfraw);
@@ -621,30 +621,30 @@ main(int argc, char **argv)
       vfscore = (vfraw - nullsc) / eslCONST_LOG2;
       P        = esl_gumbel_surv(vfscore,  om->evparam[p7_VMU],  om->evparam[p7_VLAMBDA]);
 
-      p7_GViterbi       (sq->dsq, sq->n, gm, gx, &graw); 
+      p7_GViterbi       (sq->dsq, sq->n, gm, gx, &graw);
       gscore   = (graw - nullsc) / eslCONST_LOG2;
       gP       = esl_gumbel_surv(gscore,  gm->evparam[p7_VMU],  gm->evparam[p7_VLAMBDA]);
 
       if (esl_opt_GetBoolean(go, "-1"))
-	{
-	  printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
-	}
+        {
+          printf("%-30s\t%-20s\t%9.2g\t%7.2f\t%9.2g\t%7.2f\n", sq->name, hmm->name, P, vfscore, gP, gscore);
+        }
       else if (esl_opt_GetBoolean(go, "-P"))
-	{ /* output suitable for direct use in profmark benchmark postprocessors: */
-	  printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
-	}
+        { /* output suitable for direct use in profmark benchmark postprocessors: */
+          printf("%g\t%.2f\t%s\t%s\n", P, vfscore, sq->name, hmm->name);
+        }
       else
-	{
-	  printf("target sequence:      %s\n",        sq->name);
-	  printf("vit filter raw score: %.2f nats\n", vfraw);
-	  printf("null score:           %.2f nats\n", nullsc);
-	  printf("per-seq score:        %.2f bits\n", vfscore);
-	  printf("P-value:              %g\n",        P);
-	  printf("GViterbi raw score:   %.2f nats\n", graw);
-	  printf("GViterbi seq score:   %.2f bits\n", gscore);
-	  printf("GViterbi P-value:     %g\n",        gP);
-	}
-      
+        {
+          printf("target sequence:      %s\n",        sq->name);
+          printf("vit filter raw score: %.2f nats\n", vfraw);
+          printf("null score:           %.2f nats\n", nullsc);
+          printf("per-seq score:        %.2f bits\n", vfscore);
+          printf("P-value:              %g\n",        P);
+          printf("GViterbi raw score:   %.2f nats\n", graw);
+          printf("GViterbi seq score:   %.2f bits\n", gscore);
+          printf("GViterbi P-value:     %g\n",        gP);
+        }
+
       esl_sq_Reuse(sq);
     }
 

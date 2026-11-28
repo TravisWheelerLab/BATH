@@ -44,7 +44,7 @@ static char banner[] = "align sequences to a profile HMM";
 
 
 static void
-cmdline_failure(char *argv0, char *format, ...) 
+cmdline_failure(char *argv0, char *format, ...)
 {
   va_list argp;
   printf("\nERROR: ");
@@ -57,7 +57,7 @@ cmdline_failure(char *argv0, char *format, ...)
 }
 
 static void
-cmdline_help(char *argv0, ESL_GETOPTS *go) 
+cmdline_help(char *argv0, ESL_GETOPTS *go)
 {
   p7_banner (stdout, argv0, banner);
   esl_usage (stdout, argv0, usage);
@@ -75,28 +75,28 @@ cmdline_help(char *argv0, ESL_GETOPTS *go)
 int
 main(int argc, char **argv)
 {
-  ESL_GETOPTS  *go      = NULL;	/* application configuration       */
-  char         *hmmfile = NULL;	/* HMM file name                   */
+  ESL_GETOPTS  *go      = NULL; /* application configuration       */
+  char         *hmmfile = NULL; /* HMM file name                   */
   char         *seqfile = NULL; /* sequence file name              */
   char         *mapfile = NULL; /* optional mapped MSA file name   */
   int           infmt   = eslSQFILE_UNKNOWN;
   int           outfmt  = eslMSAFILE_STOCKHOLM;
-  P7_HMMFILE   *hfp     = NULL;	/* open HMM file                   */
-  ESL_SQFILE   *sqfp    = NULL;	/* open sequence file              */
-  char         *outfile = NULL;	  /* output filename               */
+  P7_HMMFILE   *hfp     = NULL; /* open HMM file                   */
+  ESL_SQFILE   *sqfp    = NULL; /* open sequence file              */
+  char         *outfile = NULL;   /* output filename               */
   FILE         *ofp     = stdout; /* output stream                 */
-  ESL_SQ      **sq      = NULL;	/* array of sequences              */
-  void         *p       = NULL;	/* tmp ptr for reallocation        */
-  int           nseq    = 0;	/* # of sequences in <seqfile>     */
-  int           mapseq  = 0;	/* # of sequences in mapped MSA    */
-  int           totseq  = 0;	/* # of seqs in all sources        */
-  ESL_ALPHABET *abc     = NULL;	/* alphabet (set from the HMM file)*/
+  ESL_SQ      **sq      = NULL; /* array of sequences              */
+  void         *p       = NULL; /* tmp ptr for reallocation        */
+  int           nseq    = 0;    /* # of sequences in <seqfile>     */
+  int           mapseq  = 0;    /* # of sequences in mapped MSA    */
+  int           totseq  = 0;    /* # of seqs in all sources        */
+  ESL_ALPHABET *abc     = NULL; /* alphabet (set from the HMM file)*/
   P7_HMM       *hmm     = NULL;
-  P7_TRACE    **tr      = NULL;	/* array of tracebacks             */
-  ESL_MSA      *msa     = NULL;	/* resulting multiple alignment    */
-  int           msaopts = 0;	/* flags to p7_tracealign_Seqs()   */
-  int           idx;		/* counter over seqs, traces       */
-  int           status;		/* easel/hmmer return code         */
+  P7_TRACE    **tr      = NULL; /* array of tracebacks             */
+  ESL_MSA      *msa     = NULL; /* resulting multiple alignment    */
+  int           msaopts = 0;    /* flags to p7_tracealign_Seqs()   */
+  int           idx;            /* counter over seqs, traces       */
+  int           status;         /* easel/hmmer return code         */
   char          errbuf[eslERRBUFSIZE];
 
   /* Parse the command line
@@ -105,18 +105,18 @@ main(int argc, char **argv)
   if (esl_opt_ProcessCmdline(go, argc, argv) != eslOK) cmdline_failure(argv[0], "Failed to parse command line: %s\n", go->errbuf);
   if (esl_opt_VerifyConfig(go)               != eslOK) cmdline_failure(argv[0], "Error in configuration: %s\n",       go->errbuf);
   if (esl_opt_GetBoolean(go, "-h") )                   cmdline_help   (argv[0], go);
-  if (esl_opt_ArgNumber(go) != 2)                      cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");        
+  if (esl_opt_ArgNumber(go) != 2)                      cmdline_failure(argv[0], "Incorrect number of command line arguments.\n");
 
   hmmfile = esl_opt_GetArg(go, 1);
   seqfile = esl_opt_GetArg(go, 2);
 
-  if (strcmp(hmmfile, "-") == 0 && strcmp(seqfile, "-") == 0) 
+  if (strcmp(hmmfile, "-") == 0 && strcmp(seqfile, "-") == 0)
     cmdline_failure(argv[0], "Either <hmmfile> or <seqfile> may be '-' (to read from stdin), but not both.\n");
 
   msaopts |= p7_ALL_CONSENSUS_COLS; /* default as of 3.1 */
   if (esl_opt_GetBoolean(go, "--trim"))    msaopts |= p7_TRIM;
 
-  /* If caller declared an input format, decode it 
+  /* If caller declared an input format, decode it
    */
   if (esl_opt_IsOn(go, "--informat")) {
     infmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--informat"));
@@ -128,14 +128,14 @@ main(int argc, char **argv)
   if (outfmt == eslMSAFILE_UNKNOWN)    cmdline_failure(argv[0], "%s is not a recognized output MSA file format\n", esl_opt_GetString(go, "--outformat"));
 
   /* Open output stream */
-  if ( (outfile = esl_opt_GetString(go, "-o")) != NULL) 
+  if ( (outfile = esl_opt_GetString(go, "-o")) != NULL)
   {
     if ((ofp = fopen(outfile, "w")) == NULL)
       cmdline_failure(argv[0], "failed to open -o output file %s for writing\n", outfile);
   }
 
 
-  /* If caller forced an alphabet on us, create the one the caller wants  
+  /* If caller forced an alphabet on us, create the one the caller wants
    */
   if      (esl_opt_GetBoolean(go, "--amino")) abc = esl_alphabet_Create(eslAMINO);
   else if (esl_opt_GetBoolean(go, "--dna"))   abc = esl_alphabet_Create(eslDNA);
@@ -146,7 +146,7 @@ main(int argc, char **argv)
   status = p7_hmmfile_OpenE(hmmfile, NULL, &hfp, errbuf);
   if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open HMM file %s.\n%s\n", hmmfile, errbuf);
   else if (status == eslEFORMAT)   p7_Fail("File format problem in trying to open HMM file %s.\n%s\n",                hmmfile, errbuf);
-  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile, errbuf);  
+  else if (status != eslOK)        p7_Fail("Unexpected error %d in opening HMM file %s.\n%s\n",                       status, hmmfile, errbuf);
 
   status = p7_hmmfile_Read(hfp, &abc, &hmm);
   if      (status == eslEFORMAT)   p7_Fail("Bad file format in HMM file %s:\n%s\n",          hfp->fname, hfp->errbuf);
@@ -184,8 +184,8 @@ main(int argc, char **argv)
     ESL_RALLOC(sq, p, sizeof(ESL_SQ *) * (totseq+nseq+1));
     sq[totseq+nseq] = esl_sq_CreateDigital(abc);
   }
-  if      (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", 
-					   sqfp->filename, esl_sqfile_GetErrorBuf(sqfp));
+  if      (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n",
+                                           sqfp->filename, esl_sqfile_GetErrorBuf(sqfp));
   else if (status != eslEOF)     esl_fatal("Unexpected error %d reading sequence file %s", status, sqfp->filename);
   esl_sqfile_Close(sqfp);
   totseq += nseq;
@@ -204,7 +204,7 @@ main(int argc, char **argv)
   esl_msafile_Write(ofp, msa, outfmt);
 
   for (idx = 0; idx <= totseq; idx++) esl_sq_Destroy(sq[idx]);    /* including sq[nseq] because we overallocated */
-  for (idx = 0; idx <  totseq; idx++) p7_trace_Destroy(tr[idx]); 
+  for (idx = 0; idx <  totseq; idx++) p7_trace_Destroy(tr[idx]);
   free(sq);
   free(tr);
   esl_msa_Destroy(msa);
@@ -266,7 +266,7 @@ map_alignment(const char *msafile, const P7_HMM *hmm, ESL_SQ ***ret_sq, P7_TRACE
 
   for (i = 0; i < msa->nseq; i++)
     esl_sq_FetchFromMSA(msa, i, &(sq[i]));
-      
+
   *ret_ntot = msa->nseq;
   *ret_tr   = tr;
   *ret_sq   = sq;

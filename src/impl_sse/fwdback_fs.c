@@ -20,7 +20,7 @@
  * domain structure of a target sequence.
  *
  * Contents:
- *   1. Forward/Backward 
+ *   1. Forward/Backward
  *   2. Benchmark driver.
  *   3. Unit tests.
  *   4. Test driver.
@@ -34,8 +34,8 @@
 #include <math.h>
 #include <string.h>
 
-#include <xmmintrin.h>		/* SSE  */
-#include <emmintrin.h>		/* SSE2 */
+#include <xmmintrin.h>          /* SSE  */
+#include <emmintrin.h>          /* SSE2 */
 
 #include "easel.h"
 #include "esl_alphabet.h"
@@ -943,7 +943,7 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
 
 #if eslDEBUGLEVEL > 0
       if (bck->debugging) p7_omx_DumpFBRow_FS(bck, TRUE, i, curr, 9, 4, xE, xN, xJ, xB, xC); /* logify=TRUE, <rowi>=L, width=9, precision=4*/
-#endif 
+#endif
     } /* end main loop i=L-3..1 */
 
   /*----------------------------------------------------------------
@@ -993,7 +993,7 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
   bck->xmx[p7X_SCALE] = 1.0f;
 
 #if eslDEBUGLEVEL > 0
-      if (bck->debugging) p7_omx_DumpFBRow_FS(bck, TRUE, 0, 0, 9, 4, xE, xN, xJ, xB, xC); 
+      if (bck->debugging) p7_omx_DumpFBRow_FS(bck, TRUE, 0, 0, 9, 4, xE, xN, xJ, xB, xC);
 #endif
 
  /* Final score: log( N(0) + N(1) + N(2) ) + totscale.
@@ -1304,7 +1304,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs
     xmx[1*p7X_NXCELLS+p7X_B] = xB;
     xmx[1*p7X_NXCELLS+p7X_C] = xC;
 
-  
+
       return;
     }
 
@@ -1448,7 +1448,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs
     xmx[2*p7X_NXCELLS+p7X_B] = xB;
     xmx[2*p7X_NXCELLS+p7X_C] = xC;
 
-  
+
       return;
     }
 
@@ -1801,7 +1801,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om
     xmx[1*p7X_NXCELLS+p7X_B] = xB;
     xmx[1*p7X_NXCELLS+p7X_C] = xC;
 
-  
+
       return;
     }
 
@@ -1935,7 +1935,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om
     xmx[2*p7X_NXCELLS+p7X_B] = xB;
     xmx[2*p7X_NXCELLS+p7X_C] = xC;
 
-  
+
       return;
     }
 
@@ -2547,7 +2547,7 @@ main(int argc, char **argv)
         p7_ForwardParser_Frameshift_5Codons(dsq, L, om_fs5, fwd_p, ov5, &sc);
       if (! esl_opt_GetBoolean(go, "-P"))
         p7_Forward_Frameshift_5Codons(dsq, L, om_fs5, fwd, ov5, &sc);
-	}
+        }
   }
   esl_stopwatch_Stop(w);
   base_time = w->user;
@@ -2666,14 +2666,14 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   while (N--)
     {
 
-	  p7_ProfileEmit(r, hmm, gm, bgAA, sq, tr);
+          p7_ProfileEmit(r, hmm, gm, bgAA, sq, tr);
       curr_L = sq->n*3;
 
-	  if(dsq != NULL) free(dsq);
+          if(dsq != NULL) free(dsq);
       if ((dsq = malloc(sizeof(ESL_DSQ) *(curr_L+2))) == NULL)  esl_fatal("malloc failed");
 
-	  j = 1;
-	  for(i = 1; i <= sq->n; i++) {
+          j = 1;
+          for(i = 1; i <= sq->n; i++) {
         p7_codontable_GetCodon(codon_table, r, sq->dsq[i], dsq+j);
         j+=3;
       }
@@ -2688,7 +2688,7 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
 
       /* 3-codon SSE vs scalar */
       if (p7_ForwardParser_Frameshift_3Codons(dsq, curr_L, om_fs3, oxf, ov3, &fsc3) == eslERANGE) continue;
-	  p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_fs3, fgx3, iv3, &generic_fsc3);
+          p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_fs3, fgx3, iv3, &generic_fsc3);
 
       if (fabs(fsc3-generic_fsc3) > generic_tolerance) esl_fatal(msg);
 

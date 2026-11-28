@@ -1,10 +1,10 @@
 /* Construction of multiple alignments from traces.
- * 
+ *
  * Contents:
  *   1. API for aligning sequence or MSA traces
  *   2. Internal functions used by the API
  *   3. Test driver
- * 
+ *
  * SRE, Tue Oct 21 19:38:19 2008 [Casa de Gatos]
  */
 #include "p7_config.h"
@@ -39,32 +39,32 @@ static int     rejustify_insertions_text     (const ESL_ALPHABET *abc, ESL_MSA *
  *            length <M>, to a new multiple sequence alignment.
  *            The new alignment structure is allocated here, and returned
  *            in <*ret_msa>.
- *            
+ *
  *            As a special case, the traces may contain I->D and D->I
  *            transitions. This feature is used by <hmmalign --mapali>
  *            to reconstruct an input alignment without modification
  *            from trace doctoring.
- *            
+ *
  *            <optflags> controls some optional behaviors in producing
  *            the alignment, as follows:
- *            
+ *
  *            <p7_DIGITIZE>: creates the MSA in digital mode, as
- *            opposed to a default text mode. 
- *            
+ *            opposed to a default text mode.
+ *
  *            <p7_ALL_CONSENSUS_COLS>: create a column for every
  *            consensus column in the model, even if it means having
  *            all gap characters (deletions) in a column; this
  *            guarantees that the alignment will have at least <M>
  *            columns. The default is to only show columns that have
  *            at least one residue in them.
- *            
+ *
  *            <p7_TRIM>: trim off any residues that get assigned to
  *            flanking N,C states (in profile traces) or I_0 and I_M
  *            (in core traces).
- *            
+ *
  *            The <optflags> can be combined by logical OR; for
  *            example, <p7_DIGITIZE | p7_ALL_CONSENSUS_COLS>.
- *            
+ *
  * Args:      sq       - array of digital sequences, 0..nseq-1
  *            tr       - array of tracebacks, 0..nseq-1
  *            nseq     - number of sequences
@@ -77,11 +77,11 @@ static int     rejustify_insertions_text     (const ESL_ALPHABET *abc, ESL_MSA *
  *            this new MSA with <esl_msa_Destroy()>.
  *
  * Throws:    <eslEMEM> on allocation failure; <*ret_msa> is <NULL>.
- * 
+ *
  * Notes:     * why a text mode, when most of HMMER works in digital
  *              sequences and alignments? Text mode MSAs are created
  *              for output, whereas digital mode MSAs are created for
- *              internal use. Text mode allows HMMER's output 
+ *              internal use. Text mode allows HMMER's output
  *              conventions to be used for match vs. insert columns:
  *              lowercase/. for residues/gaps in inserts, uppercase/-
  *              for residues/gaps in match columns.
@@ -90,19 +90,19 @@ static int     rejustify_insertions_text     (const ESL_ALPHABET *abc, ESL_MSA *
  *              column annotation? In HMMER's <p7_tophits_Alignment()>, the
  *              HMM is unavailable -- because of constraints of what's
  *              made available to the master process in an MPI
- *              implementation. (We could make the HMM an optional 
+ *              implementation. (We could make the HMM an optional
  *              argument.)
  */
 int
 p7_tracealign_Seqs(ESL_SQ **sq, P7_TRACE **tr, int nseq, int M, int optflags, P7_HMM *hmm, ESL_MSA **ret_msa)
 {
-  ESL_MSA      *msa        = NULL;	/* RETURN: new MSA */
+  ESL_MSA      *msa        = NULL;      /* RETURN: new MSA */
   const ESL_ALPHABET *abc  = sq[0]->abc;
-  int          *inscount   = NULL;	/* array of max gaps between aligned columns */
+  int          *inscount   = NULL;      /* array of max gaps between aligned columns */
   int          *matmap     = NULL;      /* matmap[k] = apos of match k matmap[1..M] = [1..alen] */
   int          *matuse     = NULL;      /* TRUE if an alignment column is associated with match state k [1..M] */
   int           idx;                    /* counter over sequences */
-  int           alen;		        /* width of alignment */
+  int           alen;                   /* width of alignment */
   int           status;
 
   if ((status = map_new_msa(tr, nseq, M, optflags, &inscount, &matuse, &matmap, &alen)) != eslOK) return status;
@@ -147,13 +147,13 @@ p7_tracealign_Seqs(ESL_SQ **sq, P7_TRACE **tr, int nseq, int M, int optflags, P7
  * Synopsis:  Convert array of traces (for a previous MSA) to a new MSA.
  * Incept:    SRE, Mon Mar  2 18:18:22 2009 [Casa de Gatos]
  *
- * Purpose:   Identical to <p7_tracealign_Seqs()> except that the trace 
- *            array <tr> accompanies a digital multiple alignment <premsa>, 
- *            rather than an array of digital sequences. 
- *            
+ * Purpose:   Identical to <p7_tracealign_Seqs()> except that the trace
+ *            array <tr> accompanies a digital multiple alignment <premsa>,
+ *            rather than an array of digital sequences.
+ *
  *            This gets used in <p7_Builder()>, where we've
  *            constructed an array of faux traces directly from an
- *            input alignment, and we want to reconstruct the 
+ *            input alignment, and we want to reconstruct the
  *            MSA that corresponds to what HMMER actually used
  *            to build its model (after trace doctoring to be
  *            compatible with Plan 7, and with <#=RF> annotation
@@ -165,16 +165,16 @@ int
 p7_tracealign_MSA(const ESL_MSA *premsa, P7_TRACE **tr, int M, int optflags, ESL_MSA **ret_postmsa)
 {
   const ESL_ALPHABET *abc  = premsa->abc;
-  ESL_MSA      *msa        = NULL;	/* RETURN: new MSA */
-  int          *inscount   = NULL;	/* array of max gaps between aligned columns */
+  ESL_MSA      *msa        = NULL;      /* RETURN: new MSA */
+  int          *inscount   = NULL;      /* array of max gaps between aligned columns */
   int          *matmap     = NULL;      /* matmap[k] = apos of match k matmap[1..M] = [1..alen] */
   int          *matuse     = NULL;      /* TRUE if an alignment column is associated with match state k [1..M] */
   int           idx;                    /* counter over sequences */
-  int           alen;		        /* width of alignment */
+  int           alen;                   /* width of alignment */
   int           status;
 
   if ((status = map_new_msa(tr, premsa->nseq, M, optflags, &inscount, &matuse, &matmap, &alen)) != eslOK) return status;
- 
+
   if (optflags & p7_DIGITIZE) { if ((status = make_digital_msa(NULL, premsa, tr, premsa->nseq, matuse, matmap, M, alen, optflags, &msa)) != eslOK) goto ERROR; }
   else                        { if ((status = make_text_msa   (NULL, premsa, tr, premsa->nseq, matuse, matmap, M, alen, optflags, &msa)) != eslOK) goto ERROR; }
 
@@ -485,13 +485,13 @@ ERROR:
  * is the maximum number of gaps to insert between canonical
  * column k and k+1.  inscount[0] is the N-term tail; inscount[M] is
  * the C-term tail.
- * 
+ *
  * Additionally, matuse[k=1..M] says whether we're going to make an
  * alignment column for consensus position k. By default this is
  * <TRUE> only if there is at least one residue in the column. If
  * the <p7_ALL_CONSENSUS_COLS> option flag is set, though, all
  * matuse[1..M] are set <TRUE>. (matuse[0] is unused, always <FALSE>.)
- * 
+ *
  * Then, using these arrays, we construct matmap[] and determine alen.
  * If match state k is represented as an alignment column,
  * matmap[k] = that position, <1..alen>.
@@ -508,50 +508,50 @@ ERROR:
  */
 static int
 map_new_msa(P7_TRACE **tr, int nseq, int M, int optflags, int **ret_inscount,
-	    int **ret_matuse, int **ret_matmap, int *ret_alen)
+            int **ret_matuse, int **ret_matmap, int *ret_alen)
 {
-  int *inscount = NULL;	  /* inscount[k=0..M] == max # of inserts in node k */
+  int *inscount = NULL;   /* inscount[k=0..M] == max # of inserts in node k */
   int *insnum   = NULL;   /* insct[k=0..M] == # of inserts in node k in current trace */
-  int *matuse   = NULL;	  /* matuse[k=1..M] == TRUE|FALSE: does node k map to an alignment column */
-  int *matmap   = NULL;	  /* matmap[k=1..M]: if matuse[k] TRUE, what column 1..alen does node k map to */
-  int  idx;		  /* counter over sequences */
-  int  z;		  /* index into trace positions */
-  int  alen;		  /* length of alignment */
-  int  k;		  /* counter over nodes 1..M */
+  int *matuse   = NULL;   /* matuse[k=1..M] == TRUE|FALSE: does node k map to an alignment column */
+  int *matmap   = NULL;   /* matmap[k=1..M]: if matuse[k] TRUE, what column 1..alen does node k map to */
+  int  idx;               /* counter over sequences */
+  int  z;                 /* index into trace positions */
+  int  alen;              /* length of alignment */
+  int  k;                 /* counter over nodes 1..M */
   int  status;
-  
-  ESL_ALLOC(inscount, sizeof(int) * (M+1));   
-  ESL_ALLOC(insnum,   sizeof(int) * (M+1));   
+
+  ESL_ALLOC(inscount, sizeof(int) * (M+1));
+  ESL_ALLOC(insnum,   sizeof(int) * (M+1));
   ESL_ALLOC(matuse,   sizeof(int) * (M+1)); matuse[0] = 0;
   ESL_ALLOC(matmap,   sizeof(int) * (M+1)); matmap[0] = 0;
   esl_vec_ISet(inscount, M+1, 0);
-  if (optflags & p7_ALL_CONSENSUS_COLS) esl_vec_ISet(matuse+1, M, TRUE); 
+  if (optflags & p7_ALL_CONSENSUS_COLS) esl_vec_ISet(matuse+1, M, TRUE);
   else                                  esl_vec_ISet(matuse+1, M, FALSE);
 
-  /* Collect inscount[], matuse[] in a fairly general way 
+  /* Collect inscount[], matuse[] in a fairly general way
    * (either profile or core traces work)
    */
   for (idx = 0; idx < nseq; idx++)
     {
       esl_vec_ISet(insnum, M+1, 0);
-      for (z = 1; z < tr[idx]->N; z++) 
-	{
-      	  switch (tr[idx]->st[z]) {
-	  case p7T_I:                                insnum[tr[idx]->k[z]]++; break;
-	  case p7T_N: if (tr[idx]->st[z-1] == p7T_N) insnum[0]++;             break;
-	  case p7T_C: if (tr[idx]->st[z-1] == p7T_C) insnum[M]++;             break;
-	  case p7T_M: matuse[tr[idx]->k[z]] = TRUE;                           break;
-	  case p7T_J: p7_Die("J state unsupported");
-	  default:                                                            break;
-	  }
-	}
-      for (k = 0; k <= M; k++) 
-	inscount[k] = ESL_MAX(inscount[k], insnum[k]);
+      for (z = 1; z < tr[idx]->N; z++)
+        {
+          switch (tr[idx]->st[z]) {
+          case p7T_I:                                insnum[tr[idx]->k[z]]++; break;
+          case p7T_N: if (tr[idx]->st[z-1] == p7T_N) insnum[0]++;             break;
+          case p7T_C: if (tr[idx]->st[z-1] == p7T_C) insnum[M]++;             break;
+          case p7T_M: matuse[tr[idx]->k[z]] = TRUE;                           break;
+          case p7T_J: p7_Die("J state unsupported");
+          default:                                                            break;
+          }
+        }
+      for (k = 0; k <= M; k++)
+        inscount[k] = ESL_MAX(inscount[k], insnum[k]);
     }
 
   /* if we're trimming N and C off, reset inscount[0], inscount[M] to 0. */
   if (optflags & p7_TRIM) { inscount[0] = inscount[M] = 0; }
-  
+
   /* Use inscount, matuse to set the matmap[] */
   alen      = inscount[0];
   for (k = 1; k <= M; k++) {
@@ -567,7 +567,7 @@ map_new_msa(P7_TRACE **tr, int nseq, int M, int optflags, int **ret_inscount,
   return eslOK;
 
  ERROR:
-  if (inscount) free(inscount); 
+  if (inscount) free(inscount);
   if (insnum)   free(insnum);
   if (matuse)   free(matuse);
   if (matmap)   free(matmap);
@@ -596,7 +596,7 @@ get_dsq_z(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int idx, int z)
  * non-<NULL>.
  * The traces may either be profile traces or core traces;
  * core traces may contain X "states" for fragments.
- * 
+ *
  *  matmap[k] = apos of match k, in digital coords:  matmap[1..M] = [1..alen]
  */
 
@@ -611,7 +611,7 @@ make_digital_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, co
   int           status;
 
   if ((msa = esl_msa_CreateDigital(abc, nseq, alen)) == NULL) { status = eslEMEM; goto ERROR;  }
-  
+
   for (idx = 0; idx < nseq; idx++)
     {
       msa->ax[idx][0]      = eslDSQ_SENTINEL;
@@ -620,63 +620,63 @@ make_digital_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, co
 
       apos = 1;
       for (z = 0; z < tr[idx]->N; z++)
-	{
-	  switch (tr[idx]->st[z]) {
-	  case p7T_M:
-	    msa->ax[idx][matmap[tr[idx]->k[z]]] = get_dsq_z(sq, premsa, tr, idx, z);
-	    apos = matmap[tr[idx]->k[z]] + 1;
-	    break;
+        {
+          switch (tr[idx]->st[z]) {
+          case p7T_M:
+            msa->ax[idx][matmap[tr[idx]->k[z]]] = get_dsq_z(sq, premsa, tr, idx, z);
+            apos = matmap[tr[idx]->k[z]] + 1;
+            break;
 
-	  case p7T_D:
-	    if (matuse[tr[idx]->k[z]]) /* bug h77: if all col is deletes, do nothing; do NOT overwrite a column */
-	      msa->ax[idx][matmap[tr[idx]->k[z]]] = esl_abc_XGetGap(abc); /* overwrites ~ in Dk column on X->Dk */
-	    apos = matmap[tr[idx]->k[z]] + 1;
-	    break;
+          case p7T_D:
+            if (matuse[tr[idx]->k[z]]) /* bug h77: if all col is deletes, do nothing; do NOT overwrite a column */
+              msa->ax[idx][matmap[tr[idx]->k[z]]] = esl_abc_XGetGap(abc); /* overwrites ~ in Dk column on X->Dk */
+            apos = matmap[tr[idx]->k[z]] + 1;
+            break;
 
-	  case p7T_I:
-	    if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
-	      msa->ax[idx][apos] = get_dsq_z(sq, premsa, tr, idx, z);
-	      apos++;
-	    }
-	    break;
-	    
-	  case p7T_N:
-	  case p7T_C:
-	    if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
-	      msa->ax[idx][apos] = get_dsq_z(sq, premsa, tr, idx, z);
-	      apos++;
-	    }
-	    break;
-	    
-	  case p7T_E:
-	    apos = matmap[M]+1;	/* set position for C-terminal tail */
-	    break;
-	    
-	  case p7T_X: 
-	    /* Mark fragments (B->X and X->E containing core traces): 
-	     * convert flanks from gaps to ~ 
-	     */
-	    if (tr[idx]->st[z-1] == p7T_B)
-	      { /* B->X leader. This is a core trace and a fragment. Convert leading gaps to ~ */
-		/* to set apos for an initial Ik: peek at next state for B->X->Ik; superfluous for ->{DM}k: */
-		for (apos = 1; apos <= matmap[tr[idx]->k[z+1]]; apos++)
-		  msa->ax[idx][apos] = esl_abc_XGetMissing(abc);
-		/* tricky! apos is now exactly where it needs to be for X->Ik. all other cases except B->X->Ik set their own apos */
-	      }
-	    else if (tr[idx]->st[z+1] == p7T_E) 
-	      { /* X->E trailer. This is a core trace and a fragment. Convert trailing gaps to ~ */
-		/* don't need to set apos for trailer. There can't be any more residues in a core trace once we hit X->E */
-		for (; apos <= alen; apos++)
-		  msa->ax[idx][apos] = esl_abc_XGetMissing(abc);
-	      }
-	    else ESL_XEXCEPTION(eslECORRUPT, "make_digital_msa(): X state in unexpected position in trace"); 
-	      
-	    break;
+          case p7T_I:
+            if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
+              msa->ax[idx][apos] = get_dsq_z(sq, premsa, tr, idx, z);
+              apos++;
+            }
+            break;
 
-	  default:
-	    break;
-	  }
-	}
+          case p7T_N:
+          case p7T_C:
+            if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
+              msa->ax[idx][apos] = get_dsq_z(sq, premsa, tr, idx, z);
+              apos++;
+            }
+            break;
+
+          case p7T_E:
+            apos = matmap[M]+1; /* set position for C-terminal tail */
+            break;
+
+          case p7T_X:
+            /* Mark fragments (B->X and X->E containing core traces):
+             * convert flanks from gaps to ~
+             */
+            if (tr[idx]->st[z-1] == p7T_B)
+              { /* B->X leader. This is a core trace and a fragment. Convert leading gaps to ~ */
+                /* to set apos for an initial Ik: peek at next state for B->X->Ik; superfluous for ->{DM}k: */
+                for (apos = 1; apos <= matmap[tr[idx]->k[z+1]]; apos++)
+                  msa->ax[idx][apos] = esl_abc_XGetMissing(abc);
+                /* tricky! apos is now exactly where it needs to be for X->Ik. all other cases except B->X->Ik set their own apos */
+              }
+            else if (tr[idx]->st[z+1] == p7T_E)
+              { /* X->E trailer. This is a core trace and a fragment. Convert trailing gaps to ~ */
+                /* don't need to set apos for trailer. There can't be any more residues in a core trace once we hit X->E */
+                for (; apos <= alen; apos++)
+                  msa->ax[idx][apos] = esl_abc_XGetMissing(abc);
+              }
+            else ESL_XEXCEPTION(eslECORRUPT, "make_digital_msa(): X state in unexpected position in trace");
+
+            break;
+
+          default:
+            break;
+          }
+        }
     }
 
   msa->nseq = nseq;
@@ -690,11 +690,11 @@ make_digital_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, co
   return status;
 }
 
-  
+
 /* make_text_msa()
  * Create a new text MSA, given traces <tr> for digital <sq> or for a digital <premsa>.
  * (One and only one of <sq>,<premsa> are non-<NULL>.
- * 
+ *
  * The reason to make a text-mode MSA rather than let Easel handle printing a digital
  * MSA is to impose HMMER's standard representation on gap characters and insertions:
  * at inserts, gaps are '.' and residues are lower-case, whereas at matches, gaps are '-'
@@ -723,61 +723,61 @@ make_text_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, const
 
       apos = 0;
       for (z = 0; z < tr[idx]->N; z++)
-	{
-	  switch (tr[idx]->st[z]) {
-	  case p7T_M:
-	    msa->aseq[idx][-1+matmap[tr[idx]->k[z]]] = toupper(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
-	    apos = matmap[tr[idx]->k[z]]; /* i.e. one past the match column. remember, text mode is 0..alen-1 */
-	    break;
+        {
+          switch (tr[idx]->st[z]) {
+          case p7T_M:
+            msa->aseq[idx][-1+matmap[tr[idx]->k[z]]] = toupper(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
+            apos = matmap[tr[idx]->k[z]]; /* i.e. one past the match column. remember, text mode is 0..alen-1 */
+            break;
 
-	  case p7T_D:
-	    if (matuse[tr[idx]->k[z]]) /* bug #h77: if all column is deletes, do nothing; do NOT overwrite a column */
-	      msa->aseq[idx][-1+matmap[tr[idx]->k[z]]] = '-';  /* overwrites ~ in Dk column on X->Dk */
-	    apos = matmap[tr[idx]->k[z]];
-	    break;
+          case p7T_D:
+            if (matuse[tr[idx]->k[z]]) /* bug #h77: if all column is deletes, do nothing; do NOT overwrite a column */
+              msa->aseq[idx][-1+matmap[tr[idx]->k[z]]] = '-';  /* overwrites ~ in Dk column on X->Dk */
+            apos = matmap[tr[idx]->k[z]];
+            break;
 
-	  case p7T_I:
-	    if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
-	      msa->aseq[idx][apos] = tolower(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
-	      apos++;
-	    }
-	    break;
-	    
-	  case p7T_N:
-	  case p7T_C:
-	    if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
-	      msa->aseq[idx][apos] = tolower(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
-	      apos++;
-	    }
-	    break;
-	    
-	  case p7T_E:
-	    apos = matmap[M];	/* set position for C-terminal tail */
-	    break;
+          case p7T_I:
+            if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
+              msa->aseq[idx][apos] = tolower(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
+              apos++;
+            }
+            break;
 
-	  case p7T_X:
-	    /* Mark fragments (B->X and X->E containing core traces): 
-	     * convert flanks from gaps to ~ 
-	     */
-	    if (tr[idx]->st[z-1] == p7T_B)
-	      { /* B->X leader. This is a core trace and a fragment. Convert leading gaps to ~ */
-		for (apos = 0; apos < matmap[tr[idx]->k[z+1]]; apos++)
-		  msa->aseq[idx][apos] = '~';
-		/* tricky; apos exactly where it must be for X->Ik; see comments in make_digital_msa() */
-	      }
-	    else if (tr[idx]->st[z+1] == p7T_E) 
-	      { /* X->E trailer. This is a core trace and a fragment. Convert trailing gaps to ~ */
-		for (;  apos < alen; apos++)
-		  msa->aseq[idx][apos] = '~';
-	      }
-	    else ESL_XEXCEPTION(eslECORRUPT, "make_text_msa(): X state in unexpected position in trace"); 
-	 
-	    break;
+          case p7T_N:
+          case p7T_C:
+            if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
+              msa->aseq[idx][apos] = tolower(abc->sym[get_dsq_z(sq, premsa, tr, idx, z)]);
+              apos++;
+            }
+            break;
 
-	  default:
-	    break;
-	  }
-	}
+          case p7T_E:
+            apos = matmap[M];   /* set position for C-terminal tail */
+            break;
+
+          case p7T_X:
+            /* Mark fragments (B->X and X->E containing core traces):
+             * convert flanks from gaps to ~
+             */
+            if (tr[idx]->st[z-1] == p7T_B)
+              { /* B->X leader. This is a core trace and a fragment. Convert leading gaps to ~ */
+                for (apos = 0; apos < matmap[tr[idx]->k[z+1]]; apos++)
+                  msa->aseq[idx][apos] = '~';
+                /* tricky; apos exactly where it must be for X->Ik; see comments in make_digital_msa() */
+              }
+            else if (tr[idx]->st[z+1] == p7T_E)
+              { /* X->E trailer. This is a core trace and a fragment. Convert trailing gaps to ~ */
+                for (;  apos < alen; apos++)
+                  msa->aseq[idx][apos] = '~';
+              }
+            else ESL_XEXCEPTION(eslECORRUPT, "make_text_msa(): X state in unexpected position in trace");
+
+            break;
+
+          default:
+            break;
+          }
+        }
     }
   msa->nseq = nseq;
   msa->alen = alen;
@@ -798,7 +798,7 @@ make_text_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, const
  *
  * Purpose:  Create an RF reference coordinate annotation line that annotates the
  *           consensus columns: the columns associated with profile match states.
- * 
+ *
  *           Recall that msa->rf is <NULL> when unset/by default in an MSA;
  *           msa->rf[0..alen-1] = 'x' | '.' is the simplest convention;
  *           msa->rf is a NUL-terminated string (msa->rf[alen] = '\0')
@@ -809,7 +809,7 @@ make_text_msa(ESL_SQ **sq, const ESL_MSA *premsa, P7_TRACE **tr, int nseq, const
  *                    by a column in the alignment.
  *           matmap - matmap[1..M] == (1..alen): if matuse[k], then what alignment column
  *                    does state k map to.
- * 
+ *
  * Returns:  <eslOK> on success; msa->rf is set to an appropriate reference
  *           coordinate string.
  *
@@ -822,10 +822,10 @@ annotate_rf(ESL_MSA *msa, int M, const int *matuse, const int *matmap)
   int status;
 
   ESL_ALLOC(msa->rf, sizeof(char) * (msa->alen+1));
-  for (apos = 0; apos < msa->alen; apos++) 
+  for (apos = 0; apos < msa->alen; apos++)
     msa->rf[apos] = '.';
   msa->rf[msa->alen] = '\0';
-  
+
   for (k = 1; k <= M; k++)
     if (matuse[k]) msa->rf[matmap[k]-1] = 'x'; /* watch off by one: rf[0..alen-1]; matmap[] = 1..alen */
   return eslOK;
@@ -833,7 +833,7 @@ annotate_rf(ESL_MSA *msa, int M, const int *matuse, const int *matmap)
  ERROR:
   return status;
 }
-  
+
 
 /* annotate_mm()
  * Synopsis: Add MM reference coordinate annotation line to new MSA.
@@ -885,11 +885,11 @@ annotate_mm(ESL_MSA *msa, P7_HMM * hmm, const int *matuse, const int *matmap)
 static int
 annotate_posterior_probability(ESL_MSA *msa, P7_TRACE **tr, const int *matmap, int M, int optflags)
 {
-  double *totp   = NULL;	/* total posterior probability in column <apos>: [0..alen-1] */
-  int    *matuse = NULL;	/* #seqs with pp annotation in column <apos>: [0..alen-1] */
-  int     idx;    		/* counter over sequences [0..nseq-1] */
-  int     apos;			/* counter for alignment columns: pp's are [0..alen-1] (unlike ax) */
-  int     z;			/* counter over trace positions [0..tr->N-1] */
+  double *totp   = NULL;        /* total posterior probability in column <apos>: [0..alen-1] */
+  int    *matuse = NULL;        /* #seqs with pp annotation in column <apos>: [0..alen-1] */
+  int     idx;                  /* counter over sequences [0..nseq-1] */
+  int     apos;                 /* counter for alignment columns: pp's are [0..alen-1] (unlike ax) */
+  int     z;                    /* counter over trace positions [0..tr->N-1] */
   int     status;
 
   /* Determine if any of the traces have posterior probability annotation. */
@@ -911,39 +911,39 @@ annotate_posterior_probability(ESL_MSA *msa, P7_TRACE **tr, const int *matmap, i
 
       apos = 0;
       for (z = 0; z < tr[idx]->N; z++)
-	{
-	  switch (tr[idx]->st[z]) {
-	  case p7T_M: 
-	    msa->pp[idx][matmap[tr[idx]->k[z]]-1] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);  
-	    totp  [matmap[tr[idx]->k[z]]-1]+= tr[idx]->pp[z];
-	    matuse[matmap[tr[idx]->k[z]]-1]++;
-	  case p7T_D:
-	    apos = matmap[tr[idx]->k[z]]; 
-	    break;
+        {
+          switch (tr[idx]->st[z]) {
+          case p7T_M:
+            msa->pp[idx][matmap[tr[idx]->k[z]]-1] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);
+            totp  [matmap[tr[idx]->k[z]]-1]+= tr[idx]->pp[z];
+            matuse[matmap[tr[idx]->k[z]]-1]++;
+          case p7T_D:
+            apos = matmap[tr[idx]->k[z]];
+            break;
 
-	  case p7T_I:
-	    if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
-	      msa->pp[idx][apos] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);  
-	      apos++;
-	    }
-	    break;
+          case p7T_I:
+            if ( !(optflags & p7_TRIM) || (tr[idx]->k[z] != 0 && tr[idx]->k[z] != M)) {
+              msa->pp[idx][apos] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);
+              apos++;
+            }
+            break;
 
-	  case p7T_N:
-	  case p7T_C:
-	    if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
-	      msa->pp[idx][apos] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);
-	      apos++;
-	    }
-	    break;
+          case p7T_N:
+          case p7T_C:
+            if (! (optflags & p7_TRIM) && tr[idx]->i[z] > 0) {
+              msa->pp[idx][apos] = p7_alidisplay_EncodePostProb(tr[idx]->pp[z]);
+              apos++;
+            }
+            break;
 
-	  case p7T_E:
-	    apos = matmap[M];	/* set position for C-terminal tail */
-	    break;
-  
-	  default:
-	    break;
-	  }
-	}
+          case p7T_E:
+            apos = matmap[M];   /* set position for C-terminal tail */
+            break;
+
+          default:
+            break;
+          }
+        }
     }
   for (; idx < msa->sqalloc; idx++) msa->pp[idx] = NULL; /* for completeness, following easel MSA conventions, but should be a no-op: nseq==sqalloc */
 
@@ -953,28 +953,28 @@ annotate_posterior_probability(ESL_MSA *msa, P7_TRACE **tr, const int *matmap, i
   msa->pp_cons[msa->alen] = '\0';
   for (apos = 0; apos < msa->alen; apos++)
     if (matuse[apos]) msa->pp_cons[apos] = p7_alidisplay_EncodePostProb( totp[apos] / (double) matuse[apos]);
-  
+
   free(matuse);
   free(totp);
   return eslOK;
 
  ERROR:
   if (matuse  != NULL) free(matuse);
-  if (totp    != NULL) free(totp);  
+  if (totp    != NULL) free(totp);
   if (msa->pp != NULL) esl_Free2D((void **) msa->pp, msa->sqalloc);
   return status;
 }
 
 
 /* Function:  rejustify_insertions_digital()
- * Synopsis:  
+ * Synopsis:
  * Incept:    SRE, Thu Oct 23 13:06:12 2008 [Janelia]
  *
- * Purpose:   
+ * Purpose:
  *
  * Args:      msa -     alignment to rejustify
  *                      digital mode: ax[0..nseq-1][1..alen] and abc is valid
- *                      text mode:    aseq[0..nseq-1][0..alen-1]			
+ *                      text mode:    aseq[0..nseq-1][0..alen-1]
  *            inserts - # of inserted columns following node k, for k=0.1..M
  *                      inserts[0] is for N state; inserts[M] is for C state
  *            matmap  - index of column associated with node k [k=0.1..M; matmap[0] = 0]
@@ -982,23 +982,23 @@ annotate_posterior_probability(ESL_MSA *msa, P7_TRACE **tr, const int *matmap, i
  *                      if applied to text mode aseq or annotation, remember to -1
  *                      if no residues use match state k, matmap[k] is the
  *                      index of the last column used before node k's columns
- *                      start: thus matmap[k]+1 is always the start of 
+ *                      start: thus matmap[k]+1 is always the start of
  *                      node k's insertion (if any).
- *            matuse  - TRUE if an alignment column is associated with node k: [k=0.1..M; matuse[0] = 0]. 
+ *            matuse  - TRUE if an alignment column is associated with node k: [k=0.1..M; matuse[0] = 0].
  *                      if matuse[k] == 0, every sequence deleted at node k,
  *                      and we're collapsing the column rather than showing all
  *                      gaps.
- *                      
+ *
  * Note:      The insertion for node k is of length <inserts[k]> columns,
  *            and in 1..alen coords it runs from
  *            matmap[k]+1 .. matmap[k+1]-matuse[k+1].
- *            
  *
- * Returns:   
+ *
+ * Returns:
  *
  * Throws:    (no abnormal error conditions)
  *
- * Xref:      
+ * Xref:
  */
 static int
 rejustify_insertions_digital(ESL_MSA *msa, const int *inserts, const int *matmap, const int *matuse, int M)
@@ -1012,30 +1012,30 @@ rejustify_insertions_digital(ESL_MSA *msa, const int *inserts, const int *matmap
   for (idx = 0; idx < msa->nseq; idx++)
     {
       for (k = 0; k < M; k++)
-	if (inserts[k] > 1) 
-	  {
-	    for (nins = 0, apos = matmap[k]+1; apos <= matmap[k+1]-matuse[k+1]; apos++)
-	      if (esl_abc_XIsResidue(msa->abc, msa->ax[idx][apos])) nins++;
+        if (inserts[k] > 1)
+          {
+            for (nins = 0, apos = matmap[k]+1; apos <= matmap[k+1]-matuse[k+1]; apos++)
+              if (esl_abc_XIsResidue(msa->abc, msa->ax[idx][apos])) nins++;
 
-	    if (k == 0) nins = 0;    /* N-terminus is right justified */
-	    else        nins /= 2;   /* split in half; nins now = # of residues left left-justified  */
-	    
-	    opos = npos = matmap[k+1]-matuse[k+1];
-	    while (opos >= matmap[k]+1+nins) {
-	      if (esl_abc_XIsGap(msa->abc, msa->ax[idx][opos])) opos--;
-	      else {
-		msa->ax[idx][npos] = msa->ax[idx][opos];
-		if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos-1] = msa->pp[idx][opos-1];
-		npos--;
-		opos--;
-	      }		
-	    }
-	    while (npos >= matmap[k]+1+nins) {
-	      msa->ax[idx][npos] = esl_abc_XGetGap(msa->abc);
-	      if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos-1] = '.';
-	      npos--;
-	    }
-	  }
+            if (k == 0) nins = 0;    /* N-terminus is right justified */
+            else        nins /= 2;   /* split in half; nins now = # of residues left left-justified  */
+
+            opos = npos = matmap[k+1]-matuse[k+1];
+            while (opos >= matmap[k]+1+nins) {
+              if (esl_abc_XIsGap(msa->abc, msa->ax[idx][opos])) opos--;
+              else {
+                msa->ax[idx][npos] = msa->ax[idx][opos];
+                if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos-1] = msa->pp[idx][opos-1];
+                npos--;
+                opos--;
+              }
+            }
+            while (npos >= matmap[k]+1+nins) {
+              msa->ax[idx][npos] = esl_abc_XGetGap(msa->abc);
+              if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos-1] = '.';
+              npos--;
+            }
+          }
     }
   return eslOK;
 }
@@ -1052,30 +1052,30 @@ rejustify_insertions_text(const ESL_ALPHABET *abc, ESL_MSA *msa, const int *inse
   for (idx = 0; idx < msa->nseq; idx++)
     {
       for (k = 0; k < M; k++)
-	if (inserts[k] > 1) 
-	  {
-	    for (nins = 0, apos = matmap[k]; apos < matmap[k+1]-matuse[k+1]; apos++)
-	      if (esl_abc_CIsResidue(abc, msa->aseq[idx][apos])) nins++;
+        if (inserts[k] > 1)
+          {
+            for (nins = 0, apos = matmap[k]; apos < matmap[k+1]-matuse[k+1]; apos++)
+              if (esl_abc_CIsResidue(abc, msa->aseq[idx][apos])) nins++;
 
-	    if (k == 0) nins = 0;    /* N-terminus is right justified */
-	    else        nins /= 2;   /* split in half; nins now = # of residues left left-justified  */
-	    
-	    opos = npos = -1+matmap[k+1]-matuse[k+1];
-	    while (opos >= matmap[k]+nins) {
-	      if (esl_abc_CIsGap(abc, msa->aseq[idx][opos])) opos--;
-	      else {
-		msa->aseq[idx][npos] = msa->aseq[idx][opos];
-		if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos] = msa->pp[idx][opos];
-		npos--;
-		opos--;
-	      }		
-	    }
-	    while (npos >= matmap[k]+nins) {
-	      msa->aseq[idx][npos] = '.';
-	      if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos] = '.';
-	      npos--;
-	    }
-	  }
+            if (k == 0) nins = 0;    /* N-terminus is right justified */
+            else        nins /= 2;   /* split in half; nins now = # of residues left left-justified  */
+
+            opos = npos = -1+matmap[k+1]-matuse[k+1];
+            while (opos >= matmap[k]+nins) {
+              if (esl_abc_CIsGap(abc, msa->aseq[idx][opos])) opos--;
+              else {
+                msa->aseq[idx][npos] = msa->aseq[idx][opos];
+                if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos] = msa->pp[idx][opos];
+                npos--;
+                opos--;
+              }
+            }
+            while (npos >= matmap[k]+nins) {
+              msa->aseq[idx][npos] = '.';
+              if (msa->pp != NULL && msa->pp[idx] != NULL) msa->pp[idx][npos] = '.';
+              npos--;
+            }
+          }
     }
   return eslOK;
 }

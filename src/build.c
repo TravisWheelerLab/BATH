@@ -1,18 +1,18 @@
 /* Construction of new HMMs from multiple alignments.
- * 
- * Two versions: 
+ *
+ * Two versions:
  *    p7_Handmodelmaker() -- use #=RF annotation to indicate match columns
  *    p7_Fastmodelmaker() -- Krogh/Haussler heuristic
- * 
+ *
  * The maximum likelihood model construction algorithm that was in previous
  * HMMER versions has been deprecated, at least for the moment.
- * 
+ *
  * The meat of the model construction code is in matassign2hmm().
  * The two model construction strategies simply label which columns
  * are supposed to be match states, and then hand this info to
  * matassign2hmm().
- * 
- * 
+ *
+ *
  * Contents:
  *    1. Exported API: model construction routines.
  *    2. Private functions used in constructing models.
@@ -40,43 +40,43 @@ static int annotate_model(P7_HMM *hmm, int *matassign, ESL_MSA *msa);
  *****************************************************************/
 
 /* Function: p7_Handmodelmaker()
- * 
+ *
  * Purpose:  Manual model construction.
  *           Construct an HMM from a digital alignment, where the
  *           <#=RF> line of the alignment file is used to indicate the
  *           columns assigned to matches vs. inserts.
- *           
+ *
  *           The <msa> must be in digital mode, and it must have
  *           a reference annotation line.
- *           
+ *
  *           NOTE: <p7_Handmodelmaker()> will slightly revise the
  *           alignment if necessary, if the assignment of columns
  *           implies DI and ID transitions.
- *           
+ *
  *           Returns both the HMM in counts form (ready for applying
  *           Dirichlet priors as the next step), and fake tracebacks
- *           for each aligned sequence. 
+ *           for each aligned sequence.
  *
- *           Models must have at least one node, so if the <msa> defined 
+ *           Models must have at least one node, so if the <msa> defined
  *           no consensus columns, a <eslENORESULT> error is returned.
- *           
+ *
  * Args:     msa     - multiple sequence alignment
  *           bld     - holds information on regions requiring masking, optionally NULL -> no masking
  *           ret_hmm - RETURN: counts-form HMM
  *           opt_tr  - optRETURN: array of tracebacks for aseq's
- *           
- * Return:   <eslOK> on success. <ret_hmm> and <opt_tr> are allocated 
+ *
+ * Return:   <eslOK> on success. <ret_hmm> and <opt_tr> are allocated
  *           here, and must be free'd by caller.
  *
  *           Returns <eslENORESULT> if no consensus columns were annotated;
- *           in this case, <ret_hmm> and <opt_tr> are returned NULL. 
- *           
+ *           in this case, <ret_hmm> and <opt_tr> are returned NULL.
+ *
  *           Returns <eslEFORMAT> if the <msa> doesn't have a reference
  *           annotation line.
- *           
+ *
  * Throws:   <eslEMEM> on allocation failure. Throws <eslEINVAL> if the <msa>
  *           isn't in digital mode.
- */            
+ */
 int
 p7_Handmodelmaker(ESL_MSA *msa, P7_BUILDER *bld, P7_HMM **ret_hmm, P7_TRACE ***opt_tr)
 {
@@ -88,7 +88,7 @@ p7_Handmodelmaker(ESL_MSA *msa, P7_BUILDER *bld, P7_HMM **ret_hmm, P7_TRACE ***o
   if (msa->rf == NULL)                 return eslEFORMAT;
 
   ESL_ALLOC(matassign, sizeof(int) * (msa->alen+1));
- 
+
   /* Watch for off-by-one. rf is [0..alen-1]; matassign is [1..alen] */
   for (apos = 1; apos <= msa->alen; apos++)
     matassign[apos] = (esl_abc_CIsGap(msa->abc, msa->rf[apos-1])? FALSE : TRUE);
@@ -105,20 +105,20 @@ p7_Handmodelmaker(ESL_MSA *msa, P7_BUILDER *bld, P7_HMM **ret_hmm, P7_TRACE ***o
 }
 
 /* Function: p7_Fastmodelmaker()
- * 
+ *
  * Purpose:  Heuristic model construction.
  *           Construct an HMM from an alignment by a simple rule,
  *           based on the fractional occupancy of each column w/
  *           residues vs gaps. Any column w/ a fractional
  *           occupancy of $\geq$ <symfrac> is assigned as a MATCH column;
- *           for instance, if thresh = 0.5, columns w/ $\geq$ 50\% 
+ *           for instance, if thresh = 0.5, columns w/ $\geq$ 50\%
  *           residues are assigned to match... roughly speaking.
- *           
+ *
  *           "Roughly speaking" because sequences may be weighted
  *           in the input <msa>, and because missing data symbols are
  *           ignored, in order to deal with sequence fragments.
  *
- *           The <msa> must be in digital mode. 
+ *           The <msa> must be in digital mode.
  *
  *           If the caller wants to designate any sequences as
  *           fragments, it does so by converting all N-terminal and
@@ -127,40 +127,40 @@ p7_Handmodelmaker(ESL_MSA *msa, P7_BUILDER *bld, P7_HMM **ret_hmm, P7_TRACE ***o
  *           NOTE: p7_Fastmodelmaker() will slightly revise the
  *           alignment if the assignment of columns implies
  *           DI and ID transitions.
- *           
+ *
  *           Returns the HMM in counts form (ready for applying Dirichlet
  *           priors as the next step). Also returns fake traceback
  *           for each training sequence.
- *           
- *           Models must have at least one node, so if the <msa> defined 
+ *
+ *           Models must have at least one node, so if the <msa> defined
  *           no consensus columns, a <eslENORESULT> error is returned.
- *           
+ *
  * Args:     msa       - multiple sequence alignment
  *           symfrac   - threshold for residue occupancy; >= assigns MATCH
  *           bld       - holds information on regions requiring masking, optionally NULL -> no masking
  *           ret_hmm   - RETURN: counts-form HMM
  *           opt_tr    - optRETURN: array of tracebacks for aseq's
- *           
+ *
  * Return:   <eslOK> on success. ret_hmm and opt_tr allocated here,
  *           and must be free'd by the caller (FreeTrace(tr[i]), free(tr),
- *           FreeHMM(hmm)).       
+ *           FreeHMM(hmm)).
  *
  *           Returns <eslENORESULT> if no consensus columns were annotated;
  *           in this case, <ret_hmm> and <opt_tr> are returned NULL.
- *           
- * Throws:   <eslEMEM> on allocation failure; <eslEINVAL> if the 
+ *
+ * Throws:   <eslEMEM> on allocation failure; <eslEINVAL> if the
  *           <msa> isn't in digital mode.
  */
 int
 p7_Fastmodelmaker(ESL_MSA *msa, float symfrac, P7_BUILDER *bld, P7_HMM **ret_hmm, P7_TRACE ***opt_tr)
 {
-  int      status;	     /* return status flag                  */
+  int      status;           /* return status flag                  */
   int     *matassign = NULL; /* MAT state assignments if 1; 1..alen */
   int      idx;              /* counter over sequences              */
   int      apos;             /* counter for aligned columns         */
-  float    r;		         /* weighted residue count              */
-  float    totwgt;	     /* weighted residue+gap count          */
-  
+  float    r;                    /* weighted residue count              */
+  float    totwgt;           /* weighted residue+gap count          */
+
   if (! (msa->flags & eslMSA_DIGITAL)) ESL_XEXCEPTION(eslEINVAL, "need digital MSA");
 
   /* Allocations: matassign is 1..alen array of bit flags.
@@ -169,10 +169,10 @@ p7_Fastmodelmaker(ESL_MSA *msa, float symfrac, P7_BUILDER *bld, P7_HMM **ret_hmm
 
   /* Determine weighted sym freq in each column, set matassign[] accordingly.
    */
-  for (apos = 1; apos <= msa->alen; apos++) 
-    {  
+  for (apos = 1; apos <= msa->alen; apos++)
+    {
       r = totwgt = 0.;
-      for (idx = 0; idx < msa->nseq; idx++) 
+      for (idx = 0; idx < msa->nseq; idx++)
       {
         if       (esl_abc_XIsResidue(msa->abc, msa->ax[idx][apos])) { r += msa->wgt[idx]; totwgt += msa->wgt[idx]; }
         else if  (esl_abc_XIsGap(msa->abc,     msa->ax[idx][apos])) {                     totwgt += msa->wgt[idx]; }
@@ -207,7 +207,7 @@ p7_Fastmodelmaker(ESL_MSA *msa, float symfrac, P7_BUILDER *bld, P7_HMM **ret_hmm
 
 /*****************************************************************
  * 2. Private functions used in constructing models.
- *****************************************************************/ 
+ *****************************************************************/
 
 
 /* Function: do_modelmask()
@@ -238,17 +238,17 @@ do_modelmask( ESL_MSA *msa)
 }
 
 /* Function: matassign2hmm()
- * 
+ *
  * Purpose:  Given an assignment of alignment columns to match vs.
- *           insert, finish the final part of the model construction 
+ *           insert, finish the final part of the model construction
  *           calculation that is constant between model construction
  *           algorithms.
- *           
+ *
  * Args:     msa       - multiple sequence alignment
  *           matassign - 1..alen bit flags for column assignments
  *           ret_hmm   - RETURN: counts-form HMM
  *           opt_tr    - optRETURN: array of tracebacks for aseq's
- *                         
+ *
  * Return:   <eslOK> on success.
  *           <eslENORESULT> if no consensus columns are identified.
  *
@@ -257,7 +257,7 @@ do_modelmask( ESL_MSA *msa)
 static int
 matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr)
 {
-  int        status;		/* return status                       */
+  int        status;            /* return status                       */
   P7_HMM    *hmm = NULL;        /* RETURN: new hmm                     */
   P7_TRACE **tr  = NULL;        /* RETURN: 0..nseq-1 fake traces       */
   int      M;                   /* length of new model in match states */
@@ -269,7 +269,7 @@ matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr
   do_modelmask(msa);
 
   /* How many match states in the HMM? */
-  for (M = 0, apos = 1; apos <= msa->alen; apos++) 
+  for (M = 0, apos = 1; apos <= msa->alen; apos++)
     if (matassign[apos]) M++;
   if (M == 0) { status = eslENORESULT; goto ERROR; }
 
@@ -279,8 +279,8 @@ matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr
   for (idx = 0; idx < msa->nseq; idx++)
     {
       if ((status = p7_trace_Doctor(tr[idx], NULL, NULL))                       != eslOK) goto ERROR;
-      if ((status = p7_trace_Validate(tr[idx], msa->abc, msa->ax[idx], errbuf)) != eslOK) 
-	ESL_XEXCEPTION(eslFAIL, "validation failed: %s", errbuf);
+      if ((status = p7_trace_Validate(tr[idx], msa->abc, msa->ax[idx], errbuf)) != eslOK)
+        ESL_XEXCEPTION(eslFAIL, "validation failed: %s", errbuf);
     }
 
   /* Build count model from tracebacks */
@@ -293,7 +293,7 @@ matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr
 
   hmm->nseq     = msa->nseq;
   hmm->eff_nseq = msa->nseq;
- 
+
   /* Transfer annotation from the MSA to the new model   */
   if ((status = annotate_model(hmm, matassign, msa)) != eslOK) goto ERROR;
 
@@ -306,7 +306,7 @@ matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr
     msa->rf[apos-1] = matassign[apos] ? 'x' : '.';
   msa->rf[msa->alen] = '\0';
 
-  if (opt_tr  != NULL) *opt_tr  = tr; 
+  if (opt_tr  != NULL) *opt_tr  = tr;
   else                  p7_trace_DestroyArray(tr, msa->nseq);
   *ret_hmm = hmm;
   return eslOK;
@@ -318,34 +318,34 @@ matassign2hmm(ESL_MSA *msa, int *matassign, P7_HMM **ret_hmm, P7_TRACE ***opt_tr
   *ret_hmm = NULL;
   return status;
 }
-  
+
 
 
 /* Function: annotate_model()
- * 
+ *
  * Purpose:  Transfer rf, cs, and other optional annotation from the alignment
  *           to the new model.
- * 
+ *
  * Args:     hmm       - [M] new model to annotate
  *           matassign - which alignment columns are MAT; [1..alen]
  *           msa       - alignment, including annotation to transfer
- *           
+ *
  * Return:   <eslOK> on success.
  *
  * Throws:   <eslEMEM> on allocation error.
  */
 static int
 annotate_model(P7_HMM *hmm, int *matassign, ESL_MSA *msa)
-{                      
-  int   apos;			/* position in matassign, 1..alen */
-  int   k;			/* position in model, 1..M        */
+{
+  int   apos;                   /* position in matassign, 1..alen */
+  int   k;                      /* position in model, 1..M        */
   int   status;
 
   /* Reference coord annotation  */
   if (msa->rf != NULL) {
     ESL_ALLOC(hmm->rf, sizeof(char) * (hmm->M+2));
     hmm->rf[0] = ' ';
-    for (apos = k = 1; apos <= msa->alen; apos++) 
+    for (apos = k = 1; apos <= msa->alen; apos++)
       if (matassign[apos]) hmm->rf[k++] = msa->rf[apos-1]; /* watch off-by-one in msa's rf */
     hmm->rf[k] = '\0';
     hmm->flags |= p7H_RF;
@@ -430,7 +430,7 @@ utest_basic(void)
   if (esl_msafile_Open(&abc, msafile, NULL, eslMSAFILE_UNKNOWN, NULL, &afp) != eslOK) esl_fatal(failmsg);
   if (esl_msafile_Read(afp, &msa)                                           != eslOK) esl_fatal(failmsg);
   if (p7_Fastmodelmaker(msa, symfrac, NULL, &hmm, NULL)                     != eslOK) esl_fatal(failmsg);
-  
+
   p7_hmm_Destroy(hmm);
   esl_msa_Destroy(msa);
   esl_msafile_Close(afp);
@@ -441,10 +441,10 @@ utest_basic(void)
 
 /* utest_fragments()
  * This exercises the building code that deals with fragments,
- * creating traces with B->X->{MDI}k and {MDI}k->X->E 
+ * creating traces with B->X->{MDI}k and {MDI}k->X->E
  * transitions, and making sure we can make MSAs correctly
  * from them using p7_tracealign_MSA(). This code was initially
- * buggy when first written; bugs first detected by Elena, 
+ * buggy when first written; bugs first detected by Elena,
  * Nov 2009
  */
 static void
@@ -462,14 +462,14 @@ utest_fragments(void)
   P7_TRACE    **trarr        = NULL;
   int           i;
 
-  /* Write an MSA that tests fragment/missing data transitions. 
+  /* Write an MSA that tests fragment/missing data transitions.
    * When built with Handmodelmaker (using the RF line):
-   *   seq1 forces B->X->Mk and Mk->X->E missing data transitions; 
+   *   seq1 forces B->X->Mk and Mk->X->E missing data transitions;
    *   seq2 forces B->X->Ik and Ik->X->E missing data transitions;
    *   seq3 forces B->X->Dk and Dk->X->E missing data transitions.
    *
    * The first two cases can arise from fragment definition in
-   * model construction, or in an input file. 
+   * model construction, or in an input file.
    *
    * The X->Dk and Dk->X cases should never happen, but we don't
    * prohibit them. They can only arise in an input file, because
@@ -502,7 +502,7 @@ utest_fragments(void)
 
   /* The example is contrived such that the traces should give exactly the
    * same (text) alignment as the input alignment; no tracedoctoring.
-   * Not a trivial test; for example, sequence 2 has a B->X->I transition that 
+   * Not a trivial test; for example, sequence 2 has a B->X->I transition that
    * can be problematic to handle.
    */
   if (p7_tracealign_MSA(dmsa, trarr, hmm->M, p7_DEFAULT, &postmsa)          != eslOK) esl_fatal(failmsg);
@@ -540,7 +540,7 @@ utest_fragments(void)
 
 int
 main(int argc, char **argv)
-{  
+{
   utest_basic();
   utest_fragments();
 
@@ -555,7 +555,7 @@ main(int argc, char **argv)
 
 /******************************************************************************
  * 5. Example.
- ******************************************************************************/ 
+ ******************************************************************************/
 #ifdef p7BUILD_EXAMPLE
 
 #include "easel.h"
@@ -591,7 +591,7 @@ main(int argc, char **argv)
   ESL_MSA      *postmsa   = NULL;
   int           i;
   int           status;
-  
+
   /* Standard idioms for opening and reading a digital MSA. (See esl_msa.c example). */
   if      (esl_opt_GetBoolean(go, "--rna"))   abc = esl_alphabet_Create(eslRNA);
   else if (esl_opt_GetBoolean(go, "--dna"))   abc = esl_alphabet_Create(eslDNA);
@@ -635,11 +635,11 @@ main(int argc, char **argv)
 
       /* Dump the individual traces */
       for (i = 0; i < msa->nseq; i++)
-	{
-	  printf("Trace %d: %s\n", i+1, msa->sqname[i]);
-	  p7_trace_Dump(stdout, trarr[i], gm, msa->ax[i]);
-	}
-      
+        {
+          printf("Trace %d: %s\n", i+1, msa->sqname[i]);
+          p7_trace_Dump(stdout, trarr[i], gm, msa->ax[i]);
+        }
+
       /* Create an MSA from the individual traces */
       status = p7_tracealign_MSA(msa, trarr, hmm->M, p7_DEFAULT, &postmsa);
       if (status != eslOK) esl_fatal("failed to create new MSA from traces\n");

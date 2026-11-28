@@ -1,5 +1,5 @@
 /* Stochastic traceback of a checkpointed Forward matrix; frameshift aware version.
- * 
+ *
  * Contents:
  *   1. Stochastic traceback implementation.
  *   2. Benchmark driver.
@@ -129,9 +129,9 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       break;
 
     /* E connects from any M or D state. k set here */
-    case p7T_E:  
+    case p7T_E:
       if (XMX_FS(i, p7G_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
-    if (p7_fs_profile_IsLocal(gm_fs)) 
+    if (p7_fs_profile_IsLocal(gm_fs))
     { /* local models come from any M, D */
       sc[0] = sc[M+1] = -eslINFINITY;
       for (k = 1; k <= M; k++) sc[k]   = MMX(i,k);
@@ -140,8 +140,8 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       k = esl_rnd_FChoose(r, sc, 2*M+1);
       if (k <= M)    scur = p7T_M;
       else { k -= M; scur = p7T_D; }
-    } 
-    else 
+    }
+    else
     {     /* glocal models come from M_M or D_M  */
       k     = M;
       sc[0] = MMX(i,M);
@@ -157,7 +157,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
      select_m_joint_fs(r, gm_fs, dp, xmx, dsq, sc, i, k, &c, &scur);
      tr->c[tr->N-1] = c;
      i -= c;
-     k--; 
+     k--;
      break;
 
     /* D connects from M,D at i,k-1 */
@@ -165,7 +165,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       if (DMX(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k,i);
       sc[0] = MMX(i,k-1) + TSC(p7P_MD, k-1);
       sc[1] = DMX(i,k-1) + TSC(p7P_DD, k-1);
-      esl_vec_FLogNorm(sc, 2); 
+      esl_vec_FLogNorm(sc, 2);
       scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_D;
       k--;
       break;
@@ -176,7 +176,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       sc[0] = MMX(i-3,k) + TSC(p7P_MI, k);
       sc[1] = IMX(i-3,k) + TSC(p7P_II, k);
 
-      esl_vec_FLogNorm(sc, 2); 
+      esl_vec_FLogNorm(sc, 2);
       scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_M : p7T_I;
       i-=3;
       break;
@@ -188,17 +188,17 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       break;
 
     /* B connects from N, J */
-    case p7T_B:    
+    case p7T_B:
       if (XMX_FS(i,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
 
       sc[0] = XMX_FS(i, p7G_N) + gm_fs->xsc[p7P_N][p7P_MOVE];
       sc[1] = XMX_FS(i, p7G_J) + gm_fs->xsc[p7P_J][p7P_MOVE];
-      esl_vec_FLogNorm(sc, 2); 
+      esl_vec_FLogNorm(sc, 2);
       scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_N : p7T_J;
       break;
 
     /* J(i) comes from J(i-3) or E(i); a J loop appends its three nucleotides as J */
-    case p7T_J:  
+    case p7T_J:
       if (XMX_FS(i,p7G_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
 
       sc[0] = (i >= 3) ? XMX_FS(i-3,p7G_J) + gm_fs->xsc[p7P_J][p7P_LOOP] : -eslINFINITY;
@@ -358,7 +358,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options] <hmmfile>";
 static char banner[] = "benchmark driver for generic stochastic trace";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 1, argc, argv, banner, usage);
@@ -396,7 +396,7 @@ main(int argc, char **argv)
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5);
   p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
   cx  = p7_chkgmx_Create(gm_fs5->M, L, L+1, 5, p7G_NSCELLS, p7_CHK_FORWARD);
-  iv  = p7_ivx_Create(gm_fs5->M, p7P_5CODONS); 
+  iv  = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
   rng = malloc(sizeof(ESL_RANDOMNESS *) * N);
   tr  = malloc(sizeof(P7_TRACE *) * N);
   for (t = 0; t < N; t++) { rng[t] = esl_randomness_Create(1 + esl_rnd_Roll(r, 1000000)); tr[t] = p7_trace_fs_Create(); }

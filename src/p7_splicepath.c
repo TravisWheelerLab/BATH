@@ -1,4 +1,4 @@
-/* SPLICE_PATH: a set of spliced hits 
+/* SPLICE_PATH: a set of spliced hits
  *
  * Contents:
  *    1. The SPLICE_PATH object.
@@ -28,7 +28,7 @@ static int topological_sort(SPLICE_GRAPH *graph, int *visited, int *stack, int *
 
 /* Function:  p7_splicepath_Create()
  *
- * Purpose:   Allocates a splice path with room for 2x <path_len> 
+ * Purpose:   Allocates a splice path with room for 2x <path_len>
  *            hits.
  *
  * Returns:   a pointer to the new <SPLICE_PATH> structure
@@ -66,7 +66,7 @@ p7_splicepath_Create(int path_len)
 
   path->aliscore = NULL;
   ESL_ALLOC(path->aliscore, sizeof(float)*path->alloc_len);
-  
+
   return path;
 
   ERROR:
@@ -116,9 +116,9 @@ p7_splicepath_Grow(SPLICE_PATH *path)
  * Synopsis:  Create a clone of a splice path
  *
  * Purpose:   Given a SPLICE_PATH <path> create and
- *            return an identical SPLICE_PATH  
+ *            return an identical SPLICE_PATH
  *
- * Returns:   <SPLICE_PATH> 
+ * Returns:   <SPLICE_PATH>
  *
  *
  */
@@ -140,7 +140,7 @@ p7_splicepath_Clone(SPLICE_PATH *path)
     ret_path->jhmm[s] = path->jhmm[s];
     ret_path->iali[s] = path->iali[s];
     ret_path->jali[s] = path->jali[s];
-    
+
     ret_path->aliscore[s] = path->aliscore[s];
   }
 
@@ -150,7 +150,7 @@ p7_splicepath_Clone(SPLICE_PATH *path)
 /* Function:  p7_splicepath_Insert()
  * Synopsis:  Insert a new step to a  path
  *
- * Purpose:   Add new <step> idx to existing <SPLICE_PATH> 
+ * Purpose:   Add new <step> idx to existing <SPLICE_PATH>
  *
  * Returns:   <eslOK>.
  *
@@ -160,8 +160,8 @@ p7_splicepath_Insert(SPLICE_PATH *path, int step)
 {
 
   int s;
-  
-  p7_splicepath_Grow(path); 
+
+  p7_splicepath_Grow(path);
 
   for(s = path->path_len; s > step; s--) {
     path->node_id[s]   = path->node_id[s-1];
@@ -180,11 +180,11 @@ p7_splicepath_Insert(SPLICE_PATH *path, int step)
   path->ihmm[step]     = -1;
   path->jhmm[step]     = -1;
   path->iali[step]     = -1;
-  path->jali[step]     = -1; 
+  path->jali[step]     = -1;
   path->aliscore[step] = -eslINFINITY;
 
   return eslOK;
- 
+
 }
 
 
@@ -208,12 +208,12 @@ p7_splicepath_Remove(SPLICE_PATH *path, int step)
     path->ihmm[s]     = path->ihmm[s+1];
     path->jhmm[s]     = path->jhmm[s+1];
     path->iali[s]     = path->iali[s+1];
-    path->jali[s]     = path->jali[s+1];   
-    path->aliscore[s] = path->aliscore[s+1];   
+    path->jali[s]     = path->jali[s+1];
+    path->aliscore[s] = path->aliscore[s+1];
   }
 
   path->path_len--;
-  
+
   return eslOK;
 
 }
@@ -234,7 +234,7 @@ p7_splicepath_Destroy(SPLICE_PATH *path)
    if(path->ihmm      != NULL) free(path->ihmm);
    if(path->jhmm      != NULL) free(path->jhmm);
    if(path->iali      != NULL) free(path->iali);
-   if(path->jali      != NULL) free(path->jali); 
+   if(path->jali      != NULL) free(path->jali);
    if(path->aliscore  != NULL) free(path->aliscore);
    if(path            != NULL) free(path);
 
@@ -252,14 +252,14 @@ p7_splicepath_Destroy(SPLICE_PATH *path)
  * Synopsis:  Find the highest scoring path in a graph
  *
  * Purpose:   Given a SPLICE_GRAPH <graph> with nodes and edges
- *            find the highest scoring path (sum of node and 
- *            edge scores) in that graph that contains at least 
- *            one anchor node. To find the best path we use a 
- *            modified single-source shortest path algorithm 
- *            employing a topological sort.  This works 
+ *            find the highest scoring path (sum of node and
+ *            edge scores) in that graph that contains at least
+ *            one anchor node. To find the best path we use a
+ *            modified single-source shortest path algorithm
+ *            employing a topological sort.  This works
  *            because the upstream/downstream conditions
  *            required for edge creation ensure the graph
- *            is acyclical. 
+ *            is acyclical.
  *
  * Returns:   <SPLICE_PATH> on success, <NULL> if no path is found
  *
@@ -289,7 +289,7 @@ p7_splicepath_GetBestPath(SPLICE_GRAPH *graph, int extend_up, int extend_down)
   if((status = longest_path(graph, extend_down)) != eslOK) goto ERROR;
 
   while(!contains_anchor) {
-    
+
     /* Find the best place to start our path - if extending up can start anywhere - otherwise must start at anchor node*/
     best_start_score = -eslINFINITY;
     start_node  = -1;
@@ -302,41 +302,41 @@ p7_splicepath_GetBestPath(SPLICE_GRAPH *graph, int extend_up, int extend_down)
       }
     }
 
-    /* We have run out of paths */ 
-    if(start_node < 0) return NULL; 
- 
+    /* We have run out of paths */
+    if(start_node < 0) return NULL;
+
     curr_node = start_node;
-  
+
     path_len  = 1;
-  
+
     out_edge = NULL;
-    
-    /* Get path length and check that path contains an anchor node */ 
+
+    /* Get path length and check that path contains an anchor node */
     while(graph->best_out_edge[curr_node] >= 0) {
 
       if(curr_node < graph->anchor_N) contains_anchor = TRUE;
 
       next_node = graph->best_out_edge[curr_node];
-      
+
       out_edge = p7_splicegraph_GetEdge(graph, curr_node, next_node);
 
       if(out_edge == NULL || out_edge->edge_score == -eslINFINITY) ESL_XEXCEPTION(eslFAIL, "Edge does not exist");
-      if(out_edge->jump_edge) break;  
+      if(out_edge->jump_edge) break;
 
       curr_node = next_node;
       path_len++;
-    } 
-  
-    if(curr_node < graph->anchor_N) contains_anchor = TRUE;  
+    }
+
+    if(curr_node < graph->anchor_N) contains_anchor = TRUE;
 
     if(!contains_anchor) graph->path_scores[start_node] = -eslINFINITY;
   }
 
   /* Once a viable path has been found build the path */
   if ((path = p7_splicepath_Create(path_len)) == NULL) goto ERROR;
-    
+
   path->revcomp = graph->revcomp;
-  
+
   path->node_id[0]   = start_node;
 
   path->ihmm[0] = th->hit[start_node]->dcl->ihmm;
@@ -344,8 +344,8 @@ p7_splicepath_GetBestPath(SPLICE_GRAPH *graph, int extend_up, int extend_down)
 
   path->aliscore[0] = th->hit[start_node]->dcl->aliscore;
 
-  if(th->hit[start_node]->dcl->tr->fs) path->frameshift = TRUE; 
-  
+  if(th->hit[start_node]->dcl->tr->fs) path->frameshift = TRUE;
+
   curr_node = start_node;
   step_cnt = 1;
   while (step_cnt < path_len) {
@@ -360,13 +360,13 @@ p7_splicepath_GetBestPath(SPLICE_GRAPH *graph, int extend_up, int extend_down)
     path->iali[step_cnt]   = th->hit[next_node]->dcl->iali;
 
     path->aliscore[step_cnt] = th->hit[next_node]->dcl->aliscore;
- 
-    if(th->hit[next_node]->dcl->tr->fs) path->frameshift = TRUE; 
+
+    if(th->hit[next_node]->dcl->tr->fs) path->frameshift = TRUE;
 
     curr_node = next_node;
     step_cnt++;
   }
-  
+
   path->jhmm[step_cnt-1] = th->hit[curr_node]->dcl->jhmm;
   path->jali[step_cnt-1] = th->hit[curr_node]->dcl->jali;
 
@@ -374,7 +374,7 @@ p7_splicepath_GetBestPath(SPLICE_GRAPH *graph, int extend_up, int extend_down)
 
   ERROR:
     if(path != NULL) p7_splicepath_Destroy(path);
-    return NULL; 
+    return NULL;
 
 }
 
@@ -393,13 +393,13 @@ longest_path (SPLICE_GRAPH *graph, int extend_down)
   SPLICE_EDGE *tmp_edge;
   int          status;
 
-  /* Reset path and edge data */ 
+  /* Reset path and edge data */
   for(i = 0; i < graph->num_nodes; i++) {
-    if(graph->node_in_graph[i]) 
+    if(graph->node_in_graph[i])
       graph->path_scores[i]   = graph->ali_scores[i];
     else
       graph->path_scores[i]   = -eslINFINITY;
-    
+
     graph->best_out_edge[i] = -1;
   }
 
@@ -514,7 +514,7 @@ p7_splicepath_DumpScores(FILE *fp, SPLICE_PATH *path, SPLICE_GRAPH *graph)
 
   int i;
   float edge_score;
-  SPLICE_EDGE *tmp_edge;  
+  SPLICE_EDGE *tmp_edge;
 
   if(path == NULL) return;
 
@@ -524,7 +524,7 @@ p7_splicepath_DumpScores(FILE *fp, SPLICE_PATH *path, SPLICE_GRAPH *graph)
   fprintf(fp, "  %4d %4d %9d %9d %10" PRId64 " %10" PRId64 " %10f %10f\n", 1, path->node_id[0]+1,
       path->ihmm[0], path->jhmm[0], path->iali[0], path->jali[0], path->aliscore[0], -eslINFINITY);
   for(i = 1; i < path->path_len; i++) {
-    
+
     tmp_edge = p7_splicegraph_GetEdge(graph, path->node_id[i-1], path->node_id[i]);
     if(tmp_edge == NULL) edge_score = 0.0;
     else                 edge_score =  tmp_edge->edge_score;

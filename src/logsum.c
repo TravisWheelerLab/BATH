@@ -1,5 +1,5 @@
 /* p7_FLogsum() function used in the Forward() algorithm.
- * 
+ *
  * Contents:
  *    1. Floating point log sum.
  *    2. Benchmark driver.
@@ -8,37 +8,37 @@
  *    5. Example.
  *
  * Exegesis:
- * 
+ *
  * Internally, HMMER3 profile scores are in nats: floating point
  * log-odds probabilities, with the log odds taken relative to
  * background residue frequencies, and the log to the base e.
- * 
+ *
  * The Forward algorithm needs to calculate sums of probabilities.
  * Given two log probabilities A and B, where s1 = \log
  * \frac{a}{f}, and s2 = \log \frac{b}{g}, we need to
  * calculate C = \log \frac{a + b}{h}.
- * 
+ *
  * The Forward algorithm guarantees that the null model denominator
  * terms f = g = h, because it is always concerned with summing terms
  * that describe different parses of the same target sequence prefix,
  * and the product of the background frequencies for the same sequence
  * prefix is a constant.
- * 
+ *
  * The naive solution is C = log(e^{A} + e^{B}), but this requires
  * expensive calls to log() and exp().
- * 
+ *
  * A better solution is C = A + log(1 + e^{-(A-B)}), for A >= B.  For
  * sufficiently small B << A, e^-{A-B} becomes less than the
  * machine's FLT_EPSILON, and C ~= A. (This is at about (A-B) >
  * -15.9, for the typical FLT_EPSILON of 1.2e-7.)
- * 
+ *
  * With some loss of accuracy [1], we can precalculate log(1 +
  * e^{-(A-B)}) for a discretized range of differences (A-B), and
  * compute C = A + table_lookup(A-B). This is what HMMER's
  * p7_FLogsum() function does.
  *
  * This only applies to the generic (serial) implementation.
- * See footnote [2] for discussion of why we remain unable to 
+ * See footnote [2] for discussion of why we remain unable to
  * implement an efficient log-space SIMD vector implementation of
  * Forward.
  */
@@ -67,10 +67,10 @@ static float flogsum_lookup[p7_LOGSUM_TBL]; /* p7_LOGSUM_TBL=16000: (A-B) = 0..1
 /* Function:  p7_FLogsumInit()
  * Synopsis:  Initialize the p7_FLogsum() function.
  *
- * Purpose:   Initialize the lookup table for <p7_FLogsum()>. 
+ * Purpose:   Initialize the lookup table for <p7_FLogsum()>.
  *            This function must be called once before any
  *            call to <p7_FLogsum()>.
- *            
+ *
  *            The precision of the lookup table is determined
  *            by the compile-time <p7_LOGSUM_TBL> constant.
  *
@@ -84,7 +84,7 @@ p7_FLogsumInit(void)
   firsttime = FALSE;
 
   int i;
-  for (i = 0; i < p7_LOGSUM_TBL; i++) 
+  for (i = 0; i < p7_LOGSUM_TBL; i++)
     flogsum_lookup[i] = log(1. + exp((double) -i / p7_LOGSUM_SCALE));
   return eslOK;
 }
@@ -94,7 +94,7 @@ p7_FLogsumInit(void)
  *
  * Purpose:   Returns a fast table-driven approximation to
  *            $\log(e^a + e^b)$.
- *            
+ *
  *            Either <a> or <b> (or both) may be $-\infty$,
  *            but neither may be $+\infty$ or <NaN>.
  *
@@ -108,15 +108,15 @@ p7_FLogsum(float a, float b)
   const float min = ESL_MIN(a, b);
   //return (min == -eslINFINITY || (max-min) >= 15.7f) ? max : max + log(1.0 + exp(min-max));  /* SRE: While debugging SSE impl. Remember to remove! */
   return (min == -eslINFINITY || (max-min) >= 15.7f) ? max : max + flogsum_lookup[(int)((max-min)*p7_LOGSUM_SCALE)];
-} 
+}
 
 /* Function:  p7_FLogsumError()
  * Synopsis:  Compute absolute error in probability from Logsum.
  *
  * Purpose:   Compute the absolute error in probability space
- *            resulting from <p7_FLogsum()>'s table lookup 
+ *            resulting from <p7_FLogsum()>'s table lookup
  *            approximation: approximation result - exact result.
- *                                                  
+ *
  *            This is of course computable analytically for
  *            any <a,b> given <p7_LOGSUM_TBL>; but the function
  *            is useful for some routines that want to determine
@@ -125,7 +125,7 @@ p7_FLogsum(float a, float b)
  *            <p7_FLogsumError(-0.4, -0.5) > 0.0001>
  *            for example, suffices to detect that the function
  *            is compiled in its fast approximation mode given
- *            the defaults. 
+ *            the defaults.
  */
 float
 p7_FLogsumError(float a, float b)
@@ -149,7 +149,7 @@ p7_FLogsumError(float a, float b)
  *             time/call   clocks/call
  *  naive1:     110 nsec      250          SRE:J8/71 10 Aug 2011
  *  naive2:      87 nsec      200          MacOS/X desktop, default build (gcc -O3), 2.26 GHz Xeon
- *  FLogsum():    4 nsec        9 
+ *  FLogsum():    4 nsec        9
  *
  * Times in units of nanoseconds/iteration: cpu time * 10
  * based on default 1e8 iterations (-N 100000000).
@@ -179,20 +179,20 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options]";
 static char banner[] = "benchmark driver for logsum functions()";
 
-static float 
+static float
 naive1(float s1, float s2)
 {
   return log(exp(s1) + exp(s2));
 }
 
-static float 
+static float
 naive2(float s1, float s2)
 {
   if (s1 > s2) return s1 + log(1 + exp(s2-s1));
   else         return s2 + log(1 + exp(s1-s2));
 }
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go      = p7_CreateDefaultApp(options, 0, argc, argv, banner, usage);
@@ -213,24 +213,24 @@ main(int argc, char **argv)
       A[i] = esl_random(r) * 2000. - 1000.;
       B[i] = esl_random(r) * 2000. - 1000.;
     }
-  
+
   /* Run */
   esl_stopwatch_Start(w);
 
   if (esl_opt_GetBoolean(go, "-n"))
     {
       for (i = 0; i < N; i++)
-	C[i] = naive2(A[i], B[i]);
+        C[i] = naive2(A[i], B[i]);
     }
   else if (esl_opt_GetBoolean(go, "-r"))
     {
       for (i = 0; i < N; i++)
-	C[i] = naive1(A[i], B[i]);
+        C[i] = naive1(A[i], B[i]);
     }
   else
     {
       for (i = 0; i < N; i++)
-	C[i] = p7_FLogsum(A[i], B[i]);       
+        C[i] = p7_FLogsum(A[i], B[i]);
     }
 
   esl_stopwatch_Stop(w);
@@ -268,7 +268,7 @@ utest_FLogsumError(ESL_GETOPTS *go, ESL_RANDOMNESS *r)
   for (i = 0; i < N; i++)
     {
       a = (esl_random(r) - 0.5) * maxval * 2.; /* uniform draws on -maxval..maxval */
-      b = (esl_random(r) - 0.5) * maxval * 2.; 
+      b = (esl_random(r) - 0.5) * maxval * 2.;
 
       exact  = log(exp(a) + exp(b));
       result = p7_FLogsum(a,b);
@@ -278,7 +278,7 @@ utest_FLogsumError(ESL_GETOPTS *go, ESL_RANDOMNESS *r)
       maxerr = ESL_MAX(maxerr, err);
 
       if (be_verbose)
-	printf("%8.4f %8.4f %8.4f %8.4f %8.4f\n", a, b, exact, result, err);
+        printf("%8.4f %8.4f %8.4f %8.4f %8.4f\n", a, b, exact, result, err);
     }
   avgerr /= (float) N;
 
@@ -334,7 +334,7 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[-options]";
 static char banner[] = "test driver for logsum.c";
 
-int 
+int
 main(int argc, char **argv)
 {
   ESL_GETOPTS    *go     = p7_CreateDefaultApp(options, 0, argc, argv, banner, usage);
@@ -387,10 +387,10 @@ main(int argc, char **argv)
 
 
 /* Footnotes.
- * 
+ *
  * [1] The maximum relative error is on the order of 1/SCALE, or 0.001.
  *     [xref SRE:J8/71].
- *     
+ *
  * [2] SIMD vectorization of a log-space Forward remains vexing.
  *     Sparse-rescaled probability-space Forward vector
  *     implementation only works for local; glocal or global may

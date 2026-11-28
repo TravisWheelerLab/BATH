@@ -29,12 +29,12 @@
  *
  * Throws:    <NULL> on allocation error.
  */
-SPLICE_BOUNDS* 
+SPLICE_BOUNDS*
 p7_splicebounds_Create(int allocN)
 {
   SPLICE_BOUNDS *bounds;
   int            status;
- 
+
   bounds = NULL;
   ESL_ALLOC(bounds, sizeof(SPLICE_BOUNDS));
 
@@ -79,7 +79,7 @@ p7_splicebounds_GrowTo(SPLICE_BOUNDS *bounds, int allocN)
   ESL_REALLOC(bounds->bound_hmm_mins, sizeof(int)     * allocN);
   ESL_REALLOC(bounds->bound_hmm_maxs, sizeof(int)     * allocN);
   ESL_REALLOC(bounds->bound_seq_mins, sizeof(int64_t) * allocN);
-  ESL_REALLOC(bounds->bound_seq_maxs, sizeof(int64_t) * allocN); 
+  ESL_REALLOC(bounds->bound_seq_maxs, sizeof(int64_t) * allocN);
 
   bounds->allocN = allocN;
 
@@ -96,7 +96,7 @@ p7_splicebounds_GrowTo(SPLICE_BOUNDS *bounds, int allocN)
  *
  * Purpose:  Frees a <SPLICE_BOUNDS>
  */
-void 
+void
 p7_splicebounds_Destroy(SPLICE_BOUNDS *bounds)
 {
 
@@ -106,11 +106,11 @@ p7_splicebounds_Destroy(SPLICE_BOUNDS *bounds)
   if(bounds->bound_hmm_maxs != NULL) free(bounds->bound_hmm_maxs);
   if(bounds->bound_seq_mins != NULL) free(bounds->bound_seq_mins);
   if(bounds->bound_seq_maxs != NULL) free(bounds->bound_seq_maxs);
- 
+
   free(bounds);
 
  return;
-  
+
 }
 
 /* Function:  p7_splicebounds_Add()
@@ -119,11 +119,11 @@ p7_splicebounds_Destroy(SPLICE_BOUNDS *bounds)
  * Returns:   <eslOK> on success.
  *
  */
-int 
+int
 p7_splicebounds_Add(SPLICE_BOUNDS *bounds, int64_t seq_min, int64_t seq_max, int hmm_min, int hmm_max)
 {
 
-  if(bounds->N == bounds->allocN) 
+  if(bounds->N == bounds->allocN)
     p7_splicebounds_GrowTo(bounds, bounds->allocN *2);
 
   bounds->bound_hmm_mins[bounds->N] = hmm_min;
@@ -132,6 +132,6 @@ p7_splicebounds_Add(SPLICE_BOUNDS *bounds, int64_t seq_min, int64_t seq_max, int
   bounds->bound_seq_maxs[bounds->N] = seq_max;
 
   bounds->N++;
- 
+
   return eslOK;
 }

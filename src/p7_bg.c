@@ -1,10 +1,10 @@
 /* P7_BG: the null (background) model
- * 
+ *
  * Contents:
  *     1. P7_BG object: allocation, initialization, destruction.
  *     2. Reading/writing residue backgrounds from files.
  *     3. Standard iid null model ("null1").
- *     4. Filter null model. 
+ *     4. Filter null model.
  *     5. Benchmark driver.
  *     6. Unit tests.
  *     7. Test driver.
@@ -32,13 +32,13 @@
  * Purpose:   Allocate a <P7_BG> object for digital alphabet <abc>,
  *            initializes it to appropriate default values, and
  *            returns a pointer to it.
- *            
+ *
  *            For protein models, default iid background frequencies
  *            are set (by <p7_AminoFrequencies()>) to average
  *            Swiss-Prot residue composition. For DNA, RNA and other
  *            alphabets, default frequencies are set to a uniform
  *            distribution.
- *            
+ *
  *            The model composition <bg->mcomp[]> is not initialized
  *            here; neither is the filter null model <bg->fhmm>.  To
  *            use the filter null model, caller will want to
@@ -62,7 +62,7 @@ p7_bg_Create(const ESL_ALPHABET *abc)
   ESL_ALLOC(bg->f,     sizeof(float) * abc->K);
 
   if ((bg->fhmm = esl_hmm_Create(abc, 2)) == NULL) goto ERROR;
-  
+
   if       (abc->type == eslAMINO)
     {
       if (p7_AminoFrequencies(bg->f) != eslOK) goto ERROR;
@@ -134,7 +134,7 @@ p7_bg_Clone(const P7_BG *bg)
   ESL_ALLOC(dup->f, sizeof(float) * bg->abc->K);
   memcpy(dup->f, bg->f, sizeof(float) * bg->abc->K);
   if ((dup->fhmm = esl_hmm_Clone(bg->fhmm)) == NULL) goto ERROR;
-  
+
   dup->p1    = bg->p1;
   dup->omega = bg->omega;
   return dup;
@@ -182,14 +182,14 @@ p7_bg_Destroy(P7_BG *bg)
 /* Function:  p7_bg_SetLength()
  * Synopsis:  Set the null model length distribution.
  *
- * Purpose:   Sets the geometric null model length 
+ * Purpose:   Sets the geometric null model length
  *            distribution in <bg> to a mean of <L> residues.
  */
 int
 p7_bg_SetLength(P7_BG *bg, int L)
 {
   bg->p1 = (float) L / (float) (L+1);
- 
+
   bg->fhmm->t[0][0] = bg->p1;
   bg->fhmm->t[0][1] = 1.0f - bg->p1;
 
@@ -205,23 +205,23 @@ p7_bg_SetLength(P7_BG *bg, int L)
  * Synopsis:  Read background frequencies from a file.
  *
  * Purpose:   Read new background frequencies from file <bgfile>,
- *            overwriting the frequencies previously in the 
+ *            overwriting the frequencies previously in the
  *            <P7_BG> object <bg>.
- *            
+ *
  *            Note that <bg> is already created by the caller, not
  *            created here. Also note that <p7_bg_Read()> only reads
  *            residue background frequencies used for the "null
  *            model", whereas a <P7_BG> object contains additional
  *            information for the bias filter and for the biased
  *            composition correction.
- *            
+ *
  * Args:      bgfile  - file to read.
  *            bg      - existing <P7_BG> object provided by the caller.
  *            errbuf  - OPTIONAL: space for an error message, upon parse errors; or NULL.
  *
  * Returns:   <eslOK> on success, and background frequencies in <bg>
  *            are overwritten.
- * 
+ *
  *            <eslENOTFOUND> if <bgfile> can't be opened for reading.
  *            <eslEFORMAT> if parsing of <bgfile> fails for some
  *            reason.  In both cases, <errbuf> contains a
@@ -260,7 +260,7 @@ p7_bg_Read(char *bgfile, P7_BG *bg, char *errbuf)
   alphatype = esl_abc_EncodeType(tok);
   if      (alphatype == eslUNKNOWN)    ESL_XFAIL(eslEFORMAT, errbuf, "expected alphabet type but saw \"%s\" [line %d of bgfile %s]", tok, efp->linenumber, bgfile);
   else if (alphatype != bg->abc->type) ESL_XFAIL(eslEFORMAT, errbuf, "bg file's alphabet is %s; expected %s [line %d, %s]", tok, esl_abc_DecodeType(bg->abc->type), efp->linenumber, bgfile);
-  
+
   ESL_ALLOC(fq, sizeof(float) * bg->abc->K);
   esl_vec_FSet(fq, bg->abc->K, -1.0);
 
@@ -290,11 +290,11 @@ p7_bg_Read(char *bgfile, P7_BG *bg, char *errbuf)
     }
   if (status != eslEOF) goto ERROR;
 
-  if ( n != bg->abc->K) 
+  if ( n != bg->abc->K)
     ESL_XFAIL(eslEFORMAT, errbuf, "expected %d residue frequencies, but found %d in bgfile %s", bg->abc->K, n, bgfile);
-  if ( esl_FCompare_old(esl_vec_FSum(fq, bg->abc->K), 1.0, 0.001) != eslOK) 
+  if ( esl_FCompare_old(esl_vec_FSum(fq, bg->abc->K), 1.0, 0.001) != eslOK)
     ESL_XFAIL(eslEFORMAT, errbuf, "residue frequencies do not sum to 1.0 in bgfile %s", bgfile);
-  
+
   /* all checking complete. no more error cases. overwrite bg with the new frequencies */
   esl_vec_FNorm(fq, bg->abc->K);
   esl_vec_FCopy(fq, bg->abc->K, bg->f);
@@ -318,7 +318,7 @@ p7_bg_Read(char *bgfile, P7_BG *bg, char *errbuf)
  *            frequencies are written (there are other parts of a
  *            <P7_BG> object, having to do with the bias filter and
  *            biased composition score correction.)
- *            
+ *
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEWRITE> on any write error, such as filling the disk.
@@ -342,8 +342,8 @@ p7_bg_Write(FILE *fp, P7_BG *bg)
 /* Function:  p7_bg_NullOne()
  *
  * Purpose:   Calculate the null1 lod score, for sequence <dsq>
- *            of length <L> "aligned" to the base null model <bg>. 
- * 
+ *            of length <L> "aligned" to the base null model <bg>.
+ *
  * Note:      Because the residue composition in null1 <bg> is the
  *            same as the background used to calculate residue
  *            scores in profiles and null models, all we have to
@@ -369,16 +369,16 @@ p7_bg_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int L, float *ret_sc)
  *            scores in profiles and null models, all we have to
  *            do here is score null model transitions.
  *
- *            For application to frameshift aware alignments, we 
- *            calculate the null for a single frame then multiply 
+ *            For application to frameshift aware alignments, we
+ *            calculate the null for a single frame then multiply
  *            by three.
  */
 int
 p7_bg_fs_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int aminoL, float *ret_sc)
 {
 
-  float null_per_frame = (float) aminoL * log(bg->p1) + log(1.-bg->p1); 
-  *ret_sc = null_per_frame + log(3.0); 
+  float null_per_frame = (float) aminoL * log(bg->p1) + log(1.-bg->p1);
+  *ret_sc = null_per_frame + log(3.0);
 
   return eslOK;
 }
@@ -398,22 +398,22 @@ p7_bg_fs_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int aminoL, float *ret_sc)
  *            used to eliminate biased sequences from further
  *            consideration early in the pipeline, before the big guns
  *            of domain postprocessing are applied.
- *            
+ *
  *            At least at present, it doesn't actually work as well as
  *            one would hope.  This will be an area of future work.
  *            What we really want to do is make a better null model of
  *            real protein sequences (and their biases), and incorporate
  *            that model into the flanks (NCJ states) of the profile.
- *            
+ *
  *            <compo> is the average model residue composition, from
  *            either the HMM or the copy in a profile or optimized
  *            profile. <M> is the length of the model in nodes.
- *            
+ *
  *            The expected length of the filter HMM's generated
  *            sequence is set to a default (about 400). You need a
  *            subsequent call to <p7_bg_SetLength()> to set it to the
- *            target sequence length. In hmmscan, this requires a 
- *            call after every new model is read and <p7_pli_NewModel()> 
+ *            target sequence length. In hmmscan, this requires a
+ *            call after every new model is read and <p7_pli_NewModel()>
  *            is called, because <NewModel()> is calling <p7_bg_SetFilter()>
  *            to copy the new model's composition <compo>. [Failure to
  *            do this properly was bug #h85, 14 Dec 2010.]
@@ -423,8 +423,8 @@ p7_bg_fs_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int aminoL, float *ret_sc)
  * Throws:    (no abnormal error conditions)
  *
  * Xref:      SRE:J4/25: generalized to use composition vector, not
- *                       specifically an HMM. 
- *                   
+ *                       specifically an HMM.
+ *
  * Note:      This looks like a two-state HMM, but if you start thinking
  *            about its length distribution ("oh my god, L0 assumes a
  *            fixed L=400 expectation, it's all wrong, it's not
@@ -433,7 +433,7 @@ p7_bg_fs_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int aminoL, float *ret_sc)
  *            conditional-on-L model that generates according to P(x |
  *            model, L) P(L); the P(L) term is added in
  *            p7_bg_FilterScore() below.
- *            
+ *
  *            Additionally, and not to confuse you further, but the
  *            t[0][0] transition is dependent on L.  The initial
  *            setting here is just a dummy. When p7_bg_SetLength()
@@ -441,7 +441,7 @@ p7_bg_fs_NullOne(const P7_BG *bg, const ESL_DSQ *dsq, int aminoL, float *ret_sc)
  *            t[0][0] to the same thing. This is controlling the
  *            relative expected balance of background sequence to
  *            biased sequence, not the overall length distribution.
- *            
+ *
  *            All of this is ad hoc, and little of it has been
  *            optimized against data.
  */
@@ -475,9 +475,9 @@ p7_bg_SetFilter(P7_BG *bg, int M, const float *compo)
  * Synopsis:  Calculates the filter null model score.
  *
  * Purpose:   Calculates the filter null model <bg> score for sequence
- *            <dsq> of length <L>, and return it in 
+ *            <dsq> of length <L>, and return it in
  *            <*ret_sc>.
- *            
+ *
  *            The score is calculated as an HMM Forward score using
  *            the two-state filter null model. It is a log-odds ratio,
  *            relative to the iid background frequencies, in nats:
@@ -491,11 +491,11 @@ int
 p7_bg_FilterScore(P7_BG *bg, const ESL_DSQ *dsq, int L, float *ret_sc)
 {
   ESL_HMX *hmx = esl_hmx_Create(L, bg->fhmm->M); /* optimization target: this can be a 2-row matrix, and it can be stored in <bg>. */
- 
+
   float nullsc;                          /* (or it could be passed in as an arg, but for sure it shouldn't be alloc'ed here */
-  
+
   esl_hmm_Forward(dsq, L, bg->fhmm, hmx, &nullsc);
-	
+
   /* impose the length distribution */
   *ret_sc = nullsc + (float) L * logf(bg->p1) + logf(1.-bg->p1);
   esl_hmx_Destroy(hmx);
@@ -505,10 +505,10 @@ p7_bg_FilterScore(P7_BG *bg, const ESL_DSQ *dsq, int L, float *ret_sc)
 /* Function:  p7_bg_fs_FilterScore()
  * Synopsis:  Calculates the filter null model score.
  *
- * Purpose:   Calculates the three frame filter null model <bg> score 
- *            for sequence <dsq> of length <L>, and return it in 
+ * Purpose:   Calculates the three frame filter null model <bg> score
+ *            for sequence <dsq> of length <L>, and return it in
  *            <*ret_sc>.
- *            
+ *
  *            The score is calculated as an HMM Forward score using
  *            the two-state filter null model. It is a log-odds ratio,
  *            relative to the iid background frequencies, in nats:
@@ -579,7 +579,7 @@ p7_bg_fs_FilterScore(P7_BG *bg, ESL_DSQ *dna_dsq, int L, const ESL_GENCODE *gcod
 /*
    gcc -O2 -Wall -msse2 -std=gnu99 -o p7_bg_benchmark -I. -L. -I../easel -L../easel -Dp7BG_BENCHMARK p7_bg.c -lhmmer -leasel -lm
    ./p7_bg_benchmark <hmmfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -613,7 +613,7 @@ main(int argc, char **argv)
   int             L       = esl_opt_GetInteger(go, "-L");
   int             N       = esl_opt_GetInteger(go, "-N");
   int             i;
- 
+
   /* Read one HMM from <hmmfile> */
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
@@ -652,11 +652,11 @@ utest_ReadWrite(ESL_RANDOMNESS *rng)
   FILE         *fp          = NULL;
   ESL_ALPHABET *abc         = NULL;   /* random alphabet choice eslRNA..eslDICE */
   float        *fq          = NULL;
-  P7_BG        *bg          = NULL; 
+  P7_BG        *bg          = NULL;
 
   if ((abc = esl_alphabet_Create(esl_rnd_Roll(rng, 5) + 1)) == NULL)  esl_fatal(msg);
   if (( bg = p7_bg_Create(abc))                             == NULL)  esl_fatal(msg);
-  if (( fq = malloc(sizeof(float) * abc->K))                == NULL)  esl_fatal(msg);                 
+  if (( fq = malloc(sizeof(float) * abc->K))                == NULL)  esl_fatal(msg);
   do {
     if (esl_dirichlet_FSampleUniform(rng, abc->K, fq)      != eslOK) esl_fatal(msg);
   } while (esl_vec_FMin(fq, abc->K) < 0.001); /* small p's will get rounded off and fail FCompare() */
@@ -728,7 +728,7 @@ main(int argc, char **argv)
 /*
    gcc -O2 -Wall -msse2 -std=gnu99 -o p7_bg_example -I. -L. -I../easel -L../easel -Dp7BG_EXAMPLE p7_bg.c -lhmmer -leasel -lm
    ./p7_bg_example <hmmfile> <seqfile>
- */ 
+ */
 #include "p7_config.h"
 
 #include "easel.h"
@@ -762,7 +762,7 @@ main(int argc, char **argv)
   ESL_SQ         *sq      = NULL;
   float           nullsc, filtersc, H;
   int             status;
- 
+
   /* Read one HMM from <hmmfile> */
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   if (p7_hmmfile_Read(hfp, &abc, &hmm)            != eslOK) p7_Fail("Failed to read HMM");
@@ -797,7 +797,7 @@ main(int argc, char **argv)
       esl_sq_Reuse(sq);
     }
   if      (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s)\n%s\n",
-             sqfp->filename, sqfp->get_error(sqfp));     
+             sqfp->filename, sqfp->get_error(sqfp));
   else if (status != eslEOF)     esl_fatal("Unexpected error %d reading sequence file %s",
              status, sqfp->filename);
 
@@ -817,7 +817,7 @@ main(int argc, char **argv)
 #include "esl_alphabet.h"
 #include "bath.h"
 
-int 
+int
 main(int argc, char **argv)
 {
   char         *bgfile     = argv[1];
@@ -831,7 +831,7 @@ main(int argc, char **argv)
   if      (status == eslENOTFOUND) esl_fatal("open failed: %s", errbuf);
   else if (status == eslEFORMAT)   esl_fatal("parse failed: %s", errbuf);
   else if (status != eslOK)        esl_fatal("failed to read bg file %s (error %d)\n", bgfile, status);
-  
+
   p7_bg_Write(stdout, bg);
   return 0;
 }

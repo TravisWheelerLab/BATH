@@ -173,7 +173,17 @@ window_seq_sorter(const void *vw1, const void *vw2) {
  else if (w1.n      < w2.n)      return -1;
  else if (w1.length < w2.length) return  1;   // secondarily, largest to smallest end position (i.e. longer hit first)
  else if (w1.length > w2.length) return -1;
- else                            return  0;
+
+ /* remaining keys only order windows that are otherwise identical, so the
+  * order does not depend on which thread found them: model position,
+  * windows that passed the Forward filter first, then higher score first */
+ if      (w1.k            > w2.k)            return  1;
+ else if (w1.k            < w2.k)            return -1;
+ else if (w1.pass_forward < w2.pass_forward) return  1;
+ else if (w1.pass_forward > w2.pass_forward) return -1;
+ else if (w1.score        < w2.score)        return  1;
+ else if (w1.score        > w2.score)        return -1;
+ else                                        return  0;
 
 }
 
@@ -241,12 +251,29 @@ p7_hmmwindow_Merge(P7_HMM_WINDOWLIST *hw1, P7_HMM_WINDOWLIST *hw2)
 
 
 
+/* window_keep_first()
+ * Of two duplicate windows <a> (length <len_a>) and <b> (length <len_b>),
+ * TRUE if <a> is the one to keep: the one that passed the Forward filter
+ * (splicing uses only those as seeds); if both or neither did, the longer
+ * one; then the higher score. Otherwise <b> is kept.
+ */
+static int
+window_keep_first(const P7_HMM_WINDOW *a, int len_a, const P7_HMM_WINDOW *b, int len_b)
+{
+  if (a->pass_forward != b->pass_forward) return a->pass_forward;
+  if (len_a           != len_b)           return len_a > len_b;
+  return a->score > b->score;
+}
+
+
 /* Function:  p7_hmmwindow_RemoveDuplicates()
  * Synopsis:  Remove duplicate entires in P7_HMM_WINDOWLIST
  *
  * Purpose:   Find any duplicate (ie overlapping) hmm window
- *            and "remove" the shorter one by setting duplicate
- *            to TRUE. Also check for overlaps with hits in the
+ *            and "remove" one of them by setting duplicate to TRUE:
+ *            the one that did not pass the Forward filter; if both or
+ *            neither did, the shorter one, then the one with the lower
+ *            score. Also check for overlaps with hits in the
  *            P7_TOPHITS, and set those as window as duplicate.
  *
  * Returns:   <eslOK> on success.
@@ -277,8 +304,6 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
 
     s_j = hw->windows[j].n;
     e_j = hw->windows[j].n + hw->windows[j].length - 1;
-
-    if(hw->windows[j].complementarity) ESL_SWAP(s_j, e_j, int);
     len_j = e_j - s_j + 1;
 
     s_i = hw->windows[i].n;
@@ -289,18 +314,19 @@ p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3)
     intersect_aliend    = ESL_MIN(e_i, e_j);
     intersect_alilen    = intersect_aliend - intersect_alistart + 1;
 
-    intersect_hmmstart = ESL_MIN(hw->windows[j].k - (hw->windows[j].length/3) + 1,  hw->windows[i].k - (hw->windows[i].length/3) + 1);
-    intersect_hmmend   = ESL_MAX(hw->windows[j].k, hw->windows[i].k);
+    intersect_hmmstart = ESL_MAX(hw->windows[j].k - (hw->windows[j].length/3) + 1,  hw->windows[i].k - (hw->windows[i].length/3) + 1);
+    intersect_hmmend   = ESL_MIN(hw->windows[j].k, hw->windows[i].k);
     intersect_hmmlen   = intersect_hmmend - intersect_hmmstart + 1;
 
     if(  intersect_hmmlen > 0              && // hmm coords overlap and
       (( s_i >= s_j-3 && s_i <= s_j+3)     || // at least one side is essentially flush
        ( e_i >= e_j-3 && e_i <= e_j+3)     ||
-       ( intersect_alilen >= len_i * 0.95) || // or one of the hits covers >90% of the other
+       ( intersect_alilen >= len_i * 0.95) || // or one of the hits covers >=95% of the other
        ( intersect_alilen >= len_j * 0.95))) {
 
-      remove     = len_i > len_j ? j : i;
+      remove = window_keep_first(&hw->windows[i], len_i, &hw->windows[j], len_j) ? j : i;
       hw->windows[remove].duplicate = TRUE;
+      if (remove == j) j = i;
     }
     else j = i;
   }

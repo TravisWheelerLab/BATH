@@ -357,17 +357,14 @@ p7_tophits_SortBySortkey(P7_TOPHITS *h)
 
 
 /* Function:  p7_tophits_SortBySeqidxAndAlipos()
- * Synopsis:  Sorts a hit list by sequence index and position for nhmmer.
+ * Synopsis:  Sorts a hit list by sequence index and position.
  *
- * Purpose: Sorts a top hit list, suitable for subsequent hit
- *            duplicate removal by `p7_tophits_RemoveDuplicates()` in
- *            an nhmmer longtarget pipeline: by sequence index, then
+ * Purpose:   Sorts a top hit list for duplicate removal by
+ *            <p7_tophits_RemoveDuplicates()>: by sequence index, then
  *            by strand (+ before - hits), then by smallest-to-largest
- *            start position (in watson coords), then by
- *            largest-to-smallest end position (in watson
- *            coords). Correctness of logic of
- *            `p7_tophits_RemoveDuplicates()` is sensitive to this
- *            ordering.
+ *            start position, then by largest-to-smallest end position
+ *            (positions in plus-strand coordinates).
+ *            <p7_tophits_RemoveDuplicates()> relies on this order.
  *
  *            After this call, <h->hit[i]> points to the i'th ranked
  *            <P7_HIT> for all <h->N> hits.

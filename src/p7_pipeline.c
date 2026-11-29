@@ -153,7 +153,7 @@ p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemod
    pli->E               = (go ? esl_opt_GetReal(go, "-E") : 10.0);
    pli->T               = 0.0;
    pli->dom_by_E        = TRUE;
-   pli->domE            = (go ? esl_opt_GetReal(go, "--domE") : 10.0);
+   pli->domE            = 10.0;
    pli->domT            = 0.0;
    pli->use_bit_cutoffs = FALSE;
    if (go && esl_opt_IsOn(go, "-T"))
@@ -161,28 +161,18 @@ p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemod
      pli->T    = esl_opt_GetReal(go, "-T");
      pli->by_E = FALSE;
    }
-   if (go && esl_opt_IsOn(go, "--domT"))
-   {
-     pli->domT     = esl_opt_GetReal(go, "--domT");
-     pli->dom_by_E = FALSE;
-   }
 
    /* Configure inclusion thresholds */
    pli->inc_by_E           = TRUE;
    pli->incE               = (go ? esl_opt_GetReal(go, "--incE") : 0.01);
    pli->incT               = 0.0;
    pli->incdom_by_E        = TRUE;
-   pli->incdomE            = (go ? esl_opt_GetReal(go, "--incdomE") : 0.01);
+   pli->incdomE            = 0.01;
    pli->incdomT            = 0.0;
    if (go && esl_opt_IsOn(go, "--incT"))
    {
      pli->incT     = esl_opt_GetReal(go, "--incT");
      pli->inc_by_E = FALSE;
-   }
-   if (go && esl_opt_IsOn(go, "--incdomT"))
-   {
-     pli->incdomT     = esl_opt_GetReal(go, "--incdomT");
-     pli->incdom_by_E = FALSE;
    }
 
    /* Configure search space sizes for E value calculations  */
@@ -192,11 +182,6 @@ p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemod
    {
      pli->Z_setby = p7_ZSETBY_OPTION;
      pli->Z       = esl_opt_GetReal(go, "-Z");
-   }
-   if (go && esl_opt_IsOn(go, "--domZ"))
-   {
-     pli->domZ_setby = p7_ZSETBY_OPTION;
-     pli->domZ       = esl_opt_GetReal(go, "--domZ");
    }
 
    /* Configure acceleration pipeline thresholds */

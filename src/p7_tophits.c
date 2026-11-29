@@ -1280,6 +1280,8 @@ p7_tophits_Domains(FILE *ofp, P7_TOPHITS *th, P7_PIPELINE *pli, int textw)
 
       if (pli->spliced)
       {
+        /* acc: for spliced hits ienv..jenv are positions in the spliced
+         * nucleotide sequence, not genome coordinates (see p7_splice.c) */
         if (fprintf(ofp, " %c %6.1f %5.1f %9.2g %10d %9d %c%c %9" PRId64 " %9" PRId64 " %c%c %5d  %9" PRId64 "   %4.2f\n",
             th->hit[h]->dcl[0].is_included ? '!' : '?',
             th->hit[h]->dcl[0].bitscore,

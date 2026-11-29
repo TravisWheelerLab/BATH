@@ -2715,15 +2715,10 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
 
   if(P > pli->F3 || pli->hit->dcl->ad->exon_cnt == 1) return eslOK;
 
-  /* adjust the hit coords */
-  if(spliced_path->revcomp) {
-    pli->hit->dcl->ienv = path_seq->n - pli->orig_nuc_idx[1]              + path_seq->end;
-    pli->hit->dcl->jenv = path_seq->n - pli->orig_nuc_idx[pli->nuc_sq->n] + path_seq->end;
-  }
-  else {
-    pli->hit->dcl->ienv = pli->orig_nuc_idx[1]              + path_seq->start -1;
-    pli->hit->dcl->jenv = pli->orig_nuc_idx[pli->nuc_sq->n] + path_seq->start -1;
-  }
+  /* Not genome coordinates: the envelope is the whole spliced nucleotide
+   * sequence (introns excluded), so the acc column divides by its length. */
+  pli->hit->dcl->ienv = 1;
+  pli->hit->dcl->jenv = pli->nuc_sq->n;
 
   /* Adjust spliced hit score from amino_len to om->max_length */
   dom_score  = pli->hit->dcl->envsc;

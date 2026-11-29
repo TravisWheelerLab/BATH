@@ -22,7 +22,7 @@ Annotation for each hit (and alignments):
 >> seq1  
     score  bias    Evalue   hmm-from    hmm-to     ali-from    ali-to    exons     sq-len    acc
    ------ ----- ---------   --------   -------    --------- ---------    -----  ---------   ----
- !   87.9   5.2   2.8e-28         11       251 ..       119      1159 ..     4       1300   0.60
+ !   87.9   5.2   2.8e-28         11       251 ..       119      1159 ..     4       1300   0.85
 
   Alignment:
   score: 87.9 bits

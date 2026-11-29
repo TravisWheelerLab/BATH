@@ -802,12 +802,11 @@ scan_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
 {
   ESL_SWAP(a->oxf,    b->oxf,    P7_OMX *);
   ESL_SWAP(a->oxb,    b->oxb,    P7_OMX *);
-  ESL_SWAP(a->fwd,    b->fwd,    P7_OMX *);
-  ESL_SWAP(a->bck,    b->bck,    P7_OMX *);
+  ESL_SWAP(a->chk,    b->chk,    P7_CHKOMX *);
+  ESL_SWAP(a->oat,    b->oat,    P7_OATMX *);
   ESL_SWAP(a->oxf_fs, b->oxf_fs, P7_OMX *);
   ESL_SWAP(a->oxb_fs, b->oxb_fs, P7_OMX *);
-  ESL_SWAP(a->fwd_fs, b->fwd_fs, P7_OMX *);
-  ESL_SWAP(a->bck_fs, b->bck_fs, P7_OMX *);
+  ESL_SWAP(a->oat_fs, b->oat_fs, P7_OATMX *);
   ESL_SWAP(a->ov3,    b->ov3,    P7_OIVX *);
   ESL_SWAP(a->ov5,    b->ov5,    P7_OIVX *);
   ESL_SWAP(a->r,      b->r,      ESL_RANDOMNESS *);
@@ -864,11 +863,13 @@ scan_fs5_get(void *arg, P7_FS_OPROFILE **ret_om, P7_FS_PROFILE **ret_gm)
 static void
 scan_reset_scratch(P7_PIPELINE *ws)
 {
-  p7_omx_Destroy(ws->fwd);     ws->fwd    = p7_omx_Create(100, 100, 100);
-  p7_omx_Destroy(ws->bck);     ws->bck    = p7_omx_Create(100, 100, 100);
-  p7_omx_Destroy(ws->fwd_fs);  ws->fwd_fs = p7_omx_Create_dpf(100, 100, 100, p7G_NSCELLS_FS);
-  p7_omx_Destroy(ws->bck_fs);  ws->bck_fs = p7_omx_Create_dpf(100, 100, 100, p7G_NSCELLS);
-  if (ws->fwd == NULL || ws->bck == NULL || ws->fwd_fs == NULL || ws->bck_fs == NULL) p7_Fail("allocation failure");
+  p7_chkomx_Destroy(ws->chk);  ws->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD);
+  p7_oatmx_Destroy(ws->oat);   ws->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1);
+  if (ws->chk == NULL || ws->oat == NULL) p7_Fail("allocation failure");
+  if (ws->oat_fs) {
+    p7_oatmx_Destroy(ws->oat_fs); ws->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1);
+    if (ws->oat_fs == NULL) p7_Fail("allocation failure");
+  }
 }
 
 static void

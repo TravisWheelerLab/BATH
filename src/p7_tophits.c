@@ -482,22 +482,14 @@ p7_tophits_Merge(P7_TOPHITS *h1, P7_TOPHITS *h2)
 }
 
 /* Function:  p7_tophits_GetMaxPositionLength()
- * Synopsis:  Returns maximum position length in hit list (targets).
+ * Synopsis:  Returns maximum position length of the reported hits.
  *
- * Purpose:   Returns the length of the longest hit location (start/end)
- *               of all the registered hits, in chars. This is useful when
- *               deciding how to format output.
+ * Purpose:   Returns the length, in chars, of the longest start or
+ *            end coordinate (<dcl[0].iali>, <dcl[0].jali>) of the
+ *            hits flagged <p7_IS_REPORTED>, for sizing output columns.
+ *            Expects one domain per hit.
  *
- *            The maximum is taken over all registered hits. This
- *            opens a possible side effect: caller might print only
- *            the top hits, and the max name length in these top hits
- *            may be different than the max length over all the hits.
- *
- *            Used specifically for nhmmer output, so expects only one
- *            domain per hit
- *
- *            If there are no hits in <h>, or none of the
- *            hits have names, returns 0.
+ *            If no hits are reported, returns 0.
  */
 int
 p7_tophits_GetMaxPositionLength(P7_TOPHITS *h)
@@ -505,11 +497,10 @@ p7_tophits_GetMaxPositionLength(P7_TOPHITS *h)
   int64_t i;
   int max = 0;
   int n;
-  char buffer [26];  // SRE: this was [13], not sufficient for int64.
-                     //      rule of thumb: 3*sizeof(int) + 2
+  char buffer [26];  /* enough for any int64_t */
 
   for (i = 0; i < h->N; i++) {
-    if (h->unsrt[i].dcl[0].iali > 0) {
+    if ((h->unsrt[i].flags & p7_IS_REPORTED) && h->unsrt[i].dcl[0].iali > 0) {
       n = sprintf (buffer, "%" PRId64 "", h->unsrt[i].dcl[0].iali);
       max = ESL_MAX(n, max);
       n = sprintf (buffer, "%" PRId64 "", h->unsrt[i].dcl[0].jali);
@@ -520,26 +511,20 @@ p7_tophits_GetMaxPositionLength(P7_TOPHITS *h)
 }
 
 /* Function:  p7_tophits_GetMaxNameLength()
- * Synopsis:  Returns maximum name length in hit list (targets).
+ * Synopsis:  Returns maximum name length of the reported hits.
  *
- * Purpose:   Returns the maximum name length of all the registered
- *            hits, in chars. This is useful when deciding how to
- *            format output.
+ * Purpose:   Returns the length, in chars, of the longest target name
+ *            among the hits flagged <p7_IS_REPORTED>, for sizing
+ *            output columns.
  *
- *            The maximum is taken over all registered hits. This
- *            opens a possible side effect: caller might print only
- *            the top hits, and the max name length in these top hits
- *            may be different than the max length over all the hits.
- *
- *            If there are no hits in <h>, or none of the
- *            hits have names, returns 0.
+ *            If no reported hit has a name, returns 0.
  */
 int
 p7_tophits_GetMaxNameLength(P7_TOPHITS *h)
 {
   int i, max, n;
   for (max = 0, i = 0; i < h->N; i++)
-    if (h->unsrt[i].name != NULL) {
+    if ((h->unsrt[i].flags & p7_IS_REPORTED) && h->unsrt[i].name != NULL) {
       n   = strlen(h->unsrt[i].name);
       max = ESL_MAX(n, max);
     }
@@ -547,52 +532,31 @@ p7_tophits_GetMaxNameLength(P7_TOPHITS *h)
 }
 
 /* Function:  p7_tophits_GetMaxAccessionLength()
- * Synopsis:  Returns maximum accession length in hit list (targets).
+ * Synopsis:  Returns maximum accession length of the reported hits.
  *
  * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but for
- *            accessions. If there are no hits in <h>, or none
- *            of the hits have accessions, returns 0.
+ *            accessions. If no reported hit has an accession,
+ *            returns 0.
  */
 int
 p7_tophits_GetMaxAccessionLength(P7_TOPHITS *h)
 {
   int i, max, n;
   for (max = 0, i = 0; i < h->N; i++)
-    if (h->unsrt[i].acc != NULL) {
+    if ((h->unsrt[i].flags & p7_IS_REPORTED) && h->unsrt[i].acc != NULL) {
       n   = strlen(h->unsrt[i].acc);
       max = ESL_MAX(n, max);
     }
   return max;
 }
 
-/* Function:  p7_tophits_GetMaxORFnameLength()
- * Synopsis:  Returns maximum ORF name length in hit list (targets).
- *
- * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but for
- *            ORF names. If there are no hits in <h>, or none
- *            of the hits have ORF names, returns 0.
- */
-int
-p7_tophits_GetMaxORFnameLength(P7_TOPHITS *h)
-{
-  int i, max, n;
-  for (max = 0, i = 0; i < h->N; i++)
-    if (h->unsrt[i].nreported > 0 && h->unsrt[i].orfid != NULL) {
-      n   = strlen(h->unsrt[i].orfid);
-      max = ESL_MAX(n, max);
-    }
-  return max;
-}
-
 /* Function:  p7_tophits_GetMaxShownLength()
- * Synopsis:  Returns max shown name/accession length in hit list.
+ * Synopsis:  Returns max shown name/accession length of the reported hits.
  *
- * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but
- *            for the case when --acc is on, where
- *            we show accession if one is available, and
- *            fall back to showing the name if it is not.
- *            Returns the max length of whatever is being
- *            shown as the reported "name".
+ * Purpose:   Same as <p7_tophits_GetMaxNameLength()>, but for --acc,
+ *            where the output shows a hit's accession if it has one
+ *            and its name otherwise. Returns the length of the longest
+ *            of these among the reported hits.
  */
 int
 p7_tophits_GetMaxShownLength(P7_TOPHITS *h)
@@ -600,6 +564,7 @@ p7_tophits_GetMaxShownLength(P7_TOPHITS *h)
   int i, max, n;
   for (max = 0, i = 0; i < h->N; i++)
   {
+    if (! (h->unsrt[i].flags & p7_IS_REPORTED)) continue;
     if (h->unsrt[i].acc != NULL && h->unsrt[i].acc[0] != '\0')
     {
       n   = strlen(h->unsrt[i].acc);
@@ -2073,7 +2038,13 @@ main(int argc, char **argv)
   if (strcmp(h3->hit[0]->name,     "first") != 0) esl_fatal("after merge 2, sort failed (top is %s = %f)", h3->hit[0]->name,     h3->hit[0]->sortkey);
   if (strcmp(h3->hit[3*N+1]->name, "last")  != 0) esl_fatal("after merge 2, sort failed (last is %s = %f)", h3->hit[3*N+1]->name,     h3->hit[3*N+1]->sortkey);
 
+  /* name widths count reported hits only */
+  if (p7_tophits_GetMaxNameLength(h3) != 0) esl_fatal("GetMaxNameLength() counted unreported hits");
+  for (i = 0; i < h3->N; i++) h3->unsrt[i].flags |= p7_IS_REPORTED;
   if (p7_tophits_GetMaxNameLength(h3) != strlen(name)) esl_fatal("GetMaxNameLength() failed");
+  for (i = 0; i < h3->N; i++)
+    if (strcmp(h3->unsrt[i].name, name) == 0) h3->unsrt[i].flags &= ~p7_IS_REPORTED;
+  if (p7_tophits_GetMaxNameLength(h3) != strlen("first")) esl_fatal("GetMaxNameLength() counted unreported hits");
 
   p7_tophits_Destroy(h1);
   p7_tophits_Destroy(h2);

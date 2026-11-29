@@ -92,8 +92,7 @@ BENCHMARKS = @MPI_BENCHMARKS@\
 	stotrace_benchmark\
 	vitfilter_benchmark\
     viterbi_benchmark\
-	viterbi_fs_benchmark\
-	viterbi_sq_benchmark
+	viterbi_fs_benchmark
 
 EXAMPLES =\
 	fwdback_example\

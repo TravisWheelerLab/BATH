@@ -386,7 +386,7 @@ main(int argc, char **argv)
     {
       p7_ReconfigLength(gm,  sq->n);
       p7_bg_SetLength(bg,    sq->n);
-      p7_gmx_GrowTo(fwd, gm->M, sq->n, sq->ni, p7G_NSCELLS);
+      p7_gmx_GrowTo(fwd, gm->M, sq->n, sq->n);
 
       /* Run MSV */
       p7_GMSV(sq->dsq, sq->n, gm, fwd, nu, &sc);

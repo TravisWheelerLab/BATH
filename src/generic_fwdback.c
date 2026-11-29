@@ -744,7 +744,7 @@ main(int argc, char **argv)
 
   /* Allocate matrices */
   fwd = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
-  bck = p7_gmx_Create(gm->M, sq->n, sq->n. p7G_NSCELLS);
+  bck = p7_gmx_Create(gm->M, sq->n, sq->n, p7G_NSCELLS);
 
   printf("%-30s   %-10s %-10s   %-10s %-10s\n", "# seq name",      "fwd (raw)",   "bck (raw) ",  "fwd (bits)",  "bck (bits)");
   printf("%-30s   %10s %10s   %10s %10s\n",     "#--------------", "----------",  "----------",  "----------",  "----------");

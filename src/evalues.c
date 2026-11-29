@@ -803,7 +803,7 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
 
 #include "bath.h"
 
-#define BMARKS "--msvonly,--vitonly,--fwdonly"
+#define BMARKS "--msvonly,--vitonly,--fwdonly,--fwd3only,--fwd5only"
 
 static ESL_OPTIONS options[] = {
   /* name           type      default  env  range toggles reqs incomp   help                                       docgroup*/
@@ -842,12 +842,10 @@ main(int argc, char **argv)
   P7_BG          *bg      = NULL;
   P7_PROFILE     *gm      = NULL;
   P7_OPROFILE    *om      = NULL;
-  P7_FS_PROfILE  *gm_fs5  = NULL;
-  P7_FS_PROfILE  *gm_fs3  = NULL;
-  P7_FS_OPROfILE *om_fs5  = NULL;
-  P7_FS_OPROfILE *om_fs3  = NULL;
-  ESL_GENCODE    *gcode   = NULL;
-  ESL_ALPHABET   *abcDNA  = NULL;
+  P7_FS_PROFILE  *gm_fs5  = NULL;
+  P7_FS_PROFILE  *gm_fs3  = NULL;
+  P7_FS_OPROFILE *om_fs5  = NULL;
+  P7_FS_OPROFILE *om_fs3  = NULL;
   P7_CODONTABLE  *ct      = NULL;
   double          lambda  = 0.0;
   double          mmu     = 0.0;
@@ -862,7 +860,7 @@ main(int argc, char **argv)
   int             EvN     = esl_opt_GetInteger(go, "--EvN");
   int             EfL     = esl_opt_GetInteger(go, "--EfL");
   int             EfN     = esl_opt_GetInteger(go, "--EfN");
-  int             Eft     = esl_opt_GetReal   (go, "--Eft");
+  double          Eft     = esl_opt_GetReal   (go, "--Eft");
   int             iteration;
   int             do_msv, do_vit, do_fwd, do_fwd3, do_fwd5;
   int             status;
@@ -874,11 +872,6 @@ main(int argc, char **argv)
   else if (esl_opt_GetBoolean(go, "--fwd5only") == TRUE) { do_msv = FALSE; do_vit = FALSE; do_fwd = FALSE; do_fwd3 = FALSE;  do_fwd5 =  TRUE; }
   else                                                   { do_msv =  TRUE; do_vit =  TRUE; do_fwd =  TRUE; do_fwd3 =  TRUE;  do_fwd5 =  TRUE; }
 
-  if(abc->type == eslAMINO) {
-    abcDNA = esl_alphabet_Create(eslDNA);
-    gcode = esl_gencode_Create(abcDNA, )
-
-  }
   if (p7_hmmfile_OpenE(hmmfile, NULL, &hfp, NULL) != eslOK) p7_Fail("Failed to open HMM file %s", hmmfile);
   while ((status = p7_hmmfile_Read(hfp, &abc, &hmm)) != eslEOF)
     {
@@ -914,8 +907,8 @@ main(int argc, char **argv)
           if (do_vit)  p7_ViterbiMu (r, om, bg, EvL, EvN, lambda,       &vmu);
           if (do_fwd)  p7_Tau       (r, om, bg, EfL, EfN, lambda, Eft,  &ftau);
       if(abc->type == eslAMINO) {
-        if (do_fwd3) p7_fs_Tau_3codons(r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &ftau3)
-        if (do_fwd5) p7_fs_Tau_5codons(r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &ftau5)
+        if (do_fwd3) p7_fs_Tau_3codons(r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &ftau3);
+        if (do_fwd5) p7_fs_Tau_5codons(r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &ftau5);
       }
           printf("%s %.4f %.4f %.4f %.4f", hmm->name, lambda, mmu, vmu, ftau);
       if (abc->type == eslAMINO)  printf(" %.4f %.4f\n", ftau3, ftau5);
@@ -928,7 +921,7 @@ main(int argc, char **argv)
       p7_fs_oprofile_Destroy(om_fs5);
       p7_fs_oprofile_Destroy(om_fs3);
       p7_profile_fs_Destroy(gm_fs5);
-      p7_profile_fs_Destr0y(gm_fs3);
+      p7_profile_fs_Destroy(gm_fs3);
     }
 
   p7_hmmfile_Close(hfp);

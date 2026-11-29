@@ -196,7 +196,6 @@ EXAMPLES = \
 	logsum_example\
 	p7_bg_example\
 	p7_bg_example2\
-	p7_domaindef_example\
 	p7_hmmfile_example\
 	p7_spensemble_example
 

@@ -18,6 +18,7 @@
 #include "esl_msafile.h"
 #include "esl_sq.h"
 #include "esl_sqio.h"
+#include "esl_ssi.h"
 #include "esl_stopwatch.h"
 #include "esl_gencode.h"
 
@@ -51,6 +52,7 @@ typedef struct {
   ESL_GENCODE      *gcode;      /* used for translating ORFs                                         */
   ESL_GENCODE_WORKSTATE *wrk;   /* used for translation of target DNA to ORFs                        */
   P7_HMM_WINDOWLIST     *hw;    /* exon seeds for splicing algorithms                                */
+  int64_t           nres_searched; /* residues this lane searched; pli->nres may hold a fixed count instead */
 
 } WORKER_INFO;
 
@@ -787,6 +789,7 @@ typedef struct {
   int              block_length;
   int              D;           /* DNA kept on each side of the translated part, for --fs windows */
   int              use_fs;
+  int64_t          fixed_nres;  /* --splice: residue count known before the search (-Z or SSI); 0 = count while searching */
   int              eof;
 } SCAN;
 
@@ -871,6 +874,7 @@ scan_lane_create(SCAN *s, int k, int l)
   scan_free_scratch(qi->pli);
   qi->pli->strands      = s->strands;
   qi->pli->block_length = s->block_length;
+  if (s->fixed_nres) qi->pli->nres = s->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
 }
 
 /* Keep only the ORFs <list[first..]> of a window that the window searches
@@ -962,7 +966,8 @@ scan_run_query(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
       v.count = v.listSize = n;
       v.list = sl->orf[strand]->list + st;   /* shared, read-only: the pipeline writes nothing into ORFs */
 
-      qi->pli->nres += dna->W;
+      qi->nres_searched += dna->W;
+      if (! s->fixed_nres) qi->pli->nres += dna->W;
       scan_swap_scratch(qi->pli, wk->ws);
       p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_fs3, qi->om_fs5, qi->gm_fs5, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, s->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
       p7_pipeline_Reuse_BATH(qi->pli);
@@ -1261,6 +1266,58 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
 }
 
+typedef struct { off_t roff; int64_t L; } SSI_SEQ;
+
+static int
+ssi_seq_cmp(const void *a, const void *b)
+{
+  off_t x = ((const SSI_SEQ *) a)->roff, y = ((const SSI_SEQ *) b)->roff;
+  return (x > y) - (x < y);
+}
+
+/* --splice: the number of residues the search will cover, from the target's
+ * SSI index (which --splice requires), before anything is read: the summed
+ * lengths of the sequences searched (from <firstseq_key> on, <n_targetseq> of
+ * them, as --restrictdb_stkey/_n select them; NULL and -1 for all), times the
+ * strands searched. Fails if the index can't give that count. */
+static int64_t
+ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, const char *firstseq_key, int n_targetseq, int strands)
+{
+  ESL_SSI  *ssi = dbfp->data.ascii.ssi;
+  SSI_SEQ  *seq;
+  int64_t   n, first = 0, L, nres = 0;
+  uint16_t  fh;
+  off_t     roff, doff;
+
+  if (ssi == NULL)      p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s'\n", dbfile);
+  if (ssi->nfiles != 1) p7_Fail("The SSI index of %s covers %d files; splicing needs an index of that file alone. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, (int) ssi->nfiles, dbfile);
+  if ((seq = malloc(sizeof(SSI_SEQ) * ssi->nprimary)) == NULL) p7_Fail("allocation failure");
+  for (n = 0; n < (int64_t) ssi->nprimary; n++) {
+    if (esl_ssi_FindNumber(ssi, n, &fh, &roff, &doff, &L, NULL) != eslOK)
+      p7_Fail("Failed to read entry %" PRId64 " of the SSI index of %s. Rebuild it with 'esl-sfetch --index %s'\n", n, dbfile, dbfile);
+    if (L < 0)
+      p7_Fail("The SSI index of %s has no sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
+    seq[n].roff = roff;
+    seq[n].L    = L;
+  }
+  qsort(seq, ssi->nprimary, sizeof(SSI_SEQ), ssi_seq_cmp);   /* keys are stored by name; sequences are read in file order */
+
+  if (firstseq_key != NULL) {
+    if (esl_ssi_FindName(ssi, firstseq_key, &fh, &roff, &doff, &L) != eslOK)
+      p7_Fail("--restrictdb_stkey %s is not in the SSI index of %s\n", firstseq_key, dbfile);
+    for (first = 0; first < (int64_t) ssi->nprimary && seq[first].roff != roff; first++) ;
+    if (first == (int64_t) ssi->nprimary)
+      p7_Fail("--restrictdb_stkey %s is not a primary key in the SSI index of %s\n", firstseq_key, dbfile);
+  }
+  for (n = first; n < (int64_t) ssi->nprimary && (n_targetseq < 0 || n - first < n_targetseq); n++)
+    nres += seq[n].L;
+  free(seq);
+
+  if (nres == 0)
+    p7_Fail("The SSI index of %s gives no residues to search; it may lack sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
+  return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
+}
+
 /* Search every query in one pass over the target */
 static int
 scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ESL_ALPHABET **p_abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
@@ -1298,6 +1355,16 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 #endif
   s.go = go; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = strands;
   s.block_length = block_length; s.use_fs = use_fs;
+
+  /* --splice: the residue count E-values use is known before the search, from
+   * -Z or the target's SSI index (which --splice requires), so every lane's
+   * pipeline holds it from the start and its running E-value check uses the
+   * final count. Default and --fs searches sum the count while searching. */
+  s.fixed_nres = 0;
+  if (splice) {
+    if (esl_opt_IsUsed(go, "-Z")) { s.fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) s.fixed_nres *= 2; }
+    else                            s.fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, cfg->firstseq_key, cfg->n_targetseq, strands);
+  }
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so
@@ -1399,6 +1466,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           P7_HMM      *qh = q->hmm;
           P7_TOPHITS  *th;
           P7_PIPELINE *pl;
+          int64_t      searched = 0;
           int          l;
 
           if (fprintf(ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
@@ -1406,9 +1474,13 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           if (qh->desc) fprintf(ofp, "Description: %s\n", qh->desc);
 
           ql[0].pli->nseqs = nseqs;   /* sequences are counted once, on the first lane */
-          resCnt = 0;
-          if (esl_opt_IsUsed(go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) resCnt *= 2; }
-          else for (l = 0; l < s.nl[k]; l++) resCnt += ql[l].pli->nres;
+          for (l = 0; l < s.nl[k]; l++) searched += ql[l].nres_searched;
+          if      (s.fixed_nres)              resCnt = s.fixed_nres;
+          else if (esl_opt_IsUsed(go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) resCnt *= 2; }
+          else                                resCnt = searched;
+          if (k == 0 && npass == 0 && s.fixed_nres && ! esl_opt_IsUsed(go, "-Z") && searched != s.fixed_nres)
+            fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
+                    dbfp->filename, s.fixed_nres, searched);
           for (l = 0; l < s.nl[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
 
           /* merge the lanes */
@@ -1434,6 +1506,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
             }
             p7_bg_Destroy(qi->bg);
           }
+          pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 
           p7_tophits_SortBySeqidxAndAlipos(th);
           if (!splice) assign_Lengths(th, id_length_list);

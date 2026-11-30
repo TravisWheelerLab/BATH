@@ -373,6 +373,8 @@ typedef struct p7_profile_s {
 
   const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                */
 
+  int    clone;                           /* TRUE if a shallow p7_profile_Clone(): arrays and
+                                           * annotation belong to the original                      */
 } P7_PROFILE;
 
 typedef struct p7_fs_profile_s {
@@ -414,6 +416,8 @@ typedef struct p7_fs_profile_s {
   ESL_DSQ **indel_pos;                    /* maximum scoring indel positions [p7P_MAXCODONS][0.1..M]          */
   const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                          */
 
+  int    clone;                           /* TRUE if a shallow p7_profile_fs_Clone(): arrays and
+                                           * annotation belong to the original                                */
 } P7_FS_PROFILE;
 
 /*****************************************************************

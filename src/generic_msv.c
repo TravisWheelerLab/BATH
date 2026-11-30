@@ -228,7 +228,8 @@ utest_msv(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_P
 
   if ((dsq    = malloc(sizeof(ESL_DSQ) *(L+2)))          == NULL)  esl_fatal("malloc failed");
   if ((gx     = p7_gmx_Create(gm->M, L, L, p7G_NSCELLS)) == NULL)  esl_fatal("matrix creation failed");
-  if ((g2     = p7_profile_Clone(gm))                    == NULL)  esl_fatal("profile clone failed");
+  if ((g2     = p7_profile_Create(gm->allocM, gm->abc))  == NULL)  esl_fatal("profile creation failed");   /* g2's scores are rewritten below: a full copy, not a shallow clone */
+  if (p7_profile_Copy(gm, g2)                           != eslOK) esl_fatal("profile copy failed");
 
   /* Make g2's scores appropriate for simulating the MSV algorithm in Viterbi */
   esl_vec_FSet(g2->tsc, p7P_NTRANS * g2->M, -eslINFINITY);

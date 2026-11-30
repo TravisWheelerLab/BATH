@@ -63,6 +63,7 @@ p7_profile_Create(int allocM, const ESL_ALPHABET *abc)
   gm->mm        = NULL;
   gm->cs        = NULL;
   gm->consensus = NULL;
+  gm->clone     = FALSE;
 
   /* level 1 */
   ESL_ALLOC(gm->tsc,       sizeof(float)   * allocM * p7P_NTRANS);
@@ -171,6 +172,7 @@ p7_profile_fs_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   gm_fs->mm        = NULL;
   gm_fs->cs        = NULL;
   gm_fs->consensus = NULL;
+  gm_fs->clone     = FALSE;
 
   /* level 1 */
   ESL_ALLOC(gm_fs->tsc,       sizeof(float)     * allocM * p7P_NTRANS);
@@ -268,6 +270,7 @@ p7_profile_Copy(const P7_PROFILE *src, P7_PROFILE *dst)
   int x,z;
   int status;
 
+  if (dst->clone)           ESL_EXCEPTION(eslEINVAL, "destination profile is a shallow clone; copying into it would change the original");
   if (src->M > dst->allocM) ESL_EXCEPTION(eslEINVAL, "destination profile is too small to hold a copy of source profile");
 
   esl_vec_FCopy(src->tsc, src->M*p7P_NTRANS, dst->tsc);
@@ -324,6 +327,7 @@ p7_profile_fs_Copy(const P7_FS_PROFILE *src, P7_FS_PROFILE *dst)
   int x,z;
   int status;
 
+  if (dst->clone)                                ESL_EXCEPTION(eslEINVAL, "destination profile is a shallow clone; copying into it would change the original");
   if (src->M > dst->allocM)                      ESL_EXCEPTION(eslEINVAL, "destination profile is too small to hold a copy of source profile");
   if (dst->codon_lengths != src->codon_lengths)   ESL_EXCEPTION(eslEINVAL, "source and destination profiles have different codon_lengths");
 
@@ -372,10 +376,31 @@ p7_profile_fs_Copy(const P7_FS_PROFILE *src, P7_FS_PROFILE *dst)
 
 
 /* Function:  p7_profile_Clone()
- * Synopsis:  Duplicates a profile.
+ * Synopsis:  Make a shallow copy of a profile.
  *
- * Purpose:   Duplicate profile <gm>; return a pointer
- *            to the newly allocated copy.
+ * Purpose:   Return a new profile that shares <gm>'s score arrays
+ *            (<tsc>, <rsc>) and annotation, with its own copy of
+ *            everything stored in the structure itself: the special
+ *            transitions <xsc>, <L>, <nj>, <mode>, <evparam> and so on.
+ *            Length and uni/multihit reconfiguration
+ *            (<p7_ReconfigLength()>, <p7_ReconfigUnihit()>,
+ *            <p7_ReconfigMultihit()>) only write those, so each clone
+ *            can be configured for its own target length without
+ *            affecting <gm> or other clones.
+ *
+ *            Anything that writes the shared arrays - <p7_ProfileConfig()>,
+ *            <p7_ReconfigLocal()>/<p7_ReconfigGlocal()> and friends,
+ *            <p7_profile_Copy()> or <p7_profile_Reuse()> into the clone,
+ *            or setting scores directly - would change <gm> as well.
+ *            Use <p7_profile_Create()> + <p7_profile_Copy()> for an
+ *            independent copy.
+ *
+ *            <gm> must outlive the clone. <p7_profile_Destroy()> on a
+ *            clone frees only the clone's own structure.
+ *
+ * Returns:   a pointer to the clone.
+ *
+ * Throws:    <NULL> on allocation failure.
  */
 P7_PROFILE *
 p7_profile_Clone(const P7_PROFILE *gm)
@@ -383,20 +408,30 @@ p7_profile_Clone(const P7_PROFILE *gm)
   P7_PROFILE *g2 = NULL;
   int         status;
 
-  if ((g2 = p7_profile_Create(gm->allocM, gm->abc)) == NULL) return NULL;
-  if ((status = p7_profile_Copy(gm, g2)) != eslOK) goto ERROR;
+  ESL_ALLOC(g2, sizeof(P7_PROFILE));
+  memcpy(g2, gm, sizeof(P7_PROFILE));
+  g2->clone = TRUE;
   return g2;
 
  ERROR:
-  p7_profile_Destroy(g2);
   return NULL;
 }
 
 /* Function:  p7_profile_fs_Clone()
- * Synopsis:  Duplicates a profile.
+ * Synopsis:  Make a shallow copy of a frameshift-aware profile.
  *
- * Purpose:   Duplicate profile <gm>; return a pointer
- *            to the newly allocated copy.
+ * Purpose:   As <p7_profile_Clone()>, for a <P7_FS_PROFILE>: the clone
+ *            shares <gm_fs>'s <tsc>, <rsc>, <codons>, <indel_pos> and
+ *            annotation, and has its own <xsc>, <L>, <nj> and the other
+ *            values stored in the structure, so <p7_fs_ReconfigLength()>
+ *            and the other length/hit-mode reconfigurations can be
+ *            applied to it alone. The same cautions apply: nothing may
+ *            write the shared arrays through the clone, and <gm_fs>
+ *            must outlive it.
+ *
+ * Returns:   a pointer to the clone.
+ *
+ * Throws:    <NULL> on allocation failure.
  */
 P7_FS_PROFILE *
 p7_profile_fs_Clone(const P7_FS_PROFILE *gm_fs)
@@ -404,13 +439,12 @@ p7_profile_fs_Clone(const P7_FS_PROFILE *gm_fs)
   P7_FS_PROFILE *g2 = NULL;
   int         status;
 
-  if ((g2 = p7_profile_fs_Create(gm_fs->allocM, gm_fs->abc, gm_fs->codon_lengths)) == NULL) return NULL;
-  if ((status = p7_profile_fs_Copy(gm_fs, g2)) != eslOK) goto ERROR;
-
+  ESL_ALLOC(g2, sizeof(P7_FS_PROFILE));
+  memcpy(g2, gm_fs, sizeof(P7_FS_PROFILE));
+  g2->clone = TRUE;
   return g2;
 
  ERROR:
-  p7_profile_fs_Destroy(g2);
   return NULL;
 }
 
@@ -482,6 +516,7 @@ p7_profile_SetNullEmissions(P7_PROFILE *gm)
 int
 p7_profile_Reuse(P7_PROFILE *gm)
 {
+  if (gm->clone) ESL_EXCEPTION(eslEINVAL, "can't reuse a shallow clone; its memory belongs to the original");
   /* name, acc, desc annotation is dynamically allocated for each HMM */
   if (gm->name != NULL) { free(gm->name); gm->name = NULL; }
   if (gm->acc  != NULL) { free(gm->acc);  gm->acc  = NULL; }
@@ -546,6 +581,7 @@ p7_profile_Sizeof(P7_PROFILE *gm)
 void
 p7_profile_Destroy(P7_PROFILE *gm)
 {
+  if (gm != NULL && gm->clone) { free(gm); return; }   /* a shallow clone owns only its structure */
   if (gm != NULL) {
     if (gm->rsc   != NULL && gm->rsc[0] != NULL) free(gm->rsc[0]);
     if (gm->tsc       != NULL) free(gm->tsc);
@@ -574,6 +610,7 @@ p7_profile_Destroy(P7_PROFILE *gm)
 void
 p7_profile_fs_Destroy(P7_FS_PROFILE *gm)
 {
+  if (gm != NULL && gm->clone) { free(gm); return; }   /* a shallow clone owns only its structure */
   if (gm != NULL) {
     if (gm->rsc       != NULL && gm->rsc[0] != NULL) free(gm->rsc[0]);
     if (gm->codons    != NULL && gm->codons[0] != NULL) free(gm->codons[0]);

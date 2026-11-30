@@ -31,6 +31,11 @@
 /* set the max residue count to 1/4 meg when reading a block */
 #define BATH_MAX_RESIDUE_COUNT (1024 * 256)  /* 1/4 Mb */
 
+/* How far back from a window's end the reader looks for a stop codon in
+ * each frame. An ORF longer than this that crosses a window end is
+ * searched in two pieces. */
+#define BATH_RESTART_CAP 120000
+
 
 typedef struct {
   P7_BG            *bg;         /* null model                                                        */
@@ -366,17 +371,6 @@ main(int argc, char **argv)
   esl_getopts_Destroy(go);
 
   return status;
-}
-
-/* create a set of ORFs for each DNA target sequence */
-static int
-do_sq_by_sequences(ESL_GENCODE *gcode, ESL_GENCODE_WORKSTATE *wrk, ESL_SQ *sq)
-{
-      esl_gencode_ProcessStart(gcode, wrk, sq);
-      esl_gencode_ProcessPiece(gcode, wrk, sq);
-      esl_gencode_ProcessEnd(wrk, sq);
-
-  return eslOK;
 }
 
 /* query file open functions */
@@ -732,8 +726,33 @@ typedef struct {
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
+/* Where a window is translated and which of its ORFs it searches, in
+ * positions on its sequence. Translation runs from <tbeg> to <e>. The window
+ * searches a top-strand ORF if the last base of the codon after it lies in
+ * (eprev, e], or past <e> when the window reaches the sequence end or the
+ * ORF's frame is in <captop>. It searches a bottom-strand ORF if the ORF's
+ * start lies in (blo, bhi] for its frame. Frames are indexed by the position
+ * of a codon's first base mod 3: a top ORF's start, a bottom ORF's start-2. */
+typedef struct {
+  int64_t tbeg, e, eprev;
+  int     seqend;               /* window reaches the end of its sequence       */
+  int8_t  captop[3];            /* top frames with no stop within the cap       */
+  int64_t blo[3], bhi[3];
+} SCAN_WIN;
+
+/* What the reader carries from a window that continues into the next one:
+ * the residues of overlap, and the next window's translation start and
+ * search bounds (see SCAN_WIN). */
+typedef struct {
+  int     complete;             /* FALSE if the last window continues           */
+  int     C;
+  int64_t tbeg, eprev;
+  int64_t blo[3];
+} SCAN_CARRY;
+
 typedef struct {
   ESL_SQ_BLOCK   *block;        /* DNA windows from the reader                  */
+  SCAN_WIN       *win;          /* [BLOCK_SIZE] where each window is translated and searched */
   ESL_SQ        **rc;           /* [block->count] reverse-complemented windows  */
   int             rc_alloc;
   ESL_ORF_BLOCK  *orf[2];       /* ORFs of all windows: [0] top, [1] bottom     */
@@ -766,6 +785,7 @@ typedef struct {
   ESL_ALPHABET    *abcAA;
   int              strands;
   int              block_length;
+  int              D;           /* DNA kept on each side of the translated part, for --fs windows */
   int              use_fs;
   int              eof;
 } SCAN;
@@ -853,6 +873,31 @@ scan_lane_create(SCAN *s, int k, int l)
   qi->pli->block_length = s->block_length;
 }
 
+/* Keep only the ORFs <list[first..]> of a window that the window searches
+ * (see SCAN_WIN); <wstart> is the window's first position on its sequence.
+ * Their residues stay where they are; only the list shrinks. */
+static void
+scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const SCAN_WIN *wn, int64_t wstart, int bottom)
+{
+  int i, n = first;
+
+  for (i = first; i < ob->count; i++) {
+    const ESL_ORF *o     = ob->list + i;
+    int64_t        start = wstart + o->start - 1;
+    int            keep;
+
+    if (! bottom) {
+      int64_t a = wstart + o->end - 1 + 3;   /* last base of the codon after the ORF */
+      keep = (a > wn->eprev && (a <= wn->e || wn->seqend || wn->captop[start % 3]));
+    } else {
+      int ph = (start + 1) % 3;              /* (start - 2) mod 3 */
+      keep = (start > wn->blo[ph] && start <= wn->bhi[ph]);
+    }
+    if (keep) ob->list[n++] = *o;
+  }
+  ob->count = n;
+}
+
 static void
 scan_translate(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl)
 {
@@ -873,20 +918,25 @@ scan_translate(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl)
   esl_gencode_OrfBlockReuse(sl->orf[1]);
 
   for (i = 0; i < b->count; i++) {
-    ESL_SQ *dna = b->list + i;
+    ESL_SQ   *dna  = b->list + i;
+    SCAN_WIN *wn   = sl->win + i;
+    int64_t   tbeg = wn->tbeg - dna->start + 1;   /* translated part, in window positions */
+    int64_t   tend = wn->e    - dna->start + 1;
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
     if (s->strands != p7_STRAND_BOTTOMONLY) {
       wk->wrk->orf_block = sl->orf[0];
-      do_sq_by_sequences(s->gcode, wk->wrk, dna);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->gcode, wk->wrk, dna, tbeg, tend);
+      scan_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
     }
     if (s->strands != p7_STRAND_TOPONLY) {
       esl_sq_Reuse(sl->rc[i]);
       esl_sq_Copy(dna, sl->rc[i]);
       esl_sq_ReverseComplement(sl->rc[i]);
       wk->wrk->orf_block = sl->orf[1];
-      do_sq_by_sequences(s->gcode, wk->wrk, sl->rc[i]);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->gcode, wk->wrk, sl->rc[i], dna->n - tend + 1, dna->n - tbeg + 1);
+      scan_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
     }
   }
   sl->orf_start[0][b->count] = sl->orf[0]->count;
@@ -1022,26 +1072,37 @@ scan_slot_ready(SCAN *s, SCAN_SLOT *sl)
 {
   if (sl->block != NULL) return;
   sl->block  = esl_sq_CreateDigitalBlock(BLOCK_SIZE, s->abcDNA);
+  sl->win    = calloc(BLOCK_SIZE, sizeof(SCAN_WIN));
   sl->orf[0] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
   sl->orf[1] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
 }
 
-/* Read the next block of the target into <b>. A window the last block ended
- * in the middle of is carried over in <tmpsq>, with <C> residues of context.
+/* Read the next block of the target into slot <sl>, and fill in where each
+ * of its windows is translated and which ORFs it searches (SCAN_WIN).
+ *
+ * A window that continues into the next one owns its sequence up to e, D
+ * residues before its last base; the D residues past e are there for --fs
+ * windows. The reader looks back from e for the closest stop codon (or long
+ * run of N) in each of the six frames; the next window starts translating at
+ * the leftmost of them, so every ORF that crosses e is whole in it, and keeps
+ * D more residues before that. <cr> carries this to the next call, with the
+ * window itself in <tmpsq>.
+ *
  * Returns the read status; <*abort> is set once --restrictdb_n is reached. */
 static int
-scan_read_block(ESL_SQFILE *dbfp, ESL_SQ_BLOCK *b, ESL_SQ *tmpsq, int *prev_complete, ID_LENGTH_LIST *id_length_list,
-                int block_length, int C, int n_targetseqs, int64_t *nseqs, int *abort)
+scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CARRY *cr, ID_LENGTH_LIST *id_length_list,
+                int n_targetseqs, int64_t *nseqs, int *abort)
 {
-  int64_t seqid;
-  int     i, sstatus;
+  ESL_SQ_BLOCK *b = sl->block;
+  int64_t seqid, reset[6], p, e;
+  int     i, f, sstatus;
 
-  b->complete = *prev_complete;
-  if (! *prev_complete) {
+  b->complete = cr->complete;
+  if (! cr->complete) {
     esl_sq_Copy(tmpsq, b->list);
-    b->list->C = (b->list->n < C) ? b->list->n : C;
+    b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
   }
-  sstatus = esl_sqio_ReadBlock(dbfp, b, block_length, n_targetseqs, FALSE, TRUE);
+  sstatus = esl_sqio_ReadBlock(dbfp, b, s->block_length, n_targetseqs, FALSE, TRUE, s->D);
 
   b->first_seqidx = *nseqs;
   seqid = *nseqs;
@@ -1052,7 +1113,49 @@ scan_read_block(ESL_SQFILE *dbfp, ESL_SQ_BLOCK *b, ESL_SQ *tmpsq, int *prev_comp
     if (seqid == n_targetseqs && (i < b->count-1 || b->complete)) { *abort = TRUE; b->count = i+1; break; }
   }
   *nseqs += b->count - ((*abort || b->complete) ? 0 : 1);
-  *prev_complete = b->complete;
+
+  for (i = 0; i < b->count; i++) {
+    ESL_SQ   *w  = b->list + i;
+    SCAN_WIN *wn = sl->win + i;
+
+    if (i == 0 && w->C > 0) {            /* continues the last window of the previous block */
+      wn->tbeg  = cr->tbeg;
+      wn->eprev = cr->eprev;
+      for (f = 0; f < 3; f++) wn->blo[f] = cr->blo[f];
+    } else {
+      wn->tbeg  = w->start;
+      wn->eprev = 0;
+      for (f = 0; f < 3; f++) wn->blo[f] = 0;
+    }
+
+    if (i < b->count-1 || b->complete || *abort) { /* reaches the end of its sequence */
+      wn->e      = w->end;
+      wn->seqend = TRUE;
+      for (f = 0; f < 3; f++) { wn->captop[f] = FALSE; wn->bhi[f] = w->end; }
+    } else {
+      int64_t lo       = ESL_MAX(1, w->n - s->D - BATH_RESTART_CAP + 1);
+      int     seqstart = (w->start == 1 && lo == 1);   /* looked back to the start of the sequence */
+
+      e = w->n - s->D;                   /* in window positions */
+      esl_gencode_FindRestart(s->gcode, w->dsq, lo, e, reset, &p);
+      wn->e      = w->start + e - 1;
+      wn->seqend = FALSE;
+      for (f = 0; f < 3; f++) {
+        int ph = (w->start + f - 1) % 3;
+        wn->captop[ph] = (reset[f] < 0 && ! seqstart);
+        if      (reset[3+f] >= 0) wn->bhi[ph] = w->start + reset[3+f] - 1;
+        else if (seqstart)        wn->bhi[ph] = 0;
+        else                      wn->bhi[ph] = wn->e;
+      }
+
+      cr->C     = w->n - ESL_MAX(1, p - s->D) + 1;
+      cr->tbeg  = w->start + p - 1;
+      cr->eprev = wn->e;
+      for (f = 0; f < 3; f++) cr->blo[f] = wn->bhi[f];
+    }
+  }
+
+  cr->complete = b->complete;
   if (!b->complete && b->count > 0) esl_sq_Copy(b->list + (b->count - 1), tmpsq);
   return sstatus;
 }
@@ -1060,12 +1163,13 @@ scan_read_block(ESL_SQFILE *dbfp, ESL_SQ_BLOCK *b, ESL_SQ *tmpsq, int *prev_comp
 #ifdef HMMER_THREADS
 /* One pass over the target for queries q[0..nq-1]; the reader runs here. */
 static int
-scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int block_length, int C, int n_targetseqs, int64_t *ret_nseqs)
+scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs, int64_t *ret_nseqs)
 {
   pthread_t    *tid = malloc(sizeof(pthread_t) * ncpus);
   SCAN_WORKER *wk  = calloc(ncpus, sizeof(SCAN_WORKER));
   ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
-  int           prev_complete = TRUE, abort = FALSE, sstatus = eslOK, j, t;
+  SCAN_CARRY    cr = { .complete = TRUE };
+  int           abort = FALSE, sstatus = eslOK, j, t;
   int64_t       nseqs = 0, order = 0;
 
   for (j = 0; j < s->nslots; j++) { s->slot[j].state = SLOT_FREE; s->slot[j].ndone = 0; }
@@ -1091,7 +1195,7 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
       pthread_mutex_unlock(&s->lock);
 
       scan_slot_ready(s, sl);
-      sstatus = scan_read_block(dbfp, sl->block, tmpsq, &prev_complete, id_length_list, block_length, C, n_targetseqs, &nseqs, &abort);
+      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, n_targetseqs, &nseqs, &abort);
 
       pthread_mutex_lock(&s->lock);
       if (sstatus != eslOK || sl->block->count == 0) {
@@ -1127,12 +1231,13 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
 
 /* One pass over the target with no worker threads. */
 static int
-scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int block_length, int C, int n_targetseqs, int64_t *ret_nseqs)
+scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs, int64_t *ret_nseqs)
 {
   SCAN_WORKER  wk;
   SCAN_SLOT   *sl    = s->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
-  int          prev_complete = TRUE, abort = FALSE, sstatus = eslOK, k;
+  SCAN_CARRY   cr = { .complete = TRUE };
+  int          abort = FALSE, sstatus = eslOK, k;
   int64_t      nseqs = 0;
 
   memset(&wk, 0, sizeof(wk));
@@ -1143,7 +1248,7 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
 
   while (!abort)
   {
-      sstatus = scan_read_block(dbfp, sl->block, tmpsq, &prev_complete, id_length_list, block_length, C, n_targetseqs, &nseqs, &abort);
+      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, n_targetseqs, &nseqs, &abort);
       if (sstatus != eslOK || sl->block->count == 0) break;
       scan_translate(s, &wk, sl);
       for (k = 0; k < s->nq; k++) scan_run_query(s, &wk, sl, k * s->maxl);
@@ -1167,7 +1272,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   int                codon_table = esl_opt_GetInteger(go, "--ct");
   int                batch;
   int                strands, block_length, qhstatus = eslOK, nout = 0;
-  int                nb, npass = 0, k, j, t, d, C, sstatus;
+  int                nb, npass = 0, k, j, t, d, sstatus;
   int64_t            nseqs, resCnt;
   SCAN              s;
   SCAN_QUERY        *Q;
@@ -1240,7 +1345,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       s.q     = calloc(nb * s.maxl, sizeof(WORKER_INFO));
       s.qbusy = calloc(nb * s.maxl, 1);
       s.nl    = calloc(nb, sizeof(int));
-      C = 0;
+      s.D = 0;
       for (k = 0; k < nb; k++) {       /* one state per query */
         SCAN_QUERY  *q  = Q + k;
         P7_HMM      *h  = H[k];
@@ -1267,7 +1372,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
         }
         q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
         p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
-        C = ESL_MAX(C, q->om->max_length*3);
+        if (use_fs)    /* a --fs window reaches at most 1.1 * max_length residues past its hit */
+          s.D = ESL_MAX(s.D, 3 * ((11 * q->om->max_length + 9) / 10) + 6);
 
         s.nl[k] = s.L;
         for (l = 0; l < s.nl[k]; l++) scan_lane_create(&s, k, l);
@@ -1279,10 +1385,10 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);
 #ifdef HMMER_THREADS
-      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list, block_length, C, cfg->n_targetseq, &nseqs);
+      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
       else
 #endif
-                     sstatus = scan_pass_serial(&s, dbfp, id_length_list, block_length, C, cfg->n_targetseq, &nseqs);
+                     sstatus = scan_pass_serial(&s, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
       if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
       else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, dbfp->filename);
 
@@ -1390,6 +1496,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 
   for (j = 0; j < s.nslots; j++) {
     if (s.slot[j].block != NULL) esl_sq_DestroyBlock(s.slot[j].block);
+    free(s.slot[j].win);
     esl_gencode_OrfBlockDestroy(s.slot[j].orf[0]);
     esl_gencode_OrfBlockDestroy(s.slot[j].orf[1]);
     for (k = 0; k < s.slot[j].rc_alloc; k++) esl_sq_Destroy(s.slot[j].rc[k]);

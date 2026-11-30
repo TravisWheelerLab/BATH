@@ -1605,9 +1605,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFI
   for (i = 0; i < orf_block->count; ++i)
   {
     orfsq = &(orf_block->list[i]);
-    if (   (orfsq->start < orfsq->end    &&  orfsq->end < dnasq->C )  ||
-           (orfsq->end < orfsq->start    &&  orfsq->start < dnasq->C ) )
-        continue; /* don't bother with an orf that showed up completely within a previous window */
 
     if(orfsq->n > 0)
     {

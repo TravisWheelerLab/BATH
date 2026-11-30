@@ -405,9 +405,7 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
   int64_t hit_min, hit_max;
   int64_t window_min, window_max;
   int hmm_start, hmm_end;
-  int64_t seq_max;
   int last_seqidx, last_strand;
-  int window_len;
   char         *seqname;
   P7_HIT       *hit;
   P7_TOPHITS   *seed_hits;
@@ -416,8 +414,6 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
   ESL_SQ       *dbsq_dna;
   ESL_SQ       *orfsq;
   int status;
-
-  window_len = (1024 * 256);
 
   seed_hits = p7_tophits_Create();
   hit = NULL;
@@ -514,11 +510,9 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
 
     if(!hw->windows[i].is_seed) continue;
 
-    /* If we have a new sequence or strand move to the start of the sequence */
+    /* If we have a new sequence or strand, find the sequence name */
     if(hw->windows[i].id              != last_seqidx ||
        hw->windows[i].complementarity != last_strand) {
-
-      if(last_strand != -1 ) esl_sq_Reuse(dbsq_dna);
 
       for(h = 0; h < th->N; h++) {
         if(th->hit[h]->seqidx == hw->windows[i].id) {
@@ -526,43 +520,16 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
           break;
         }
       }
-
-      esl_sqfile_PositionByKey(dbfp, seqname);
-
-      status = esl_sqio_ReadWindow(dbfp, 0, window_len, dbsq_dna);
-      if(hw->windows[i].complementarity == p7_COMPLEMENT)
-        esl_sq_ReverseComplement(dbsq_dna);
-      seq_max = ESL_MAX(dbsq_dna->start, dbsq_dna->end);
     }
 
+    /* Fetch the window's subsequence; reverse complement it for the minus strand */
     window_min = hw->windows[i].n;
     window_max = hw->windows[i].n + hw->windows[i].length - 1;
-    /* Fetch the next window until it contains the current window */
-    while(status == eslOK && window_max > seq_max) {
-      status = esl_sqio_ReadWindow(dbfp, gm->max_length*3, window_len, dbsq_dna);
-      seq_max = ESL_MAX(dbsq_dna->start, dbsq_dna->end);
-
-      if(window_max <= seq_max && hw->windows[i].complementarity)
-        esl_sq_ReverseComplement(dbsq_dna);
-    }
-
-    /* handle errors */
-    switch(status) {
-      case eslEFORMAT:
-        esl_fatal("Parse failed (sequence file %s):\n%s\n",
-                   dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
-        break;
-      case eslEOD:
-        if(window_max > seq_max) esl_fatal("Failed to find subsequence in sequence file %s", dbfp->filename);
-        else esl_sq_Reuse(dbsq_dna);
-        break;
-      case eslEOF:
-      case eslOK:
-        /* do nothing */
-         break;
-      default:
-        esl_fatal("Unexpected error %d reading sequence file %s", status, dbfp->filename);
-    }
+    esl_sq_Reuse(dbsq_dna);
+    if (esl_sqio_FetchSubseq(dbfp, seqname, window_min, window_max, dbsq_dna) != eslOK)
+      esl_fatal("Failed to fetch seed subsequence from %s:\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
+    if(hw->windows[i].complementarity == p7_COMPLEMENT)
+      esl_sq_ReverseComplement(dbsq_dna);
 
     p7_tophits_CreateNextHit(seed_hits, &hit);
     hit->seqidx  = hw->windows[i].id;

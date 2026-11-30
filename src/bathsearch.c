@@ -745,14 +745,6 @@ typedef struct {
   int64_t         seq;
 } SCAN_SLOT;
 
-/* --fs: what a lane's pipeline hooks need to build its frameshift profiles on demand */
-typedef struct {
-  SCAN_QUERY     *q;
-  P7_BG          *bg;           /* the lane's own                                  */
-  P7_FS_OPROFILE *om_fs3;       /* the lane's own: allocated, written on first use */
-  int             ready;
-} SCAN_FSARG;
-
 typedef struct {
 #ifdef HMMER_THREADS
   pthread_mutex_t  lock;
@@ -763,11 +755,10 @@ typedef struct {
   SCAN_SLOT      *slot;
   int              nq;
   int              L;           /* lanes a query starts with: states that can run it at the same time */
-  int              maxl;        /* most lanes a query can have; stride of q[], qbusy[], fsa[]         */
+  int              maxl;        /* most lanes a query can have; stride of q[] and qbusy[]             */
   int             *nl;          /* [nq] lanes each query has                            */
   WORKER_INFO     *q;           /* [nq*maxl] one state per query lane                   */
   unsigned char   *qbusy;       /* [nq*maxl]                                            */
-  SCAN_FSARG     *fsa;         /* [nq*maxl]                                            */
   SCAN_QUERY      *Q;           /* [nq]                                                 */
   ESL_GETOPTS     *go;
   ESL_GENCODE     *gcode;
@@ -783,16 +774,7 @@ typedef struct {
   SCAN                 *s;
   ESL_GENCODE_WORKSTATE *wrk;
   P7_PIPELINE           *ws;        /* scratch lent to the query being run   */
-  P7_FS_PROFILE         *gm5;       /* --fs: 5-codon profiles for frameshift domain  */
-  P7_FS_OPROFILE        *om5;       /*   definition, configured for gm5_q on demand  */
-  void                  *gm5_q;
 } SCAN_WORKER;
-
-#ifdef HMMER_THREADS
-static __thread SCAN_WORKER *scan_tl_wk = NULL;   /* the worker running on this thread */
-#else
-static SCAN_WORKER *scan_tl_wk = NULL;
-#endif
 
 /* A pipeline's DP matrices, domain definition and RNG are scratch, only live
  * during one p7_Pipeline_BATH() call (the RNG is reseeded per region), so
@@ -811,49 +793,6 @@ scan_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
   ESL_SWAP(a->ov5,    b->ov5,    P7_OIVX *);
   ESL_SWAP(a->r,      b->r,      ESL_RANDOMNESS *);
   ESL_SWAP(a->ddef,   b->ddef,   P7_DOMAINDEF *);
-}
-
-/* --fs: build a lane's om_fs3 the first time a DNA window reaches
- * the frameshift stage. It was allocated up front but not written, so a lane
- * that never gets there never faults it in. */
-static int
-scan_fs_prepare(void *arg)
-{
-  SCAN_FSARG   *a = (SCAN_FSARG *) arg;
-  P7_FS_PROFILE *gm_fs3;
-  if (a->ready) return eslOK;
-  gm_fs3 = p7_profile_fs_Create(a->q->hmm->M, a->q->hmm->abc, p7P_3CODONS);   /* only needed to make om_fs3 */
-  p7_ProfileConfig_fs(a->q->hmm, a->bg, a->q->gcode, gm_fs3, 100, p7_LOCAL);
-  p7_fs_oprofile_Convert(gm_fs3, a->om_fs3);
-  p7_profile_fs_Destroy(gm_fs3);
-  a->ready = TRUE;
-  return eslOK;
-}
-
-/* --fs: frameshift domain definition is rare (a few windows per query
- * per genome), so its 5-codon profiles, most of a query's --fs memory, are
- * configured into the worker's own pair when needed instead of kept per lane.
- * Their state doesn't carry between windows: domain definition restores
- * gm_fs5's length and the pipeline configures om_fs5 for each window. */
-static int
-scan_fs5_get(void *arg, P7_FS_OPROFILE **ret_om, P7_FS_PROFILE **ret_gm)
-{
-  SCAN_FSARG  *a  = (SCAN_FSARG *) arg;
-  SCAN_QUERY   *q  = a->q;
-  SCAN_WORKER *wk = scan_tl_wk;
-
-  if (wk->gm5_q != (void *) q) {   /* a pair of this query's size: one for the largest query, kept by every worker, was most of the --fs memory */
-    p7_profile_fs_Destroy(wk->gm5);
-    p7_fs_oprofile_Destroy(wk->om5);
-    wk->gm5 = p7_profile_fs_Create(q->hmm->M, q->hmm->abc, p7P_5CODONS);
-    wk->om5 = p7_fs_oprofile_Create(q->hmm->M, q->hmm->abc, p7P_5CODONS);
-    p7_ProfileConfig_fs(q->hmm, a->bg, q->gcode, wk->gm5, 100, p7_LOCAL);
-    p7_fs_oprofile_Convert(wk->gm5, wk->om5);
-    wk->gm5_q = q;
-    }
-  *ret_om = wk->om5;
-  *ret_gm = wk->gm5;
-  return eslOK;
 }
 
 /* After a unit, a worker's four full DP matrices go back to their starting
@@ -882,9 +821,10 @@ scan_free_scratch(P7_PIPELINE *pli)
 
 /* Build lane <l> of query <k>: the state one search of the query needs.
  * The master profiles stay unchanged for the splice step, so om is a
- * copy; lanes after the first copy everything the search changes. With --fs
- * the frameshift profiles come from the pipeline hooks, on first use. The
- * caller holds the lane, or runs before the workers start. */
+ * copy; lanes after the first copy everything the search changes. With --fs,
+ * lane 0 uses the query's frameshift profiles, which nothing reads after the
+ * search, and later lanes get clones. The caller holds the lane, or runs
+ * before the workers start. */
 static void
 scan_lane_create(SCAN *s, int k, int l)
 {
@@ -900,16 +840,15 @@ scan_lane_create(SCAN *s, int k, int l)
   qi->gm_fs5    = NULL;
   qi->om_fs5    = NULL;
   qi->om_fs3    = NULL;
-  if (s->use_fs) qi->om_fs3 = (l == 0) ? q->om_fs3 : p7_fs_oprofile_Create(q->hmm->M, s->abcAA, p7P_3CODONS);
+  if (s->use_fs) {
+    qi->om_fs3 = (l == 0) ? q->om_fs3 : p7_fs_oprofile_Clone(q->om_fs3);
+    qi->gm_fs5 = (l == 0) ? q->gm_fs5 : p7_profile_fs_Clone(q->gm_fs5);
+    qi->om_fs5 = (l == 0) ? q->om_fs5 : p7_fs_oprofile_Clone(q->om_fs5);
+  }
   qi->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
   qi->pli       = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);   /* small: its DP memory is freed just below */
   if (p7_pli_NewModel(qi->pli, qi->om, qi->bg) == eslEINVAL) p7_Fail(qi->pli->errbuf);
   scan_free_scratch(qi->pli);
-  if (s->use_fs) {   /* scan_fs_prepare() builds om_fs3, and scan_fs5_get() supplies the 5-codon pair */
-    SCAN_FSARG *fa = s->fsa + k * s->maxl + l;
-    fa->q = q; fa->bg = qi->bg; fa->om_fs3 = qi->om_fs3; fa->ready = FALSE;
-    qi->pli->fs_prepare = scan_fs_prepare; qi->pli->fs5_get = scan_fs5_get; qi->pli->fs_arg = fa;
-  }
   qi->pli->strands      = s->strands;
   qi->pli->block_length = s->block_length;
 }
@@ -988,7 +927,6 @@ scan_worker(void *arg)
 {
   SCAN_WORKER *wk = (SCAN_WORKER *) arg;
   SCAN        *s  = wk->s;
-  scan_tl_wk = wk;
   int           j, k, l, best, pick_k, pick_li;
 
   impl_Init();
@@ -1179,8 +1117,6 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
     pthread_join(tid[t], NULL);
     esl_gencode_WorkstateDestroy(wk[t].wrk);
     p7_pipeline_Destroy_BATH(wk[t].ws);
-    p7_profile_fs_Destroy(wk[t].gm5);
-    p7_fs_oprofile_Destroy(wk[t].om5);
     }
   free(tid); free(wk);
   esl_sq_Destroy(tmpsq);
@@ -1203,7 +1139,6 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
   wk.s   = s;
   wk.wrk = esl_gencode_WorkstateCreate(s->go, s->gcode);
   wk.ws  = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);
-  scan_tl_wk = &wk;
   scan_slot_ready(s, sl);
 
   while (!abort)
@@ -1214,11 +1149,8 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
       for (k = 0; k < s->nq; k++) scan_run_query(s, &wk, sl, k * s->maxl);
       }
 
-  scan_tl_wk = NULL;
   esl_gencode_WorkstateDestroy(wk.wrk);
   p7_pipeline_Destroy_BATH(wk.ws);
-  p7_profile_fs_Destroy(wk.gm5);
-  p7_fs_oprofile_Destroy(wk.om5);
   esl_sq_Destroy(tmpsq);
   *ret_nseqs = nseqs;
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
@@ -1307,7 +1239,6 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   s.Q     = Q;
       s.q     = calloc(nb * s.maxl, sizeof(WORKER_INFO));
       s.qbusy = calloc(nb * s.maxl, 1);
-      s.fsa   = calloc(nb * s.maxl, sizeof(SCAN_FSARG));
       s.nl    = calloc(nb, sizeof(int));
       C = 0;
       for (k = 0; k < nb; k++) {       /* one state per query */
@@ -1322,7 +1253,18 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
         q->om = p7_oprofile_Create(h->M, abcAA);
         p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
         p7_oprofile_Convert(q->gm, q->om);
-        if (use_fs) q->om_fs3 = p7_fs_oprofile_Create(h->M, abcAA, p7P_3CODONS);   /* lane 0's; frameshift profiles only with --fs */
+        if (use_fs) {   /* frameshift profiles only with --fs; gm_fs3 is only needed to make om_fs3 */
+          q->gm_fs3 = p7_profile_fs_Create(h->M, abcAA, p7P_3CODONS);
+          q->om_fs3 = p7_fs_oprofile_Create(h->M, abcAA, p7P_3CODONS);
+          q->gm_fs5 = p7_profile_fs_Create(h->M, abcAA, p7P_5CODONS);
+          q->om_fs5 = p7_fs_oprofile_Create(h->M, abcAA, p7P_5CODONS);
+          p7_ProfileConfig_fs(h, q->bg, gcode, q->gm_fs3, 100, p7_LOCAL);
+          p7_ProfileConfig_fs(h, q->bg, gcode, q->gm_fs5, 100, p7_LOCAL);
+          p7_fs_oprofile_Convert(q->gm_fs3, q->om_fs3);
+          p7_fs_oprofile_Convert(q->gm_fs5, q->om_fs5);
+          p7_profile_fs_Destroy(q->gm_fs3);
+          q->gm_fs3 = NULL;
+        }
         q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
         p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
         C = ESL_MAX(C, q->om->max_length*3);
@@ -1378,8 +1320,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
             p7_hmmwindow_DestroyList(qi->hw);
             p7_oprofile_Destroy(qi->om);
             if (qi->gm != q->gm) p7_profile_Destroy(qi->gm);
-            p7_profile_fs_Destroy(qi->gm_fs5);
             if (l > 0) {
+              p7_profile_fs_Destroy(qi->gm_fs5);
               p7_fs_oprofile_Destroy(qi->om_fs3);
               p7_fs_oprofile_Destroy(qi->om_fs5);
               p7_hmm_ScoreDataDestroy(qi->scoredata);
@@ -1453,7 +1395,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
     for (k = 0; k < s.slot[j].rc_alloc; k++) esl_sq_Destroy(s.slot[j].rc[k]);
     free(s.slot[j].rc); free(s.slot[j].orf_start[0]); free(s.slot[j].orf_start[1]); free(s.slot[j].qdone);
   }
-      free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.fsa); free(s.nl);
+      free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl);
       npass++;
     }
   free(H);

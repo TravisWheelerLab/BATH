@@ -85,7 +85,7 @@ p7_omx_Create_avx(int allocM, int allocL, int allocXL)
   ox->nscells  = p7X_NSCELLS;
   ox->allocR   = allocL + 1;
   ox->validR   = ox->allocR;
-  ox->ncells   = (size_t) ox->allocR * ox->allocQ4_avx * 4;
+  ox->ncells   = (size_t) ox->allocR * ox->allocQ4_avx * 8;
 
   /* Single block for all DP rows; +31 for 32-byte alignment */
   ESL_ALLOC(ox->dp_mem, sizeof(__m256) * ox->allocR * ox->allocQ4_avx * p7X_NSCELLS + 31);
@@ -139,7 +139,7 @@ p7_omx_GrowTo_avx(P7_OMX *ox, int allocM, int allocL, int allocXL)
   int    nqf    = p7O_NQF_AVX(allocM);
   int    nqw    = p7O_NQW_AVX(allocM);
   int    nqb    = p7O_NQB_AVX(allocM);
-  size_t ncells = (size_t)(allocL + 1) * nqf * 4;
+  size_t ncells = (size_t)(allocL + 1) * nqf * 8;
   int    reset_row_pointers = FALSE;
   int    i;
   int    status;
@@ -175,7 +175,7 @@ p7_omx_GrowTo_avx(P7_OMX *ox, int allocM, int allocL, int allocXL)
     ox->dpw_avx[0] = (__m256i *) (((unsigned long int) ((char *) ox->dp_mem + 31)) & (~0x1f));
     ox->dpf_avx[0] = (__m256  *) (((unsigned long int) ((char *) ox->dp_mem + 31)) & (~0x1f));
 
-    ox->validR = ESL_MIN((int)(ox->ncells / (nqf * 4)), ox->allocR);
+    ox->validR = ESL_MIN((int)(ox->ncells / (nqf * 8)), ox->allocR);
     for (i = 1; i < ox->validR; i++) {
       ox->dpb_avx[i] = ox->dpb_avx[0] + i * nqb;
       ox->dpw_avx[i] = ox->dpw_avx[0] + i * nqw * p7X_NSCELLS;
@@ -244,7 +244,7 @@ p7_omx_Create_dpf_avx(int allocM, int allocL, int allocXL, int nscells)
   ox->nscells  = nscells;
   ox->allocR   = allocL + 1;
   ox->validR   = ox->allocR;
-  ox->ncells   = (size_t) ox->allocR * ox->allocQ4_avx * 4;
+  ox->ncells   = (size_t) ox->allocR * ox->allocQ4_avx * 8;
 
   ESL_ALLOC(ox->dp_mem, sizeof(__m256) * ox->allocR * ox->allocQ4_avx * nscells + 31);
   ESL_ALLOC(ox->dpf_avx, sizeof(__m256 *) * ox->allocR);
@@ -286,7 +286,7 @@ p7_omx_GrowTo_dpf_avx(P7_OMX *ox, int allocM, int allocL, int allocXL)
 {
   void  *p;
   int    nqf    = p7O_NQF_AVX(allocM);
-  size_t ncells = (size_t)(allocL + 1) * nqf * 4;
+  size_t ncells = (size_t)(allocL + 1) * nqf * 8;
   int    reset_row_pointers = FALSE;
   int    i;
   int    status;
@@ -317,7 +317,7 @@ p7_omx_GrowTo_dpf_avx(P7_OMX *ox, int allocM, int allocL, int allocXL)
 
   if (reset_row_pointers) {
     ox->dpf_avx[0] = (__m256 *) (((unsigned long int) ((char *) ox->dp_mem + 31)) & (~0x1f));
-    ox->validR  = ESL_MIN((int)(ox->ncells / (nqf * 4)), ox->allocR);
+    ox->validR  = ESL_MIN((int)(ox->ncells / (nqf * 8)), ox->allocR);
     for (i = 1; i < ox->validR; i++)
       ox->dpf_avx[i] = ox->dpf_avx[0] + i * nqf * ox->nscells;
     ox->allocQ4_avx = nqf;

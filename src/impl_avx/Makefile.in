@@ -176,7 +176,7 @@ libhmmer-impl.stamp: ${OBJS}
 
 .FORCE:
 
-${OBJS}:   ${HDRS} ../bath.h
+${OBJS}:   ${HDRS} ../bath.h ../p7_splice.h
 
 # _sse.c files must NOT be compiled with AVX_CFLAGS (-mavx2).
 # The compiler can auto-vectorize scalar loops with 256-bit AVX2 instructions

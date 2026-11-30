@@ -62,7 +62,8 @@ PROGOBJS = bathsearch.o\
            bathfetch.o\
            bathstat.o
 
-HDRS =  bath.h
+HDRS =  bath.h \
+	p7_splice.h
 
 OBJS =  bath.o\
 	build.o\

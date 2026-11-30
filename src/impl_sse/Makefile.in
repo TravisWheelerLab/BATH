@@ -130,7 +130,7 @@ libhmmer-impl.stamp: ${OBJS}
 
 .FORCE:
 
-${OBJS}:   ${HDRS} ../bath.h 
+${OBJS}:   ${HDRS} ../bath.h ../p7_splice.h
 
 .c.o:  
 	${QUIET_CC}${CC} ${CFLAGS} ${PIC_CFLAGS} ${PTHREAD_CFLAGS} ${SSE_CFLAGS} ${CPPFLAGS} ${DEFS} ${MYINCDIRS} -o $@ -c $<

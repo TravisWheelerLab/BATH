@@ -82,10 +82,8 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   {
     info[i].gm         = p7_profile_Clone(gm);
     info[i].om         = p7_oprofile_Clone(om);
-    info[i].om_log     = p7_oprofile_Create(gm->M, gm->abc);
-    p7_oprofile_Convert_Log(gm, info[i].om_log);
     info[i].gm_tr      = p7_profile_fs_Clone(gm_tr);
-    info[i].om_tr      = p7_fs_oprofile_Create(gm->M, gm->abc, 1);
+    info[i].om_tr      = p7_fs_oprofile_Create(gm_tr->M, gm_tr->abc, 1);
         info[i].pli        = p7_splicepipeline_Create(go, 100, 100);
         info[i].pli->bg    = p7_bg_Create(om->abc);
         if (info[i].pli->do_biasfilter)
@@ -122,7 +120,6 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   {
     p7_profile_Destroy(info[i].gm);
         p7_oprofile_Destroy(info[i].om);
-    p7_oprofile_Destroy(info[i].om_log);
     p7_profile_fs_Destroy(info[i].gm_tr);
     p7_fs_oprofile_Destroy(info[i].om_tr);
     p7_splicepipeline_Destroy(info[i].pli);

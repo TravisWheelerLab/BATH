@@ -653,7 +653,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
         if (esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq)   != eslOK) esl_fatal("%s: seq generation failed", msg);
         for (i = 1; i <= L; i++)
           if (esl_rnd_Roll(r, 40) == 0) dsq[i] = esl_abc_DigitizeSymbol(abcDNA, 'N');
-        if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, ESL_MAX(1, L/3), p7_UNILOCAL) != eslOK) esl_fatal(msg);
+        if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, ESL_MAX(1, L/3), p7_UNILOCAL) != eslOK) esl_fatal(msg);
         if (p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, fx, iv, &fsc)  != eslOK) esl_fatal(msg);
         if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gx, iv, &sc)   != eslOK) esl_fatal(msg);
 
@@ -749,7 +749,7 @@ utest_stotrace_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHAB
         }
       blockR = 5 + esl_rnd_Roll(r, 8);
 
-      if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+      if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
       if (p7_chkgmx_GrowTo(cx1, M, Ln, Ln+1)                            != eslOK) esl_fatal(msg);
       if (p7_chkgmx_GrowTo(cx2, M, Ln, blockR)                          != eslOK) esl_fatal(msg);
       if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_fs5, cx1, iv, NULL)     != eslOK) esl_fatal(msg);
@@ -846,7 +846,7 @@ utest_stotrace_posterior_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_
     }
   Ln = j - 1;
 
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   if (p7_chkgmx_GrowTo(cx, M, Ln, 5 + esl_rnd_Roll(r, 8))                   != eslOK) esl_fatal(msg);
   if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_fs5, cx, iv, NULL)              != eslOK) esl_fatal(msg);
   if (p7_GStochasticTraceChk_Frameshift(rng, N, dsq, Ln, gm_fs5, cx, iv, tr) != eslOK) esl_fatal(msg);

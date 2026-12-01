@@ -1009,7 +1009,7 @@ utest_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig   (hmm, bgAA, gm,    M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, M, p7_UNILOCAL);
 
   gx     = p7_gmx_Create(hmm->M, hmm->M, hmm->M, p7G_NSCELLS);
   acc_iv = p7_ivx_Create(hmm->M, SPLICE_ROWS);

@@ -117,7 +117,7 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
   p7_fs_oprofile_Convert_Log(gm_fs5, om_fs5);
 
   while (N--)
@@ -209,7 +209,7 @@ utest_sse_vs_avx_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
 
   om_fs_sse = p7_fs_oprofile_Create_sse(M, abcAA, 5);
   om_fs_avx = p7_fs_oprofile_Create_avx(M, abcAA, 5);

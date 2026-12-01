@@ -167,7 +167,7 @@ utest_chk_avx(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_GENCODE *gcode, P7_BG 
   if (!esl_cpu_has_avx()) goto cleanup;
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, M, p7_UNILOCAL);
   om_tr  = p7_fs_oprofile_Create_avx(M, abcAA, 1);
   p7_fs_oprofile_Convert_Log_avx(gm_tr, om_tr);
   ox     = p7_omx_Create_dpf_avx(M, M * 3, M * 3, p7X_NSCELLS);
@@ -309,7 +309,7 @@ utest_chk_sse(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_GENCODE *gcode, P7_BG 
   if (!esl_cpu_has_sse()) goto cleanup;
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, M, p7_UNILOCAL);
   om_tr  = p7_fs_oprofile_Create_sse(M, abcAA, 1);
   p7_fs_oprofile_Convert_Log_sse(gm_tr, om_tr);
   ox     = p7_omx_Create_dpf_sse(M, M * 3, M * 3, p7X_NSCELLS);

@@ -207,7 +207,7 @@ main(int argc, char **argv)
   gcode  = esl_gencode_Create(abcDNA, abcAA);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
   bgAA   = p7_bg_Create(abcAA);                 p7_bg_SetLength(bgAA, L/3);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS); p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL);
+  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS); p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL);
   gx1    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
   gx2    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
   iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);

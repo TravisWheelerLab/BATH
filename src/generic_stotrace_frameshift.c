@@ -394,7 +394,7 @@ main(int argc, char **argv)
   p7_bg_SetLength(bgAA, L/3);
   p7_bg_SetLength(bgDNA, L/3);
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
   cx  = p7_chkgmx_Create(gm_fs5->M, L, L+1, 5, p7G_NSCELLS, p7_CHK_FORWARD);
   iv  = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
   rng = malloc(sizeof(ESL_RANDOMNESS *) * N);

@@ -134,13 +134,13 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
     if(om_fs5 == NULL) {
       if  ( (om_fs5  = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_5CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
       if  ( (gm_fs5  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_5CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
-      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
+      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
       if  ( (status  = p7_fs_oprofile_Convert(gm_fs5, om_fs5))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
     }
     if(om_fs3 == NULL) {
       if  ( (om_fs3  = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
       if  ( (gm_fs3  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_3CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
-      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
+      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
       if  ( (status  = p7_fs_oprofile_Convert(gm_fs3, om_fs3))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
     }
     if ((status = p7_fs_Tau_3codons (r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &tau_fs3)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
@@ -889,12 +889,12 @@ main(int argc, char **argv)
 
         om_fs5 = p7_fs_oprofile_Create(hmm->M, abc, p7P_5CODONS);
         gm_fs5 = p7_profile_fs_Create(hmm->M, abc, p7P_5CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, EfL, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, EfL, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs5, om_fs5);
 
         om_fs3 = p7_fs_oprofile_Create(hmm->M, abc, p7P_3CODONS);
         gm_fs3 = p7_profile_fs_Create(hmm->M, abc, p7P_3CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, EfL, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, EfL, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs3, om_fs3);
       }
 

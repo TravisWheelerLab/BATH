@@ -370,8 +370,8 @@ main(int argc, char **argv)
 
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
   gm_fs3 = p7_profile_fs_Create(hmm->M, abcAA, p7P_3CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, L/3, p7_UNILOCAL);
 
   om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
   om_fs3 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_3CODONS);
@@ -507,8 +507,8 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
   p7_fs_oprofile_Convert(gm_fs3, om_fs3);
   p7_fs_oprofile_ReconfigLength(om_fs3, M);
   p7_fs_oprofile_Convert(gm_fs5, om_fs5);
@@ -692,8 +692,8 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
           for (i = 1, j = 1; i <= M; i++, j += 3)
             p7_codontable_GetCodon(codon_table, r, sq->dsq[i], dsq+j);
 
-          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
-          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm3, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
           om_convert(gm5, om5);  om_reconf(om5, L/3);
           om_convert(gm3, om3);  om_reconf(om3, L/3);
 
@@ -818,7 +818,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
 
   if (use_sse)
@@ -1039,8 +1039,8 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
 
   om_fs3_sse = p7_fs_oprofile_Create_sse(M, abcAA, 3);
   om_fs3_avx = p7_fs_oprofile_Create_avx(M, abcAA, 3);

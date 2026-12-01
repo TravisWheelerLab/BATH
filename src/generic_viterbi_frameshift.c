@@ -619,7 +619,7 @@ main(int argc, char **argv)
   p7_bg_SetLength(bgDNA, L);
 
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, p7_bg_Create(abcAA), gcode, gm_fs5, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, p7_bg_Create(abcAA), gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
 
   gx = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
   iv = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
@@ -739,7 +739,7 @@ utest_basic(ESL_GETOPTS *go)
   if ((gcode  = esl_gencode_Create(abcDNA, abcAA))      == NULL) esl_fatal("failed to create gencode");
   if ((ct     = p7_codontable_Create(gcode))             == NULL) esl_fatal("failed to create codon table");
   if ((gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5)) == NULL) esl_fatal("failed to create fs profile");
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL) != eslOK) esl_fatal("failed to configure fs profile");
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL) != eslOK) esl_fatal("failed to configure fs profile");
 
   if (esl_abc_CreateDsq(abcDNA, targ, &dsq)             != eslOK) esl_fatal("failed to digitize DNA sequence");
 
@@ -753,7 +753,7 @@ utest_basic(ESL_GETOPTS *go)
 
   if (p7_GVTrace_Frameshift(dsq, L, gm_fs5, vit, tr)        != eslOK) esl_fatal("traceback failed");
   if (p7_trace_fs_Validate(tr, abcDNA, dsq, errbuf)         != eslOK) esl_fatal("trace invalid: %s", errbuf);
-  if (esl_opt_GetBoolean(go, "-v")) p7_trace_fs_Dump(stdout, tr, NULL, dsq, abcDNA);
+  if (esl_opt_GetBoolean(go, "-v")) p7_trace_fs_Dump(stdout, tr, NULL, NULL, dsq, abcDNA);
 
   p7_FLogsumInit();
   if (p7_GForward_Frameshift_5Codons(dsq, L, gm_fs5, fwd, iv, &fsc) != eslOK) esl_fatal("Forward failed");
@@ -904,7 +904,7 @@ main(int argc, char **argv)
   if ((bgAA   = p7_bg_Create(abcAA))                                   == NULL) esl_fatal("failed to create background");
   if (p7_bg_SetLength(bgAA, L/3)                                       != eslOK) esl_fatal("failed to set bg length");
   if ((gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5))                == NULL) esl_fatal("failed to create fs profile");
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL)    != eslOK) esl_fatal("failed to configure fs profile");
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL)    != eslOK) esl_fatal("failed to configure fs profile");
   if (p7_hmm_Validate(hmm, errbuf, 0.0001)                             != eslOK) esl_fatal("HMM invalid: %s", errbuf);
 
   utest_basic      (go);

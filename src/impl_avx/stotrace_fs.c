@@ -93,7 +93,7 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
   p7_fs_oprofile_Convert(gm_fs5, om_fs5);
 
   while (N--)
@@ -225,7 +225,7 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
     }
   Ln = j - 1;
 
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   if (use_sse)
     {
     om_fs5 = p7_fs_oprofile_Create_sse(M, abcAA, 5);
@@ -345,7 +345,7 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
   if (use_sse)
     {

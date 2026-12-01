@@ -151,7 +151,7 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
 
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
 
   om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
   p7_fs_oprofile_Convert(gm_fs5, om_fs5);
@@ -244,7 +244,7 @@ utest_decoding_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, 
   float           fsc, bsc;
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                                  != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL)      != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL)      != eslOK) esl_fatal(msg);
   if (p7_fs_oprofile_Convert(gm_fs5, om_fs5)                            != eslOK) esl_fatal(msg);
   if (p7_fs_oprofile_ReconfigLength(om_fs5, L/3)                        != eslOK) esl_fatal(msg);
 
@@ -308,7 +308,7 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
   gddef.etot = malloc(sizeof(float) * (L+1));
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                             != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   if (p7_fs_oprofile_Convert(gm_fs3, om_fs3)                       != eslOK) esl_fatal(msg);
   if (p7_fs_oprofile_ReconfigLength(om_fs3, L/3)                   != eslOK) esl_fatal(msg);
 

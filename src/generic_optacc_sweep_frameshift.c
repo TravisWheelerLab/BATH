@@ -394,7 +394,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm) != eslOK) esl_fatal(msg);
   if (p7_ProfileConfig(hmm, bgAA, gm, L/3, mode) != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, L/3, mode) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, NULL, L/3, mode) != eslOK) esl_fatal(msg);
 
   for (n = 0; n < N; n++)
     {

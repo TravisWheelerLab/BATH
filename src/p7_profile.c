@@ -166,8 +166,6 @@ p7_profile_fs_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   ESL_ALLOC(gm_fs, sizeof(P7_FS_PROFILE));
   gm_fs->tsc       = NULL;
   gm_fs->rsc       = NULL;
-  gm_fs->codons    = NULL;
-  gm_fs->indel_pos = NULL;
   gm_fs->rf        = NULL;
   gm_fs->mm        = NULL;
   gm_fs->cs        = NULL;
@@ -177,31 +175,17 @@ p7_profile_fs_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   /* level 1 */
   ESL_ALLOC(gm_fs->tsc,       sizeof(float)     * allocM * p7P_NTRANS);
   ESL_ALLOC(gm_fs->rsc,       sizeof(float *)   * (maxcodons + abc->Kp));
-  ESL_ALLOC(gm_fs->codons,    sizeof(ESL_DSQ *) * (allocM+1));
-  ESL_ALLOC(gm_fs->indel_pos, sizeof(ESL_DSQ *) * (allocM+1));
   ESL_ALLOC(gm_fs->rf,        sizeof(char)      * (allocM+2)); /* yes, +2: each is (0)1..M, +trailing \0  */
   ESL_ALLOC(gm_fs->mm,        sizeof(char)      * (allocM+2));
   ESL_ALLOC(gm_fs->cs,        sizeof(char)      * (allocM+2));
   ESL_ALLOC(gm_fs->consensus, sizeof(char)      * (allocM+2));
   gm_fs->rsc[0]       = NULL;
-  gm_fs->codons[0]    = NULL;
-  gm_fs->indel_pos[0] = NULL;
 
   /* level 2 */
   ESL_ALLOC(gm_fs->rsc[0], sizeof(float) * (allocM+1) * (maxcodons + abc->Kp));
 
   for (x = 1; x < (maxcodons + abc->Kp); x++)
     gm_fs->rsc[x] = gm_fs->rsc[0] + x * (allocM+1);
-
-  ESL_ALLOC(gm_fs->codons[0], sizeof(ESL_DSQ) * (allocM+1) * (maxcodons+1)); /* +1 for trailing \0 */
-
-  for (x = 1; x <= allocM; x++)
-    gm_fs->codons[x] = gm_fs->codons[0] + x * maxcodons;
-
-  ESL_ALLOC(gm_fs->indel_pos[0], sizeof(ESL_DSQ) * (allocM+1) * (maxcodons+1)); /* +1 for trailing \0 */
-
-  for (x = 1; x <= allocM; x++)
-    gm_fs->indel_pos[x] = gm_fs->indel_pos[0] + x * maxcodons;
 
   /* Initialize some edge pieces of memory that are never used,
    * and are only present for indexing convenience. */
@@ -339,8 +323,6 @@ p7_profile_fs_Copy(const P7_FS_PROFILE *src, P7_FS_PROFILE *dst)
   esl_vec_FCopy(src->tsc, src->M*p7P_NTRANS, dst->tsc);
   for (x = 0; x < (maxcodons + src->abc->Kp); x++) { esl_vec_FCopy( src->rsc[x],      (src->M+1),  dst->rsc[x]);       }
   for (x = 0; x < p7P_NXSTATES;              x++) { esl_vec_FCopy( src->xsc[x],       p7P_NXTRANS, dst->xsc[x]);       }
-  for (x = 0; x <= src->M;                   x++) { esl_abc_dsqcpy(src->codons[x],    maxcodons,   dst->codons[x]);    }
-  for (x = 0; x <= src->M;                   x++) { esl_abc_dsqcpy(src->indel_pos[x], maxcodons,   dst->indel_pos[x]); }
 
   dst->mode        = src->mode;
   dst->L           = src->L;
@@ -421,7 +403,7 @@ p7_profile_Clone(const P7_PROFILE *gm)
  * Synopsis:  Make a shallow copy of a frameshift-aware profile.
  *
  * Purpose:   As <p7_profile_Clone()>, for a <P7_FS_PROFILE>: the clone
- *            shares <gm_fs>'s <tsc>, <rsc>, <codons>, <indel_pos> and
+ *            shares <gm_fs>'s <tsc>, <rsc> and
  *            annotation, and has its own <xsc>, <L>, <nj> and the other
  *            values stored in the structure, so <p7_fs_ReconfigLength()>
  *            and the other length/hit-mode reconfigurations can be
@@ -613,12 +595,8 @@ p7_profile_fs_Destroy(P7_FS_PROFILE *gm)
   if (gm != NULL && gm->clone) { free(gm); return; }   /* a shallow clone owns only its structure */
   if (gm != NULL) {
     if (gm->rsc       != NULL && gm->rsc[0] != NULL) free(gm->rsc[0]);
-    if (gm->codons    != NULL && gm->codons[0] != NULL) free(gm->codons[0]);
-    if (gm->indel_pos != NULL && gm->indel_pos[0] != NULL) free(gm->indel_pos[0]);
     if (gm->tsc       != NULL) free(gm->tsc);
     if (gm->rsc       != NULL) free(gm->rsc);
-    if (gm->codons    != NULL) free(gm->codons);
-    if (gm->indel_pos != NULL) free(gm->indel_pos);
     if (gm->name      != NULL) free(gm->name);
     if (gm->acc       != NULL) free(gm->acc);
     if (gm->desc      != NULL) free(gm->desc);
@@ -629,6 +607,71 @@ p7_profile_fs_Destroy(P7_FS_PROFILE *gm)
     free(gm);
   }
   return;
+}
+
+/* Function:  p7_fs_alidata_Create()
+ * Synopsis:  Allocates the codon translation and indel tables of a frameshift profile.
+ *
+ * Purpose:   Allocates a <P7_FS_ALIDATA> for up to <allocM> model
+ *            positions and <codon_lengths> codon lengths (1, 3 or 5).
+ *            <p7_ProfileConfig_fs()> fills it. Every entry starts at 0.
+ *
+ * Returns:   a pointer to the new object.
+ *
+ * Throws:    <NULL> on allocation error or invalid <codon_lengths>.
+ */
+P7_FS_ALIDATA *
+p7_fs_alidata_Create(int allocM, int codon_lengths)
+{
+  P7_FS_ALIDATA *adata = NULL;
+  int            maxcodons;
+  int            k;
+  int            status;
+
+  if      (codon_lengths == 5) maxcodons = p7P_MAXCODONS5;
+  else if (codon_lengths == 3) maxcodons = p7P_MAXCODONS3;
+  else if (codon_lengths == 1) maxcodons = p7P_MAXCODONS1;
+  else    ESL_XEXCEPTION_SYS(eslEINVAL, "codon_lengths must be 1, 3 or 5");
+
+  ESL_ALLOC(adata, sizeof(P7_FS_ALIDATA));
+  adata->codons    = NULL;
+  adata->indel_pos = NULL;
+
+  ESL_ALLOC(adata->codons,    sizeof(ESL_DSQ *) * (allocM+1));
+  ESL_ALLOC(adata->indel_pos, sizeof(ESL_DSQ *) * (allocM+1));
+  adata->codons[0]    = NULL;
+  adata->indel_pos[0] = NULL;
+  ESL_ALLOC(adata->codons[0],    sizeof(ESL_DSQ) * (allocM+1) * maxcodons);
+  ESL_ALLOC(adata->indel_pos[0], sizeof(ESL_DSQ) * (allocM+1) * maxcodons);
+  memset(adata->codons[0],    0, sizeof(ESL_DSQ) * (allocM+1) * maxcodons);
+  memset(adata->indel_pos[0], 0, sizeof(ESL_DSQ) * (allocM+1) * maxcodons);
+  for (k = 1; k <= allocM; k++) {
+    adata->codons[k]    = adata->codons[0]    + k * maxcodons;
+    adata->indel_pos[k] = adata->indel_pos[0] + k * maxcodons;
+  }
+
+  adata->codon_lengths = codon_lengths;
+  adata->M             = 0;
+  adata->allocM        = allocM;
+  return adata;
+
+ ERROR:
+  p7_fs_alidata_Destroy(adata);
+  return NULL;
+}
+
+/* Function:  p7_fs_alidata_Destroy()
+ * Synopsis:  Frees a <P7_FS_ALIDATA>.
+ *
+ * Returns:   (void).
+ */
+void
+p7_fs_alidata_Destroy(P7_FS_ALIDATA *adata)
+{
+  if (adata == NULL) return;
+  if (adata->codons    != NULL) { free(adata->codons[0]);    free(adata->codons);    }
+  if (adata->indel_pos != NULL) { free(adata->indel_pos[0]); free(adata->indel_pos); }
+  free(adata);
 }
 
 

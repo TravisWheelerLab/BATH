@@ -609,7 +609,7 @@ main(int argc, char **argv)
   p7_bg_SetLength(bgAA, L/3);
   p7_bg_SetLength(bgDNA, L);
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L, p7_UNILOCAL);
   gx1 = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
   gx2 = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
   gbck = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);

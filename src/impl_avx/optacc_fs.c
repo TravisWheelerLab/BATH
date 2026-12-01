@@ -207,7 +207,7 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
 
   gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
 
   om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
   p7_fs_oprofile_Convert(gm_fs5, om_fs5);
@@ -385,7 +385,7 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                              != eslOK) esl_fatal(msg);
 
   gm_fs = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs, L, p7_UNILOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs, NULL, L, p7_UNILOCAL) != eslOK) esl_fatal(msg);
 
   om_fs = oprofile_create(hmm->M, abcAA, p7P_5CODONS);
   if (oprofile_convert(gm_fs, om_fs)                          != eslOK) esl_fatal(msg);
@@ -456,8 +456,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
 
       if (esl_opt_GetBoolean(go, "--traces"))
         {
-          p7_trace_fs_Dump(stdout, tr_sse, gm_fs, dsq, abcDNA);
-          p7_trace_fs_Dump(stdout, tr_ref, gm_fs, dsq, abcDNA);
+          p7_trace_fs_Dump(stdout, tr_sse, gm_fs, NULL, dsq, abcDNA);
+          p7_trace_fs_Dump(stdout, tr_ref, gm_fs, NULL, dsq, abcDNA);
         }
 
       p7_trace_Reuse(tr_sse);
@@ -543,7 +543,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
 
   if (use_sse)

@@ -347,12 +347,12 @@ multifetch(ESL_GETOPTS *go, FILE *ofp, char *keyfile, P7_HMMFILE *hfp)
 
         om_fs3 = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS);
         gm_fs3 = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_3CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, 100, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, 100, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs3, om_fs3);
 
         om_fs5 = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_5CODONS);
         gm_fs5 = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_5CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, 100, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, 100, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs5, om_fs5);
 
         p7_fs_Tau_3codons(r, om_fs3, codon_tbl, bg, 100, 200, hmm->evparam[p7_FLAMBDA], 0.04, &tau_fs);
@@ -509,12 +509,12 @@ onefetch(ESL_GETOPTS *go, FILE *ofp, char *key, P7_HMMFILE *hfp)
 
         om_fs3 = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS);
         gm_fs3 = p7_profile_fs_Create(hmm->M, hmm->abc, 3);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, 100, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, 100, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs3, om_fs3);
 
         om_fs5 = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_5CODONS);
         gm_fs5 = p7_profile_fs_Create(hmm->M, hmm->abc, 5);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, 100, p7_LOCAL);
+        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, 100, p7_LOCAL);
         p7_fs_oprofile_Convert(gm_fs5, om_fs5);
 
         p7_fs_Tau_3codons(r, om_fs3, codon_tbl, bg, 100, 200, hmm->evparam[p7_FLAMBDA], 0.04, &tau_fs);

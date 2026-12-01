@@ -989,7 +989,7 @@ main(int argc, char **argv)
   sq          = esl_sq_CreateDigital(abcAA);
 
   p7_ProfileConfig   (hmm, bgAA,        gm,    hmm->M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, hmm->M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, hmm->M, p7_UNILOCAL);
   p7_fs_oprofile_Convert_Log(gm_tr, om_tr);
 
   pli = p7_splicepipeline_Create(NULL, hmm->M, hmm->M * 3);
@@ -1136,7 +1136,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   float           final_gC, final_oC;
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, M, p7_UNILOCAL);
   p7_fs_oprofile_Convert_Log(gm_tr, om_tr);
 
   pli = p7_splicepipeline_Create(NULL, M, M * 3);

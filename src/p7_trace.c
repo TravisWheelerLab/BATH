@@ -1686,7 +1686,7 @@ p7_trace_Dump(FILE *fp, const P7_TRACE *tr, const P7_PROFILE *gm, const ESL_DSQ 
  *            output.
  */
 int
-p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const ESL_DSQ *dsq, const ESL_ALPHABET *abc)
+p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const P7_FS_ALIDATA *adata, const ESL_DSQ *dsq, const ESL_ALPHABET *abc)
 {
   int z;                /* counter for trace position */
   if (tr == NULL) { fprintf(fp, " [ trace is NULL ]\n"); return eslOK; }
@@ -1791,7 +1791,7 @@ p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const
                     fprintf(fp, " %8.4f", tr->pp[z]);
                     accuracy += tr->pp[z];
               }
-              fprintf(fp, " %c%c%c%c%c  %c", abc->sym[c5],abc->sym[c4], abc->sym[c3], abc->sym[c2], abc->sym[c1] , gm_fs->abc->sym[p7P_AMINO(gm_fs, tr->k[z], codon_idx)]);
+              fprintf(fp, " %c%c%c%c%c  %c", abc->sym[c5],abc->sym[c4], abc->sym[c3], abc->sym[c2], abc->sym[c1] , (adata ? gm_fs->abc->sym[p7P_AMINO(adata, tr->k[z], codon_idx)] : ' '));
             }
             else if (tr->st[z] == p7T_I) {
           c1 = dsq[tr->i[z]];

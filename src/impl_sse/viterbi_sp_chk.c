@@ -1052,7 +1052,7 @@ utest_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_GENCODE *gcode, P7_BG *bgA
   int             n = N;
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, M, p7_UNILOCAL);
+  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_tr, NULL, M, p7_UNILOCAL);
   om_tr  = p7_fs_oprofile_Create(M, abcAA, 1);
   p7_fs_oprofile_Convert_Log(gm_tr, om_tr);
   ox     = p7_omx_Create_dpf(M, M * 3, M * 3, p7X_NSCELLS);

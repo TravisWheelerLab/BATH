@@ -4,7 +4,7 @@
  *
  * Contents:
  *    1. P7_HMM:         a core model
- *    2. P7_PROFILE:     a scoring profile; P7_FS_PROFILE, its frameshift version
+ *    2. P7_PROFILE:     a scoring profile; P7_CDN_PROFILE, its frameshift version
  *    3. P7_BG:          a null (background) model
  *    4. P7_TRACE:       a traceback path (alignment of seq to profile)
  *    5. P7_HMMFILE:     an HMM save file or database, open for reading
@@ -26,7 +26,7 @@
  *   21. ID_LENGTH_LIST: sequence lengths by internal ID; ID_LENGTH
  *   22. Function declarations
  *
- * The optimized profiles (P7_OPROFILE, P7_FS_OPROFILE) and the SIMD
+ * The optimized profiles (P7_OPROFILE, P7_CDN_OPROFILE) and the SIMD
  * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_CHKOIVX) are declared in
  * impl_neon/impl_neon.h, impl_avx/impl_avx.h and impl_sse/impl_sse.h.
  */
@@ -377,7 +377,7 @@ typedef struct p7_profile_s {
                                            * annotation belong to the original                      */
 } P7_PROFILE;
 
-typedef struct p7_fs_profile_s {
+typedef struct p7_cdn_profile_s {
   float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed           */
   float **rsc;                            /* codon emissions [0..p7P_MAXCODONS+Kp-1][0..M], hand-indexed      */
 
@@ -414,9 +414,9 @@ typedef struct p7_fs_profile_s {
 
   const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                          */
 
-  int    clone;                           /* TRUE if a shallow p7_profile_fs_Clone(): arrays and
+  int    clone;                           /* TRUE if a shallow p7_cdn_profile_Clone(): arrays and
                                            * annotation belong to the original                                */
-} P7_FS_PROFILE;
+} P7_CDN_PROFILE;
 
 /* For each model position and codon or quasicodon, the amino acid whose
  * match emission gives that codon its score in a frameshift profile, and
@@ -425,13 +425,13 @@ typedef struct p7_fs_profile_s {
  * codon scores have been converted to an optimized profile. Read with
  * p7P_AMINO() and p7P_INDEL().
  */
-typedef struct p7_fs_alidata_s {
+typedef struct p7_cdn_alidata_s {
   ESL_DSQ **codons;                       /* amino acid for each codon [0.1..M][0..maxcodons-1]               */
   ESL_DSQ **indel_pos;                    /* indel position code for each codon [0.1..M][0..maxcodons-1]      */
   int       codon_lengths;                /* codon lengths it was allocated for: 1, 3 or 5                    */
   int       M;                            /* number of model positions                                        */
   int       allocM;                       /* model positions allocated                                        */
-} P7_FS_ALIDATA;
+} P7_CDN_ALIDATA;
 
 /*****************************************************************
  * 3. P7_BG: a null (background) model.
@@ -1499,13 +1499,13 @@ extern void p7_Die (char *format, ...);
 extern void p7_Fail(char *format, ...);
 
 /* evalues.c */
-extern int p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_FS_OPROFILE **byp_om_fs3, P7_FS_OPROFILE **byp_om_fs5);
+extern int p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_CDN_OPROFILE **byp_om_cdn3, P7_CDN_OPROFILE **byp_om_cdn5);
 extern int p7_Lambda(P7_HMM *hmm, P7_BG *bg, double *ret_lambda);
 extern int p7_MSVMu     (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda,               double *ret_mmu);
 extern int p7_ViterbiMu (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda,               double *ret_vmu);
 extern int p7_Tau       (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
-extern int p7_fs_Tau_3codons (ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
-extern int p7_fs_Tau_5codons (ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
+extern int p7_fs_Tau_3codons (ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
+extern int p7_fs_Tau_5codons (ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
 
 
 /* eweight.c */
@@ -1518,10 +1518,10 @@ extern int p7_GDecoding      (const P7_PROFILE *gm, const P7_GMX *fwd,       P7_
 extern int p7_GDomainDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_decoding_frameshift.c */
-extern void p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
+extern void p7_GDecodingRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
                                        float overall_sc, float *pp, float *ppx, int i);
-extern int p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck);
-extern int p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
+extern int p7_GDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *fwd, P7_GMX *bck);
+extern int p7_GDomainDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_fwdback.c */
 extern void p7_GForwardRow (const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx, int i);
@@ -1530,14 +1530,14 @@ extern void p7_GBackwardRow(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, flo
 extern int p7_GBackward    (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
 
 /* generic_fwdback_frameshift.c */
-extern void p7_GForwardRow_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForward_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GForwardRow_Frameshift_3Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForward_Frameshift_3Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GBackward_Frameshift_5Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GBackward_Frameshift_3Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_3Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_3Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_5Codons   (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_3Codons   (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
 
 /* generic_msv.c */
 extern int p7_GMSV           (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, float *ret_sc);
@@ -1547,8 +1547,8 @@ extern int p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null
 extern int p7_GNull2_FromCounts   (const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, float *null2);
 
 /* generic_null2_frameshift.c */
-extern int p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2);
-extern int p7_GNull2_fs_FromCounts   (const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, float *null2);
+extern int p7_GNull2_fs_ByExpectation(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *pp, float *null2);
+extern int p7_GNull2_fs_FromCounts   (const P7_CDN_PROFILE *gm_cdn5, float *cnt, float *cntx, float *null2);
 
 /* generic_optacc.c */
 extern void p7_GOptimalAccuracyRow(const P7_PROFILE *gm, const float *pp, const float *ppx, float **dp, float *xmx, int i);
@@ -1556,16 +1556,16 @@ extern int p7_GOptimalAccuracy(const P7_PROFILE *gm, const P7_GMX *pp,       P7_
 extern int p7_GOATrace        (const P7_PROFILE *gm,                   const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_optacc_frameshift.c */
-extern void p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, const float *ppx, float **dp, float *xmx, int i);
-extern int p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7_GMX *gx, float *ret_e);
-extern int p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr);
+extern void p7_GOptimalAccuracyRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *pp, const float *ppx, float **dp, float *xmx, int i);
+extern int p7_GOptimalAccuracy_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *pp, P7_GMX *gx, float *ret_e);
+extern int p7_GOATrace_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_stotrace.c */
 extern int p7_GStochasticTrace(ESL_RANDOMNESS *r, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
 extern int p7_GStochasticTraceChk(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_TRACE **tr);
 
 /*generic_stotrace_frameshift.c */
-extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr);
+extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr);
 
 /* generic_viterbi.c */
 extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
@@ -1574,8 +1574,8 @@ extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,    
 extern int p7_GTrace       (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_viterbi_frameshift.c */
-extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern int p7_GVTrace_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern int p7_GVTrace_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, P7_TRACE *tr);
 
 /* heatmap.c (evolving now, intend to move this to Easel in the future) */
 extern double dmx_upper_max(ESL_DMATRIX *D);
@@ -1603,14 +1603,14 @@ extern float p7_FLogsumError(float a, float b);
 
 /* modelconfig.c */
 extern int p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int mode);
-extern int p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_FS_PROFILE *gm_fs, P7_FS_ALIDATA *adata, int L_amino, int mode);
+extern int p7_ProfileConfig_cdn(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_CDN_PROFILE *gm_cdn, P7_CDN_ALIDATA *adata, int L_amino, int mode);
 extern int p7_ReconfigLength  (P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigLength  (P7_FS_PROFILE *gm_fs, int L_amino);
+extern int p7_cdn_ReconfigLength  (P7_CDN_PROFILE *gm_cdn, int L_amino);
 extern int p7_ReconfigMultihit(P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino);
+extern int p7_cdn_ReconfigMultihit(P7_CDN_PROFILE *gm_cdn, int L_amino);
 extern int p7_ReconfigUnihit  (P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigUnihit (P7_FS_PROFILE *gm_fs, int L_amnio);
-extern int p7_fs_UpdateEmissionScores(P7_FS_PROFILE *gm_fs, P7_BG *bg, const P7_HMM *hmm);
+extern int p7_cdn_ReconfigUnihit (P7_CDN_PROFILE *gm_cdn, int L_amnio);
+extern int p7_cdn_UpdateEmissionScores(P7_CDN_PROFILE *gm_cdn, P7_BG *bg, const P7_HMM *hmm);
 
 /* modelstats.c */
 extern double p7_MeanMatchInfo           (const P7_HMM *hmm, const P7_BG *bg);
@@ -1630,10 +1630,10 @@ extern int p7_tracealign_getMSAandStats(P7_HMM *hmm, ESL_SQ  **sq, int N, ESL_MS
 
 /* p7_alidisplay.c */
 extern P7_ALIDISPLAY *p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *sq, const ESL_SQ *ntsq);
-extern P7_ALIDISPLAY *p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata, const ESL_SQ *sq, int show_cigar);
+extern P7_ALIDISPLAY *p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *sq, const ESL_ORF *orfsq, int orf_pos, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *target_seq, const ESL_SQ *amino_sq, int amino_pos, int splice_cnt, int show_cigar);
-extern P7_ALIDISPLAY *p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar);
+extern P7_ALIDISPLAY *p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_Create_empty();
 
 extern P7_ALIDISPLAY *p7_alidisplay_Clone(const P7_ALIDISPLAY *ad);
@@ -1675,7 +1675,7 @@ extern int         p7_builder_LoadScoreSystem(P7_BUILDER *bld, const char *matri
 extern int         p7_builder_SetScoreSystem (P7_BUILDER *bld, const char *mxfile, const char *env, double popen, double pextend, P7_BG *bg);
 extern void        p7_builder_Destroy(P7_BUILDER *bld);
 
-extern int p7_Builder      (P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_FS_OPROFILE **opt_om_fs3, P7_FS_OPROFILE **opt_om_fs5, ESL_MSA **opt_postmsa);
+extern int p7_Builder      (P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5, ESL_MSA **opt_postmsa);
 extern int p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq,   P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE  **opt_tr,    P7_PROFILE **opt_gm, P7_OPROFILE **opt_om);
 extern int p7_Builder_MaxLength      (P7_HMM *hmm, double emit_thresh);
 
@@ -1694,7 +1694,7 @@ extern int           p7_domaindef_Reuse  (P7_DOMAINDEF *ddef);
 extern int           p7_domaindef_DumpPosteriors(FILE *ofp, P7_DOMAINDEF *ddef);
 extern void          p7_domaindef_Destroy_BATH(P7_DOMAINDEF *ddef);
 
-extern int p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *windowsq, P7_FS_OPROFILE *om_fs5, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata, P7_BG *bg, const ESL_GENCODE *gcode);
+extern int p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *windowsq, P7_CDN_OPROFILE *om_cdn5, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, P7_BG *bg, const ESL_GENCODE *gcode);
 extern int p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *sq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_CHKOMX *chk, P7_OATMX *oat, P7_DOMAINDEF *ddef);
 
 /* p7_gmx.c */
@@ -1714,19 +1714,19 @@ extern int p7_GBackwardChk              (const ESL_DSQ *dsq, int L, const P7_PRO
 extern int p7_GBackwardChkLoad          (const ESL_DSQ *dsq, const P7_PROFILE *gm, P7_CHKGMX *cx, int b);
 
 /* generic_fwdback_chk_frameshift.c */
-extern void p7_GForwardChkRow_Frameshift_5Codons  (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForwardChk_Frameshift_5Codons     (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
-extern int  p7_GForwardChkLoad_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
-extern int  p7_GBackwardChk_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
-extern int  p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+extern void p7_GForwardChkRow_Frameshift_5Codons  (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForwardChk_Frameshift_5Codons     (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GForwardChkLoad_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+extern int  p7_GBackwardChk_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b);
 
 /* generic_optacc_sweep.c */
 extern int p7_GOptimalAccuracySweep(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
 extern int p7_GOATraceSweep        (const P7_PROFILE *gm, const P7_OATMX *ox, P7_TRACE *tr);
 
 /* generic_optacc_sweep_frameshift.c */
-extern int p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
-extern int p7_GOATraceSweep_Frameshift        (const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_TRACE *tr);
+extern int p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
+extern int p7_GOATraceSweep_Frameshift        (const P7_CDN_PROFILE *gm_cdn5, const P7_OATMX *ox, P7_TRACE *tr);
 
 /* p7_chkgmx.c */
 extern P7_CHKGMX *p7_chkgmx_Create    (int allocM, int allocL, int blockR, int saveR, int nscells, int dir);
@@ -1850,8 +1850,8 @@ extern int p7_pli_NewModel          (P7_PIPELINE *pli, const P7_OPROFILE *om, P7
 extern int p7_pli_NewModelThresholds(P7_PIPELINE *pli, const P7_OPROFILE *om);
 extern int p7_pli_NewSeq            (P7_PIPELINE *pli, const ESL_SQ *sq);
 extern int p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq, const P7_PROFILE *gm);
-extern int p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata);
-extern int p7_Pipeline_BATH   (P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, const P7_FS_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode, P7_HMM_WINDOWLIST *splcing_windows, int complementarity);
+extern int p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata);
+extern int p7_Pipeline_BATH   (P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode, P7_HMM_WINDOWLIST *splcing_windows, int complementarity);
 
 extern int p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w);
 
@@ -1867,28 +1867,30 @@ extern int        p7_ParameterEstimation_MatchOnly(P7_HMM *hmm, const P7_PRIOR *
 
 /* p7_profile.c */
 extern P7_PROFILE    *p7_profile_Create(int M, const ESL_ALPHABET *abc);
-extern P7_FS_PROFILE *p7_profile_fs_Create(int M, const ESL_ALPHABET *abc, int codon_lengths);
 extern P7_PROFILE    *p7_profile_Clone(const P7_PROFILE *gm);
-extern P7_FS_PROFILE *p7_profile_fs_Clone(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_Copy(const P7_PROFILE *src, P7_PROFILE *dst);
-extern int         p7_profile_fs_Copy(const P7_FS_PROFILE *src, P7_FS_PROFILE *dst);
 extern int         p7_profile_GetFwdEmissionArray(const P7_PROFILE *gm, P7_BG *bg, float *arr);
 extern int         p7_profile_SetNullEmissions(P7_PROFILE *gm);
 extern int         p7_profile_Reuse(P7_PROFILE *gm);
 extern size_t      p7_profile_Sizeof(P7_PROFILE *gm);
 extern void        p7_profile_Destroy(P7_PROFILE *gm);
-extern void        p7_profile_fs_Destroy(P7_FS_PROFILE *gm_fs);
-extern P7_FS_ALIDATA *p7_fs_alidata_Create(int allocM, int codon_lengths);
-extern void        p7_fs_alidata_Destroy(P7_FS_ALIDATA *adata);
 extern int         p7_profile_IsLocal(const P7_PROFILE *gm);
-extern int         p7_fs_profile_IsLocal(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_IsMultihit(const P7_PROFILE *gm);
-extern int         p7_fs_profile_IsMultihit(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float *ret_tsc);
-extern int         p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k2, float *ret_tsc);
 extern int         p7_profile_Validate(const P7_PROFILE *gm, char *errbuf, float tol);
-extern int         p7_profile_fs_Validate(const P7_FS_PROFILE *gm_fs, char *errbuf, float tol);
 extern int         p7_profile_Compare(P7_PROFILE *gm1, P7_PROFILE *gm2, float tol);
+
+/* p7_cdn_profile.c */
+extern P7_CDN_PROFILE *p7_cdn_profile_Create(int M, const ESL_ALPHABET *abc, int codon_lengths);
+extern P7_CDN_PROFILE *p7_cdn_profile_Clone(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_Copy(const P7_CDN_PROFILE *src, P7_CDN_PROFILE *dst);
+extern void        p7_cdn_profile_Destroy(P7_CDN_PROFILE *gm_cdn);
+extern P7_CDN_ALIDATA *p7_cdn_alidata_Create(int allocM, int codon_lengths);
+extern void        p7_cdn_alidata_Destroy(P7_CDN_ALIDATA *adata);
+extern int         p7_cdn_profile_IsLocal(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_IsMultihit(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_GetT(const P7_CDN_PROFILE *gm_cdn, char st1, int k1, char st2, int k2, float *ret_tsc);
+extern int         p7_cdn_profile_Validate(const P7_CDN_PROFILE *gm_cdn, char *errbuf, float tol);
 
 /* p7_search_builder.c */
 extern int p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *hmmfile, int fmt);
@@ -1909,7 +1911,7 @@ extern int     p7_spensemble_GetClusterCoords(P7_SPENSEMBLE *sp, int which,
 extern void    p7_spensemble_Destroy(P7_SPENSEMBLE *sp);
 
 /* p7_splice.c */
-extern int p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_PROFILE *gm_tr, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt);
+extern int p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt);
 
 /* p7_tophits.c */
 extern P7_TOPHITS *p7_tophits_Create(void);
@@ -1982,7 +1984,7 @@ extern int  p7_trace_GetDomainCoords  (const P7_TRACE *tr, int which, int *ret_i
 extern int   p7_trace_Validate   (const P7_TRACE *tr, const ESL_ALPHABET *abc, const ESL_DSQ *dsq, char *errbuf);
 extern int   p7_trace_fs_Validate(const P7_TRACE *tr, const ESL_ALPHABET *abc, const ESL_DSQ *dsq, char *errbuf);
 extern int   p7_trace_Dump(FILE *fp, const P7_TRACE *tr, const P7_PROFILE *gm, const ESL_DSQ *dsq);
-extern int   p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const P7_FS_ALIDATA *adata, const ESL_DSQ *dsq, const ESL_ALPHABET *abc);
+extern int   p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_CDN_PROFILE *gm_cdn, const P7_CDN_ALIDATA *adata, const ESL_DSQ *dsq, const ESL_ALPHABET *abc);
 extern int   p7_trace_fs_scores_Dump(FILE *fp, const P7_TRACE *tr, const float *scores_per_pos);
 extern int   p7_trace_Compare(P7_TRACE *tr1, P7_TRACE *tr2, float pptol);
 extern int   p7_trace_Score(P7_TRACE *tr, ESL_DSQ *dsq, P7_PROFILE *gm, float *ret_sc);

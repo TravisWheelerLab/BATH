@@ -23,7 +23,7 @@
  * Synopsis:  Posterior decoding of one row, frameshift model.
  *
  * Purpose:   Posterior probabilities of row <i> (1..L) of the 5-codon
- *            profile <gm_fs5> into <pp> (one row, [k*p7G_NSCELLS_FS+s])
+ *            profile <gm_cdn5> into <pp> (one row, [k*p7G_NSCELLS_FS+s])
  *            and <ppx> (the special states of the row), from Forward
  *            row <i> in <fdp> (<p7G_NSCELLS_FS> cells per position), the
  *            Forward special states of row i-3 in <fx3> (read only for
@@ -38,10 +38,10 @@
  *            hold <fx3>.
  */
 void
-p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
+p7_GDecodingRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
                            float overall_sc, float *pp, float *ppx, int i)
 {
-  int M = gm_fs5->M;
+  int M = gm_cdn5->M;
   int k, c;
 
   for (c = p7G_C0; c <= p7G_C5; c++) PPM_FS(0,c) = 0.0;
@@ -65,9 +65,9 @@ p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const 
   /* N, J and C emit a codon on each loop */
   if (i > 2)
     {
-      ppx[p7G_N] = expf(fx3[p7G_N] + bxp[p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_sc);
-      ppx[p7G_C] = expf(fx3[p7G_C] + bxp[p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_sc);
-      ppx[p7G_J] = expf(fx3[p7G_J] + bxp[p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_sc);
+      ppx[p7G_N] = expf(fx3[p7G_N] + bxp[p7G_N] + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_sc);
+      ppx[p7G_C] = expf(fx3[p7G_C] + bxp[p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_sc);
+      ppx[p7G_J] = expf(fx3[p7G_J] + bxp[p7G_J] + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_sc);
     }
   else
     {
@@ -83,7 +83,7 @@ p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const 
  *
  * Purpose:   Calculates a posterior decoding of the residues and
  *            of the codons in a DNA target sequence, given frameshift
- *            aware codon profile  <gm_fs5> and filled Forward and
+ *            aware codon profile  <gm_cdn5> and filled Forward and
  *            Backward matrices <fwd>, <bck> for the profile aligned
  *            to that target sequence. The codon posterior decoding
  *            is overwritten to the <fwd> matrix. Each row is computed
@@ -97,20 +97,20 @@ p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const 
  *            one; over all rows they sum to the expected number of
  *            emissions.
  *
- * Args:      gm_fs5 - frameshift codon profile
+ * Args:      gm_cdn5 - frameshift codon profile
  *            fwd   - filled Forward matrix - gets overwritten
  *            bck   - filled Backward matrix
  *
  * Returns:   <eslOK> on success.
  */
 int
-p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
+p7_GDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *fwd, P7_GMX *bck)
 {
   float      **dp   = fwd->dp;
   float       *xmx  = fwd->xmx;
   float        fx[4 * p7G_NXCELLS];   /* Forward special states of rows i-3..i, ring by i%4 */
   int          L    = fwd->L;
-  int          M    = gm_fs5->M;
+  int          M    = gm_cdn5->M;
   int          i,k;
   float overall_sc = p7_FLogsum( bck->xmx[0*p7G_NXCELLS+p7G_N],
                      p7_FLogsum( bck->xmx[1*p7G_NXCELLS+p7G_N],
@@ -133,7 +133,7 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
   for (i = 1; i <= L; i++)
     {
       memcpy(fx + (i%4)*p7G_NXCELLS, xmx + i*p7G_NXCELLS, sizeof(float) * p7G_NXCELLS);
-      p7_GDecodingRow_Frameshift(gm_fs5, dp[i], (i > 2) ? fx + ((i-3)%4)*p7G_NXCELLS : NULL,
+      p7_GDecodingRow_Frameshift(gm_cdn5, dp[i], (i > 2) ? fx + ((i-3)%4)*p7G_NXCELLS : NULL,
                                  bck->dp[i], bck->xmx + i*p7G_NXCELLS, overall_sc, dp[i], xmx + i*p7G_NXCELLS, i);
     }
 
@@ -147,7 +147,7 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
  * Synopsis:  Posterior decoding of domain location for frameshift aware alignments.
  *
  * Purpose:   The caller has calculated Forward and Backward matrices
- *            <fwd> and <bck> for frameshift codon model <gm_fs5>
+ *            <fwd> and <bck> for frameshift codon model <gm_cdn5>
  *            aligned to a target sequence of length <L>.
  *
  *            We use this information to calculate the posterior
@@ -175,7 +175,7 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
  *            Upon return, each of these arrays has been made, and
  *            <ddef->L> has been set.
  *
- * Args:      gm_fs5 - profile
+ * Args:      gm_cdn5 - profile
  *            fwd   - filled Forward matrix
  *            bck   - filled Backward matrix
  *            ddef  - container for the results.
@@ -186,7 +186,7 @@ p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck)
  *
  */
 int
-p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef)
+p7_GDomainDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef)
 {
   int   L            = fwd->L;
   float overall_logp = p7_FLogsum( bck->xmx[0*p7G_NXCELLS+p7G_N],
@@ -222,19 +222,19 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
     njcp = 0.0;
 
     /*N state */
-    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_N] + bck->xmx[i*p7G_NXCELLS+p7G_N]     + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_N] + bck->xmx[i*p7G_NXCELLS+p7G_N]     + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_N] + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_N] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_N] + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
 
     /* C state */
-    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_C] + bck->xmx[i*p7G_NXCELLS+p7G_C]     + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_C] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_C] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_C] + bck->xmx[i*p7G_NXCELLS+p7G_C]     + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_C] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_C] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
 
     /* J state */
-    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_J] + bck->xmx[i*p7G_NXCELLS+p7G_J]     + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
-    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-3)*p7G_NXCELLS+p7G_J] + bck->xmx[i*p7G_NXCELLS+p7G_J]     + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-2)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+1)*p7G_NXCELLS+p7G_J] + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+    njcp += expf(fwd->xmx[(i-1)*p7G_NXCELLS+p7G_J] + bck->xmx[(i+2)*p7G_NXCELLS+p7G_J] + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
 
     /* Probability of i emitted by the core model is approximated as 1 - probability of i emitted by the specials */
     ddef->mocc[i] = 1. - njcp;
@@ -242,29 +242,29 @@ p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, co
   njcp = 0.0;
 
   /*N state */
-  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_N] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_N]     + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_N] + bck->xmx[L*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_N] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_N]     + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_N] + bck->xmx[L*p7G_NXCELLS+p7G_N] + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
 
   /* C state */
-  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_C] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_C]     + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_C] + bck->xmx[L*p7G_NXCELLS+p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_C] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_C]     + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_C] + bck->xmx[L*p7G_NXCELLS+p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
 
   /* J state */
-  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_J] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_J]     + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_J] + bck->xmx[L*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-4)*p7G_NXCELLS+p7G_J] + bck->xmx[(L-1)*p7G_NXCELLS+p7G_J]     + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_J] + bck->xmx[L*p7G_NXCELLS+p7G_J] + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
 
   ddef->mocc[L-1] = 1. - njcp;
 
   i++;
   njcp = 0.0;
   /*N state */
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_N] + bck->xmx[L*p7G_NXCELLS+p7G_N] + gm_fs5->xsc[p7P_N][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_N] + bck->xmx[L*p7G_NXCELLS+p7G_N] + gm_cdn5->xsc[p7P_N][p7P_LOOP] - overall_logp);
 
   /* C state */
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_C] + bck->xmx[L*p7G_NXCELLS+p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_C] + bck->xmx[L*p7G_NXCELLS+p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP] - overall_logp);
 
   /* J state */
-  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_J] + bck->xmx[L*p7G_NXCELLS+p7G_J] + gm_fs5->xsc[p7P_J][p7P_LOOP] - overall_logp);
+  njcp += expf(fwd->xmx[(L-3)*p7G_NXCELLS+p7G_J] + bck->xmx[L*p7G_NXCELLS+p7G_J] + gm_cdn5->xsc[p7P_J][p7P_LOOP] - overall_logp);
 
   ddef->mocc[L] = 1. - njcp;
 
@@ -324,7 +324,7 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5   = NULL;
+  P7_CDN_PROFILE  *gm_cdn5   = NULL;
   P7_GMX         *fwd     = NULL;
   P7_GMX         *bck     = NULL;
   P7_IVX         *iv      = NULL;
@@ -344,31 +344,31 @@ main(int argc, char **argv)
   abcDNA = esl_alphabet_Create(eslDNA);
   bgAA   = p7_bg_Create(abcAA);                  p7_bg_SetLength(bgAA, L/3);
   gcode  = esl_gencode_Create(abcDNA,abcAA);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL);
-  fwd    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
-  bck    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
-  iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL);
+  fwd    = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS_FS);
+  bck    = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS);
+  iv     = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
 
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-  p7_GForward_Frameshift_5Codons(dsq, L, gm_fs5, fwd, iv, &fsc);
-  p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, bck, iv, &bsc);
+  p7_GForward_Frameshift_5Codons(dsq, L, gm_cdn5, fwd, iv, &fsc);
+  p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, bck, iv, &bsc);
 
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
-    p7_GDecoding_Frameshift(gm_fs5, fwd, bck);
+    p7_GDecoding_Frameshift(gm_cdn5, fwd, bck);
   esl_stopwatch_Stop(w);
 
-  Mcs  = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / w->user;
+  Mcs  = (double) N * (double) L * (double) gm_cdn5->M * 1e-6 / w->user;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
-  printf("# M    = %d\n", gm_fs5->M);
+  printf("# M    = %d\n", gm_cdn5->M);
   printf("# %.1f Mc/s\n", Mcs);
 
   free(dsq);
   p7_gmx_Destroy(fwd);
   p7_gmx_Destroy(bck);
   p7_ivx_Destroy(iv);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);

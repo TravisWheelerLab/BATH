@@ -96,7 +96,7 @@ donor_at(const ESL_DSQ *sub_dsq, int i_start, int min_intron, int iu)
  * Throws:    <eslEINVAL> on bad inputs.
  */
 int
-p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_OMX *ox,
+p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_OMX *ox,
                        const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov,
                        int i_start, int i_end, int min_intron, int global_start, int global_end)
 {
@@ -109,7 +109,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
   __m128 **acc_ovx;
   __m128   ppv;
   __m128   tsc_p_vec;
-  int      Q  = p7O_NQF(om_tr->M);
+  int      Q  = p7O_NQF(om_cdn1->M);
   int      L  = i_end - i_start + 1;
   int      C0;
   int      C1[p7P_MAXNUC + 1];
@@ -126,12 +126,12 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
   __m128 **don_ovx      = don_ov->ivx;
   __m128   sig_gtag, sig_gcag, sig_atac;
 
-  if (om_tr->codon_lengths != 1)
+  if (om_cdn1->codon_lengths != 1)
     ESL_EXCEPTION(eslEINVAL, "profile not allocated for 1 codon length");
   if (ox->nscells != p7X_NSCELLS)
     ESL_EXCEPTION(eslEINVAL, "DP matrix must have p7X_NSCELLS cells per stripe position");
 
-  ox->M              = om_tr->M;
+  ox->M              = om_cdn1->M;
   ox->L              = L;
   ox->has_own_scales = FALSE;
   ox->totscale       = 0.0f;
@@ -166,7 +166,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
     ox->xmx[ri * p7X_NXCELLS + p7X_B]     = -eslINFINITY;
     ox->xmx[ri * p7X_NXCELLS + p7X_C]     = -eslINFINITY;
   }
-  xB = om_tr->xf[p7O_N][p7O_MOVE];
+  xB = om_cdn1->xf[p7O_N][p7O_MOVE];
   ox->xmx[0 * p7X_NXCELLS + p7X_B] = xB;
   if (!global_start) ox->xmx[0 * p7X_NXCELLS + p7X_N] = 0.f;
 
@@ -229,8 +229,8 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
 
     if (!global_start) {
       float xN_im3 = ox->xmx[(i-3) * p7X_NXCELLS + p7X_N];
-      float xN_i   = xN_im3 + om_tr->xf[p7O_N][p7O_LOOP];
-      float xB_i   = xN_i   + om_tr->xf[p7O_N][p7O_MOVE];
+      float xN_i   = xN_im3 + om_cdn1->xf[p7O_N][p7O_LOOP];
+      float xB_i   = xN_i   + om_cdn1->xf[p7O_N][p7O_MOVE];
       ox->xmx[i * p7X_NXCELLS + p7X_N] = xN_i;
       ox->xmx[i * p7X_NXCELLS + p7X_B] = xB_i;
     }
@@ -246,24 +246,24 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
         psv = _mm_max_ps(psv, _mm_add_ps(
             _mm_max_ps(_mm_add_ps(don_ovx[p7S_GTAG][q], sig_gtag),
                        _mm_add_ps(don_ovx[p7S_GCAG][q], sig_gcag)),
-            om_tr->rfv[C0][q]));
+            om_cdn1->rfv[C0][q]));
       } else if (acc0 == ACCEPT_AC) {
         psv = _mm_max_ps(psv, _mm_add_ps(
             _mm_add_ps(don_ovx[p7S_ATAC][q], sig_atac),
-            om_tr->rfv[C0][q]));
+            om_cdn1->rfv[C0][q]));
       }
       if (acc1 == ACCEPT_AG) {
         for (nuc1 = 0; nuc1 <= p7P_MAXNUC; nuc1++) {
           psv = _mm_max_ps(psv, _mm_add_ps(
               _mm_max_ps(_mm_add_ps(don_ovx[SPLICE_OFFSET_1 + nuc1 * p7S_SPLICE_SIGNALS + p7S_GTAG][q], sig_gtag),
                          _mm_add_ps(don_ovx[SPLICE_OFFSET_1 + nuc1 * p7S_SPLICE_SIGNALS + p7S_GCAG][q], sig_gcag)),
-              om_tr->rfv[C1[nuc1]][q]));
+              om_cdn1->rfv[C1[nuc1]][q]));
         }
       } else if (acc1 == ACCEPT_AC) {
         for (nuc1 = 0; nuc1 <= p7P_MAXNUC; nuc1++) {
           psv = _mm_max_ps(psv, _mm_add_ps(
               _mm_add_ps(don_ovx[SPLICE_OFFSET_1 + nuc1 * p7S_SPLICE_SIGNALS + p7S_ATAC][q], sig_atac),
-              om_tr->rfv[C1[nuc1]][q]));
+              om_cdn1->rfv[C1[nuc1]][q]));
         }
       }
       if (acc2 == ACCEPT_AG) {
@@ -279,7 +279,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
 
     ppv = esl_sse_rightshift_ps(acc_ovx[pv_pi][Q - 1], infv);
 
-    tp  = om_tr->tfv;
+    tp  = om_cdn1->tfv;
     dcv = infv;
 
     if (global_start) {
@@ -310,7 +310,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
       dpv = DMO(dpp3, q);
       ipv = IMO(dpp3, q);
 
-      msv = _mm_add_ps(sv, om_tr->rfv[C0][q]);
+      msv = _mm_add_ps(sv, om_cdn1->rfv[C0][q]);
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
       dcv = _mm_add_ps(msv, *tp); tp++;                  /* MD */
@@ -318,7 +318,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
       sv  = _mm_add_ps(mpv, *tp); tp++;                  /* MI */
       sv  = _mm_max_ps(sv, _mm_add_ps(ipv, *tp)); tp++;  /* II */
       { /* stop-codon mask */
-        __m128 stop_mask = _mm_cmpeq_ps(om_tr->rfv[C0][q], infv);
+        __m128 stop_mask = _mm_cmpeq_ps(om_cdn1->rfv[C0][q], infv);
         sv = _mm_or_ps(_mm_andnot_ps(stop_mask, sv), _mm_and_ps(stop_mask, infv));
       }
       IMO(dpc, q) = sv;
@@ -329,15 +329,15 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
     /* DD sweep */
     dcv = esl_sse_rightshift_ps(dcv, infv);
     DMO(dpc, 0) = infv;
-    tp = om_tr->tfv + 7 * Q;
+    tp = om_cdn1->tfv + 7 * Q;
     for (q = 0; q < Q; q++) {
       DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
       dcv = _mm_add_ps(DMO(dpc, q), *tp); tp++;
     }
-    if (om_tr->M < 100) {
+    if (om_cdn1->M < 100) {
       for (j = 1; j < 4; j++) {
         dcv = esl_sse_rightshift_ps(dcv, infv);
-        tp  = om_tr->tfv + 7 * Q;
+        tp  = om_cdn1->tfv + 7 * Q;
         for (q = 0; q < Q; q++) {
           DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
           dcv = _mm_add_ps(dcv, *tp); tp++;
@@ -347,7 +347,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
       for (j = 1; j < 4; j++) {
         register __m128 cv;
         dcv = esl_sse_rightshift_ps(dcv, infv);
-        tp  = om_tr->tfv + 7 * Q;
+        tp  = om_cdn1->tfv + 7 * Q;
         cv  = _mm_setzero_ps();
         for (q = 0; q < Q; q++) {
           sv             = _mm_max_ps(dcv, DMO(dpc, q));
@@ -377,7 +377,7 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
           for (nuc3 = 0; nuc3 <= p7P_MAXNUC; nuc3++) {
             int slot = SPLICE_OFFSET_2 + nuc3 * p7S_SPLICE_SIGNALS + don_sig;
             don_ovx[slot][q] = _mm_max_ps(don_ovx[slot][q],
-                                           _mm_add_ps(lb_tsv, om_tr->rfv[C2[nuc3]][q]));
+                                           _mm_add_ps(lb_tsv, om_cdn1->rfv[C2[nuc3]][q]));
           }
           lb_mpv = MMO(dpp_lb, q);
           lb_dpv = DMO(dpp_lb, q);
@@ -423,20 +423,20 @@ p7_Viterbi_Spliced_sse(const ESL_DSQ *sub_dsq, const P7_FS_OPROFILE *om_tr, P7_O
       { union { __m128 v; float p[4]; } uE; uE.v = xEv; xE = uE.p[0]; }
       ox->xmx[i * p7X_NXCELLS + p7X_E] = xE;
       ox->xmx[i * p7X_NXCELLS + p7X_C] = ESL_MAX(
-          ox->xmx[(i-3) * p7X_NXCELLS + p7X_C] + om_tr->xf[p7O_C][p7O_LOOP],
-          xE + om_tr->xf[p7O_E][p7O_MOVE]);
+          ox->xmx[(i-3) * p7X_NXCELLS + p7X_C] + om_cdn1->xf[p7O_C][p7O_LOOP],
+          xE + om_cdn1->xf[p7O_E][p7O_MOVE]);
     }
   } /* end main loop i = 3..L */
 
   if (global_end) {
     union { __m128 v; float p[4]; } um, ud;
-    int qM = (om_tr->M - 1) % Q;
-    int rM = (om_tr->M - 1) / Q;
+    int qM = (om_cdn1->M - 1) % Q;
+    int rM = (om_cdn1->M - 1) / Q;
     um.v = MMO(ox->dpf[L], qM);
     ud.v = DMO(ox->dpf[L], qM);
     xE   = ESL_MAX(um.p[rM], ud.p[rM]);
     ox->xmx[L * p7X_NXCELLS + p7X_E] = xE;
-    ox->xmx[L * p7X_NXCELLS + p7X_C] = xE + om_tr->xf[p7O_E][p7O_MOVE];
+    ox->xmx[L * p7X_NXCELLS + p7X_C] = xE + om_cdn1->xf[p7O_E][p7O_MOVE];
   }
 
   return eslOK;
@@ -497,7 +497,7 @@ typedef struct {
  * this acceptor.
  */
 static int
-replay_donors_from(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, __m128 **dp, int Q, const float *signal_scores,
+replay_donors_from(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, __m128 **dp, int Q, const float *signal_scores,
                    int i_start, int k_start, int min_intron, int s0, DONOR_SLOTS *ds, int acc_i, int kk,
                    float *ret_sc, int *ret_donor_i, int *ret_c, int *ret_don_sig)
 {
@@ -530,7 +530,7 @@ replay_donors_from(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, __m128 **
       s = nuc_at(sub_dsq, i_start, iu - min_intron - 1);
       for (nuc = 0; nuc <= p7P_MAXNUC; nuc++) {
         C  = p7P_MINIDX(p7P_CODON3_FS1(r, s, (nuc < p7P_MAXNUC ? nuc : p7P_MAXCODONS1)), p7P_DEGEN1_C);
-        sc = tsc + gm_tr->rsc[C][sub_kk];
+        sc = tsc + gm_cdn1->rsc[C][sub_kk];
         if (sc >= ds->sc2[nuc][don2]) { ds->sc2[nuc][don2] = sc; ds->row2[nuc][don2] = lb; }
       }
     }
@@ -555,7 +555,7 @@ replay_donors_from(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, __m128 **
     C = p7P_MINIDX(p7P_CODON3_FS1(v, w, x), p7P_DEGEN1_C);
     for (sig = 0; sig < p7S_SPLICE_SIGNALS; sig++) {
       if ((sig == p7S_ATAC) != (acc0 == ACCEPT_AC)) continue;
-      sc = ds->sc0[sig] + signal_scores[sig] + gm_tr->rsc[C][sub_kk];
+      sc = ds->sc0[sig] + signal_scores[sig] + gm_cdn1->rsc[C][sub_kk];
       keep_donor(&best, sc, ds->row0[sig], 0, sig);
     }
   }
@@ -564,7 +564,7 @@ replay_donors_from(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, __m128 **
       C = p7P_MINIDX(p7P_CODON3_FS1((nuc < p7P_MAXNUC ? nuc : p7P_MAXCODONS1), w, x), p7P_DEGEN1_C);
       for (sig = 0; sig < p7S_SPLICE_SIGNALS; sig++) {
         if ((sig == p7S_ATAC) != (acc1 == ACCEPT_AC)) continue;
-        sc = ds->sc1[nuc][sig] + signal_scores[sig] + gm_tr->rsc[C][sub_kk];
+        sc = ds->sc1[nuc][sig] + signal_scores[sig] + gm_cdn1->rsc[C][sub_kk];
         keep_donor(&best, sc, ds->row1[nuc][sig], 1, sig);
       }
     }
@@ -607,14 +607,14 @@ donor_slots_clear(DONOR_SLOTS *ds)
  * replaying from the first row that has donor updates.
  */
 static int
-replay_donors(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, const P7_OMX *ox, const float *signal_scores,
+replay_donors(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, const P7_OMX *ox, const float *signal_scores,
               int i_start, int k_start, int min_intron, int acc_i, int kk,
               float *ret_sc, int *ret_donor_i, int *ret_c, int *ret_don_sig)
 {
   DONOR_SLOTS ds;
 
   donor_slots_clear(&ds);
-  return replay_donors_from(sub_dsq, gm_tr, ox->dpf, p7O_NQF(ox->M), signal_scores, i_start, k_start, min_intron, min_intron + 3, &ds,
+  return replay_donors_from(sub_dsq, gm_cdn1, ox->dpf, p7O_NQF(ox->M), signal_scores, i_start, k_start, min_intron, min_intron + 3, &ds,
                             acc_i, kk, ret_sc, ret_donor_i, ret_c, ret_don_sig);
 }
 
@@ -630,11 +630,11 @@ replay_donors(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, const P7_OMX *
  */
 int
 p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
-                             const P7_FS_PROFILE *gm_tr, const float *signal_scores,
+                             const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores,
                              P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end,
                              int min_intron, float *vitsc, float *max_drop)
 {
-  float const *tsc    = gm_tr->tsc;
+  float const *tsc    = gm_cdn1->tsc;
   float        r_tol  = 1e-5;
   float        a_tol  = 1e-4;
   int          M      = k_end - k_start + 1;
@@ -668,9 +668,9 @@ p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
 #define OIMo(ii,kk)  ((kk) < 1 ? -eslINFINITY : p7_omx_FGetMDI_sse(ox, p7X_I, (ii), (kk)))
 #define OXMXo(ii,s)  (ox->xmx[(ii) * p7X_NXCELLS + (s)])
 
-  if (gm_tr->codon_lengths != 1) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 1 codon length");
+  if (gm_cdn1->codon_lengths != 1) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 1 codon length");
 
-  vsc = OXMXo(i, p7X_C) + gm_tr->xsc[p7P_C][p7P_MOVE];
+  vsc = OXMXo(i, p7X_C) + gm_cdn1->xsc[p7P_C][p7P_MOVE];
 
   if ((status = p7_trace_fs_Append(tr, p7T_T, k, i+i_start-1, 0)) != eslOK) return status;
   if ((status = p7_trace_fs_Append(tr, p7T_C, k, i+i_start-1, 0)) != eslOK) return status;
@@ -683,8 +683,8 @@ p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
     case p7T_C:
       if      (OXMXo(i, p7X_C) < OXMXo(i-2, p7X_C) || OXMXo(i, p7X_C) < OXMXo(i-1, p7X_C))                           scur = p7T_C;
       else if (OXMXo(i, p7X_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
-      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i-3, p7X_C) + gm_tr->xsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_C;
-      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i,   p7X_E) + gm_tr->xsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_E;
+      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i-3, p7X_C) + gm_cdn1->xsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_C;
+      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i,   p7X_E) + gm_cdn1->xsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "C at i=%d couldn't be traced", i);
       break;
 
@@ -706,7 +706,7 @@ p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
       x     = (sub_dsq[sub_i]   < p7P_MAXNUC) ? (int)sub_dsq[sub_i]   : p7P_MAXCODONS1;
       c3    = p7P_MINIDX(p7P_CODON3_FS1(v, w, x), p7P_DEGEN1_C);
       sub_k = k_start + k - 1;
-      emit  = p7P_MSC_CODON(gm_tr, sub_k, c3);
+      emit  = p7P_MSC_CODON(gm_cdn1, sub_k, c3);
 
       scur = -1;
       if      (esl_FCompare(OMMo(i,k), OMMo(i-3,k-1) + TSC(p7P_MM,sub_k-1) + emit, r_tol, a_tol) == eslOK) scur = p7T_M;
@@ -714,7 +714,7 @@ p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
       else if (esl_FCompare(OMMo(i,k), ODMo(i-3,k-1) + TSC(p7P_DM,sub_k-1) + emit, r_tol, a_tol) == eslOK) scur = p7T_D;
       else if (esl_FCompare(OMMo(i,k), OXMXo(i-3, p7X_B)                   + emit, r_tol, a_tol) == eslOK) scur = p7T_B;
       else {    /* The P state is not stored - recreate it from the donor updates */
-        if (replay_donors(sub_dsq, gm_tr, ox, signal_scores, i_start, k_start, min_intron, i-3, k-1, &P_state, &donor_i, &c, &don_sig) != eslOK)
+        if (replay_donors(sub_dsq, gm_cdn1, ox, signal_scores, i_start, k_start, min_intron, i-3, k-1, &P_state, &donor_i, &c, &don_sig) != eslOK)
           ESL_EXCEPTION(eslFAIL, "M at k=%d,i=%d couldn't be traced", k,i);
         if (esl_FCompare(OMMo(i,k), P_state + TSC_P + emit, r_tol, a_tol) != eslOK)
           ESL_EXCEPTION(eslFAIL, "M at k=%d,i=%d couldn't be traced", k,i);
@@ -759,10 +759,10 @@ p7_Viterbi_SplicedTrace_sse(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
       break;
 
     case p7T_B:
-      vsc += p7P_TSC(gm_tr, k, p7P_BM);
+      vsc += p7P_TSC(gm_cdn1, k, p7P_BM);
       if (OXMXo(i, p7X_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
       if (i == 0) { scur = p7T_N; break; }
-      if (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_N) + gm_tr->xsc[p7P_N][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
+      if (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_N) + gm_cdn1->xsc[p7P_N][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
       else ESL_EXCEPTION(eslFAIL, "B at i=%d couldn't be traced", i);
       break;
 

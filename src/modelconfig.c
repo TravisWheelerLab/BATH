@@ -195,17 +195,17 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
   return status;
 }
 
-/* Function:  p7_ProfileConfig_fs()
+/* Function:  p7_ProfileConfig_cdn()
  * Synopsis:  Configure a frameshift-aware search profile.
  *
  * Purpose:   Given a model <hmm> with core amino acid probabilities,
  *            the null1 model <bg>, a desired search <mode>, and an
  *            expected target sequence length <L>; configure the
- *            frameshift-aware search model in <gm_fs> with lod scores
+ *            frameshift-aware search model in <gm_cdn> with lod scores
  *            relative to the background frequencies in <bg>.
  *
  *            The number of codon lengths supported is determined by
- *            <gm_fs->codon_lengths> (3 or 5).  For 5-codon profiles,
+ *            <gm_cdn->codon_lengths> (3 or 5).  For 5-codon profiles,
  *            quasicodons of length 1, 2, 4, and 5 are scored; for
  *            3-codon profiles, only lengths 2, 3, and 4 are scored.
  *            All (quasi)codon emission scores are adjusted by the
@@ -214,15 +214,15 @@ p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int 
  *            If <adata> is non-NULL, it receives each codon's amino acid
  *            and indel position, which frameshift alignments need to
  *            be scored and displayed. It must be allocated for the
- *            same codon lengths as <gm_fs>.
+ *            same codon lengths as <gm_cdn>.
  *
- * Returns:   <eslOK> on success; the profile <gm_fs> now contains
+ * Returns:   <eslOK> on success; the profile <gm_cdn> now contains
  *            scores and is ready for searching target sequences.
  *
  * Throws:    <eslEMEM> on allocation error.
  */
 int
-p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_FS_PROFILE *gm_fs, P7_FS_ALIDATA *adata, int L_amino, int mode)
+p7_ProfileConfig_cdn(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_CDN_PROFILE *gm_cdn, P7_CDN_ALIDATA *adata, int L_amino, int mode)
 {
   int     k, t, u, v, w, x, z; /* counters over states, residues, annotation */
   int     a;
@@ -241,56 +241,56 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
   float    stop_codon = 0.f;
 
   /* Contract checks */
-  if (gm_fs->abc->type != hmm->abc->type) ESL_XEXCEPTION(eslEINVAL, "HMM and profile alphabet don't match");
-  if (hmm->M > gm_fs->allocM)             ESL_XEXCEPTION(eslEINVAL, "profile too small to hold HMM");
+  if (gm_cdn->abc->type != hmm->abc->type) ESL_XEXCEPTION(eslEINVAL, "HMM and profile alphabet don't match");
+  if (hmm->M > gm_cdn->allocM)             ESL_XEXCEPTION(eslEINVAL, "profile too small to hold HMM");
   if (! (hmm->flags & p7H_CONS))          ESL_XEXCEPTION(eslEINVAL, "HMM must have a consensus to transfer to the profile");
   if (adata && hmm->M > adata->allocM)    ESL_XEXCEPTION(eslEINVAL, "alignment data too small to hold HMM");
-  if (adata && adata->codon_lengths != gm_fs->codon_lengths)
+  if (adata && adata->codon_lengths != gm_cdn->codon_lengths)
                                           ESL_XEXCEPTION(eslEINVAL, "alignment data and profile codon lengths don't match");
 
-  if (gm_fs->codon_lengths == 5) {
+  if (gm_cdn->codon_lengths == 5) {
     maxcodons  = p7P_MAXCODONS5;
         one_indel  = log(hmm->fsprob);
     two_indel  = log(hmm->fsprob / 2.);
     stop_codon = log(hmm->fsprob);
     no_indel   = log(1.- hmm->fsprob * 4.);
-  } else if (gm_fs->codon_lengths == 3) {
+  } else if (gm_cdn->codon_lengths == 3) {
     maxcodons = p7P_MAXCODONS3;
         one_indel  = log(hmm->fsprob);
     stop_codon = log(hmm->fsprob);
     no_indel  = log(1. - hmm->fsprob * 3.);
-  } else if (gm_fs->codon_lengths == 1) {
+  } else if (gm_cdn->codon_lengths == 1) {
     maxcodons = p7P_MAXCODONS1;
   } else {
     ESL_XEXCEPTION(eslEINVAL, "invalid codon_lengths; must be 1, 3 or 5");
   }
 
   /* Copy some pointer references and other info across from HMM  */
-  gm_fs->M                = hmm->M;
-  gm_fs->max_length       = hmm->max_length;
+  gm_cdn->M                = hmm->M;
+  gm_cdn->max_length       = hmm->max_length;
   if (adata) adata->M     = hmm->M;
-  gm_fs->mode             = mode;
-  gm_fs->roff             = -1;
-  gm_fs->eoff             = -1;
-  gm_fs->offs[p7_MOFFSET] = -1;
-  gm_fs->offs[p7_FOFFSET] = -1;
-  gm_fs->offs[p7_POFFSET] = -1;
-  if (gm_fs->name != NULL) free(gm_fs->name);
-  if (gm_fs->acc  != NULL) free(gm_fs->acc);
-  if (gm_fs->desc != NULL) free(gm_fs->desc);
-  if ((status = esl_strdup(hmm->name, -1, &(gm_fs->name))) != eslOK) goto ERROR;
-  if ((status = esl_strdup(hmm->acc,  -1, &(gm_fs->acc)))  != eslOK) goto ERROR;
-  if ((status = esl_strdup(hmm->desc, -1, &(gm_fs->desc))) != eslOK) goto ERROR;
-  if (hmm->flags & p7H_RF)    strcpy(gm_fs->rf,        hmm->rf);
-  if (hmm->flags & p7H_MMASK) strcpy(gm_fs->mm,        hmm->mm);
-  if (hmm->flags & p7H_CONS)  strcpy(gm_fs->consensus, hmm->consensus);
-  if (hmm->flags & p7H_CS)    strcpy(gm_fs->cs,        hmm->cs);
-  for (z = 0; z < p7_NEVPARAM; z++) gm_fs->evparam[z] = hmm->evparam[z];
-  for (z = 0; z < p7_NCUTOFFS; z++) gm_fs->cutoff[z]  = hmm->cutoff[z];
-  for (z = 0; z < p7_MAXABET;  z++) gm_fs->compo[z]   = hmm->compo[z];
+  gm_cdn->mode             = mode;
+  gm_cdn->roff             = -1;
+  gm_cdn->eoff             = -1;
+  gm_cdn->offs[p7_MOFFSET] = -1;
+  gm_cdn->offs[p7_FOFFSET] = -1;
+  gm_cdn->offs[p7_POFFSET] = -1;
+  if (gm_cdn->name != NULL) free(gm_cdn->name);
+  if (gm_cdn->acc  != NULL) free(gm_cdn->acc);
+  if (gm_cdn->desc != NULL) free(gm_cdn->desc);
+  if ((status = esl_strdup(hmm->name, -1, &(gm_cdn->name))) != eslOK) goto ERROR;
+  if ((status = esl_strdup(hmm->acc,  -1, &(gm_cdn->acc)))  != eslOK) goto ERROR;
+  if ((status = esl_strdup(hmm->desc, -1, &(gm_cdn->desc))) != eslOK) goto ERROR;
+  if (hmm->flags & p7H_RF)    strcpy(gm_cdn->rf,        hmm->rf);
+  if (hmm->flags & p7H_MMASK) strcpy(gm_cdn->mm,        hmm->mm);
+  if (hmm->flags & p7H_CONS)  strcpy(gm_cdn->consensus, hmm->consensus);
+  if (hmm->flags & p7H_CS)    strcpy(gm_cdn->cs,        hmm->cs);
+  for (z = 0; z < p7_NEVPARAM; z++) gm_cdn->evparam[z] = hmm->evparam[z];
+  for (z = 0; z < p7_NCUTOFFS; z++) gm_cdn->cutoff[z]  = hmm->cutoff[z];
+  for (z = 0; z < p7_MAXABET;  z++) gm_cdn->compo[z]   = hmm->compo[z];
 
   /* Entry scores. */
-  if (p7_fs_profile_IsLocal(gm_fs)) {
+  if (p7_cdn_profile_IsLocal(gm_cdn)) {
     /* Local mode entry:  occ[k] /( \sum_i occ[i] * (M-i+1))
      * (Reduces to uniform 2/(M(M+1)) for occupancies of 1.0)  */
     Z = 0.;
@@ -300,17 +300,17 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
     for (k = 1; k <= hmm->M; k++)
       Z += occ[k] * (float) (hmm->M-k+1);
     for (k = 1; k <= hmm->M; k++)
-      p7P_TSC(gm_fs, k-1, p7P_BM) = log(occ[k] / Z); /* note off-by-one: entry at Mk stored as [k-1][BM] */
+      p7P_TSC(gm_cdn, k-1, p7P_BM) = log(occ[k] / Z); /* note off-by-one: entry at Mk stored as [k-1][BM] */
 
     free(occ);
   }
   else { /* glocal modes: left wing retraction; must be in log space for precision */
 
     Z = log(hmm->t[0][p7H_MD]);
-    p7P_TSC(gm_fs, 0, p7P_BM) = log(1.0 - hmm->t[0][p7H_MD]);
+    p7P_TSC(gm_cdn, 0, p7P_BM) = log(1.0 - hmm->t[0][p7H_MD]);
     for (k = 1; k < hmm->M; k++)
     {
-      p7P_TSC(gm_fs, k, p7P_BM) = Z + log(hmm->t[k][p7H_DM]);
+      p7P_TSC(gm_cdn, k, p7P_BM) = Z + log(hmm->t[k][p7H_DM]);
       Z += log(hmm->t[k][p7H_DD]);
     }
   }
@@ -318,19 +318,19 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
   /* E state loop/move probabilities: nonzero for MOVE allows loops/multihits
    * N,C,J transitions are set later by length config
    */
-  if (p7_fs_profile_IsMultihit(gm_fs)) {
-    gm_fs->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
-    gm_fs->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
-    gm_fs->nj                   = 1.0f;
+  if (p7_cdn_profile_IsMultihit(gm_cdn)) {
+    gm_cdn->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
+    gm_cdn->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
+    gm_cdn->nj                   = 1.0f;
   } else {
-    gm_fs->xsc[p7P_E][p7P_MOVE] = 0.0f;
-    gm_fs->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
-    gm_fs->nj                   = 0.0f;
+    gm_cdn->xsc[p7P_E][p7P_MOVE] = 0.0f;
+    gm_cdn->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
+    gm_cdn->nj                   = 0.0f;
   }
 
   /* Transition scores. */
-  for (k = 1; k < gm_fs->M; k++) {
-    tp = gm_fs->tsc + k * p7P_NTRANS;
+  for (k = 1; k < gm_cdn->M; k++) {
+    tp = gm_cdn->tsc + k * p7P_NTRANS;
     tp[p7P_MM] = log(hmm->t[k][p7H_MM]);
     tp[p7P_MI] = log(hmm->t[k][p7H_MI]);
     tp[p7P_MD] = log(hmm->t[k][p7H_MD]);
@@ -349,22 +349,22 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
   sc[hmm->abc->Kp-2] = -eslINFINITY; /* STOP character   */
   sc[hmm->abc->Kp-1] = -eslINFINITY; /* missing data     */
 
-  for (x = 0; x < (maxcodons + gm_fs->abc->Kp); x++)
-    esl_vec_FSet(gm_fs->rsc[x], hmm->M + 1, -eslINFINITY);
+  for (x = 0; x < (maxcodons + gm_cdn->abc->Kp); x++)
+    esl_vec_FSet(gm_cdn->rsc[x], hmm->M + 1, -eslINFINITY);
 
   for (k = 1; k <= hmm->M; k++) {
     for (x = 0; x < hmm->abc->K; x++)
       sc[x] = log((double)hmm->mat[k][x] / bg->f[x]);
     esl_abc_FExpectScVec(hmm->abc, sc, bg->f);
     for (x = 0; x < hmm->abc->Kp; x++)
-      gm_fs->rsc[maxcodons + x][k] = sc[x];
+      gm_cdn->rsc[maxcodons + x][k] = sc[x];
   }
 
   /* Assign scores, amino acids, and indel positions to all codons and
    * quasicodons.  The codon index macros differ between the 5-codon and
    * 3-codon systems, so the two paths are kept in separate branches.
    */
-  if (gm_fs->codon_lengths == 5) {
+  if (gm_cdn->codon_lengths == 5) {
     for (k = 1; k <= hmm->M; k++) {
       for (x = 0; x < 4; x++) {
         for (w = 0; w < 4; w++) {
@@ -375,37 +375,37 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
             /* one-nucleotide quasicodons (__X or X__) */
                         codon_idx = p7P_CODON1_FS5(x); //__X
-            if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+            if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P___X;
             }
 
                         codon_idx = p7P_CODON1_FS5(v); //X__
-            if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+            if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_X__;
             }
 
                         /* two-nucleotide quasicodons (_XX, X_X, XX_) */
             codon_idx = p7P_CODON2_FS5(w, x); //_XX
-            if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+            if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P__XX;
             }
 
             codon_idx = p7P_CODON2_FS5(v, x); //X_X
-                        if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+                        if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_X_X;
             }
 
                         codon_idx = p7P_CODON2_FS5(v, w); //XX_
-            if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+            if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XX_;
             }
@@ -415,29 +415,29 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             if (a == hmm->abc->Kp-2) { /* stop codon: use best single-substitution */
               for (subn = 0; subn < 4; subn++) {
                                 suba = gcode->basic[16 * subn + 4 * w + x];
-                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
+                if (p7P_MSC_AMINO5(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xXX;
                 }
 
                                 suba = gcode->basic[16 * v + 4 * subn + x];
-                                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
+                                if (p7P_MSC_AMINO5(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XxX;
                 }
 
                                 suba = gcode->basic[16 * v + 4 * w + subn];
-                                if (p7P_MSC_AMINO5(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, suba);
+                                if (p7P_MSC_AMINO5(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXx;
                 }
                           }
                     }
             else {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXX;
             }
@@ -448,24 +448,24 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
                           codon = 16 * u + 4 * v + x;  //XXxX
                           a = gcode->basic[codon];
-                          if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+                          if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXxX;
               }
 
               codon = 16 * u + 4 * w + x;  //XxXX
                           a = gcode->basic[codon];
-              if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+              if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XxXX;
               }
 
               codon = 16 * v + 4 * w + x; //xXXX
                           a = gcode->basic[codon];
-              if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+              if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xXXX;
               }
@@ -476,24 +476,24 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
                                 codon = 16 * t + 4 * u + x; //XXxxX
                                 a = gcode->basic[codon];
-                if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+                if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXxxX;
                 }
 
                                 codon = 16 * t + 4 * w + x; //XxxXX
                 a = gcode->basic[codon];
-                if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+                if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XxxXX;
                 }
 
                 codon = 16 * v + 4 * w + x; //xxXXX
                 a = gcode->basic[codon];
-                if (p7P_MSC_AMINO5(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a);
+                if (p7P_MSC_AMINO5(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxXXX;
                 }
@@ -506,21 +506,21 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
           /* add indel costs */
           for (x = 0; x < 4; x++) {
             codon_idx = p7P_CODON1_FS5(x);
-                p7P_MSC_CODON(gm_fs, k, codon_idx) += two_indel;
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) += two_indel;
             for (w = 0; w < 4; w++) {
           codon_idx = p7P_CODON2_FS5(w, x);
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) += one_indel;
                   for (v = 0; v < 4; v++) {
                     codon_idx = p7P_CODON3_FS5(v, w, x);
                         codon = 16 * v + 4 * w + x;
                         a = gcode->basic[codon];
-                        p7P_MSC_CODON(gm_fs, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
+                        p7P_MSC_CODON(gm_cdn, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
                         for (u = 0; u < 4; u++) {
                           codon_idx = p7P_CODON4_FS5(u, v, w, x);
-                          p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+                          p7P_MSC_CODON(gm_cdn, k, codon_idx) += one_indel;
                           for (t = 0; t < 4; t++) {
                             codon_idx = p7P_CODON5_FS5(t, u, v, w, x);
-                p7P_MSC_CODON(gm_fs, k, codon_idx) += two_indel;
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) += two_indel;
                           }
                         }
               }
@@ -531,22 +531,22 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
       a = hmm->abc->Kp-3;
 
       codon_idx = p7P_DEGEN5_C;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a) + no_indel;
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a) + no_indel;
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
 
       codon_idx = p7P_DEGEN5_QC1;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a) + one_indel;
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a) + one_indel;
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
 
       codon_idx = p7P_DEGEN5_QC2;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO5(gm_fs, k, a) + two_indel;
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO5(gm_cdn, k, a) + two_indel;
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
     }
   }
-  else if (gm_fs->codon_lengths == 3) {
+  else if (gm_cdn->codon_lengths == 3) {
     for (k = 1; k <= hmm->M; k++) {
       for (x = 0; x < 4; x++) {
         for (w = 0; w < 4; w++) {
@@ -557,22 +557,22 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
             /* two-nucleotide quasicodons (_XX, X_X, XX_) */
             codon_idx = p7P_CODON2_FS3(w, x); //_XX
-            if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+            if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P__XX;
             }
 
             codon_idx = p7P_CODON2_FS3(v, x); //X_X
-            if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+            if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_X_X;
             }
 
             codon_idx = p7P_CODON2_FS3(v, w); //XX_
-            if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+            if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XX_;
             }
@@ -582,26 +582,26 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             if (a == hmm->abc->Kp-2) { /* stop codon: use best single-substitution */
               for (subn = 0; subn < 4; subn++) {
                 suba = gcode->basic[16 * subn + 4 * w + x];
-                if (p7P_MSC_AMINO3(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, suba);
+                if (p7P_MSC_AMINO3(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xXX;
                 }
                 suba = gcode->basic[16 * v + 4 * subn + x];
-                if (p7P_MSC_AMINO3(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, suba);
+                if (p7P_MSC_AMINO3(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XxX;
                 }
                 suba = gcode->basic[16 * v + 4 * w + subn];
-                if (p7P_MSC_AMINO3(gm_fs, k, suba) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                  p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, suba);
+                if (p7P_MSC_AMINO3(gm_cdn, k, suba) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                  p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, suba);
                   if (adata) p7P_AMINO(adata, k, codon_idx) = suba;
                   if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXx;
                 }
               }
             } else {
-              p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
               if (adata) p7P_AMINO(adata, k, codon_idx) = a;
               if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXX;
             }
@@ -612,24 +612,24 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
 
               codon = 16 * u + 4 * v + x; //XXxX
               a = gcode->basic[codon];
-              if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+              if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXxX;
               }
 
               codon = 16 * u + 4 * w + x; //XxXX
               a = gcode->basic[codon];
-              if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+              if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XxXX;
               }
 
               codon = 16 * v + 4 * w + x; //xXXX
               a = gcode->basic[codon];
-              if (p7P_MSC_AMINO3(gm_fs, k, a) > p7P_MSC_CODON(gm_fs, k, codon_idx)) {
-                p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a);
+              if (p7P_MSC_AMINO3(gm_cdn, k, a) > p7P_MSC_CODON(gm_cdn, k, codon_idx)) {
+                p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a);
                 if (adata) p7P_AMINO(adata, k, codon_idx) = a;
                 if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xXXX;
               }
@@ -642,15 +642,15 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
       for (x = 0; x < 4; x++) {
         for (w = 0; w < 4; w++) {
           codon_idx = p7P_CODON2_FS3(w, x);
-          p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+          p7P_MSC_CODON(gm_cdn, k, codon_idx) += one_indel;
           for (v = 0; v < 4; v++) {
             codon_idx = p7P_CODON3_FS3(v, w, x);
             codon = 16 * v + 4 * w + x;
             a = gcode->basic[codon];
-            p7P_MSC_CODON(gm_fs, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
+            p7P_MSC_CODON(gm_cdn, k, codon_idx) += (a == hmm->abc->Kp-2) ? stop_codon : no_indel;
             for (u = 0; u < 4; u++) {
               codon_idx = p7P_CODON4_FS3(u, v, w, x);
-              p7P_MSC_CODON(gm_fs, k, codon_idx) += one_indel;
+              p7P_MSC_CODON(gm_cdn, k, codon_idx) += one_indel;
             }
           }
         }
@@ -660,17 +660,17 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
       a = hmm->abc->Kp-3;
 
       codon_idx = p7P_DEGEN3_C;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a) + no_indel;
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a) + no_indel;
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
 
       codon_idx = p7P_DEGEN3_QC1;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO3(gm_fs, k, a) + one_indel;
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO3(gm_cdn, k, a) + one_indel;
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
     }
   }
-  else if (gm_fs->codon_lengths == 1) {
+  else if (gm_cdn->codon_lengths == 1) {
     for (k = 1; k <= hmm->M; k++) {
       for (x = 0; x < 4; x++) {
         for (w = 0; w < 4; w++) {
@@ -678,7 +678,7 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
             codon = 16 * v + 4 * w + x;
             a = gcode->basic[codon];
             codon_idx = p7P_CODON3_FS1(v, w, x);
-            p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO1(gm_fs, k, a);
+            p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO1(gm_cdn, k, a);
                         if (adata) p7P_AMINO(adata, k, codon_idx) = a;
             if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_XXX;
                   }
@@ -687,18 +687,18 @@ p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode
       /* degenerate nucleotide placeholders */
       a = hmm->abc->Kp-3;
       codon_idx = p7P_DEGEN1_C;
-      p7P_MSC_CODON(gm_fs, k, codon_idx) = p7P_MSC_AMINO1(gm_fs, k, a);
+      p7P_MSC_CODON(gm_cdn, k, codon_idx) = p7P_MSC_AMINO1(gm_cdn, k, a);
       if (adata) p7P_AMINO(adata, k, codon_idx) = a;
       if (adata) p7P_INDEL(adata, k, codon_idx) = p7P_xxx;
     }
   }
 
-  gm_fs->fs = hmm->fs;
-  gm_fs->fsprob = hmm->fsprob;
+  gm_cdn->fs = hmm->fs;
+  gm_cdn->fsprob = hmm->fsprob;
 
   /* Remaining specials, [NCJ][MOVE | LOOP] are set by ReconfigLength() */
-  gm_fs->L = 0;            /* force ReconfigLength to reconfig */
-  if ((status = p7_fs_ReconfigLength(gm_fs, L_amino)) != eslOK) goto ERROR;
+  gm_cdn->L = 0;            /* force ReconfigLength to reconfig */
+  if ((status = p7_cdn_ReconfigLength(gm_cdn, L_amino)) != eslOK) goto ERROR;
   return eslOK;
 
  ERROR:
@@ -744,7 +744,7 @@ p7_ReconfigLength(P7_PROFILE *gm, int L)
   return eslOK;
 }
 
-/* Function:  p7_fs_ReconfigLength()
+/* Function:  p7_cdn_ReconfigLength()
  * Synopsis:  Set the target sequence length of a model.
  *
  * Purpose:   Given a model already configured for scoring, in some
@@ -757,7 +757,7 @@ p7_ReconfigLength(P7_PROFILE *gm, int L)
  *            We want this routine to run as fast as possible, because
  *            the caller needs to dynamically reconfigure the model
  *            for the length of each target sequence in a database
- *            search. The profile has precalculated <gm_fs->nj>,
+ *            search. The profile has precalculated <gm_cdn->nj>,
  *            the number of times the J state is expected to be used,
  *            based on the E state loop transition in the current
  *            configuration.
@@ -766,18 +766,18 @@ p7_ReconfigLength(P7_PROFILE *gm, int L)
  *            control the target length dependence of the model.
  */
 int
-p7_fs_ReconfigLength(P7_FS_PROFILE *gm_fs, int L_amino)
+p7_cdn_ReconfigLength(P7_CDN_PROFILE *gm_cdn, int L_amino)
 {
   float ploop, pmove;
 
   /* Configure N,J,C transitions so they bear L/(2+nj) of the total
    * unannotated sequence length L.
    */
-  pmove = (2.0f + gm_fs->nj) / ((float) L_amino + 2.0f + gm_fs->nj); /* 2/(L+2) for sw; 3/(L+3) for fs */
+  pmove = (2.0f + gm_cdn->nj) / ((float) L_amino + 2.0f + gm_cdn->nj); /* 2/(L+2) for sw; 3/(L+3) for fs */
   ploop = 1.0f - pmove;
-  gm_fs->xsc[p7P_N][p7P_LOOP] =  gm_fs->xsc[p7P_C][p7P_LOOP] = gm_fs->xsc[p7P_J][p7P_LOOP] = log(ploop);
-  gm_fs->xsc[p7P_N][p7P_MOVE] =  gm_fs->xsc[p7P_C][p7P_MOVE] = gm_fs->xsc[p7P_J][p7P_MOVE] = log(pmove);
-  gm_fs->L = L_amino;
+  gm_cdn->xsc[p7P_N][p7P_LOOP] =  gm_cdn->xsc[p7P_C][p7P_LOOP] = gm_cdn->xsc[p7P_J][p7P_LOOP] = log(ploop);
+  gm_cdn->xsc[p7P_N][p7P_MOVE] =  gm_cdn->xsc[p7P_C][p7P_MOVE] = gm_cdn->xsc[p7P_J][p7P_MOVE] = log(pmove);
+  gm_cdn->L = L_amino;
 
   return eslOK;
 }
@@ -811,10 +811,10 @@ p7_ReconfigMultihit(P7_PROFILE *gm, int L)
   return p7_ReconfigLength(gm, L);
 }
 
-/* Function:  p7_fs_ReconfigMultihit()
+/* Function:  p7_cdn_ReconfigMultihit()
  * Synopsis:  Quickly reconfig model into multihit mode for target length <L>.
  *
- * Purpose:   Given a profile <gm_fs> that's already been configured once,
+ * Purpose:   Given a profile <gm_cdn> that's already been configured once,
  *            quickly reconfigure it into a multihit mode for target
  *            length <L>.
  *
@@ -828,15 +828,15 @@ p7_ReconfigMultihit(P7_PROFILE *gm, int L)
  *            made before the length model is set, and you need to
  *            make sure the length model is recalculated if you change
  *            the uni/multi mode. Hence, these functions call
- *            <p7_fs_ReconfigLength()>.
+ *            <p7_cdn_ReconfigLength()>.
  */
 int
-p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino)
+p7_cdn_ReconfigMultihit(P7_CDN_PROFILE *gm_cdn, int L_amino)
 {
-  gm_fs->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
-  gm_fs->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
-  gm_fs->nj                   = 1.0f;
-  return p7_fs_ReconfigLength(gm_fs, L_amino);
+  gm_cdn->xsc[p7P_E][p7P_MOVE] = -eslCONST_LOG2;
+  gm_cdn->xsc[p7P_E][p7P_LOOP] = -eslCONST_LOG2;
+  gm_cdn->nj                   = 1.0f;
+  return p7_cdn_ReconfigLength(gm_cdn, L_amino);
 }
 
 
@@ -862,10 +862,10 @@ p7_ReconfigUnihit(P7_PROFILE *gm, int L)
   return p7_ReconfigLength(gm, L);
 }
 
-/* Function:  p7_fs_ReconfigUnihit()
+/* Function:  p7_cdn_ReconfigUnihit()
  * Synopsis:  Quickly reconfig model into unihit mode for target length <L>.
  *
- * Purpose:   Given a profile <gm_fs> that's already been configured once,
+ * Purpose:   Given a profile <gm_cdn> that's already been configured once,
  *            quickly reconfigure it into a unihit mode for target
  *            length <L>.
  *
@@ -874,43 +874,43 @@ p7_ReconfigUnihit(P7_PROFILE *gm, int L)
  *            process individual domains.
  */
 int
-p7_fs_ReconfigUnihit(P7_FS_PROFILE *gm_fs, int L_amino)
+p7_cdn_ReconfigUnihit(P7_CDN_PROFILE *gm_cdn, int L_amino)
 {
-  gm_fs->xsc[p7P_E][p7P_MOVE] = 0.0f;
-  gm_fs->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
-  gm_fs->nj                   = 0.0f;
-  return p7_fs_ReconfigLength(gm_fs, L_amino);
+  gm_cdn->xsc[p7P_E][p7P_MOVE] = 0.0f;
+  gm_cdn->xsc[p7P_E][p7P_LOOP] = -eslINFINITY;
+  gm_cdn->nj                   = 0.0f;
+  return p7_cdn_ReconfigLength(gm_cdn, L_amino);
 }
 
-/* Function:  p7_fs_UpdateEmissionScores()
- * Synopsis:  Update <gm_fs5> match emissions to account for new bg
+/* Function:  p7_cdn_UpdateEmissionScores()
+ * Synopsis:  Update <gm_cdn5> match emissions to account for new bg
  *
  * Purpose:   Change scores based on updated background model
  *
  */
 int
-p7_fs_UpdateEmissionScores(P7_FS_PROFILE *gm_fs5, P7_BG *bg, const P7_HMM *hmm)
+p7_cdn_UpdateEmissionScores(P7_CDN_PROFILE *gm_cdn5, P7_BG *bg, const P7_HMM *hmm)
 {
   int     k, x;
   int     K, Kp;
   float   sc[p7_MAXCODE];
 
-  if (gm_fs5->codon_lengths != 5)  ESL_EXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths");
-  K  = gm_fs5->abc->K;
-  Kp = gm_fs5->abc->Kp;
+  if (gm_cdn5->codon_lengths != 5)  ESL_EXCEPTION(eslEINVAL, "proflie not allocated for 5 codon lengths");
+  K  = gm_cdn5->abc->K;
+  Kp = gm_cdn5->abc->Kp;
 
   sc[K]    = -eslINFINITY;
   sc[Kp-1] = -eslINFINITY;
   sc[Kp-2] = -eslINFINITY;
 
-  for (k = 1; k <= gm_fs5->M; k++) {
+  for (k = 1; k <= gm_cdn5->M; k++) {
     for (x = 0; x < hmm->abc->K; x++)
      sc[x] = log((double)hmm->mat[k][x] / bg->f[x]);
 
-    esl_abc_FExpectScVec(gm_fs5->abc, sc, bg->f);
+    esl_abc_FExpectScVec(gm_cdn5->abc, sc, bg->f);
 
-    for (x = 0; x < gm_fs5->abc->Kp; x++)
-      p7P_MSC_AMINO5(gm_fs5, k, x) = sc[x];
+    for (x = 0; x < gm_cdn5->abc->Kp; x++)
+      p7P_MSC_AMINO5(gm_cdn5, k, x) = sc[x];
   }
 
   return eslOK;
@@ -943,15 +943,15 @@ utest_Config(P7_HMM *hmm, P7_BG *bg)
 static void
 utest_Config_fs(P7_HMM *hmm, P7_BG *bg, ESL_GENCODE *gcode)
 {
-  char       *msg = "modelconfig.c::p7_ProfileConfig_fs() unit test failed";
-  P7_FS_PROFILE *gm_fs5  = NULL;
+  char       *msg = "modelconfig.c::p7_ProfileConfig_cdn() unit test failed";
+  P7_CDN_PROFILE *gm_cdn5  = NULL;
 
-  if ((gm_fs5 = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_5CODONS)) == NULL)   esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, 350, p7_LOCAL)     != eslOK)  esl_fatal(msg);
-  if (p7_profile_fs_Validate(gm_fs5, NULL, 0.0001)                   != eslOK)  esl_fatal(msg);
+  if ((gm_cdn5 = p7_cdn_profile_Create(hmm->M, hmm->abc, p7P_5CODONS)) == NULL)   esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, NULL, 350, p7_LOCAL)     != eslOK)  esl_fatal(msg);
+  if (p7_cdn_profile_Validate(gm_cdn5, NULL, 0.0001)                   != eslOK)  esl_fatal(msg);
 
 
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   return;
 }
 

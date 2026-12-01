@@ -642,37 +642,37 @@ p7_oprofile_FGetEmission(const P7_OPROFILE *om, int k, int x)
 }
 
 
-/* Function:  p7_fs_oprofile_FGetEmission()
+/* Function:  p7_cdn_oprofile_FGetEmission()
  *
  * Purpose:   Retrieve float match emission score for model position <k>, codon index <c>
- *            from optimized FS profile <om_fs>.  Self-patching ISA dispatcher.
+ *            from optimized FS profile <om_cdn>.  Self-patching ISA dispatcher.
  *
  * Returns:   The float emission score.
  */
-static float p7_fs_oprofile_FGetEmission_Dispatcher(const P7_FS_OPROFILE *om_fs, int k, int c);
-float (*p7_fs_oprofile_FGetEmission_fn)(const P7_FS_OPROFILE *om_fs, int k, int c) = p7_fs_oprofile_FGetEmission_Dispatcher;
+static float p7_cdn_oprofile_FGetEmission_Dispatcher(const P7_CDN_OPROFILE *om_cdn, int k, int c);
+float (*p7_cdn_oprofile_FGetEmission_fn)(const P7_CDN_OPROFILE *om_cdn, int k, int c) = p7_cdn_oprofile_FGetEmission_Dispatcher;
 
 static float
-p7_fs_oprofile_FGetEmission_Dispatcher(const P7_FS_OPROFILE *om_fs, int k, int c)
+p7_cdn_oprofile_FGetEmission_Dispatcher(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { extern float p7_fs_oprofile_FGetEmission_avx512(const P7_FS_OPROFILE *, int, int); p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_avx512; return p7_fs_oprofile_FGetEmission_avx512(om_fs, k, c); }
+  if (esl_cpu_has_avx512()) { extern float p7_cdn_oprofile_FGetEmission_avx512(const P7_CDN_OPROFILE *, int, int); p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_avx512; return p7_cdn_oprofile_FGetEmission_avx512(om_cdn, k, c); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { extern float p7_fs_oprofile_FGetEmission_avx(const P7_FS_OPROFILE *, int, int);    p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_avx;    return p7_fs_oprofile_FGetEmission_avx(om_fs, k, c); }
+  if (esl_cpu_has_avx())    { extern float p7_cdn_oprofile_FGetEmission_avx(const P7_CDN_OPROFILE *, int, int);    p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_avx;    return p7_cdn_oprofile_FGetEmission_avx(om_cdn, k, c); }
 #endif
 #ifdef eslENABLE_SSE
-  { extern float p7_fs_oprofile_FGetEmission_sse(const P7_FS_OPROFILE *, int, int); p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_sse; return p7_fs_oprofile_FGetEmission_sse(om_fs, k, c); }
+  { extern float p7_cdn_oprofile_FGetEmission_sse(const P7_CDN_OPROFILE *, int, int); p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_sse; return p7_cdn_oprofile_FGetEmission_sse(om_cdn, k, c); }
 #else
-  p7_Die("p7_fs_oprofile_FGetEmission: no SIMD implementation available");
+  p7_Die("p7_cdn_oprofile_FGetEmission: no SIMD implementation available");
   return 0.0f;
 #endif
 }
 
 float
-p7_fs_oprofile_FGetEmission(const P7_FS_OPROFILE *om_fs, int k, int c)
+p7_cdn_oprofile_FGetEmission(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 {
-  return (*p7_fs_oprofile_FGetEmission_fn)(om_fs, k, c);
+  return (*p7_cdn_oprofile_FGetEmission_fn)(om_cdn, k, c);
 }
 
 

@@ -171,8 +171,8 @@ typedef struct _splice_info
   SPLICE_PIPELINE    *pli;        /* work pipeline                            */
   P7_PROFILE         *gm;         /* non-optimized query profile              */
   P7_OPROFILE        *om;         /* optimized query profile                  */
-  P7_FS_PROFILE      *gm_tr;      /* non optimized translated query profile   */
-  P7_FS_OPROFILE     *om_tr;      /* optimized translated query profile       */
+  P7_CDN_PROFILE      *gm_cdn1;      /* non optimized translated query profile   */
+  P7_CDN_OPROFILE     *om_cdn1;      /* optimized translated query profile       */
   P7_TOPHITS         *tophits;    /* original tophits                         */
   P7_TOPHITS         *new_hits;   /* hits created by AlignSplicedPath that
                                                                          don't replace an existing anchor; */
@@ -273,17 +273,17 @@ extern void p7_splicepipeline_Reuse(SPLICE_PIPELINE *pli);
 extern void p7_splicepipeline_Destroy(SPLICE_PIPELINE *pli);
 
 /* generic_viterbi_spliced.c */
-extern int p7_GViterbi_Spliced(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, P7_GMX *gx, P7_IVX *acc_iv, P7_IVX *don_iv, float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
-extern int p7_GViterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, const P7_GMX *gx, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, float *vitsc, float *max_drop);
-extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
-extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_FS_PROFILE *gm_tr, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int p7_GViterbi_Spliced(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_GMX *gx, P7_IVX *acc_iv, P7_IVX *don_iv, float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
+extern int p7_GViterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, const P7_GMX *gx, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, float *vitsc, float *max_drop);
+extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
+extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 
 /* p7_splice.c */
 extern int p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info);
 extern int p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *tophits);
 extern int p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits);
 extern int p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *path, SPLICE_PATH *spliced_path, SPLICE_GRAPH *graph, SPLICE_BOUNDS *bounds);
-extern int p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_PROFILE *gm_tr);
+extern int p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN_PROFILE *gm_cdn1);
 extern int p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, SPLICE_GRAPH *extension_graph);
 extern SPLICE_PATH* p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *path_seq, int down, int i_start, int i_end, int k_start, int k_end, int64_t *next_i_start, int *next_k_start, int *ret_xdrop_fail);
 extern SPLICE_PATH* p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, int s_end, int i_start, int i_end, int k_start, int k_end, int64_t *next_i_end, int *next_k_end);

@@ -55,11 +55,11 @@
  * and the cell an E at row i comes from.
  */
 static void
-oat_store_row_fs(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, const float *pp, const float *ppx, P7_OATMX *ox, int i)
+oat_store_row_fs(const P7_CDN_PROFILE *gm_cdn5, float **dp, const float *xmx, const float *pp, const float *ppx, P7_OATMX *ox, int i)
 {
   static const int from[4] = { p7OAT_FROM_M, p7OAT_FROM_I, p7OAT_FROM_D, p7OAT_FROM_B };
-  float const *tsc  = gm_fs5->tsc;
-  int          M    = gm_fs5->M;
+  float const *tsc  = gm_cdn5->tsc;
+  int          M    = gm_cdn5->M;
   float        path[5];
   float        max;
   int          smax, kmax;
@@ -110,7 +110,7 @@ oat_store_row_fs(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, cons
   OATX_XMX(ox, i, p7OAT_PPC) = ppx ? ppx[p7G_C] : 0.0;
 
   /* the cell an E at row i comes from, as p7_GOATrace_Frameshift()'s select_e() picks it */
-  if (! p7_fs_profile_IsLocal(gm_fs5))
+  if (! p7_cdn_profile_IsLocal(gm_cdn5))
     ox->ek[i] = (MMX_OA(i,M) >= DMX_OA(i,M)) ? M : -M;
   else
     {
@@ -130,7 +130,7 @@ oat_store_row_fs(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, cons
 /* Function:  p7_GOptimalAccuracySweep_Frameshift()
  * Synopsis:  Frameshift OA alignment in one forward sweep over a checkpointed Backward.
  *
- * Purpose:   For the 5-codon frameshift profile <gm_fs5> and DNA
+ * Purpose:   For the 5-codon frameshift profile <gm_cdn5> and DNA
  *            sequence <dsq> of length <L>, with the checkpointed
  *            Backward matrix <cx> filled by <p7_GBackwardChk_Frameshift_5Codons()>,
  *            compute in one sweep through rows 1..L the Forward,
@@ -150,12 +150,12 @@ oat_store_row_fs(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, cons
  *
  *            <ox> must have been created with <p7OAT_NPLANES_FS> planes
  *            and 1 lane (the generic layout); it is grown for
- *            <gm_fs5->M> by <L>. On return <cx> has its last block
+ *            <gm_cdn5->M> by <L>. On return <cx> has its last block
  *            loaded.
  *
  * Args:      dsq      - DNA sequence in digitized form, 1..L
  *            L        - length of dsq (>= 3)
- *            gm_fs5   - 5-codon frameshift profile
+ *            gm_cdn5   - 5-codon frameshift profile
  *            cx       - checkpointed Backward matrix from p7_GBackwardChk_Frameshift_5Codons()
  *            iv       - workspace, allocated for 5 codon lengths
  *            ox       - RESULT: what the OA trace reads
@@ -170,10 +170,10 @@ oat_store_row_fs(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, cons
  *            arguments aren't set up for this computation.
  */
 int
-p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv,
+p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv,
                                     P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc)
 {
-  int     M     = gm_fs5->M;
+  int     M     = gm_cdn5->M;
   int     W     = (M+1) * p7G_NSCELLS_FS;
   float  *mem   = NULL;
   float **fdp   = NULL;
@@ -189,7 +189,7 @@ p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFI
   int     i, b;
   int     status;
 
-  if (gm_fs5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (gm_cdn5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (L < 3)                      ESL_EXCEPTION(eslEINVAL, "sequence length must be >= 3");
   if (ox->lanes != 1 || ox->nplanes != p7OAT_NPLANES_FS) ESL_EXCEPTION(eslEINVAL, "P7_OATMX not set up for the generic frameshift OA sweep");
   if (cx->L != L || cx->M != M || cx->dir != p7_CHK_BACKWARD) ESL_EXCEPTION(eslEINVAL, "checkpointed Backward matrix doesn't match");
@@ -214,9 +214,9 @@ p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFI
 
   fdp[0] = mem;
   odp[0] = mem + 4*W;
-  p7_GForwardRow_Frameshift_5Codons(dsq, gm_fs5, fdp, fxmx, iv->ivx, 0);
-  p7_GOptimalAccuracyRow_Frameshift(gm_fs5, NULL, NULL, odp, oxmx, 0);
-  oat_store_row_fs(gm_fs5, odp, oxmx, NULL, NULL, ox, 0);
+  p7_GForwardRow_Frameshift_5Codons(dsq, gm_cdn5, fdp, fxmx, iv->ivx, 0);
+  p7_GOptimalAccuracyRow_Frameshift(gm_cdn5, NULL, NULL, odp, oxmx, 0);
+  oat_store_row_fs(gm_cdn5, odp, oxmx, NULL, NULL, ox, 0);
 
   for (i = 1; i <= L; i++)
     {
@@ -224,25 +224,25 @@ p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFI
       odp[i] = mem + (4 + i%6)*W;
 
       b = (i / cx->blockR) * cx->blockR;
-      if (b != cx->b && (status = p7_GBackwardChkLoad_Frameshift_5Codons(dsq, gm_fs5, cx, bv, b)) != eslOK) goto ERROR;
+      if (b != cx->b && (status = p7_GBackwardChkLoad_Frameshift_5Codons(dsq, gm_cdn5, cx, bv, b)) != eslOK) goto ERROR;
 
-      p7_GForwardRow_Frameshift_5Codons(dsq, gm_fs5, fdp, fxmx, iv->ivx, i);
-      p7_GDecodingRow_Frameshift(gm_fs5, fdp[i], (i > 2) ? fxmx + (i-3)*p7G_NXCELLS : NULL, cx->dp[i], cx->xmx + i*p7G_NXCELLS, overall_sc, pp, ppx, i);
-      p7_GOptimalAccuracyRow_Frameshift(gm_fs5, pp, ppx, odp, oxmx, i);
-      oat_store_row_fs(gm_fs5, odp, oxmx, pp, ppx, ox, i);
+      p7_GForwardRow_Frameshift_5Codons(dsq, gm_cdn5, fdp, fxmx, iv->ivx, i);
+      p7_GDecodingRow_Frameshift(gm_cdn5, fdp[i], (i > 2) ? fxmx + (i-3)*p7G_NXCELLS : NULL, cx->dp[i], cx->xmx + i*p7G_NXCELLS, overall_sc, pp, ppx, i);
+      p7_GOptimalAccuracyRow_Frameshift(gm_cdn5, pp, ppx, odp, oxmx, i);
+      oat_store_row_fs(gm_cdn5, odp, oxmx, pp, ppx, ox, i);
 
       /* posterior sums for null2, added up as p7_GNull2_fs_ByExpectation() does */
       if (i == 1) { esl_vec_FCopy(pp, W, cnt); esl_vec_FCopy(ppx, p7G_NXCELLS, cntx); }
       else        { esl_vec_FAdd (cnt, pp, W); esl_vec_FAdd (cntx, ppx, p7G_NXCELLS); }
     }
 
-  if (opt_null2 != NULL) p7_GNull2_fs_FromCounts(gm_fs5, cnt, cntx, opt_null2);
+  if (opt_null2 != NULL) p7_GNull2_fs_FromCounts(gm_cdn5, cnt, cntx, opt_null2);
 
   if (opt_fsc != NULL)
     *opt_fsc = p7_FLogsum( fxmx[L*p7G_NXCELLS + p7G_C],
-               p7_FLogsum( fxmx[(L-1)*p7G_NXCELLS + p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                           fxmx[(L-2)*p7G_NXCELLS + p7G_C] + gm_fs5->xsc[p7P_C][p7P_LOOP])) +
-               gm_fs5->xsc[p7P_C][p7P_MOVE];
+               p7_FLogsum( fxmx[(L-1)*p7G_NXCELLS + p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                           fxmx[(L-2)*p7G_NXCELLS + p7G_C] + gm_cdn5->xsc[p7P_C][p7P_LOOP])) +
+               gm_cdn5->xsc[p7P_C][p7P_MOVE];
   *ret_oasc = oxmx[L*p7G_NXCELLS + p7G_C] + oxmx[(L-1)*p7G_NXCELLS + p7G_C] + oxmx[(L-2)*p7G_NXCELLS + p7G_C];
 
   free(mem); free(fdp); free(odp); free(fxmx); free(oxmx); p7_ivx_Destroy(bv);
@@ -257,7 +257,7 @@ p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFI
 /* Function:  p7_GOATraceSweep_Frameshift()
  * Synopsis:  Frameshift OA trace from what the OA sweep stored.
  *
- * Purpose:   The frameshift OA trace for profile <gm_fs5> from <ox>,
+ * Purpose:   The frameshift OA trace for profile <gm_cdn5> from <ox>,
  *            filled by <p7_GOptimalAccuracySweep_Frameshift()>, into the
  *            empty trace <tr> (created with <p7_trace_fs_CreateWithPP()>).
  *            The trace is identical to <p7_GOATrace_Frameshift()>'s from
@@ -272,7 +272,7 @@ p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFI
  *            fails or <tr> isn't empty.
  */
 int
-p7_GOATraceSweep_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_TRACE *tr)
+p7_GOATraceSweep_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_OATMX *ox, P7_TRACE *tr)
 {
   static const int state[4] = { p7T_M, p7T_I, p7T_D, p7T_B };   /* indexed by p7OAT_FROM_* */
   int   L = ox->L;
@@ -299,8 +299,8 @@ p7_GOATraceSweep_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_
       case p7T_I: scur = (OATX_IPRED(ox, i-3, k) == p7OAT_FROM_I) ? p7T_I : p7T_M;    i-=3; break;
       case p7T_N: scur = (i == 0) ? p7T_S : p7T_N;                                          break;
       case p7T_C:
-        t1 = ( (gm_fs5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-        t2 = ( (gm_fs5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t1 = ( (gm_cdn5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t2 = ( (gm_cdn5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
         if (i < 4) { scur = p7T_E; break; }
         path[0] = t1 * (OATX_XMX(ox, i-3, p7OAT_C) + OATX_XMX(ox, i, p7OAT_PPC));
         path[1] = (i < L)   ? t1 * (OATX_XMX(ox, i-2, p7OAT_C) + OATX_XMX(ox, i+1, p7OAT_PPC)) : FLT_MIN;
@@ -309,8 +309,8 @@ p7_GOATraceSweep_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_
         scur = (esl_vec_FArgMax(path, 4) == 3) ? p7T_E : p7T_C;
         break;
       case p7T_J:
-        t1 = ( (gm_fs5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-        t2 = ( (gm_fs5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t1 = ( (gm_cdn5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t2 = ( (gm_cdn5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
         if (i <= 5) { scur = p7T_E; break; }
         path[0] = t1 * (OATX_XMX(ox, i, p7OAT_J) + OATX_XMX(ox, i, p7OAT_PPJ));
         path[1] = t2 *  OATX_XMX(ox, i, p7OAT_E);
@@ -322,8 +322,8 @@ p7_GOATraceSweep_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_
         k    = abs(ox->ek[i]);
         break;
       case p7T_B:
-        t1   = ( (gm_fs5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-        t2   = ( (gm_fs5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t1   = ( (gm_cdn5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+        t2   = ( (gm_cdn5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
         scur = (t1 * OATX_XMX(ox, i, p7OAT_N) > t2 * OATX_XMX(ox, i, p7OAT_J)) ? p7T_N : p7T_J;
         break;
       default: ESL_EXCEPTION(eslEINVAL, "bogus state in traceback");
@@ -345,7 +345,7 @@ p7_GOATraceSweep_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_
       sprv = scur;
       i   -= c;
     }
-  tr->M = gm_fs5->M;
+  tr->M = gm_cdn5->M;
   tr->L = L;
   return p7_trace_fs_Reverse(tr);
 }
@@ -375,7 +375,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
   char          *msg  = "generic frameshift OA sweep unit test failed";
   P7_HMM        *hmm  = NULL;
   P7_PROFILE    *gm   = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE *gm5  = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_PROFILE *gm5  = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
   ESL_SQ        *sq   = esl_sq_CreateDigital(abcAA);
   ESL_DSQ       *dsq  = malloc(sizeof(ESL_DSQ) * (L+2));
   P7_GMX        *fwd  = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
@@ -394,7 +394,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm) != eslOK) esl_fatal(msg);
   if (p7_ProfileConfig(hmm, bgAA, gm, L/3, mode) != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, NULL, L/3, mode) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm5, NULL, L/3, mode) != eslOK) esl_fatal(msg);
 
   for (n = 0; n < N; n++)
     {
@@ -418,7 +418,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
             }
         }
       dsq[0] = dsq[Ln+1] = eslDSQ_SENTINEL;
-      p7_fs_ReconfigLength(gm5, Ln/3);
+      p7_cdn_ReconfigLength(gm5, Ln/3);
 
       /* full-matrix path */
       p7_GForward_Frameshift_5Codons (dsq, Ln, gm5, fwd, iv, &fsc);
@@ -474,7 +474,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
   p7_gmx_Destroy(bck);
   p7_gmx_Destroy(oa);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm5);
+  p7_cdn_profile_Destroy(gm5);
   p7_hmm_Destroy(hmm);
 }
 #endif /*p7GENERIC_OPTACC_SWEEP_FRAMESHIFT_TESTDRIVE*/

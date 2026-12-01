@@ -54,7 +54,7 @@ oa_fs_max(const float *tsc, float **dp, const float *xmx, const float *pp, int i
 /* Function:  p7_GOptimalAccuracyRow_Frameshift()
  * Synopsis:  One row of the optimal accuracy DP fill, frameshift model.
  *
- * Purpose:   OA row <i> (0..L) of the 5-codon profile <gm_fs5> into
+ * Purpose:   OA row <i> (0..L) of the 5-codon profile <gm_cdn5> into
  *            the M, I and D OA cells of <dp[i]> (the C1, C2 and D slots
  *            of the <p7G_NSCELLS_FS> layout) and row <i> of the special
  *            states <xmx>, from OA rows i-1..i-5 and the posterior row
@@ -68,18 +68,18 @@ oa_fs_max(const float *tsc, float **dp, const float *xmx, const float *pp, int i
  *            <p7_GOptimalAccuracySweep_Frameshift()>.
  */
 void
-p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, const float *ppx, float **dp, float *xmx, int i)
+p7_GOptimalAccuracyRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *pp, const float *ppx, float **dp, float *xmx, int i)
 {
-  float const *tsc  = gm_fs5->tsc;
-  int          M    = gm_fs5->M;
-  float        esc  = p7_fs_profile_IsLocal(gm_fs5) ? 1.0 : 0.0;
-  float        nn   = ((gm_fs5->xsc[p7P_N][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        jj   = ((gm_fs5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        cc   = ((gm_fs5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        nb   = ((gm_fs5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        jb   = ((gm_fs5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        ej   = ((gm_fs5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float        ec   = ((gm_fs5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float const *tsc  = gm_cdn5->tsc;
+  int          M    = gm_cdn5->M;
+  float        esc  = p7_cdn_profile_IsLocal(gm_cdn5) ? 1.0 : 0.0;
+  float        nn   = ((gm_cdn5->xsc[p7P_N][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        jj   = ((gm_cdn5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        cc   = ((gm_cdn5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        nb   = ((gm_cdn5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        jb   = ((gm_cdn5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        ej   = ((gm_cdn5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float        ec   = ((gm_cdn5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
   float        max1, max2, max3, max4, max5;
   int          k;
 
@@ -186,11 +186,11 @@ p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, 
  *
  *            Caller provides the posterior decoding matrix <pp>,
  *            which was calculated by Forward/Backward on a target sequence
- *            of length <L> using the query model <gm_fs5>.
+ *            of length <L> using the query model <gm_cdn5>.
  *
  *            Caller also provides a DP matrix <gx> with the frameshift
  *            cell layout (<p7G_NSCELLS_FS>), allocated for the
- *            <gm_fs5->M> by <pp->L> comparison, which may be <pp>
+ *            <gm_cdn5->M> by <pp->L> comparison, which may be <pp>
  *            itself. Each row's OA scores of M, I and D (C1, C2 and D
  *            slots) and special states are computed by
  *            <p7_GOptimalAccuracyRow_Frameshift()>; each cell also gets
@@ -205,9 +205,9 @@ p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, 
  *            when <gx> is <pp>, the caller copies <pp->xmx> before the
  *            fill.
  *
- * Args:      gm_fs5 - query profile
+ * Args:      gm_cdn5 - query profile
  *            pp    - posterior decoding matrix created by <p7_GDecoding_Frameshift()>
- *            gx    - RESULT: caller provided DP matrix for <gm_fs5->M> by <L>; may be <pp>
+ *            gx    - RESULT: caller provided DP matrix for <gm_cdn5->M> by <L>; may be <pp>
  *            ret_e - RETURN: expected number of correctly decoded positions
  *
  * Returns:   <eslOK> on success, and <*ret_e> contains the final OA
@@ -217,10 +217,10 @@ p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, 
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7_GMX *gx, float *ret_e)
+p7_GOptimalAccuracy_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *pp, P7_GMX *gx, float *ret_e)
 {
   int     L     = pp->L;
-  int     M     = gm_fs5->M;
+  int     M     = gm_cdn5->M;
   float  *xmx   = gx->xmx;
   float  *cbest = NULL;     /* codon length (1..5) an M at (i,k) takes in the trace */
   float   codon[p7P_5CODONS];
@@ -232,7 +232,7 @@ p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7
   gx->L = L;
   ESL_ALLOC(cbest, sizeof(float) * (M+1));
 
-  p7_GOptimalAccuracyRow_Frameshift(gm_fs5, NULL, NULL, gx->dp, xmx, 0);
+  p7_GOptimalAccuracyRow_Frameshift(gm_cdn5, NULL, NULL, gx->dp, xmx, 0);
   for (i = 1; i <= L; i++)
     {
       for (k = 1; k <= M; k++)
@@ -242,7 +242,7 @@ p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7
           cbest[k] = (float) (esl_vec_FArgMax(codon, p7P_5CODONS) + 1);
         }
 
-      p7_GOptimalAccuracyRow_Frameshift(gm_fs5, pp->dp[i], pp->xmx + i*p7G_NXCELLS, gx->dp, xmx, i);
+      p7_GOptimalAccuracyRow_Frameshift(gm_cdn5, pp->dp[i], pp->xmx + i*p7G_NXCELLS, gx->dp, xmx, i);
 
       /* when <gx> is <pp> these copies leave the values where they are */
       for (k = 1; k <= M; k++)
@@ -276,14 +276,14 @@ p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7
  *****************************************************************/
 
 static inline float get_postprob(const P7_GMX *gx, const float *ppx, int scur, int sprv, int k, int i);
-static inline int select_m(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k);
-static inline int select_d(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k);
-static inline int select_i(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k);
+static inline int select_m(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k);
+static inline int select_d(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k);
+static inline int select_i(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k);
 static inline int select_n(int i);
-static inline int select_c(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i);
-static inline int select_j(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i);
-static inline int select_e(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int *ret_k);
-static inline int select_b(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i);
+static inline int select_c(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, int i);
+static inline int select_j(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, int i);
+static inline int select_e(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int *ret_k);
+static inline int select_b(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i);
 static inline int select_codon(const P7_GMX *gx, int i, int k);
 
 /* Function:  p7_GOATrace_Frameshift()
@@ -295,7 +295,7 @@ static inline int select_codon(const P7_GMX *gx, int i, int k);
  *            Caller provides the OA DP matrix <gx> that was just
  *            calculated by <p7_GOptimalAccuracy_Frameshift()> for a
  *            target sequence of length <L> and the query model
- *            <gm_fs5>, and <ppx>, the posteriors of the special states
+ *            <gm_cdn5>, and <ppx>, the posteriors of the special states
  *            (<pp->xmx> of the posterior decoding matrix, copied before
  *            the fill when the fill wrote <gx> over <pp>). The codon
  *            length of each M, and the posteriors of M and I, are in
@@ -307,7 +307,7 @@ static inline int select_codon(const P7_GMX *gx, int i, int k);
  *            <p7_trace_fs_CreateWithPP()>).  This will be
  *            internally reallocated as needed for larger traces.
  *
- * Args:      gm_fs5 - query profile
+ * Args:      gm_cdn5 - query profile
  *            ppx   - posteriors of the special states, <p7G_NXCELLS> per row 0..L
  *            gx    - OA DP matrix calculated by  <p7_GOptimalAccuracy_Frameshift()>
  *            tr    - RESULT: OA traceback, allocated with posterior probs
@@ -317,7 +317,7 @@ static inline int select_codon(const P7_GMX *gx, int i, int k);
  * Throws:    <eslEMEM> on allocation error.
  */
 int
-p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr)
+p7_GOATrace_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr)
 {
   int          i   = gx->L; /* position in seq (1..L)         */
   int          k   = 0;     /* position in model (1..M)       */
@@ -338,17 +338,17 @@ p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_G
     {
 
      switch (sprv) {
-      case p7T_M: scur = select_m(gm_fs5,     gx, i,  k); k--;  break;
-      case p7T_D: scur = select_d(gm_fs5,     gx, i,  k); k--;  break;
-      case p7T_I: scur = select_i(gm_fs5,     gx, i,  k); i-=3; break;
+      case p7T_M: scur = select_m(gm_cdn5,     gx, i,  k); k--;  break;
+      case p7T_D: scur = select_d(gm_cdn5,     gx, i,  k); k--;  break;
+      case p7T_I: scur = select_i(gm_cdn5,     gx, i,  k); i-=3; break;
       case p7T_N: scur = select_n(                i);           break;
-      case p7T_C: scur = select_c(gm_fs5, ppx, gx, i);          break;
-      case p7T_J: scur = select_j(gm_fs5, ppx, gx, i);          break;
-      case p7T_E: scur = select_e(gm_fs5,     gx, i, &k);       break;
-      case p7T_B: scur = select_b(gm_fs5,     gx, i);           break;
+      case p7T_C: scur = select_c(gm_cdn5, ppx, gx, i);          break;
+      case p7T_J: scur = select_j(gm_cdn5, ppx, gx, i);          break;
+      case p7T_E: scur = select_e(gm_cdn5,     gx, i, &k);       break;
+      case p7T_B: scur = select_b(gm_cdn5,     gx, i);           break;
       default: ESL_EXCEPTION(eslEINVAL, "bogus state in traceback");
       }
-      if (scur == -1) ESL_EXCEPTION(eslEINVAL, "OA traceback choice failed %s", gm_fs5->name);
+      if (scur == -1) ESL_EXCEPTION(eslEINVAL, "OA traceback choice failed %s", gm_cdn5->name);
 
       postprob = get_postprob(gx, ppx, scur, sprv, k, i);
 
@@ -362,7 +362,7 @@ p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_G
       sprv = scur;
       i -= c;
     }
-  tr->M = gm_fs5->M;
+  tr->M = gm_cdn5->M;
   tr->L = gx->L;
   return p7_trace_fs_Reverse(tr);
 }
@@ -389,11 +389,11 @@ get_postprob(const P7_GMX *gx, const float *ppx, int scur, int sprv, int k, int 
 }
 
 static inline int
-select_m(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
+select_m(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k)
 {
   float      **dp   = gx->dp;  /* so {MDI}MX() macros work       */
   float       *xmx  = gx->xmx; /* so XMX() macro works           */
-  float const *tsc  = gm_fs5->tsc;  /* so TSCDELTA() macro works */
+  float const *tsc  = gm_cdn5->tsc;  /* so TSCDELTA() macro works */
   float path[4];
   int   state[4] = { p7T_M, p7T_I, p7T_D, p7T_B };
 
@@ -407,10 +407,10 @@ select_m(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
 }
 
 static inline int
-select_d(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
+select_d(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k)
 {
   float      **dp   = gx->dp;  /* so {MDI}MX() macros work       */
-  float const *tsc  = gm_fs5->tsc;  /* so TSCDELTA() macro works */
+  float const *tsc  = gm_cdn5->tsc;  /* so TSCDELTA() macro works */
   float        path[2];
 
   path[0] = TSCDELTA(p7P_MD, k-1) * MMX_OA(i, k-1);
@@ -420,10 +420,10 @@ select_d(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
 
 
 static inline int
-select_i(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int k)
+select_i(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int k)
 {
   float      **dp   = gx->dp;  /* so {MDI}MX() macros work       */
-  float const *tsc  = gm_fs5->tsc;  /* so TSCDELTA() macro works */
+  float const *tsc  = gm_cdn5->tsc;  /* so TSCDELTA() macro works */
   float        path[2];
 
   path[0] = TSCDELTA(p7P_MI, k) * MMX_OA(i-3,k);
@@ -440,10 +440,10 @@ select_n(int i)
 }
 
 static inline int
-select_c(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i)
+select_c(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, int i)
 {
-  float  t1   =  ( (gm_fs5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float  t2   =  ( (gm_fs5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float  t1   =  ( (gm_cdn5->xsc[p7P_C][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float  t2   =  ( (gm_cdn5->xsc[p7P_E][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
   float *xmx  = gx->xmx;  /* so XMX() macro works           */
   float  path[4];
   int    state[4] = { p7T_C, p7T_C, p7T_C, p7T_E };
@@ -466,10 +466,10 @@ select_c(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i)
 }
 
 static inline int
-select_j(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i)
+select_j(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, int i)
 {
-  float  t1   = ( (gm_fs5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float  t2   = ( (gm_fs5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float  t1   = ( (gm_cdn5->xsc[p7P_J][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float  t2   = ( (gm_cdn5->xsc[p7P_E][p7P_LOOP] == -eslINFINITY) ? FLT_MIN : 1.0);
   float *xmx  = gx->xmx;  /* so XMX() macro works           */
   float  path[2];
   int    state[2] = { p7T_J, p7T_E };
@@ -482,7 +482,7 @@ select_j(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, int i)
 }
 
 static inline int
-select_e(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int *ret_k)
+select_e(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i, int *ret_k)
 {
   float **dp   = gx->dp;  /* so {MDI}MX() macros work       */
   float   max  = -eslINFINITY;
@@ -490,13 +490,13 @@ select_e(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int *ret_k)
   int     kmax = -1;
   int     k;
 
-  if (! p7_fs_profile_IsLocal(gm_fs5)) /* glocal/global is easier */
+  if (! p7_cdn_profile_IsLocal(gm_cdn5)) /* glocal/global is easier */
     {
-      *ret_k = gm_fs5->M;
-      return (MMX_OA(i,gm_fs5->M) >= DMX_OA(i,gm_fs5->M)) ? p7T_M : p7T_D;
+      *ret_k = gm_cdn5->M;
+      return (MMX_OA(i,gm_cdn5->M) >= DMX_OA(i,gm_cdn5->M)) ? p7T_M : p7T_D;
     }
 
-  for (k = 1; k <= gm_fs5->M; k++)
+  for (k = 1; k <= gm_cdn5->M; k++)
     {
       if (MMX_OA(i,k) >  max) { max = MMX_OA(i,k); smax = p7T_M; kmax = k; }
       if (DMX_OA(i,k) >  max) { max = DMX_OA(i,k); smax = p7T_D; kmax = k; }
@@ -508,10 +508,10 @@ select_e(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i, int *ret_k)
 
 
 static inline int
-select_b(const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, int i)
+select_b(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, int i)
 {
-  float t1 = ( (gm_fs5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
-  float t2 = ( (gm_fs5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float t1 = ( (gm_cdn5->xsc[p7P_N][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
+  float t2 = ( (gm_cdn5->xsc[p7P_J][p7P_MOVE] == -eslINFINITY) ? FLT_MIN : 1.0);
   float *xmx  = gx->xmx;  /* so XMX() macro works           */
   float path[2];
 
@@ -585,7 +585,7 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5   = NULL;
+  P7_CDN_PROFILE  *gm_cdn5   = NULL;
   P7_GMX         *gx1     = NULL;
   P7_GMX         *gx2     = NULL;
   P7_GMX         *gbck    = NULL;
@@ -608,35 +608,35 @@ main(int argc, char **argv)
   bgDNA = p7_bg_Create(abcDNA);
   p7_bg_SetLength(bgAA, L/3);
   p7_bg_SetLength(bgDNA, L);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L, p7_UNILOCAL);
-  gx1 = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
-  gx2 = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
-  gbck = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
-  iv  = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L, p7_UNILOCAL);
+  gx1 = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS_FS);
+  gx2 = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS_FS);
+  gbck = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS);
+  iv  = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS);
   tr  = p7_trace_fs_CreateWithPP();
 
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-  p7_GForward_Frameshift_5Codons(dsq, L, gm_fs5, gx1, iv, &fsc);
-  p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gbck, iv, &bsc);
-  p7_GDecoding_Frameshift(gm_fs5, gx1, gbck);
+  p7_GForward_Frameshift_5Codons(dsq, L, gm_cdn5, gx1, iv, &fsc);
+  p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, gbck, iv, &bsc);
+  p7_GDecoding_Frameshift(gm_cdn5, gx1, gbck);
 
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
   {
-    p7_GOptimalAccuracy_Frameshift(gm_fs5, gx1, gx2, &accscore);
+    p7_GOptimalAccuracy_Frameshift(gm_cdn5, gx1, gx2, &accscore);
     if (! esl_opt_GetBoolean(go, "--notrace"))
     {
-      p7_GOATrace_Frameshift(gm_fs5, gx1->xmx, gx2, tr);
+      p7_GOATrace_Frameshift(gm_cdn5, gx1->xmx, gx2, tr);
       p7_trace_Reuse(tr);
     }
 
   }
 
   esl_stopwatch_Stop(w);
-  Mcs        = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / w->user;
+  Mcs        = (double) N * (double) L * (double) gm_cdn5->M * 1e-6 / w->user;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
-  printf("# M    = %d\n", gm_fs5->M);
+  printf("# M    = %d\n", gm_cdn5->M);
   printf("# %.1f Mc/s\n", Mcs);
 
   free(dsq);
@@ -645,7 +645,7 @@ main(int argc, char **argv)
   p7_gmx_Destroy(gx2);
   p7_gmx_Destroy(gbck);
   p7_ivx_Destroy(iv);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgAA);
   p7_bg_Destroy(bgDNA);
   p7_hmm_Destroy(hmm);

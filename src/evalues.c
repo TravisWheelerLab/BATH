@@ -47,31 +47,31 @@
  *          byp_om    - BYPASS optimization: pass ptr to <om> profile if already known;
  *                      pass <*byp_om == NULL> if <om> return desired;
  *                      pass <NULL> to use and discard internal default.
- *          byp_om_fs3 - BYPASS optimization: pass ptr to <om_fs3> profile if already known;
- *                      pass <*byp_om_fs3 == NULL> if <om_fs3> return desired;
+ *          byp_om_cdn3 - BYPASS optimization: pass ptr to <om_cdn3> profile if already known;
+ *                      pass <*byp_om_cdn3 == NULL> if <om_cdn3> return desired;
  *                      pass <NULL> to use and discard internal default.
- *          byp_om_fs5 - BYPASS optimization: pass ptr to <om_fs5> profile if already known;
- *                      pass <*byp_om_fs5 == NULL> if <om_fs5> return desired;
+ *          byp_om_cdn5 - BYPASS optimization: pass ptr to <om_cdn5> profile if already known;
+ *                      pass <*byp_om_cdn5 == NULL> if <om_cdn5> return desired;
  *                      pass <NULL> to use and discard internal default.
  *
  * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation failure.
- *            <eslEINVAL> if <hmm>, <gm>, <om>, <gm_fs5> aren't compatible somehow.
+ *            <eslEINVAL> if <hmm>, <gm>, <om>, <gm_cdn5> aren't compatible somehow.
  *
  * Xref:      J4/41
  */
 int
-p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_FS_OPROFILE **byp_om_fs3,  P7_FS_OPROFILE **byp_om_fs5)
+p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_CDN_OPROFILE **byp_om_cdn3,  P7_CDN_OPROFILE **byp_om_cdn5)
 {
   P7_BG          *bg     = (esl_byp_IsProvided(byp_bg)  ? *byp_bg      : NULL);
   P7_PROFILE     *gm     = (esl_byp_IsProvided(byp_gm)  ? *byp_gm      : NULL);
   P7_OPROFILE    *om     = (esl_byp_IsProvided(byp_om)  ? *byp_om      : NULL);
-  P7_FS_OPROFILE *om_fs5 = (esl_byp_IsProvided(byp_om)  ? *byp_om_fs5  : NULL);
-  P7_FS_OPROFILE *om_fs3 = (esl_byp_IsProvided(byp_om)  ? *byp_om_fs3  : NULL);
+  P7_CDN_OPROFILE *om_cdn5 = (esl_byp_IsProvided(byp_om)  ? *byp_om_cdn5  : NULL);
+  P7_CDN_OPROFILE *om_cdn3 = (esl_byp_IsProvided(byp_om)  ? *byp_om_cdn3  : NULL);
   ESL_RANDOMNESS *r      = (esl_byp_IsProvided(byp_rng) ? *byp_rng     : NULL);
-  P7_FS_PROFILE  *gm_fs5 = NULL;
-  P7_FS_PROFILE  *gm_fs3 = NULL;
+  P7_CDN_PROFILE  *gm_cdn5 = NULL;
+  P7_CDN_PROFILE  *gm_cdn3 = NULL;
   ESL_GENCODE    *gcode  = NULL;
   ESL_ALPHABET   *abcDNA = NULL;
   P7_CODONTABLE  *ct     = NULL;
@@ -131,20 +131,20 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
     if  ( (status = esl_gencode_Set(gcode, hmm->ct))                           != eslOK) ESL_XFAIL(status,  errbuf, "failed to set codon table");
     if  ( (ct     = p7_codontable_Create(gcode))                               == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate codon tbl");
 
-    if(om_fs5 == NULL) {
-      if  ( (om_fs5  = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_5CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
-      if  ( (gm_fs5  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_5CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
-      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
-      if  ( (status  = p7_fs_oprofile_Convert(gm_fs5, om_fs5))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
+    if(om_cdn5 == NULL) {
+      if  ( (om_cdn5  = p7_cdn_oprofile_Create(hmm->M, hmm->abc, p7P_5CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
+      if  ( (gm_cdn5  = p7_cdn_profile_Create(hmm->M, hmm->abc, p7P_5CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
+      if  ( (status  = p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
+      if  ( (status  = p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
     }
-    if(om_fs3 == NULL) {
-      if  ( (om_fs3  = p7_fs_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
-      if  ( (gm_fs3  = p7_profile_fs_Create(hmm->M, hmm->abc, p7P_3CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
-      if  ( (status  = p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
-      if  ( (status  = p7_fs_oprofile_Convert(gm_fs3, om_fs3))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
+    if(om_cdn3 == NULL) {
+      if  ( (om_cdn3  = p7_cdn_oprofile_Create(hmm->M, hmm->abc, p7P_3CODONS))       == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate oprofile");
+      if  ( (gm_cdn3  = p7_cdn_profile_Create(hmm->M, hmm->abc, p7P_3CODONS))        == NULL)  ESL_XFAIL(eslEMEM, errbuf, "failed to allocate profile");
+      if  ( (status  = p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn3, NULL, EvL, p7_LOCAL)) != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure profile");
+      if  ( (status  = p7_cdn_oprofile_Convert(gm_cdn3, om_cdn3))                     != eslOK) ESL_XFAIL(status,  errbuf, "failed to configure oprofile");
     }
-    if ((status = p7_fs_Tau_3codons (r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &tau_fs3)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
-    if ((status = p7_fs_Tau_5codons (r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &tau_fs5)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
+    if ((status = p7_fs_Tau_3codons (r, om_cdn3, ct, bg, EfL, EfN, lambda, Eft, &tau_fs3)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
+    if ((status = p7_fs_Tau_5codons (r, om_cdn5, ct, bg, EfL, EfN, lambda, Eft, &tau_fs5)) != eslOK) ESL_XFAIL(status, errbuf, "failed to determine fwd frameshifted tau");
   }
 
 
@@ -176,12 +176,12 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   if (byp_bg     != NULL) *byp_bg    = bg;      else p7_bg_Destroy(bg);              /* bypass convention: no-op if bg was provided. */
   if (byp_gm     != NULL) *byp_gm    = gm;      else p7_profile_Destroy(gm);         /* bypass convention: no-op if gm was provided. */
   if (byp_om     != NULL) *byp_om    = om;      else p7_oprofile_Destroy(om);        /* bypass convention: no-op if om was provided. */
-  if (byp_om_fs5 != NULL) *byp_om_fs5 = om_fs5; else p7_fs_oprofile_Destroy(om_fs5); /* bypass convention: no-op if om_fs5 was provided. */
-  if (byp_om_fs3 != NULL) *byp_om_fs3 = om_fs3; else p7_fs_oprofile_Destroy(om_fs3); /* bypass convention: no-op if om_fs3 was provided. */
+  if (byp_om_cdn5 != NULL) *byp_om_cdn5 = om_cdn5; else p7_cdn_oprofile_Destroy(om_cdn5); /* bypass convention: no-op if om_cdn5 was provided. */
+  if (byp_om_cdn3 != NULL) *byp_om_cdn3 = om_cdn3; else p7_cdn_oprofile_Destroy(om_cdn3); /* bypass convention: no-op if om_cdn3 was provided. */
 
 
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_profile_fs_Destroy(gm_fs3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn3);
   esl_alphabet_Destroy(abcDNA);
   esl_gencode_Destroy(gcode);
   p7_codontable_Destroy(ct);
@@ -193,11 +193,11 @@ p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **b
   if (! esl_byp_IsProvided(byp_bg))    p7_bg_Destroy(bg);
   if (! esl_byp_IsProvided(byp_gm))    p7_profile_Destroy(gm);
   if (! esl_byp_IsProvided(byp_om))    p7_oprofile_Destroy(om);
-  if (! esl_byp_IsProvided(byp_om_fs5)) p7_fs_oprofile_Destroy(om_fs5);
-  if (! esl_byp_IsProvided(byp_om_fs3)) p7_fs_oprofile_Destroy(om_fs3);
+  if (! esl_byp_IsProvided(byp_om_cdn5)) p7_cdn_oprofile_Destroy(om_cdn5);
+  if (! esl_byp_IsProvided(byp_om_cdn3)) p7_cdn_oprofile_Destroy(om_cdn3);
 
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_profile_fs_Destroy(gm_fs3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn3);
   esl_alphabet_Destroy(abcDNA);
   esl_gencode_Destroy(gcode);
   p7_codontable_Destroy(ct);
@@ -436,14 +436,14 @@ p7_ViterbiMu(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double
  * Throws:    (no abnormal error conditions)
  */
 //int
-//p7_fs_ViterbiMu(ESL_RANDOMNESS *r, P7_FS_PROFILE *gm_fs5, P7_BG *bg, int L, int N, double lambda, double *ret_vmu)
+//p7_fs_ViterbiMu(ESL_RANDOMNESS *r, P7_CDN_PROFILE *gm_cdn5, P7_BG *bg, int L, int N, double lambda, double *ret_vmu)
 //{
-//  P7_OMX  *ox      = p7_omx_Create(gm_fs5->M, 0, 0); /* DP matrix: 1 row version */
+//  P7_OMX  *ox      = p7_omx_Create(gm_cdn5->M, 0, 0); /* DP matrix: 1 row version */
 //  ESL_DSQ *dsq     = NULL;
 //  double  *xv      = NULL;
 //  int      i;
 //  float    sc, nullsc;
-//  float    maxsc   = (32767.0 - gm_fs5->base_w) / om->scale_w; /* if score overflows, use this [J4/139] */
+//  float    maxsc   = (32767.0 - gm_cdn5->base_w) / om->scale_w; /* if score overflows, use this [J4/139] */
 //  int      status;
 //
 //  if (ox == NULL) { status = eslEMEM; goto ERROR; }
@@ -594,11 +594,11 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
  *
  * Purpose:   Determine the <tau> parameter for an exponential tail fit
  *            to the frameshift-aware Forward score distribution for
- *            model <gm_fs3>, on random sequences with the composition
+ *            model <gm_cdn3>, on random sequences with the composition
  *            of the background model <bg>.
  *
  * Args:      r      : source of randomness
- *            om_fs3 : configured profile to sample sequences from
+ *            om_cdn3 : configured profile to sample sequences from
  *            bg     : null model (for background residue frequencies)
  *            L      : mean length model for seq emission from profile
  *            N      : number of sequences to generate
@@ -612,7 +612,7 @@ p7_Tau(ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambd
  * Throws:    <eslEMEM> on allocation error, and <*ret_fv> is 0.
  */
 int
-p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau)
+p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau)
 {
 
   P7_OMX  *ox      = NULL;
@@ -625,21 +625,21 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
   int      status;
   int      i, j, a;
 
-  ox  = p7_omx_Create_dpf(om_fs3->M, PARSER_ROWS_FWD, L*3, p7G_NSCELLS);
-  ov3 = p7_oivx_Create(om_fs3->M, p7P_3CODONS);
+  ox  = p7_omx_Create_dpf(om_cdn3->M, PARSER_ROWS_FWD, L*3, p7G_NSCELLS);
+  ov3 = p7_oivx_Create(om_cdn3->M, p7P_3CODONS);
   ESL_ALLOC(xv,  sizeof(double)  * N);
   ESL_ALLOC(amino_dsq, sizeof(ESL_DSQ) * (L+2));
   ESL_ALLOC(dna_dsq, sizeof(ESL_DSQ) * (L*3+2));
 
   if (ox == NULL || ov3 == NULL) { status = eslEMEM; goto ERROR; }
 
-  p7_fs_oprofile_ReconfigLength(om_fs3, L);
+  p7_cdn_oprofile_ReconfigLength(om_cdn3, L);
 
   p7_bg_SetLength(bg, L);
 
   for (i = 0; i < N; i++)
     {
-      if ((status = esl_rsq_xfIID(r, bg->f, om_fs3->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
+      if ((status = esl_rsq_xfIID(r, bg->f, om_cdn3->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
       dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;
 
       /* reverse translate amino acid sequence into dna sequence. */
@@ -649,7 +649,7 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
                 j+=3;
           }
 
-     if ((status = p7_ForwardParser_Frameshift_3Codons(dna_dsq, L*3, om_fs3, ox, ov3, &fsc)) == eslERANGE) { i--; continue; }
+     if ((status = p7_ForwardParser_Frameshift_3Codons(dna_dsq, L*3, om_cdn3, ox, ov3, &fsc)) == eslERANGE) { i--; continue; }
      if (status != eslOK) goto ERROR;
 
      if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;
@@ -690,11 +690,11 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
  *
  * Purpose:   Determine the <tau> parameter for an exponential tail fit
  *            to the frameshift-aware Forward score distribution for
- *            model <gm_fs5>, on random sequences with the composition
+ *            model <gm_cdn5>, on random sequences with the composition
  *            of the background model <bg>.
  *
  * Args:      r      : source of randomness
- *            om_fs5  : configured profile to sample sequences from
+ *            om_cdn5  : configured profile to sample sequences from
  *            bg     : null model (for background residue frequencies)
  *            L      : mean length model for seq emission from profile
  *            N      : number of sequences to generate
@@ -708,7 +708,7 @@ p7_fs_Tau_3codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, 
  * Throws:    <eslEMEM> on allocation error, and <*ret_fv> is 0.
  */
 int
-p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau)
+p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau)
 {
 
   P7_OMX  *ox      = NULL;
@@ -721,20 +721,20 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
   int      status;
   int      i, j, a;
 
-  ox  = p7_omx_Create_dpf(om_fs5->M, PARSER_ROWS_FWD, L*3, p7G_NSCELLS);
-  ov5 = p7_oivx_Create(om_fs5->M, p7P_5CODONS);
+  ox  = p7_omx_Create_dpf(om_cdn5->M, PARSER_ROWS_FWD, L*3, p7G_NSCELLS);
+  ov5 = p7_oivx_Create(om_cdn5->M, p7P_5CODONS);
   ESL_ALLOC(xv,  sizeof(double)  * N);
   ESL_ALLOC(amino_dsq, sizeof(ESL_DSQ) * (L+2));
   ESL_ALLOC(dna_dsq, sizeof(ESL_DSQ) * (L*3+2));
 
   if (ox == NULL || ov5 == NULL) { status = eslEMEM; goto ERROR; }
 
-  p7_fs_oprofile_ReconfigLength(om_fs5, L);
+  p7_cdn_oprofile_ReconfigLength(om_cdn5, L);
   p7_bg_SetLength(bg, L);
 
   for (i = 0; i < N; i++)
     {
-      if ((status = esl_rsq_xfIID(r, bg->f, om_fs5->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
+      if ((status = esl_rsq_xfIID(r, bg->f, om_cdn5->abc->K, L, amino_dsq)) != eslOK) goto ERROR;
       dna_dsq[0] = dna_dsq[L*3+1] = eslDSQ_SENTINEL;
 
       /* reverse translate amino acid sequence into dna sequence */
@@ -744,7 +744,7 @@ p7_fs_Tau_5codons(ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, 
         j+=3;
       }
 
-      if ((status = p7_ForwardParser_Frameshift_5Codons(dna_dsq, L*3, om_fs5, ox, ov5, &fsc)) == eslERANGE) { i--; continue; }
+      if ((status = p7_ForwardParser_Frameshift_5Codons(dna_dsq, L*3, om_cdn5, ox, ov5, &fsc)) == eslERANGE) { i--; continue; }
       if (status != eslOK) goto ERROR;
 
       if ((status = p7_bg_fs_NullOne(bg, dna_dsq, L, &nullsc))          != eslOK) goto ERROR;
@@ -842,10 +842,10 @@ main(int argc, char **argv)
   P7_BG          *bg      = NULL;
   P7_PROFILE     *gm      = NULL;
   P7_OPROFILE    *om      = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_PROFILE  *gm_fs3  = NULL;
-  P7_FS_OPROFILE *om_fs5  = NULL;
-  P7_FS_OPROFILE *om_fs3  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn3  = NULL;
+  P7_CDN_OPROFILE *om_cdn5  = NULL;
+  P7_CDN_OPROFILE *om_cdn3  = NULL;
   P7_CODONTABLE  *ct      = NULL;
   double          lambda  = 0.0;
   double          mmu     = 0.0;
@@ -887,15 +887,15 @@ main(int argc, char **argv)
         if(gcode  == NULL) gcode  = esl_gencode_Create(abcDNA, abc);
         if(ct     == NULL) ct     = p7_codontable_Create(gcode);
 
-        om_fs5 = p7_fs_oprofile_Create(hmm->M, abc, p7P_5CODONS);
-        gm_fs5 = p7_profile_fs_Create(hmm->M, abc, p7P_5CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, EfL, p7_LOCAL);
-        p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+        om_cdn5 = p7_cdn_oprofile_Create(hmm->M, abc, p7P_5CODONS);
+        gm_cdn5 = p7_cdn_profile_Create(hmm->M, abc, p7P_5CODONS);
+        p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, NULL, EfL, p7_LOCAL);
+        p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
 
-        om_fs3 = p7_fs_oprofile_Create(hmm->M, abc, p7P_3CODONS);
-        gm_fs3 = p7_profile_fs_Create(hmm->M, abc, p7P_3CODONS);
-        p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs3, NULL, EfL, p7_LOCAL);
-        p7_fs_oprofile_Convert(gm_fs3, om_fs3);
+        om_cdn3 = p7_cdn_oprofile_Create(hmm->M, abc, p7P_3CODONS);
+        gm_cdn3 = p7_cdn_profile_Create(hmm->M, abc, p7P_3CODONS);
+        p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn3, NULL, EfL, p7_LOCAL);
+        p7_cdn_oprofile_Convert(gm_cdn3, om_cdn3);
       }
 
       if (esl_opt_IsOn(go, "--lambda")) lambda = esl_opt_GetReal(go, "--lambda");
@@ -907,8 +907,8 @@ main(int argc, char **argv)
           if (do_vit)  p7_ViterbiMu (r, om, bg, EvL, EvN, lambda,       &vmu);
           if (do_fwd)  p7_Tau       (r, om, bg, EfL, EfN, lambda, Eft,  &ftau);
       if(abc->type == eslAMINO) {
-        if (do_fwd3) p7_fs_Tau_3codons(r, om_fs3, ct, bg, EfL, EfN, lambda, Eft, &ftau3);
-        if (do_fwd5) p7_fs_Tau_5codons(r, om_fs5, ct, bg, EfL, EfN, lambda, Eft, &ftau5);
+        if (do_fwd3) p7_fs_Tau_3codons(r, om_cdn3, ct, bg, EfL, EfN, lambda, Eft, &ftau3);
+        if (do_fwd5) p7_fs_Tau_5codons(r, om_cdn5, ct, bg, EfL, EfN, lambda, Eft, &ftau5);
       }
           printf("%s %.4f %.4f %.4f %.4f", hmm->name, lambda, mmu, vmu, ftau);
       if (abc->type == eslAMINO)  printf(" %.4f %.4f\n", ftau3, ftau5);
@@ -918,10 +918,10 @@ main(int argc, char **argv)
       p7_hmm_Destroy(hmm);
       p7_profile_Destroy(gm);
       p7_oprofile_Destroy(om);
-      p7_fs_oprofile_Destroy(om_fs5);
-      p7_fs_oprofile_Destroy(om_fs3);
-      p7_profile_fs_Destroy(gm_fs5);
-      p7_profile_fs_Destroy(gm_fs3);
+      p7_cdn_oprofile_Destroy(om_cdn5);
+      p7_cdn_oprofile_Destroy(om_cdn3);
+      p7_cdn_profile_Destroy(gm_cdn5);
+      p7_cdn_profile_Destroy(gm_cdn3);
     }
 
   p7_hmmfile_Close(hfp);
@@ -991,7 +991,7 @@ main(int argc, char **argv)
 
   esl_stopwatch_Start(w);
   while (N--)
-    { /*                cfg   rng   bg    gm    om    gm_fs5*/
+    { /*                cfg   rng   bg    gm    om    gm_cdn5*/
       p7_Calibrate(hmm, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
     }
   esl_stopwatch_Stop(w);

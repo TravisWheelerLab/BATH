@@ -72,13 +72,13 @@ fwd_fs_ring_load(P7_FS_FWDRING *rg, const float *xmx, int b)
  * to 0.
  */
 static void
-forward_ivx_load_avx(const P7_FS_OPROFILE *om_fs, __m256 * const *dp, const float *xmx, __m256 **ivx, int b)
+forward_ivx_load_avx(const P7_CDN_OPROFILE *om_cdn, __m256 * const *dp, const float *xmx, __m256 **ivx, int b)
 {
   __m256   zerov = _mm256_setzero_ps();
   __m256   mpv, dpv, ipv, xBv, sv, sfv;
   __m256  *tp;
   __m256  *dpp;
-  int  Q = p7O_NQF_AVX(om_fs->M);
+  int  Q = p7O_NQF_AVX(om_cdn->M);
   int  q, r, j, slot;
 
   for (r = 0; r < p7P_5CODONS; r++)
@@ -93,7 +93,7 @@ forward_ivx_load_avx(const P7_FS_OPROFILE *om_fs, __m256 * const *dp, const floa
       mpv  = esl_avx_rightshiftz_float(MMO(dpp,Q-1));
       dpv  = esl_avx_rightshiftz_float(DMO(dpp,Q-1));
       ipv  = esl_avx_rightshiftz_float(IMO(dpp,Q-1));
-      tp   = om_fs->tfv_avx;
+      tp   = om_cdn->tfv_avx;
       for (q = 0; q < Q; q++)
         {
           sv  =            _mm256_mul_ps(xBv, *tp);  tp++;
@@ -118,7 +118,7 @@ forward_ivx_load_avx(const P7_FS_OPROFILE *om_fs, __m256 * const *dp, const floa
  * Synopsis:  Frameshift Forward in a checkpointed matrix.
  *
  * Purpose:   The Forward algorithm of <p7_Forward_Frameshift_5Codons_avx()> for the
- *            5-codon profile <om_fs> against <dsq> of length <L>, computed
+ *            5-codon profile <om_cdn> against <dsq> of length <L>, computed
  *            in the checkpointed matrix <cx>, with <ov> as workspace. Each
  *            row is computed by <p7_ForwardChkRow_Frameshift_5Codons_avx()> and
  *            holds the M (C0 sum), D and I cells, so these cells,
@@ -135,12 +135,12 @@ forward_ivx_load_avx(const P7_FS_OPROFILE *om_fs, __m256 * const *dp, const floa
  *            The caller creates <cx> with <p7_CHK_FORWARD> (or sets that
  *            direction with <p7_chkomx_SetDirection()>), <p7X_NSCELLS>
  *            vectors per stripe and at least 5 saved rows, and grows it
- *            for <om_fs->M> by <L> with the block size it wants
+ *            for <om_cdn->M> by <L> with the block size it wants
  *            (<p7_chkomx_GrowTo()>).
  *
  * Args:      dsq    - sequence in digitized form, 1..L
  *            L      - length of dsq (>= 1)
- *            om_fs  - 5-codon frameshift profile
+ *            om_cdn  - 5-codon frameshift profile
  *            cx     - checkpointed DP matrix
  *            ov     - workspace for the profile's M
  *            opt_sc - optRETURN: Forward lod score in nats
@@ -150,11 +150,11 @@ forward_ivx_load_avx(const P7_FS_OPROFILE *om_fs, __m256 * const *dp, const floa
  *            is then -infinity.
  *
  * Throws:    <eslEINVAL> if <cx> isn't set up for this computation or
- *            <om_fs> isn't a 5-codon profile.
+ *            <om_cdn> isn't a 5-codon profile.
  *            <eslERANGE> if the score is NaN or overflows.
  */
 int
-p7_ForwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
+p7_ForwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
 {
   P7_FS_FWDRING rg;
   float         totscale = 0.0f;
@@ -162,31 +162,31 @@ p7_ForwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
   int           b, i;
   int           status;
 
-  if (om_fs->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (om_cdn->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (cx->dir != p7_CHK_FORWARD || cx->saveR < 5 || cx->nscells != p7X_NSCELLS)
     ESL_EXCEPTION(eslEINVAL, "matrix not set up for the checkpointed frameshift Forward");
   if (L < 1) ESL_EXCEPTION(eslEINVAL, "sequence length must be >= 1");
 
-  cx->M = om_fs->M;
+  cx->M = om_cdn->M;
   cx->L = L;
 
   for (b = 0; b <= L; b += cx->blockR)
     {
       if ((status = p7_chkomx_StartBlock_avx(cx, b)) != eslOK) return status;
       for (i = b; i <= ESL_MIN(L, b + cx->blockR - 1); i++)
-        p7_ForwardChkRow_Frameshift_5Codons_avx(dsq, om_fs, cx->xmx, &totscale, &rg, ov->ivx_avx, cx->dpf_avx[i],
+        p7_ForwardChkRow_Frameshift_5Codons_avx(dsq, om_cdn, cx->xmx, &totscale, &rg, ov->ivx_avx, cx->dpf_avx[i],
                                      (i >= 1) ? cx->dpf_avx[i-1] : NULL, (i >= 3) ? cx->dpf_avx[i-3] : NULL, i);
     }
 
   xCL   = rg.xC[   L    %PARSER_ROWS_FWD];
   xCLm1 = rg.xC[((L-1)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD];
   xCLm2 = rg.xC[((L-2)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD];
-  xCtot = xCL + xCLm1*om_fs->xf[p7O_C][p7O_LOOP] + xCLm2*om_fs->xf[p7O_C][p7O_LOOP];
+  xCtot = xCL + xCLm1*om_cdn->xf[p7O_C][p7O_LOOP] + xCLm2*om_cdn->xf[p7O_C][p7O_LOOP];
 
   if      (isnan(xCtot))         ESL_EXCEPTION(eslERANGE, "forward score is NaN");
   else if (isinf(xCtot) == 1)    ESL_EXCEPTION(eslERANGE, "forward score overflow (is infinity)");
   else if (L > 1 && xCtot == 0.0f) { if (opt_sc) *opt_sc = -eslINFINITY; return eslERANGE; }
-  if (opt_sc != NULL) *opt_sc = totscale + logf(xCtot * om_fs->xf[p7O_C][p7O_MOVE]);
+  if (opt_sc != NULL) *opt_sc = totscale + logf(xCtot * om_cdn->xf[p7O_C][p7O_MOVE]);
   return eslOK;
 }
 
@@ -195,7 +195,7 @@ p7_ForwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
  * Synopsis:  Compute one block of a checkpointed frameshift Forward again.
  *
  * Purpose:   After <p7_ForwardChk_Frameshift_5Codons_avx()> has filled <cx> for
- *            <om_fs> and <dsq>, compute block <b> (a multiple of
+ *            <om_cdn> and <dsq>, compute block <b> (a multiple of
  *            <cx->blockR>) again from the checkpoint before it, with <ov>
  *            as workspace: the codon partial sums of the 4 rows before
  *            the block are computed from the saved rows and the special
@@ -209,7 +209,7 @@ p7_ForwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
  * Throws:    <eslEINVAL> if block <b> can't be loaded.
  */
 int
-p7_ForwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b)
+p7_ForwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b)
 {
   P7_FS_FWDRING rg;
   float         totscale = 0.0f;   /* unused: the scale factors are already in <cx->xmx> */
@@ -220,10 +220,10 @@ p7_ForwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_FS_OPROFIL
   if (b > 0)
     {
       fwd_fs_ring_load(&rg, cx->xmx, b);
-      forward_ivx_load_avx(om_fs, cx->dpf_avx, cx->xmx, ov->ivx_avx, b);
+      forward_ivx_load_avx(om_cdn, cx->dpf_avx, cx->xmx, ov->ivx_avx, b);
     }
   for (i = b; i <= ESL_MIN(cx->L, b + cx->blockR - 1); i++)
-    p7_ForwardChkRow_Frameshift_5Codons_avx(dsq, om_fs, cx->xmx, &totscale, &rg, ov->ivx_avx, cx->dpf_avx[i],
+    p7_ForwardChkRow_Frameshift_5Codons_avx(dsq, om_cdn, cx->xmx, &totscale, &rg, ov->ivx_avx, cx->dpf_avx[i],
                                  (i >= 1) ? cx->dpf_avx[i-1] : NULL, (i >= 3) ? cx->dpf_avx[i-3] : NULL, i);
   return eslOK;
 }
@@ -234,14 +234,14 @@ p7_ForwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_FS_OPROFIL
  * and L+2 past the end of the sequence, which rows L-1 and L-2 read.
  */
 static void
-bwd_fs_ring_init(P7_FS_BWDRING *rg, const P7_FS_OPROFILE *om_fs, int L)
+bwd_fs_ring_init(P7_FS_BWDRING *rg, const P7_CDN_OPROFILE *om_cdn, int L)
 {
   int r;
   for (r=0;r<PARSER_ROWS_BWD;r++)
     rg->xN[r]=rg->xB[r]=rg->xJ[r]=rg->xC[r]=0.0f;
 
-  rg->xC[(L+1)%PARSER_ROWS_BWD]=om_fs->xf[p7O_C][p7O_MOVE];
-  rg->xC[(L+2)%PARSER_ROWS_BWD]=om_fs->xf[p7O_C][p7O_MOVE];
+  rg->xC[(L+1)%PARSER_ROWS_BWD]=om_cdn->xf[p7O_C][p7O_MOVE];
+  rg->xC[(L+2)%PARSER_ROWS_BWD]=om_cdn->xf[p7O_C][p7O_MOVE];
 }
 
 
@@ -254,12 +254,12 @@ bwd_fs_ring_init(P7_FS_BWDRING *rg, const P7_FS_OPROFILE *om_fs, int L)
  * the rows were first computed, so the entries are identical.
  */
 static void
-bwd_fs_ring_load(P7_FS_BWDRING *rg, const P7_FS_OPROFILE *om_fs, const float *xmx, int L, int top)
+bwd_fs_ring_load(P7_FS_BWDRING *rg, const P7_CDN_OPROFILE *om_cdn, const float *xmx, int L, int top)
 {
   float sf;
   int   j, r, s;
 
-  bwd_fs_ring_init(rg, om_fs, L);
+  bwd_fs_ring_init(rg, om_cdn, L);
   for (j = top+1; j <= top+3; j++)
     {
       s = j % PARSER_ROWS_BWD;
@@ -294,7 +294,7 @@ bwd_fs_ring_load(P7_FS_BWDRING *rg, const P7_FS_OPROFILE *om_fs, const float *xm
  * block 0, else 0.
  */
 static float
-backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_FS_BWDRING *rg,
+backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_FS_BWDRING *rg,
                                   __m256 *zero_row, __m256 *ivxf, int b, float *totscale, int scale_mode)
 {
   __m256 *dp[6];
@@ -306,7 +306,7 @@ backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_f
   for (i = top; i >= b; i--)
     {
       for (d = 0; d < 6; d++) dp[d] = (i+d <= L) ? cx->dpf_avx[i+d] : zero_row;
-      xN = p7_BackwardRow_Frameshift_5Codons_avx(dsq, L, om_fs, NULL, cx->xmx, totscale, NULL, rg, dp, ivxf, i, scale_mode);
+      xN = p7_BackwardRow_Frameshift_5Codons_avx(dsq, L, om_cdn, NULL, cx->xmx, totscale, NULL, rg, dp, ivxf, i, scale_mode);
     }
   if (b == 0) xN += rg->xN[1%PARSER_ROWS_BWD] + rg->xN[2%PARSER_ROWS_BWD];
   return xN;
@@ -317,7 +317,7 @@ backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_f
  * Synopsis:  Frameshift Backward in a checkpointed matrix, with its own scale factors.
  *
  * Purpose:   The Backward algorithm of <p7_Backward_Frameshift_5Codons_avx()> for
- *            the 5-codon profile <om_fs> and sequence <dsq> of length
+ *            the 5-codon profile <om_cdn> and sequence <dsq> of length
  *            <L>, computed in the checkpointed matrix <cx>, with <ov>
  *            as workspace.
  *
@@ -339,12 +339,12 @@ backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_f
  *
  *            The caller creates <cx> with <p7_CHK_BACKWARD>, <p7X_NSCELLS>
  *            vectors per stripe and at least 5 saved rows, and grows it
- *            for <om_fs->M> by <L> with the block size it wants
+ *            for <om_cdn->M> by <L> with the block size it wants
  *            (<p7_chkomx_GrowTo()>).
  *
  * Args:      dsq    - sequence in digitized form, 1..L
  *            L      - length of dsq (>= 1)
- *            om_fs  - 5-codon frameshift profile
+ *            om_cdn  - 5-codon frameshift profile
  *            cx     - checkpointed DP matrix
  *            ov     - workspace for the profile's M
  *            opt_sc - optRETURN: Backward lod score in nats
@@ -354,23 +354,23 @@ backward_frameshift_chk_block_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_f
  *            -infinity.
  *
  * Throws:    <eslEINVAL> if <cx> isn't set up for this computation or
- *            <om_fs> isn't a 5-codon profile.
+ *            <om_cdn> isn't a 5-codon profile.
  *            <eslERANGE> if the score is NaN or overflows.
  *            <eslEMEM> on allocation failure.
  */
 int
-p7_BackwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
+p7_BackwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
 {
   P7_FS_BWDRING rg;
   __m256     *zero_mem = NULL;
   __m256     *zero_row;
-  int         Q        = p7O_NQF_AVX(om_fs->M);
+  int         Q        = p7O_NQF_AVX(om_cdn->M);
   float       totscale = 0.0f;
   float       xNtot    = 0.0f;
   int         b, q;
   int         status;
 
-  if (om_fs->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (om_cdn->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (cx->dir != p7_CHK_BACKWARD || cx->saveR < 5 || cx->nscells != p7X_NSCELLS)
     ESL_EXCEPTION(eslEINVAL, "matrix not set up for the checkpointed frameshift Backward");
   if (L < 1) ESL_EXCEPTION(eslEINVAL, "sequence length must be >= 1");
@@ -379,14 +379,14 @@ p7_BackwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPR
   zero_row = (__m256 *) (((unsigned long int) zero_mem + 31) & (~0x1f));
   for (q = 0; q < Q * p7X_NSCELLS; q++) zero_row[q] = _mm256_setzero_ps();
 
-  cx->M = om_fs->M;
+  cx->M = om_cdn->M;
   cx->L = L;
 
-  bwd_fs_ring_init(&rg, om_fs, L);
+  bwd_fs_ring_init(&rg, om_cdn, L);
   for (b = (L / cx->blockR) * cx->blockR; b >= 0; b -= cx->blockR)
     {
       if ((status = p7_chkomx_StartBlock_avx(cx, b)) != eslOK) goto ERROR;
-      xNtot = backward_frameshift_chk_block_avx(dsq, om_fs, cx, &rg, zero_row, ov->ivx_avx[0], b, &totscale, p7_BWD_SCALE_OWN);
+      xNtot = backward_frameshift_chk_block_avx(dsq, om_cdn, cx, &rg, zero_row, ov->ivx_avx[0], b, &totscale, p7_BWD_SCALE_OWN);
     }
   free(zero_mem);
 
@@ -408,7 +408,7 @@ p7_BackwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPR
  *
  * Purpose:   Load block <b> (a multiple of <cx->blockR>) of the Backward
  *            matrix that <p7_BackwardChk_Frameshift_5Codons_avx()> filled in <cx>
- *            for profile <om_fs> and sequence <dsq>, computing its rows
+ *            for profile <om_cdn> and sequence <dsq>, computing its rows
  *            again from the checkpoint after it with the scale factors
  *            stored in <cx->xmx>, with <ov> as workspace. Afterwards rows
  *            <b> .. <b>+<blockR>-1 (up to <cx->L>) hold the same values as
@@ -421,12 +421,12 @@ p7_BackwardChk_Frameshift_5Codons_avx(const ESL_DSQ *dsq, int L, const P7_FS_OPR
  *            <eslEMEM> on allocation failure.
  */
 int
-p7_BackwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b)
+p7_BackwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b)
 {
   P7_FS_BWDRING rg;
   __m256     *zero_mem = NULL;
   __m256     *zero_row;
-  int         Q        = p7O_NQF_AVX(om_fs->M);
+  int         Q        = p7O_NQF_AVX(om_cdn->M);
   int         top;
   int         q;
   int         status;
@@ -438,10 +438,10 @@ p7_BackwardChkLoad_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_FS_OPROFI
   for (q = 0; q < Q * p7X_NSCELLS; q++) zero_row[q] = _mm256_setzero_ps();
 
   top = ESL_MIN(cx->L, b + cx->blockR - 1);
-  if (top == cx->L) bwd_fs_ring_init(&rg, om_fs, cx->L);
-  else              bwd_fs_ring_load(&rg, om_fs, cx->xmx, cx->L, top);
+  if (top == cx->L) bwd_fs_ring_init(&rg, om_cdn, cx->L);
+  else              bwd_fs_ring_load(&rg, om_cdn, cx->xmx, cx->L, top);
 
-  backward_frameshift_chk_block_avx(dsq, om_fs, cx, &rg, zero_row, ov->ivx_avx[0], b, NULL, p7_BWD_SCALE_STORED);
+  backward_frameshift_chk_block_avx(dsq, om_cdn, cx, &rg, zero_row, ov->ivx_avx[0], b, NULL, p7_BWD_SCALE_STORED);
   free(zero_mem);
   return eslOK;
 

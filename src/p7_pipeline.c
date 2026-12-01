@@ -736,7 +736,7 @@ p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq,
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata)
+p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata)
 {
 
   int i, k, c, n;
@@ -937,7 +937,7 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
  *            running various bookkeeping and sanity checks on hits
  *
  * Args:      pli             - the main pipeline object
- *            gm_fs5           - fs-aware codon profile (query)
+ *            gm_cdn5           - fs-aware codon profile (query)
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
@@ -950,7 +950,7 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
  *
  */
 static int
-p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_PROFILE *gm, const P7_FS_ALIDATA *adata, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, int window_start, ESL_SQ *dnasq, ESL_SQ *windowsq, int complementarity)
+p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, int window_start, ESL_SQ *dnasq, ESL_SQ *windowsq, int complementarity)
 {
 
   int              d;
@@ -1267,9 +1267,9 @@ ERROR:
  *
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile
- *            om_fs3          - optimized 3 codon length frameshift profile
- *            om_fs5          - optimized 5 codon length frameshift profile
- *            gm_fs5          - non-optimized 5 codon length frameshift profile
+ *            om_cdn3          - optimized 3 codon length frameshift profile
+ *            om_cdn5          - optimized 5 codon length frameshift profile
+ *            gm_cdn5          - non-optimized 5 codon length frameshift profile
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
@@ -1286,7 +1286,7 @@ ERROR:
  *
  */
 static int
-p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, const P7_FS_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, ESL_GENCODE *gcode, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
+p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, ESL_GENCODE *gcode, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
 {
 
   int              i, w, h;
@@ -1394,15 +1394,15 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
     else filtersc = nullsc;
 
     p7_omx_GrowTo_dpf(pli->oxf_fs, om->M, PARSER_ROWS_FWD, dna_window->length);
-    p7_oivx_GrowTo(pli->ov3, om_fs3->M, p7P_3CODONS);
-    p7_oivx_GrowTo(pli->ov5, om_fs5->M, p7P_5CODONS);  /* domain definition uses it; the pipeline may not have been created for this M */
-    p7_fs_oprofile_ReconfigLength(om_fs3, dna_window->length/3);
+    p7_oivx_GrowTo(pli->ov3, om_cdn3->M, p7P_3CODONS);
+    p7_oivx_GrowTo(pli->ov5, om_cdn5->M, p7P_5CODONS);  /* domain definition uses it; the pipeline may not have been created for this M */
+    p7_cdn_oprofile_ReconfigLength(om_cdn3, dna_window->length/3);
 
-    status = p7_ForwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_fs3, pli->oxf_fs, pli->ov3, &fwdsc);
+    status = p7_ForwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_cdn3, pli->oxf_fs, pli->ov3, &fwdsc);
 
     seqscore = (fwdsc-filtersc) / eslCONST_LOG2;
-    P_fs = esl_exp_surv(seqscore,  om_fs3->evparam[p7_FTAUFS3],  om_fs3->evparam[p7_FLAMBDA]);
-    P_null = esl_exp_surv((fwdsc-nullsc)/eslCONST_LOG2,  om_fs3->evparam[p7_FTAUFS3],  om_fs3->evparam[p7_FLAMBDA]);
+    P_fs = esl_exp_surv(seqscore,  om_cdn3->evparam[p7_FTAUFS3],  om_cdn3->evparam[p7_FLAMBDA]);
+    P_null = esl_exp_surv((fwdsc-nullsc)/eslCONST_LOG2,  om_cdn3->evparam[p7_FTAUFS3],  om_cdn3->evparam[p7_FLAMBDA]);
 
 
     if(!pli->std_pipe) P_tot = 1.0; // for --fsonly
@@ -1418,13 +1418,13 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
       /* Window p-value won - continue frameshift pipeline */
       pli->pos_past_fwd += dna_window->length;
       p7_omx_GrowTo_dpf(pli->oxb_fs, om->M, PARSER_ROWS_BWD, dna_window->length);
-      status = p7_BackwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_fs3, pli->oxf_fs, pli->oxb_fs, pli->ov3, NULL);
+      status = p7_BackwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_cdn3, pli->oxf_fs, pli->oxb_fs, pli->ov3, NULL);
       if (status == eslERANGE) continue; /* backward underflow; skip domain definition for this window */
 
-      /* om_fs3's Forward/Backward just ran multihit at this window's length; match it in om_fs5 before decoding */
-      p7_fs_oprofile_ReconfigMultihit(om_fs5, dna_window->length/3);
+      /* om_cdn3's Forward/Backward just ran multihit at this window's length; match it in om_cdn5 before decoding */
+      p7_cdn_oprofile_ReconfigMultihit(om_cdn5, dna_window->length/3);
 
-      status = p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(pli, pli_tmp->tmpseq, om_fs5, gm, adata, bg, gcode);
+      status = p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(pli, pli_tmp->tmpseq, om_cdn5, gm, adata, bg, gcode);
       if (pli->ddef->nregions == 0 || pli->ddef->nenvelopes == 0) continue;
 
       /* Send any hits from the Frameshift aware pipeline to be further processed */
@@ -1489,7 +1489,7 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  *            all 3 frames and these are compared directly to an
  *            optimized protein profile <om>. For the forward filter
  *            an ORF is compared to <om> and a DNA window to the frameshift
- *            aware codon model <gm_fs5>, and the results are compared.
+ *            aware codon model <gm_cdn5>, and the results are compared.
  *            Which ever Forward filter produces the lower p-value
  *            determines which target and query form are used for the
  *            remainder of the pipeline. If a significant hit is
@@ -1515,7 +1515,7 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile (query)
  *            gm              - generic protein profile (query)
- *            gm_fs5           - generic fs-aware codon profile (query)
+ *            gm_cdn5           - generic fs-aware codon profile (query)
  *            data            - for picking window edges based on
  *                              maximum prefix/suffix extensions
  *            bg              - background model
@@ -1535,7 +1535,7 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  * Xref:      J4/25.
  */
 int
-p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, const P7_FS_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode,P7_HMM_WINDOWLIST *hit_windows, int complementarity)
+p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode,P7_HMM_WINDOWLIST *hit_windows, int complementarity)
 {
 
   int     i, w;
@@ -1752,7 +1752,7 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFI
   }
 
   if(pli->fs_pipe)  {
-    p7_pli_Frameshift(pli, om, gm, om_fs3, om_fs5, adata, data, bg, hitlist, seqidx, orf_block, dnasq, gcode, pli_tmp, hit_windows, hit_windows_start, complementarity);
+    p7_pli_Frameshift(pli, om, gm, om_cdn3, om_cdn5, adata, data, bg, hitlist, seqidx, orf_block, dnasq, gcode, pli_tmp, hit_windows, hit_windows_start, complementarity);
   }
 
   /* clean up */
@@ -1858,7 +1858,7 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
 #include "esl_sq.h"
 
 /* p7_pli_computeAliScores_BATH() (gm) and
- * p7_pli_computeAliScores_Frameshift_BATH() (gm_fs5) both read
+ * p7_pli_computeAliScores_Frameshift_BATH() (gm_cdn5) both read
  * rsc/tsc computed from the same hmm->mat[k]/hmm->t[k], So for
  * the same alignment, the two functions should produce
  * identical per-position scores.
@@ -1870,7 +1870,7 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
  * p7_trace_fs_Convert().
  */
 static void
-utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_FS_PROFILE *gm_fs5, P7_FS_ALIDATA *adata,
+utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn5, P7_CDN_ALIDATA *adata,
                                            P7_BG *bg, ESL_ALPHABET *abcDNA, P7_CODONTABLE *ct, int nseq, int L)
 {
   char      *msg = "p7_pipeline.c::p7_pli_computeAliScores_BATH() unit test failed";
@@ -1981,8 +1981,8 @@ main(int argc, char **argv)
   P7_HMM         *hmm    = NULL;
   P7_BG          *bg     = NULL;
   P7_PROFILE     *gm     = NULL;
-  P7_FS_PROFILE  *gm_fs5 = NULL;
-  P7_FS_ALIDATA  *adata  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5 = NULL;
+  P7_CDN_ALIDATA  *adata  = NULL;
   int             M      = 20;
   int             L      = 100;
   int             nseq   = 10;
@@ -1991,15 +1991,15 @@ main(int argc, char **argv)
   if ((bg = p7_bg_Create(abcAA))                                == NULL)  esl_fatal("failed to create null model");
   if ((gm = p7_profile_Create(hmm->M, abcAA))                   == NULL)  esl_fatal("failed to create profile");
   if (p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL)                != eslOK) esl_fatal("failed to config profile");
-  if ((gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS)) == NULL)  esl_fatal("failed to create fs profile");
-  if ((adata = p7_fs_alidata_Create(hmm->M, p7P_5CODONS))      == NULL)  esl_fatal("failed to create fs alignment data");
-  if (p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, adata, L, p7_LOCAL) != eslOK) esl_fatal("failed to config fs profile");
+  if ((gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS)) == NULL)  esl_fatal("failed to create fs profile");
+  if ((adata = p7_cdn_alidata_Create(hmm->M, p7P_5CODONS))      == NULL)  esl_fatal("failed to create fs alignment data");
+  if (p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, adata, L, p7_LOCAL) != eslOK) esl_fatal("failed to config fs profile");
 
-  utest_computeAliScores_matches_frameshift(r, hmm, gm, gm_fs5, adata, bg, abcDNA, ct, nseq, L);
+  utest_computeAliScores_matches_frameshift(r, hmm, gm, gm_cdn5, adata, bg, abcDNA, ct, nseq, L);
 
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_alidata_Destroy(adata);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_alidata_Destroy(adata);
   p7_bg_Destroy(bg);
   p7_hmm_Destroy(hmm);
   p7_codontable_Destroy(ct);

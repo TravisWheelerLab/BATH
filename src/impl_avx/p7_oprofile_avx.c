@@ -887,15 +887,15 @@ p7_oprofile_FGetEmission_avx(const P7_OPROFILE *om, int k, int x)
 }
 
 
-/* Function:  p7_fs_oprofile_FGetEmission_avx()
+/* Function:  p7_cdn_oprofile_FGetEmission_avx()
  * Synopsis:  Retrieve float match emission score [k][c] from AVX-allocated FS profile.
  */
 float
-p7_fs_oprofile_FGetEmission_avx(const P7_FS_OPROFILE *om_fs, int k, int c)
+p7_cdn_oprofile_FGetEmission_avx(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 {
   union { __m256 v; float p[8]; } u;
-  int Q = p7O_NQF_AVX(om_fs->M);
-  u.v = om_fs->rfv_avx[c][(k-1) % Q];
+  int Q = p7O_NQF_AVX(om_cdn->M);
+  u.v = om_cdn->rfv_avx[c][(k-1) % Q];
   return u.p[(k-1)/Q];
 }
 

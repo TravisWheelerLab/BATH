@@ -48,17 +48,17 @@
  *            SIMD parallelism.
  *
  *            Finds the maximum-scoring alignment of nucleotide sequence <dsq>
- *            of length <L> to frameshift-aware codon profile <om_fs>, storing
+ *            of length <L> to frameshift-aware codon profile <om_cdn>, storing
  *            the full DP matrix in <ox> to enable subsequent traceback.  The
  *            Viterbi score (in nats) is returned in <opt_sc>.
  *
  *            The DP is computed in log-space (log-odds scores).  The profile
- *            <om_fs> must be in log space.
+ *            <om_cdn> must be in log space.
  *
  *
  * Args:      dsq    - nucleotide sequence, 1..L
  *            L      - length of dsq
- *            om_fs  - optimized log space frameshift profile
+ *            om_cdn  - optimized log space frameshift profile
  *            ox     - DP matrix, p7_omx_Create_dpf(M, L, L, p7X_NSCELLS)
  *            opt_sc - optRETURN: Viterbi score in nats
  *
@@ -66,7 +66,7 @@
  * Throws:    <eslEINVAL> on bad inputs; <eslERANGE> if no valid path exists.
  */
 int
-p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
+p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
   register __m128 mpv1, dpv1, ipv1;     /* right-shifted prev1 MDI for BM/MM/IM/DM        */
   register __m128 sv;                    /* temporary IVX accumulator                       */
@@ -85,14 +85,14 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   __m128  *dpc, *dpp1, *dpp3;
   __m128  *tp;
   __m128 **ivx      = NULL;
-  int      Q = p7O_NQF(om_fs->M);
+  int      Q = p7O_NQF(om_cdn->M);
   int      i, q, j, r;
   int      c1, c2, c3, c4, c5;
   int      t, u, v, w, x;
 
-  if (om_fs->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (om_cdn->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
 
-  ox->M              = om_fs->M;
+  ox->M              = om_cdn->M;
   ox->L              = L;
   ox->has_own_scales = FALSE;
   ox->totscale       = 0.0;
@@ -114,7 +114,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   for (r = 0; r < PARSER_ROWS_FWD; r++)
     xN_buf[r] = xB_buf[r] = xJ_buf[r] = xC_buf[r] = -eslINFINITY;
   xN_buf[0] = xN_buf[1] = xN_buf[2] = 0.0f;
-  xB_buf[0] = xB_buf[1] = xB_buf[2] = om_fs->xf[p7O_N][p7O_MOVE];
+  xB_buf[0] = xB_buf[1] = xB_buf[2] = om_cdn->xf[p7O_N][p7O_MOVE];
 
   /* Write rows 0, 1, 2 specials to ox->xmx (log-space; SCALE=0 means no rescaling). */
   for (r = 0; r < 3; r++)
@@ -123,7 +123,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
       ox->xmx[r*p7X_NXCELLS+p7X_E]     = -eslINFINITY;
       ox->xmx[r*p7X_NXCELLS+p7X_N]     = 0.0f;
       ox->xmx[r*p7X_NXCELLS+p7X_J]     = -eslINFINITY;
-      ox->xmx[r*p7X_NXCELLS+p7X_B]     = om_fs->xf[p7O_N][p7O_MOVE];
+      ox->xmx[r*p7X_NXCELLS+p7X_B]     = om_cdn->xf[p7O_N][p7O_MOVE];
       ox->xmx[r*p7X_NXCELLS+p7X_C]     = -eslINFINITY;
     }
 
@@ -143,7 +143,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   dpp1 = ox->dpf[0];  /* all -inf */
 
   xBv1 = _mm_set1_ps(xB_buf[0]);
-  tp   = om_fs->tfv;
+  tp   = om_cdn->tfv;
   dcv  = infv;
   xEv  = infv;
   mpv1 = dpv1 = ipv1 = infv;
@@ -158,7 +158,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
       IVX(ivx_1, q) = sv;
 
       /* M_C0(1,q): 1-nt codon only */
-      msv = _mm_add_ps(sv, om_fs->rfv[c1][q]);
+      msv = _mm_add_ps(sv, om_cdn->rfv[c1][q]);
       MMO(dpc, q) = msv;
       xEv = _mm_max_ps(xEv, msv);
 
@@ -173,18 +173,18 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   /* DD paths */
   dcv        = esl_sse_rightshift_ps(dcv, infv);
   DMO(dpc,0) = infv;
-  tp         = om_fs->tfv + 7*Q;
+  tp         = om_cdn->tfv + 7*Q;
   for (q = 0; q < Q; q++)
     {
       DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
       dcv         = _mm_add_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_fs->M < 100)
+  if (om_cdn->M < 100)
     {
       for (j = 1; j < 4; j++)
         {
           dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om_fs->tfv + 7*Q;
+          tp  = om_cdn->tfv + 7*Q;
           for (q = 0; q < Q; q++)
             {
               DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
@@ -198,7 +198,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
         {
           register __m128 cv;
           dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om_fs->tfv + 7*Q;
+          tp  = om_cdn->tfv + 7*Q;
           cv  = _mm_setzero_ps();
           for (q = 0; q < Q; q++)
             {
@@ -216,9 +216,9 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   esl_sse_hmax_ps(xEv, &xE);
 
   xN = 0.0f;
-  xJ = xE + om_fs->xf[p7O_E][p7O_LOOP];
-  xC = xE + om_fs->xf[p7O_E][p7O_MOVE];
-  xB = ESL_MAX(xN + om_fs->xf[p7O_N][p7O_MOVE], xJ + om_fs->xf[p7O_J][p7O_MOVE]);
+  xJ = xE + om_cdn->xf[p7O_E][p7O_LOOP];
+  xC = xE + om_cdn->xf[p7O_E][p7O_MOVE];
+  xB = ESL_MAX(xN + om_cdn->xf[p7O_N][p7O_MOVE], xJ + om_cdn->xf[p7O_J][p7O_MOVE]);
 
   xN_buf[1] = xN; xB_buf[1] = xB; xJ_buf[1] = xJ; xC_buf[1] = xC;
   ox->xmx[1*p7X_NXCELLS+p7X_SCALE] = 0.0f;
@@ -246,7 +246,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   dpp1 = ox->dpf[1];
 
   xBv1 = _mm_set1_ps(xB_buf[1]);
-  tp   = om_fs->tfv;
+  tp   = om_cdn->tfv;
   dcv  = infv;
   xEv  = infv;
 
@@ -262,8 +262,8 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
       sv  = _mm_max_ps(sv, _mm_add_ps(dpv1, *tp)); tp++;
       IVX(ivx_1, q) = sv;
 
-      __m128 mc1 = _mm_add_ps(sv,             om_fs->rfv[c1][q]);
-      __m128 mc2 = _mm_add_ps(IVX(ivx_2, q), om_fs->rfv[c2][q]);
+      __m128 mc1 = _mm_add_ps(sv,             om_cdn->rfv[c1][q]);
+      __m128 mc2 = _mm_add_ps(IVX(ivx_2, q), om_cdn->rfv[c2][q]);
       msv = _mm_max_ps(mc1, mc2);
       xEv = _mm_max_ps(xEv, msv);
 
@@ -284,18 +284,18 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   /* DD paths */
   dcv        = esl_sse_rightshift_ps(dcv, infv);
   DMO(dpc,0) = infv;
-  tp         = om_fs->tfv + 7*Q;
+  tp         = om_cdn->tfv + 7*Q;
   for (q = 0; q < Q; q++)
     {
       DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
       dcv         = _mm_add_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_fs->M < 100)
+  if (om_cdn->M < 100)
     {
       for (j = 1; j < 4; j++)
         {
           dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om_fs->tfv + 7*Q;
+          tp  = om_cdn->tfv + 7*Q;
           for (q = 0; q < Q; q++)
             {
               DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
@@ -309,7 +309,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
         {
           register __m128 cv;
           dcv = esl_sse_rightshift_ps(dcv, infv);
-          tp  = om_fs->tfv + 7*Q;
+          tp  = om_cdn->tfv + 7*Q;
           cv  = _mm_setzero_ps();
           for (q = 0; q < Q; q++)
             {
@@ -326,9 +326,9 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
   esl_sse_hmax_ps(xEv, &xE);
 
   xN = 0.0f;
-  xJ = xE + om_fs->xf[p7O_E][p7O_LOOP];
-  xC = xE + om_fs->xf[p7O_E][p7O_MOVE];
-  xB = ESL_MAX(xN + om_fs->xf[p7O_N][p7O_MOVE], xJ + om_fs->xf[p7O_J][p7O_MOVE]);
+  xJ = xE + om_cdn->xf[p7O_E][p7O_LOOP];
+  xC = xE + om_cdn->xf[p7O_E][p7O_MOVE];
+  xB = ESL_MAX(xN + om_cdn->xf[p7O_N][p7O_MOVE], xJ + om_cdn->xf[p7O_J][p7O_MOVE]);
 
   xN_buf[2] = xN; xB_buf[2] = xB; xJ_buf[2] = xJ; xC_buf[2] = xC;
   ox->xmx[2*p7X_NXCELLS+p7X_SCALE] = 0.0f;
@@ -379,7 +379,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
       ipv1 = esl_sse_rightshift_ps(IMO(dpp1, Q-1), infv);
 
       xBv1 = _mm_set1_ps(xB_buf[b1]);
-      tp   = om_fs->tfv;
+      tp   = om_cdn->tfv;
       dcv  = infv;
       xEv  = infv;
 
@@ -393,11 +393,11 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
           IVX(ivx_1, q) = sv;
 
           /* M_C0 = best codon-length match at this model position */
-          msv = _mm_max_ps(_mm_max_ps(_mm_max_ps(_mm_add_ps(sv,             om_fs->rfv[c1][q]),
-                                                  _mm_add_ps(IVX(ivx_2, q), om_fs->rfv[c2][q])),
-                                      _mm_max_ps(_mm_add_ps(IVX(ivx_3, q), om_fs->rfv[c3][q]),
-                                                  _mm_add_ps(IVX(ivx_4, q), om_fs->rfv[c4][q]))),
-                                      _mm_add_ps(IVX(ivx_5, q),             om_fs->rfv[c5][q]));
+          msv = _mm_max_ps(_mm_max_ps(_mm_max_ps(_mm_add_ps(sv,             om_cdn->rfv[c1][q]),
+                                                  _mm_add_ps(IVX(ivx_2, q), om_cdn->rfv[c2][q])),
+                                      _mm_max_ps(_mm_add_ps(IVX(ivx_3, q), om_cdn->rfv[c3][q]),
+                                                  _mm_add_ps(IVX(ivx_4, q), om_cdn->rfv[c4][q]))),
+                                      _mm_add_ps(IVX(ivx_5, q),             om_cdn->rfv[c5][q]));
           xEv = _mm_max_ps(xEv, msv);
 
           mpv1 = MMO(dpp1, q);
@@ -416,18 +416,18 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
       /* DD paths */
       dcv        = esl_sse_rightshift_ps(dcv, infv);
       DMO(dpc,0) = infv;
-      tp         = om_fs->tfv + 7*Q;
+      tp         = om_cdn->tfv + 7*Q;
       for (q = 0; q < Q; q++)
         {
           DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
           dcv         = _mm_add_ps(DMO(dpc, q), *tp); tp++;
         }
-      if (om_fs->M < 100)
+      if (om_cdn->M < 100)
         {
           for (j = 1; j < 4; j++)
             {
               dcv = esl_sse_rightshift_ps(dcv, infv);
-              tp  = om_fs->tfv + 7*Q;
+              tp  = om_cdn->tfv + 7*Q;
               for (q = 0; q < Q; q++)
                 {
                   DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
@@ -441,7 +441,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
             {
               register __m128 cv;
               dcv = esl_sse_rightshift_ps(dcv, infv);
-              tp  = om_fs->tfv + 7*Q;
+              tp  = om_cdn->tfv + 7*Q;
               cv  = _mm_setzero_ps();
               for (q = 0; q < Q; q++)
                 {
@@ -458,10 +458,10 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
         xEv = _mm_max_ps(xEv, DMO(dpc, q));
       esl_sse_hmax_ps(xEv, &xE);
 
-      xN = xN_buf[b3] + om_fs->xf[p7O_N][p7O_LOOP];
-      xJ = ESL_MAX(xJ_buf[b3] + om_fs->xf[p7O_J][p7O_LOOP], xE + om_fs->xf[p7O_E][p7O_LOOP]);
-      xC = ESL_MAX(xC_buf[b3] + om_fs->xf[p7O_C][p7O_LOOP], xE + om_fs->xf[p7O_E][p7O_MOVE]);
-      xB = ESL_MAX(xN         + om_fs->xf[p7O_N][p7O_MOVE],  xJ + om_fs->xf[p7O_J][p7O_MOVE]);
+      xN = xN_buf[b3] + om_cdn->xf[p7O_N][p7O_LOOP];
+      xJ = ESL_MAX(xJ_buf[b3] + om_cdn->xf[p7O_J][p7O_LOOP], xE + om_cdn->xf[p7O_E][p7O_LOOP]);
+      xC = ESL_MAX(xC_buf[b3] + om_cdn->xf[p7O_C][p7O_LOOP], xE + om_cdn->xf[p7O_E][p7O_MOVE]);
+      xB = ESL_MAX(xN         + om_cdn->xf[p7O_N][p7O_MOVE],  xJ + om_cdn->xf[p7O_J][p7O_MOVE]);
 
       xN_buf[b] = xN; xB_buf[b] = xB; xJ_buf[b] = xJ; xC_buf[b] = xC;
       ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = 0.0f;
@@ -479,8 +479,8 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
     float xCLm1 = xC_buf[((L-1) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
     float xCLm2 = xC_buf[((L-2) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
     float xCtot = ESL_MAX(xCL,
-                  ESL_MAX(xCLm1 + om_fs->xf[p7O_C][p7O_LOOP],
-                          xCLm2 + om_fs->xf[p7O_C][p7O_LOOP]));
+                  ESL_MAX(xCLm1 + om_cdn->xf[p7O_C][p7O_LOOP],
+                          xCLm2 + om_cdn->xf[p7O_C][p7O_LOOP]));
 
     if      (isnan(xCtot))            ESL_EXCEPTION(eslERANGE, "Viterbi score is NaN");
     else if (isinf(xCtot) == 1)       ESL_EXCEPTION(eslERANGE, "Viterbi score overflow (is +infinity)");
@@ -490,7 +490,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
     }
 
     if (opt_sc != NULL)
-      *opt_sc = xCtot + om_fs->xf[p7O_C][p7O_MOVE];
+      *opt_sc = xCtot + om_cdn->xf[p7O_C][p7O_MOVE];
   }
 
   return eslOK;
@@ -513,7 +513,7 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
  *
  * Args:      dsq   - digital nucleotide sequence, 1..L
  *            L     - sequence length
- *            om_fs - optimized frameshift profile
+ *            om_cdn - optimized frameshift profile
  *            ox    - Viterbi DP matrix from p7_Viterbi_Frameshift()
  *            tr    - RETURN: traceback; caller provides initial alloc
  *
@@ -522,11 +522,11 @@ p7_Viterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7
  */
 int
 p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
-                            const P7_FS_OPROFILE *om_fs, const P7_OMX *ox,
+                            const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox,
                             P7_TRACE *tr)
 {
-  int   Q      = p7O_NQF(om_fs->M);
-  int   M      = om_fs->M;
+  int   Q      = p7O_NQF(om_cdn->M);
+  int   M      = om_cdn->M;
   int   i      = L;
   int   k      = 0;
   int   c      = 0;
@@ -554,15 +554,15 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
       if (OXMXo(i, p7X_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
 
       if      (OXMXo(i, p7X_C) < OXMXo(i-2, p7X_C) || OXMXo(i, p7X_C) < OXMXo(i-1, p7X_C))                             scur = p7T_C;
-      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i-3, p7X_C) + om_fs->xf[p7O_C][p7O_LOOP], r_tol, a_tol) == eslOK)  scur = p7T_C;
-      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i,   p7X_E) + om_fs->xf[p7O_E][p7O_MOVE], r_tol, a_tol) == eslOK)  scur = p7T_E;
+      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i-3, p7X_C) + om_cdn->xf[p7O_C][p7O_LOOP], r_tol, a_tol) == eslOK)  scur = p7T_C;
+      else if (esl_FCompare(OXMXo(i, p7X_C), OXMXo(i,   p7X_E) + om_cdn->xf[p7O_E][p7O_MOVE], r_tol, a_tol) == eslOK)  scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "C at i=%d couldn't be traced", i);
       break;
 
     case p7T_E:     /* E connects from any M state; k set here */
       if (OXMXo(i, p7X_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
 
-      if (p7_fs_oprofile_IsLocal(om_fs))
+      if (p7_cdn_oprofile_IsLocal(om_cdn))
         {
           scur = p7T_M;     /* can't come from D in local mode */
           for (k = M; k >= 1; k--) if (esl_FCompare(OXMXo(i, p7X_E), OMMo(i,k), r_tol, a_tol) == eslOK) break;
@@ -589,10 +589,10 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
 
         if (OMMo(i,k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible M reached at k=%d,i=%d", k, i);
 
-        u.v = om_fs->tfv[7*q_k + p7O_BM]; tbm = u.p[r_k];
-        u.v = om_fs->tfv[7*q_k + p7O_MM]; tmm = u.p[r_k];
-        u.v = om_fs->tfv[7*q_k + p7O_IM]; tim = u.p[r_k];
-        u.v = om_fs->tfv[7*q_k + p7O_DM]; tdm = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_BM]; tbm = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_MM]; tmm = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_IM]; tim = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_DM]; tdm = u.p[r_k];
 
         bprev = OXMXo(ipred, p7X_B);
         if (k > 1) {
@@ -622,8 +622,8 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
         if (ODMo(i, k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k, i);
         if (k < 2) ESL_EXCEPTION(eslFAIL, "D at k=1,i=%d can't be traced", i);
 
-        u.v = om_fs->tfv[7*q_km1 + p7O_MD]; tmd = u.p[r_km1];
-        u.v = om_fs->tfv[7*Q + q_km1];      tdd = u.p[r_km1];
+        u.v = om_cdn->tfv[7*q_km1 + p7O_MD]; tmd = u.p[r_km1];
+        u.v = om_cdn->tfv[7*Q + q_km1];      tdd = u.p[r_km1];
         u.v = MMO(ox->dpf[i], q_km1); mm_km1 = u.p[r_km1];
         u.v = DMO(ox->dpf[i], q_km1); dm_km1 = u.p[r_km1];
 
@@ -643,8 +643,8 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
 
         if (OIMo(i, k) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible I reached at k=%d,i=%d", k, i);
 
-        u.v = om_fs->tfv[7*q_k + p7O_MI]; tmi = u.p[r_k];
-        u.v = om_fs->tfv[7*q_k + p7O_II]; tii = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_MI]; tmi = u.p[r_k];
+        u.v = om_cdn->tfv[7*q_k + p7O_II]; tii = u.p[r_k];
         u.v = MMO(ox->dpf[i-3], q_k); mprev_i = u.p[r_k];
         u.v = IMO(ox->dpf[i-3], q_k); iprev_i = u.p[r_k];
 
@@ -663,16 +663,16 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
     case p7T_B:     /* B connects from N or J */
       if (OXMXo(i, p7X_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
 
-      if      (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_N) + om_fs->xf[p7O_N][p7O_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
-      else if (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_J) + om_fs->xf[p7O_J][p7O_MOVE], r_tol, a_tol) == eslOK) scur = p7T_J;
+      if      (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_N) + om_cdn->xf[p7O_N][p7O_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
+      else if (esl_FCompare(OXMXo(i, p7X_B), OXMXo(i, p7X_J) + om_cdn->xf[p7O_J][p7O_MOVE], r_tol, a_tol) == eslOK) scur = p7T_J;
       else ESL_EXCEPTION(eslFAIL, "B at i=%d couldn't be traced", i);
       break;
 
     case p7T_J:     /* J connects from E(i) or J(i-3) */
       if (OXMXo(i, p7X_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
 
-      if      (esl_FCompare(OXMXo(i, p7X_J), OXMXo(i-3, p7X_J) + om_fs->xf[p7O_J][p7O_LOOP], r_tol, a_tol) == eslOK) scur = p7T_J;
-      else if (esl_FCompare(OXMXo(i, p7X_J), OXMXo(i,   p7X_E) + om_fs->xf[p7O_E][p7O_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E;
+      if      (esl_FCompare(OXMXo(i, p7X_J), OXMXo(i-3, p7X_J) + om_cdn->xf[p7O_J][p7O_LOOP], r_tol, a_tol) == eslOK) scur = p7T_J;
+      else if (esl_FCompare(OXMXo(i, p7X_J), OXMXo(i,   p7X_E) + om_cdn->xf[p7O_E][p7O_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "J at i=%d couldn't be traced", i);
       break;
 
@@ -699,10 +699,10 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
       int   cn, n;
       float bprev, mprev, iprev, dprev, ivx_n;
 
-      u.v = om_fs->tfv[7*q_k + p7O_BM]; tbm = u.p[r_k];
-      u.v = om_fs->tfv[7*q_k + p7O_MM]; tmm = u.p[r_k];
-      u.v = om_fs->tfv[7*q_k + p7O_IM]; tim = u.p[r_k];
-      u.v = om_fs->tfv[7*q_k + p7O_DM]; tdm = u.p[r_k];
+      u.v = om_cdn->tfv[7*q_k + p7O_BM]; tbm = u.p[r_k];
+      u.v = om_cdn->tfv[7*q_k + p7O_MM]; tmm = u.p[r_k];
+      u.v = om_cdn->tfv[7*q_k + p7O_IM]; tim = u.p[r_k];
+      u.v = om_cdn->tfv[7*q_k + p7O_DM]; tdm = u.p[r_k];
 
       for (n = 1; n <= 5; n++) {
         if (i < n) { match_codon[n-1] = -eslINFINITY; continue; }
@@ -724,7 +724,7 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
           case 4: cn = p7P_CODON4_FS5(u2, v2, w2, x2);      cn = p7P_MINIDX(cn, p7P_DEGEN5_QC1); break;
           default:cn = p7P_CODON5_FS5(t2, u2, v2, w2, x2); cn = p7P_MINIDX(cn, p7P_DEGEN5_QC2); break;
         }
-        u.v = om_fs->rfv[cn][q_k];
+        u.v = om_cdn->rfv[cn][q_k];
         match_codon[n-1] = ivx_n + u.p[r_k];
       }
       c = esl_vec_FArgMax(match_codon, 5) + 1;
@@ -748,7 +748,7 @@ p7_Viterbi_Frameshift_Trace(const ESL_DSQ *dsq, int L,
 #undef OIMo
 #undef OXMXo
 
-  tr->M = om_fs->M;
+  tr->M = om_cdn->M;
   tr->L = L;
   return p7_trace_fs_Reverse(tr);
 }
@@ -810,8 +810,8 @@ main(int argc, char **argv)
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
   ESL_GENCODE    *gcode   = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_OPROFILE *om_fs5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_OPROFILE *om_cdn5  = NULL;
   P7_OMX         *ox      = NULL;
   P7_TRACE       *tr      = NULL;
   int             L       = esl_opt_GetInteger(go, "-L");
@@ -832,12 +832,12 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);
   p7_bg_SetLength(bgDNA, L);
 
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
 
-  om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_fs_oprofile_Convert_Log(gm_fs5, om_fs5);
-  p7_fs_oprofile_ReconfigLength_Log(om_fs5, L/3);
+  om_cdn5 = p7_cdn_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_cdn_oprofile_Convert_Log(gm_cdn5, om_cdn5);
+  p7_cdn_oprofile_ReconfigLength_Log(om_cdn5, L/3);
 
   ox = p7_omx_Create_dpf(hmm->M, L, L, p7X_NSCELLS);
   tr = p7_trace_fs_Create();
@@ -846,7 +846,7 @@ main(int argc, char **argv)
   /* If benchmarking traceback only, pre-fill the matrix once. */
   if (! do_viterbi) {
     esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-    p7_Viterbi_Frameshift(dsq, L, om_fs5, ox, ov5, &sc);
+    p7_Viterbi_Frameshift(dsq, L, om_cdn5, ox, ov5, &sc);
   }
 
   /* Baseline time: just sequence generation */
@@ -862,18 +862,18 @@ main(int argc, char **argv)
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
 
       if (do_viterbi)
-        p7_Viterbi_Frameshift(dsq, L, om_fs5, ox, ov5, &sc);
+        p7_Viterbi_Frameshift(dsq, L, om_cdn5, ox, ov5, &sc);
 
       if (do_traceback) {
-        p7_Viterbi_Frameshift_Trace(dsq, L, om_fs5, ox, tr);
+        p7_Viterbi_Frameshift_Trace(dsq, L, om_cdn5, ox, tr);
         p7_trace_Reuse(tr);
       }
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
-  Mcs        = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / (double) bench_time;
+  Mcs        = (double) N * (double) L * (double) gm_cdn5->M * 1e-6 / (double) bench_time;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
-  printf("# M    = %d\n", gm_fs5->M);
+  printf("# M    = %d\n", gm_cdn5->M);
   printf("# L    = %d\n", L);
   printf("# %.1f Mc/s\n", Mcs);
 
@@ -881,8 +881,8 @@ main(int argc, char **argv)
   p7_trace_fs_Destroy(tr);
   p7_omx_Destroy(ox);
   p7_oivx_Destroy(ov5);
-  p7_fs_oprofile_Destroy(om_fs5);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);
@@ -927,8 +927,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   char           *msg    = "utest_viterbi_fs failed";
   P7_HMM         *hmm    = NULL;
   P7_PROFILE     *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = NULL;
   P7_TRACE       *tr     = p7_trace_fs_Create();
@@ -941,12 +941,12 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   float           gsc, osc;
   int             curr_L, i, j;
 
-  if (!gm || !gm_fs5 || !om_fs5 || !sq || !tr || !trg || !iv5 || !ov5 || !gx || !ox) esl_fatal(msg);
+  if (!gm || !gm_cdn5 || !om_cdn5 || !sq || !tr || !trg || !iv5 || !ov5 || !gx || !ox) esl_fatal(msg);
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, M, p7_LOCAL);
-  p7_fs_oprofile_Convert_Log(gm_fs5, om_fs5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert_Log(gm_cdn5, om_cdn5);
 
   while (N--)
     {
@@ -961,8 +961,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength_Log(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength_Log(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       p7_gmx_GrowTo(gx, M, curr_L, curr_L);
       p7_ivx_GrowTo(iv5, M, p7P_5CODONS);
@@ -970,10 +970,10 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_omx_GrowTo_dpf(ox, M, curr_L, curr_L);
 
       /* Generic Viterbi */
-      if (p7_GViterbi_Frameshift(dsq, curr_L, gm_fs5, gx, iv5, &gsc) != eslOK) esl_fatal(msg);
+      if (p7_GViterbi_Frameshift(dsq, curr_L, gm_cdn5, gx, iv5, &gsc) != eslOK) esl_fatal(msg);
 
       /* SSE Viterbi */
-      { int s = p7_Viterbi_Frameshift(dsq, curr_L, om_fs5, ox, ov5, &osc);
+      { int s = p7_Viterbi_Frameshift(dsq, curr_L, om_cdn5, ox, ov5, &osc);
         if (s == eslERANGE) continue;
         if (s != eslOK)     esl_fatal(msg); }
 
@@ -982,8 +982,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
         esl_fatal("%s: generic vit %.4f != SSE vit %.4f", msg, gsc, osc);
 
       /* Traces */
-      if (p7_GVTrace_Frameshift(dsq, curr_L, gm_fs5, gx, trg)           != eslOK) esl_fatal(msg);
-      if (p7_Viterbi_Frameshift_Trace(dsq, curr_L, om_fs5, ox, tr)       != eslOK) esl_fatal(msg);
+      if (p7_GVTrace_Frameshift(dsq, curr_L, gm_cdn5, gx, trg)           != eslOK) esl_fatal(msg);
+      if (p7_Viterbi_Frameshift_Trace(dsq, curr_L, om_cdn5, ox, tr)       != eslOK) esl_fatal(msg);
 
       if (p7_trace_fs_Validate(tr,  abcDNA, dsq, errbuf) != eslOK)
         esl_fatal("%s: SSE trace invalid: %s",     msg, errbuf);
@@ -1004,8 +1004,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 #endif /*p7VITERBI_FS_TESTDRIVE*/
 /*----------------- end, unit tests -----------------------------*/

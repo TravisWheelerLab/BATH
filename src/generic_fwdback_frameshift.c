@@ -43,7 +43,7 @@ nt_at_fs5(const ESL_DSQ *dsq, int j)
 /* Function:  p7_GForwardRow_Frameshift_5Codons()
  * Synopsis:  One row of the frameshift Forward algorithm.
  *
- * Purpose:   Forward row <i> (0..L) of the 5-codon profile <gm_fs5>
+ * Purpose:   Forward row <i> (0..L) of the 5-codon profile <gm_cdn5>
  *            against the DNA sequence <dsq> into <dp>[i] and row <i> of
  *            <xmx>, from rows i-1 and i-3 (core cells and special
  *            states) and the codon partial sums of rows i-1..i-4 in
@@ -57,16 +57,16 @@ nt_at_fs5(const ESL_DSQ *dsq, int j)
  *            a call to <p7_FLogsumInit()>.
  */
 void
-p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i)
+p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i)
 {
-  float const *tsc  = gm_fs5->tsc;
+  float const *tsc  = gm_cdn5->tsc;
   float const *rsc1, *rsc2, *rsc3, *rsc4, *rsc5;
-  int          M    = gm_fs5->M;
+  int          M    = gm_cdn5->M;
   int          k;
   int          c1, c2, c3, c4, c5;
   int          t, u, v, w, x;
   int          ivx_1, ivx_2, ivx_3, ivx_4, ivx_5;
-  float        esc  = p7_fs_profile_IsLocal(gm_fs5) ? 0 : -eslINFINITY;
+  float        esc  = p7_cdn_profile_IsLocal(gm_cdn5) ? 0 : -eslINFINITY;
 
   if (i == 0)
     {
@@ -74,7 +74,7 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
         for (c1 = 0; c1 < p7P_5CODONS; c1++)
           IVX5(c1,k) = -eslINFINITY;
       XMX_FS(0,p7G_N) = 0.;
-      XMX_FS(0,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(0,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(0,p7G_E) = XMX_FS(0,p7G_J) = XMX_FS(0,p7G_C) = -eslINFINITY;
       for (k = 0; k <= M; k++) {
         MMX_FS(0,k,p7G_C1) = MMX_FS(0,k,p7G_C2) = MMX_FS(0,k,p7G_C3) = MMX_FS(0,k,p7G_C4) = MMX_FS(0,k,p7G_C5) = -eslINFINITY;
@@ -92,14 +92,14 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
   if (i == 1)
     {
       XMX_FS(1,p7G_N) = 0.;
-      XMX_FS(1,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(1,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(1,p7G_E) = -eslINFINITY;
       MMX_FS(1,0,p7G_C1) = MMX_FS(1,0,p7G_C2) = MMX_FS(1,0,p7G_C3) = MMX_FS(1,0,p7G_C4) = MMX_FS(1,0,p7G_C5) = -eslINFINITY;
       MMX_FS(1,0,p7G_C0) = IMX_FS(1,0) = DMX_FS(1,0) = -eslINFINITY;
 
       c1 = p7P_CODON1_FS5(x);
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
-      rsc1 = gm_fs5->rsc[c1];
+      rsc1 = gm_cdn5->rsc[c1];
       for (k = 1; k <= M; k++) {
         IVX5(1,k) = XMX_FS(0,p7G_B) + TSC(p7P_BM,k-1);
 
@@ -117,15 +117,15 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
                           p7_FLogsum(DMX_FS(1,k) + esc,
                                      XMX_FS(1,p7G_E)));
       }
-      XMX_FS(1,p7G_J) = XMX_FS(1,p7G_E) + gm_fs5->xsc[p7P_E][p7P_LOOP];
-      XMX_FS(1,p7G_C) = XMX_FS(1,p7G_E) + gm_fs5->xsc[p7P_E][p7P_MOVE];
+      XMX_FS(1,p7G_J) = XMX_FS(1,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_LOOP];
+      XMX_FS(1,p7G_C) = XMX_FS(1,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_MOVE];
       return;
     }
 
   if (i == 2)
     {
       XMX_FS(2,p7G_N) = 0.;
-      XMX_FS(2,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(2,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(2,p7G_E) = -eslINFINITY;
       MMX_FS(2,0,p7G_C1) = MMX_FS(2,0,p7G_C2) = MMX_FS(2,0,p7G_C3) = MMX_FS(2,0,p7G_C4) = MMX_FS(2,0,p7G_C5) = -eslINFINITY;
       MMX_FS(2,0,p7G_C0) = IMX_FS(2,0) = DMX_FS(2,0) = -eslINFINITY;
@@ -134,8 +134,8 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
       c2 = p7P_CODON2_FS5(w, x);
       c2 = p7P_MINIDX(c2, p7P_DEGEN5_QC1);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
 
       for (k = 1; k <= M; k++) {
         IVX5(2,k) = p7_FLogsum(MMX_FS(1,k-1,p7G_C0) + TSC(p7P_MM,k-1),
@@ -156,8 +156,8 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
                           p7_FLogsum(DMX_FS(2,k)        + esc,
                                      XMX_FS(2,p7G_E)));
       }
-      XMX_FS(2,p7G_J) = XMX_FS(2,p7G_E) + gm_fs5->xsc[p7P_E][p7P_LOOP];
-      XMX_FS(2,p7G_C) = XMX_FS(2,p7G_E) + gm_fs5->xsc[p7P_E][p7P_MOVE];
+      XMX_FS(2,p7G_J) = XMX_FS(2,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_LOOP];
+      XMX_FS(2,p7G_C) = XMX_FS(2,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_MOVE];
       return;
     }
 
@@ -169,10 +169,10 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
   c3 = p7P_MINIDX(c3, p7P_DEGEN5_C);
   c4 = p7P_CODON4_FS5(u, v, w, x);
   c4 = p7P_MINIDX(c4, p7P_DEGEN5_QC1);
-  rsc1 = gm_fs5->rsc[c1];
-  rsc2 = gm_fs5->rsc[c2];
-  rsc3 = gm_fs5->rsc[c3];
-  rsc4 = gm_fs5->rsc[c4];
+  rsc1 = gm_cdn5->rsc[c1];
+  rsc2 = gm_cdn5->rsc[c2];
+  rsc3 = gm_cdn5->rsc[c3];
+  rsc4 = gm_cdn5->rsc[c4];
 
   ivx_1 = i     % p7P_5CODONS;
   ivx_2 = (i-1) % p7P_5CODONS;
@@ -244,20 +244,20 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
                         p7_FLogsum(DMX_FS(i,M),
                                    XMX_FS(i,p7G_E)));
 
-      XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                                   XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_LOOP]);
-      XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                                   XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_MOVE]);
-      XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP];
-      XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_fs5->xsc[p7P_N][p7P_MOVE],
-                                   XMX_FS(i,p7G_J) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
+      XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                                   XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_LOOP]);
+      XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                                   XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
+      XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP];
+      XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_MOVE],
+                                   XMX_FS(i,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
       return;
     }
 
   /* rows 5..L */
   c5 = p7P_CODON5_FS5(t, u, v, w, x);
   c5 = p7P_MINIDX(c5, p7P_DEGEN5_QC2);
-  rsc5 = gm_fs5->rsc[c5];
+  rsc5 = gm_cdn5->rsc[c5];
   ivx_5 = (i-4) % p7P_5CODONS;
 
   MMX_FS(i,0,p7G_C0) = MMX_FS(i,0,p7G_C1) = MMX_FS(i,0,p7G_C2) = MMX_FS(i,0,p7G_C3)
@@ -317,13 +317,13 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
                                           DMX_FS(i,M)),
                                           XMX_FS(i,p7G_E));
 
-  XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                               XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_LOOP]);
-  XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                               XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_MOVE]);
-  XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP];
-  XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_fs5->xsc[p7P_N][p7P_MOVE],
-                               XMX_FS(i,p7G_J) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
+  XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                               XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_LOOP]);
+  XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                               XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
+  XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP];
+  XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_MOVE],
+                               XMX_FS(i,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
 }
 
 
@@ -332,11 +332,11 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
  *
  * Purpose:   The Forward dynamic programming algorithm for frameshift
  *            aware translated comparison of the DNA sequence <dsq> of
- *            length <L> to the profile <gm_fs5>, with five codon
+ *            length <L> to the profile <gm_cdn5>, with five codon
  *            lengths (1 to 5 nucleotides).
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
- *            <gm_fs5->M> by <L> with <p7G_NSCELLS_FS> cells per position
+ *            <gm_cdn5->M> by <L> with <p7G_NSCELLS_FS> cells per position
  *            (M_C0..M_C5, I, D; M_C1..M_C5 are the M state by codon
  *            length, M_C0 their sum), and the intermediate value matrix
  *            <iv> with <p7P_5CODONS> rows. Each row is computed by
@@ -352,35 +352,35 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm_fs5 - frameshift aware codon profile, 5 codon lengths
+ *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
  *            iv     - intermediate value matrix
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Return:    <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs5> isn't for 5 codon lengths or <gx>
+ * Throws:    <eslEINVAL> if <gm_cdn5> isn't for 5 codon lengths or <gx>
  *            doesn't have <p7G_NSCELLS_FS> cells per position.
  */
 int
-p7_GForward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
+p7_GForward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
 {
   float **dp  = gx->dp;
   float  *xmx = gx->xmx;
   int     i;
 
-  if (gm_fs5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (gm_cdn5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (gx->nscells != p7G_NSCELLS_FS) ESL_EXCEPTION(eslEINVAL, "DP matrix not allocated with p7G_NSCELLS_FS cells");
 
   for (i = 0; i <= L; i++)
-    p7_GForwardRow_Frameshift_5Codons(dsq, gm_fs5, dp, xmx, iv->ivx, i);
+    p7_GForwardRow_Frameshift_5Codons(dsq, gm_cdn5, dp, xmx, iv->ivx, i);
 
   if (opt_sc != NULL) *opt_sc = p7_FLogsum( XMX_FS(L,p7G_C),
-                                p7_FLogsum( XMX_FS(L-1,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                                            (L >= 2 ? XMX_FS(L-2,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
-                                            gm_fs5->xsc[p7P_C][p7P_MOVE];
+                                p7_FLogsum( XMX_FS(L-1,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                                            (L >= 2 ? XMX_FS(L-2,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
+                                            gm_cdn5->xsc[p7P_C][p7P_MOVE];
 
-  gx->M = gm_fs5->M;
+  gx->M = gm_cdn5->M;
   gx->L = L;
   return eslOK;
 }
@@ -400,7 +400,7 @@ nt_at_fs3(const ESL_DSQ *dsq, int j)
 /* Function:  p7_GForwardRow_Frameshift_3Codons()
  * Synopsis:  One row of the frameshift Forward algorithm, 3 codon lengths.
  *
- * Purpose:   Forward row <i> (0..L) of the 3-codon profile <gm_fs3>
+ * Purpose:   Forward row <i> (0..L) of the 3-codon profile <gm_cdn3>
  *            against the DNA sequence <dsq> into <dp>[i] (<p7G_NSCELLS>
  *            cells per position) and row <i> of <xmx>, from rows i-2
  *            and i-3 (core cells and special states) and the codon
@@ -415,16 +415,16 @@ nt_at_fs3(const ESL_DSQ *dsq, int j)
  *            a call to <p7_FLogsumInit()>.
  */
 void
-p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i)
+p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i)
 {
-  float const *tsc  = gm_fs3->tsc;
+  float const *tsc  = gm_cdn3->tsc;
   float const *rsc2, *rsc3, *rsc4;
-  int          M    = gm_fs3->M;
+  int          M    = gm_cdn3->M;
   int          k;
   int          c2, c3, c4;
   int          u, v, w, x;
   int          ivx_2, ivx_3, ivx_4;
-  float        esc  = p7_fs_profile_IsLocal(gm_fs3) ? 0 : -eslINFINITY;
+  float        esc  = p7_cdn_profile_IsLocal(gm_cdn3) ? 0 : -eslINFINITY;
 
   if (i == 0)
     for (k = 0; k <= M; k++)
@@ -434,7 +434,7 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
   if (i <= 1)
     {
       XMX(i,p7G_N) = 0.;                           /* S->N, p=1          */
-      XMX(i,p7G_B) = gm_fs3->xsc[p7P_N][p7P_MOVE]; /* S->N->B, no N-tail */
+      XMX(i,p7G_B) = gm_cdn3->xsc[p7P_N][p7P_MOVE]; /* S->N->B, no N-tail */
       XMX(i,p7G_E) = XMX(i,p7G_J) = XMX(i,p7G_C) = -eslINFINITY;
       for (k = 0; k <= M; k++)
         MMX(i,k) = IMX(i,k) = DMX(i,k) = -eslINFINITY;
@@ -449,7 +449,7 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
   /* Length 2 quasi-codon */
   c2   = p7P_CODON2_FS3(w, x);
   c2   = p7P_MINIDX(c2, p7P_DEGEN3_QC1);
-  rsc2 = gm_fs3->rsc[c2];
+  rsc2 = gm_cdn3->rsc[c2];
 
   if (i == 2)
     {
@@ -469,10 +469,10 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
         }
 
       XMX(2,p7G_N) = 0.; /* S->N, p=1 */
-      XMX(2,p7G_J) = XMX(2,p7G_E) + gm_fs3->xsc[p7P_E][p7P_LOOP];
-      XMX(2,p7G_C) = XMX(2,p7G_E) + gm_fs3->xsc[p7P_E][p7P_MOVE];
-      XMX(2,p7G_B) = p7_FLogsum(XMX(2,p7G_N) + gm_fs3->xsc[p7P_N][p7P_MOVE],
-                                XMX(2,p7G_J) + gm_fs3->xsc[p7P_J][p7P_MOVE]);
+      XMX(2,p7G_J) = XMX(2,p7G_E) + gm_cdn3->xsc[p7P_E][p7P_LOOP];
+      XMX(2,p7G_C) = XMX(2,p7G_E) + gm_cdn3->xsc[p7P_E][p7P_MOVE];
+      XMX(2,p7G_B) = p7_FLogsum(XMX(2,p7G_N) + gm_cdn3->xsc[p7P_N][p7P_MOVE],
+                                XMX(2,p7G_J) + gm_cdn3->xsc[p7P_J][p7P_MOVE]);
       return;
     }
 
@@ -483,8 +483,8 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
   /* Length 4 quasi-codon */
   c4 = p7P_CODON4_FS3(u, v, w, x);
   c4 = p7P_MINIDX(c4, p7P_DEGEN3_QC1);
-  rsc3 = gm_fs3->rsc[c3];
-  rsc4 = gm_fs3->rsc[c4];
+  rsc3 = gm_cdn3->rsc[c3];
+  rsc4 = gm_cdn3->rsc[c4];
 
   ivx_2 = i     % p7P_3CODONS;
   ivx_3 = (i-1) % p7P_3CODONS;
@@ -535,16 +535,16 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
                  p7_FLogsum(DMX(i,M),
                             XMX(i,p7G_E)));
 
-  XMX(i,p7G_N) =            XMX(i-3,p7G_N) + gm_fs3->xsc[p7P_N][p7P_LOOP];
+  XMX(i,p7G_N) =            XMX(i-3,p7G_N) + gm_cdn3->xsc[p7P_N][p7P_LOOP];
 
-  XMX(i,p7G_J) = p7_FLogsum(XMX(i-3,p7G_J) + gm_fs3->xsc[p7P_J][p7P_LOOP],
-                            XMX(i,p7G_E)   + gm_fs3->xsc[p7P_E][p7P_LOOP]);
+  XMX(i,p7G_J) = p7_FLogsum(XMX(i-3,p7G_J) + gm_cdn3->xsc[p7P_J][p7P_LOOP],
+                            XMX(i,p7G_E)   + gm_cdn3->xsc[p7P_E][p7P_LOOP]);
 
-  XMX(i,p7G_C) = p7_FLogsum(XMX(i-3,p7G_C) + gm_fs3->xsc[p7P_C][p7P_LOOP],
-                            XMX(i,p7G_E)   + gm_fs3->xsc[p7P_E][p7P_MOVE]);
+  XMX(i,p7G_C) = p7_FLogsum(XMX(i-3,p7G_C) + gm_cdn3->xsc[p7P_C][p7P_LOOP],
+                            XMX(i,p7G_E)   + gm_cdn3->xsc[p7P_E][p7P_MOVE]);
 
-  XMX(i,p7G_B) = p7_FLogsum(XMX(i,p7G_N) + gm_fs3->xsc[p7P_N][p7P_MOVE],
-                            XMX(i,p7G_J) + gm_fs3->xsc[p7P_J][p7P_MOVE]);
+  XMX(i,p7G_B) = p7_FLogsum(XMX(i,p7G_N) + gm_cdn3->xsc[p7P_N][p7P_MOVE],
+                            XMX(i,p7G_J) + gm_cdn3->xsc[p7P_J][p7P_MOVE]);
 }
 
 
@@ -553,11 +553,11 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
  *
  * Purpose:   The Forward dynamic programming algorithm for frameshift
  *            aware translated comparison of the DNA sequence <dsq> of
- *            length <L> to the profile <gm_fs3>, with three codon
+ *            length <L> to the profile <gm_cdn3>, with three codon
  *            lengths (2, 3 and 4 nucleotides).
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
- *            <gm_fs3->M> by <L> with <p7G_NSCELLS> cells per position
+ *            <gm_cdn3->M> by <L> with <p7G_NSCELLS> cells per position
  *            (M, I, D), and the intermediate value matrix <iv> with
  *            <p7P_3CODONS> rows. Each row is computed by
  *            <p7_GForwardRow_Frameshift_3Codons()>. The Forward matrix
@@ -572,33 +572,33 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm_fs3 - frameshift aware codon profile, 3 codon lengths
+ *            gm_cdn3 - frameshift aware codon profile, 3 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
  *            iv     - intermediate value matrix
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Return:    <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs3> isn't for 3 codon lengths or <gx>
+ * Throws:    <eslEINVAL> if <gm_cdn3> isn't for 3 codon lengths or <gx>
  *            doesn't have <p7G_NSCELLS> cells per position.
  */
 int
-p7_GForward_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
+p7_GForward_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
 {
   float *xmx = gx->xmx;
   int    i;
 
-  if (gm_fs3->codon_lengths != 3) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 3 codon lengths");
+  if (gm_cdn3->codon_lengths != 3) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 3 codon lengths");
   if (gx->nscells != p7G_NSCELLS)    ESL_EXCEPTION(eslEINVAL, "DP matrix not allocated with p7G_NSCELLS cells");
 
   for (i = 0; i <= L; i++)
-    p7_GForwardRow_Frameshift_3Codons(dsq, gm_fs3, gx->dp, xmx, iv->ivx, i);
+    p7_GForwardRow_Frameshift_3Codons(dsq, gm_cdn3, gx->dp, xmx, iv->ivx, i);
 
   if (opt_sc != NULL) *opt_sc = p7_FLogsum( XMX(L,p7G_C),
-                                p7_FLogsum( XMX(L-1,p7G_C) + gm_fs3->xsc[p7P_C][p7P_LOOP],
-                                            (L >= 2 ? XMX(L-2,p7G_C) + gm_fs3->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
-                                            gm_fs3->xsc[p7P_C][p7P_MOVE];
-  gx->M = gm_fs3->M;
+                                p7_FLogsum( XMX(L-1,p7G_C) + gm_cdn3->xsc[p7P_C][p7P_LOOP],
+                                            (L >= 2 ? XMX(L-2,p7G_C) + gm_cdn3->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
+                                            gm_cdn3->xsc[p7P_C][p7P_MOVE];
+  gx->M = gm_cdn3->M;
   gx->L = L;
   return eslOK;
 }
@@ -622,7 +622,7 @@ nuc_at_fs5(const ESL_DSQ *dsq, int L, int j)
  * Synopsis:  One row of the frameshift Backward algorithm.
  *
  * Purpose:   Frameshift Backward row <i> (0..L) of the 5-codon profile
- *            <gm_fs5> against <dsq> of length <L>: core cells through
+ *            <gm_cdn5> against <dsq> of length <L>: core cells through
  *            row pointers <dp>, special states in <xmx>, with <ivx>
  *            (M+1 floats) as workspace. Reads rows i+1..i+5 (core) and
  *            the special states of row i+3; row <L> is the
@@ -634,12 +634,12 @@ nuc_at_fs5(const ESL_DSQ *dsq, int L, int j)
  *            a call to <p7_FLogsumInit()>.
  */
 void
-p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i)
+p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i)
 {
-  float const *tsc = gm_fs5->tsc;
+  float const *tsc = gm_cdn5->tsc;
   float const *rsc1, *rsc2, *rsc3, *rsc4, *rsc5;
-  int          M   = gm_fs5->M;
-  float        esc = p7_fs_profile_IsLocal(gm_fs5) ? 0 : -eslINFINITY;
+  int          M   = gm_cdn5->M;
+  float        esc = p7_cdn_profile_IsLocal(gm_cdn5) ? 0 : -eslINFINITY;
   int          k;
   int          c1, c2, c3, c4, c5;
   int          t, u, v, w, x;
@@ -653,8 +653,8 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
   if (i == L)
     {
       XMX(L,p7G_J) = XMX(L,p7G_B) = XMX(L,p7G_N) = -eslINFINITY; /* need to enter and exit model */
-      XMX(L,p7G_C) = gm_fs5->xsc[p7P_C][p7P_MOVE];                   /* C<-T         */
-      XMX(L,p7G_E) = XMX(L,p7G_C) + gm_fs5->xsc[p7P_E][p7P_MOVE];    /* E<-C, no tail */
+      XMX(L,p7G_C) = gm_cdn5->xsc[p7P_C][p7P_MOVE];                   /* C<-T         */
+      XMX(L,p7G_E) = XMX(L,p7G_C) + gm_cdn5->xsc[p7P_E][p7P_MOVE];    /* E<-C, no tail */
       MMX(L,M)     = DMX(L,M) = XMX(L,p7G_E);                    /* {MD}_M <- E (prob 1.0) */
       IMX(L,M)     = -eslINFINITY;                               /* no I_M state        */
 
@@ -672,7 +672,7 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
     {
       c1 = p7P_CODON1_FS5(x);
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
-      rsc1 = gm_fs5->rsc[c1];
+      rsc1 = gm_cdn5->rsc[c1];
 
       ivx[1]       = MMX(L,1) + MSC_FS1(1);
       XMX(L-1,p7G_B) = ivx[1]   + TSC(p7P_BM,0);
@@ -682,11 +682,11 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
           XMX(L-1,p7G_B) = p7_FLogsum( XMX(L-1,p7G_B), ivx[k] + TSC(p7P_BM,k-1));
         }
 
-      XMX(L-1,p7G_J) = XMX(L-1,p7G_B) + gm_fs5->xsc[p7P_J][p7P_MOVE];
-      XMX(L-1,p7G_N) = XMX(L-1,p7G_B) + gm_fs5->xsc[p7P_N][p7P_MOVE];
-      XMX(L-1,p7G_C) = gm_fs5->xsc[p7P_C][p7P_LOOP] + gm_fs5->xsc[p7P_C][p7P_MOVE];
-      XMX(L-1,p7G_E) = p7_FLogsum( XMX(L-1,p7G_J) + gm_fs5->xsc[p7P_E][p7P_LOOP],
-                                   XMX(L-1,p7G_C) + gm_fs5->xsc[p7P_E][p7P_MOVE]);
+      XMX(L-1,p7G_J) = XMX(L-1,p7G_B) + gm_cdn5->xsc[p7P_J][p7P_MOVE];
+      XMX(L-1,p7G_N) = XMX(L-1,p7G_B) + gm_cdn5->xsc[p7P_N][p7P_MOVE];
+      XMX(L-1,p7G_C) = gm_cdn5->xsc[p7P_C][p7P_LOOP] + gm_cdn5->xsc[p7P_C][p7P_MOVE];
+      XMX(L-1,p7G_E) = p7_FLogsum( XMX(L-1,p7G_J) + gm_cdn5->xsc[p7P_E][p7P_LOOP],
+                                   XMX(L-1,p7G_C) + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
 
       MMX(L-1,M)  = DMX(L-1,M) = XMX(L-1,p7G_E);
       IMX(L-1,M)  = -eslINFINITY;                       /* no I_M state        */
@@ -710,8 +710,8 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
       c2 = p7P_CODON2_FS5(x, w);
       c2 = p7P_MINIDX(c2, p7P_DEGEN5_QC1);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
 
       ivx[1] =                     MMX(L-1,1) + MSC_FS1(1);
       ivx[1] = p7_FLogsum( ivx[1], MMX(L,1)   + MSC_FS2(1));
@@ -724,11 +724,11 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
           XMX(L-2,p7G_B) = p7_FLogsum( XMX(L-2,p7G_B), ivx[k] + TSC(p7P_BM,k-1));
         }
 
-      XMX(L-2,p7G_J) = XMX(L-2,p7G_B) + gm_fs5->xsc[p7P_J][p7P_MOVE];
-      XMX(L-2,p7G_N) = XMX(L-2,p7G_B) + gm_fs5->xsc[p7P_N][p7P_MOVE];
-      XMX(L-2,p7G_C) = gm_fs5->xsc[p7P_C][p7P_LOOP] + gm_fs5->xsc[p7P_C][p7P_MOVE];
-      XMX(L-2,p7G_E) = p7_FLogsum( XMX(L-2,p7G_J) + gm_fs5->xsc[p7P_E][p7P_LOOP],
-                                   XMX(L-2,p7G_C) + gm_fs5->xsc[p7P_E][p7P_MOVE]);
+      XMX(L-2,p7G_J) = XMX(L-2,p7G_B) + gm_cdn5->xsc[p7P_J][p7P_MOVE];
+      XMX(L-2,p7G_N) = XMX(L-2,p7G_B) + gm_cdn5->xsc[p7P_N][p7P_MOVE];
+      XMX(L-2,p7G_C) = gm_cdn5->xsc[p7P_C][p7P_LOOP] + gm_cdn5->xsc[p7P_C][p7P_MOVE];
+      XMX(L-2,p7G_E) = p7_FLogsum( XMX(L-2,p7G_J) + gm_cdn5->xsc[p7P_E][p7P_LOOP],
+                                   XMX(L-2,p7G_C) + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
 
       MMX(L-2,M)  = DMX(L-2,M) = XMX(L-2,p7G_E);
       IMX(L-2,M)  = -eslINFINITY;                       /* no I_M state        */
@@ -756,10 +756,10 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
       c3 = p7P_MINIDX(c3, p7P_DEGEN5_C);
       c4 = p7P_CODON4_FS5(x, w, v, u);
       c4 = p7P_MINIDX(c4, p7P_DEGEN5_QC1);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
-      rsc3 = gm_fs5->rsc[c3];
-      rsc4 = gm_fs5->rsc[c4];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
+      rsc3 = gm_cdn5->rsc[c3];
+      rsc4 = gm_cdn5->rsc[c4];
 
       ivx[1] =                    MMX(i+1,1) + MSC_FS1(1);
       ivx[1] = p7_FLogsum(ivx[1], MMX(i+2,1) + MSC_FS2(1));
@@ -780,13 +780,13 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
           XMX(i,p7G_B) = p7_FLogsum( XMX(i,p7G_B), ivx[k] + TSC(p7P_BM,k-1));
         }
 
-      XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                                 XMX(i,  p7G_B) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
-      XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP];
-      XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP],
-                                 XMX(i,  p7G_B) + gm_fs5->xsc[p7P_N][p7P_MOVE]);
-      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_fs5->xsc[p7P_E][p7P_LOOP],
-                                XMX(i,p7G_C) + gm_fs5->xsc[p7P_E][p7P_MOVE]);
+      XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
+      XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP];
+      XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm_cdn5->xsc[p7P_N][p7P_MOVE]);
+      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_cdn5->xsc[p7P_E][p7P_LOOP],
+                                XMX(i,p7G_C) + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
 
       MMX(i,M)     =            DMX(i,M) = XMX(i,p7G_E); /* {MD}_M <- E (prob 1.0) */
       IMX(i,M)     =            -eslINFINITY;            /* no I_M state        */
@@ -819,11 +819,11 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
       c4 = p7P_MINIDX(c4, p7P_DEGEN5_QC1);
       c5 = p7P_CODON5_FS5(x, w, v, u, t);
       c5 = p7P_MINIDX(c5, p7P_DEGEN5_QC2);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
-      rsc3 = gm_fs5->rsc[c3];
-      rsc4 = gm_fs5->rsc[c4];
-      rsc5 = gm_fs5->rsc[c5];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
+      rsc3 = gm_cdn5->rsc[c3];
+      rsc4 = gm_cdn5->rsc[c4];
+      rsc5 = gm_cdn5->rsc[c5];
 
       ivx[1] = p7_FLogsum( MMX(i+1,1) + MSC_FS1(1),
                p7_FLogsum( MMX(i+2,1) + MSC_FS2(1),
@@ -843,13 +843,13 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
         XMX(i,p7G_B) = p7_FLogsum( XMX(i, p7G_B), ivx[k] + TSC(p7P_BM,k-1));
       }
 
-      XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                                 XMX(i,  p7G_B) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
-      XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP];
-      XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP],
-                                 XMX(i,  p7G_B) + gm_fs5->xsc[p7P_N][p7P_MOVE]);
-      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_fs5->xsc[p7P_E][p7P_LOOP],
-                                XMX(i,p7G_C) + gm_fs5->xsc[p7P_E][p7P_MOVE]);
+      XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
+      XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP];
+      XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP],
+                                 XMX(i,  p7G_B) + gm_cdn5->xsc[p7P_N][p7P_MOVE]);
+      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_cdn5->xsc[p7P_E][p7P_LOOP],
+                                XMX(i,p7G_C) + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
 
       MMX(i,M)     = DMX(i,M) = XMX(i,p7G_E); /* {MD}_M <- E (prob 1.0) */
       IMX(i,M)     = -eslINFINITY;            /* no I_M state        */
@@ -882,11 +882,11 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
       c4 = p7P_MINIDX(c4, p7P_DEGEN5_QC1);
       c5 = p7P_CODON5_FS5(x, w, v, u, t);
       c5 = p7P_MINIDX(c5, p7P_DEGEN5_QC2);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
-      rsc3 = gm_fs5->rsc[c3];
-      rsc4 = gm_fs5->rsc[c4];
-      rsc5 = gm_fs5->rsc[c5];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
+      rsc3 = gm_cdn5->rsc[c3];
+      rsc4 = gm_cdn5->rsc[c4];
+      rsc5 = gm_cdn5->rsc[c5];
 
       /* Rows past L do not exist; when L < 5 they contribute nothing. */
       ivx[1] = p7_FLogsum(               MMX(1,1) + MSC_FS1(1),
@@ -910,8 +910,8 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
 
       XMX(0,p7G_J) = XMX(0,p7G_C) = XMX(0,p7G_E) = -eslINFINITY;
 
-      XMX(0,p7G_N) = p7_FLogsum( (L >= 3 ? XMX(3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP] : -eslINFINITY),
-                                 XMX(0,  p7G_B) + gm_fs5->xsc[p7P_N][p7P_MOVE]);
+      XMX(0,p7G_N) = p7_FLogsum( (L >= 3 ? XMX(3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP] : -eslINFINITY),
+                                 XMX(0,  p7G_B) + gm_cdn5->xsc[p7P_N][p7P_MOVE]);
 
       for (k = M; k >= 0; k--)
         MMX(0,k) = DMX(0,k) =  IMX(0,k) = -eslINFINITY;
@@ -924,11 +924,11 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  *
  * Purpose:   The Backward dynamic programming algorithm for frameshift
  *            aware translated comparison of the DNA sequence <dsq> of
- *            length <L> to the profile <gm_fs5>, with five codon
+ *            length <L> to the profile <gm_cdn5>, with five codon
  *            lengths (1 to 5 nucleotides).
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
- *            <gm_fs5->M> by <L> with <p7G_NSCELLS> cells per position,
+ *            <gm_cdn5->M> by <L> with <p7G_NSCELLS> cells per position,
  *            and the intermediate value matrix <iv> (at least M+1
  *            floats). Each row is computed by
  *            <p7_GBackwardRow_Frameshift_5Codons()>. The Backward
@@ -944,32 +944,32 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm_fs5 - frameshift aware codon profile, 5 codon lengths
+ *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
  *            iv     - intermediate value matrix
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Return:    <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs5> isn't for 5 codon lengths or <gx>
+ * Throws:    <eslEINVAL> if <gm_cdn5> isn't for 5 codon lengths or <gx>
  *            doesn't have <p7G_NSCELLS> cells per position.
  */
 int
-p7_GBackward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
+p7_GBackward_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
 {
   float *xmx = gx->xmx;
   int    i;
 
-  if (gm_fs5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (gm_cdn5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (gx->nscells != p7G_NSCELLS)    ESL_EXCEPTION(eslEINVAL, "DP matrix not allocated with p7G_NSCELLS cells");
 
   for (i = L; i >= 0; i--)
-    p7_GBackwardRow_Frameshift_5Codons(dsq, L, gm_fs5, gx->dp, gx->xmx, iv->ivx, i);
+    p7_GBackwardRow_Frameshift_5Codons(dsq, L, gm_cdn5, gx->dp, gx->xmx, iv->ivx, i);
 
   if (opt_sc != NULL) *opt_sc =  p7_FLogsum( XMX(0,p7G_N),
                                  p7_FLogsum( XMX(1,p7G_N),
                                              (L >= 2 ? XMX(2,p7G_N) : -eslINFINITY)));
-  gx->M = gm_fs5->M;
+  gx->M = gm_cdn5->M;
   gx->L = L;
   return eslOK;
 }
@@ -989,7 +989,7 @@ nuc_at_fs3(const ESL_DSQ *dsq, int L, int j)
  * Synopsis:  One row of the frameshift Backward algorithm, 3 codon lengths.
  *
  * Purpose:   Frameshift Backward row <i> (0..L) of the 3-codon profile
- *            <gm_fs3> against <dsq> of length <L>: core cells
+ *            <gm_cdn3> against <dsq> of length <L>: core cells
  *            (<p7G_NSCELLS> per position) through row pointers <dp>,
  *            special states in <xmx>, with <ivx> (M+1 floats) as
  *            workspace. Reads rows i+2..i+4 (core) and the special
@@ -1002,21 +1002,21 @@ nuc_at_fs3(const ESL_DSQ *dsq, int L, int j)
  *            a call to <p7_FLogsumInit()>.
  */
 void
-p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i)
+p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i)
 {
-  float const *tsc = gm_fs3->tsc;
+  float const *tsc = gm_cdn3->tsc;
   float const *rsc2, *rsc3, *rsc4;
-  int          M   = gm_fs3->M;
-  float        esc = p7_fs_profile_IsLocal(gm_fs3) ? 0 : -eslINFINITY;
+  int          M   = gm_cdn3->M;
+  float        esc = p7_cdn_profile_IsLocal(gm_cdn3) ? 0 : -eslINFINITY;
   int          k;
   int          c2, c3, c4;
   int          u, v, w, x;
 
   if (i >= L-1 && i >= 1)
     {
-      XMX(i,p7G_C) = (i == L ? gm_fs3->xsc[p7P_C][p7P_MOVE] : gm_fs3->xsc[p7P_C][p7P_LOOP] + gm_fs3->xsc[p7P_C][p7P_MOVE]);
+      XMX(i,p7G_C) = (i == L ? gm_cdn3->xsc[p7P_C][p7P_MOVE] : gm_cdn3->xsc[p7P_C][p7P_LOOP] + gm_cdn3->xsc[p7P_C][p7P_MOVE]);
       XMX(i,p7G_J) = XMX(i,p7G_B) = XMX(i,p7G_N) = -eslINFINITY;  /* need to enter and exit model */
-      XMX(i,p7G_E) = XMX(i,p7G_C) + gm_fs3->xsc[p7P_E][p7P_MOVE]; /* E<-C, no tail */
+      XMX(i,p7G_E) = XMX(i,p7G_C) + gm_cdn3->xsc[p7P_E][p7P_MOVE]; /* E<-C, no tail */
       MMX(i,M)     = DMX(i,M) = XMX(i,p7G_E);                     /* {MD}_M <- E (prob 1.0) */
       IMX(i,M)     = -eslINFINITY;                                /* no I_M state        */
 
@@ -1039,7 +1039,7 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
 
   c2 = p7P_CODON2_FS3(x, w);
   c2 = p7P_MINIDX(c2, p7P_DEGEN3_QC1);
-  rsc2 = gm_fs3->rsc[c2];
+  rsc2 = gm_cdn3->rsc[c2];
 
   if (i == 0)
     {
@@ -1049,8 +1049,8 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
       c3 = p7P_MINIDX(c3, p7P_DEGEN3_C);
       c4 = p7P_CODON4_FS3(x, w, v, u);
       c4 = p7P_MINIDX(c4, p7P_DEGEN3_QC1);
-      rsc3 = gm_fs3->rsc[c3];
-      rsc4 = gm_fs3->rsc[c4];
+      rsc3 = gm_cdn3->rsc[c3];
+      rsc4 = gm_cdn3->rsc[c4];
 
       ivx[1] = p7_FLogsum( (L >= 2 ? MMX(2,1) + MSC_FS2(1) : -eslINFINITY),
                p7_FLogsum( (L >= 3 ? MMX(3,1) + MSC_FS3(1) : -eslINFINITY),
@@ -1069,8 +1069,8 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
 
       XMX(0,p7G_J) = XMX(0,p7G_C) = XMX(0,p7G_E) = -eslINFINITY;
 
-      XMX(0,p7G_N) = p7_FLogsum( (L >= 3 ? XMX(3,p7G_N) + gm_fs3->xsc[p7P_N][p7P_LOOP] : -eslINFINITY),
-                                 XMX(0,p7G_B) + gm_fs3->xsc[p7P_N][p7P_MOVE]);
+      XMX(0,p7G_N) = p7_FLogsum( (L >= 3 ? XMX(3,p7G_N) + gm_cdn3->xsc[p7P_N][p7P_LOOP] : -eslINFINITY),
+                                 XMX(0,p7G_B) + gm_cdn3->xsc[p7P_N][p7P_MOVE]);
 
       for (k = M; k >= 0; k--)
         MMX(0,k) = DMX(0,k) = IMX(0,k) = -eslINFINITY;
@@ -1087,12 +1087,12 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
           XMX(i,p7G_B) = p7_FLogsum( XMX(i,p7G_B), ivx[k] + TSC(p7P_BM,k-1));
         }
 
-      XMX(i,p7G_J) = XMX(i,p7G_B) + gm_fs3->xsc[p7P_J][p7P_MOVE];
-      XMX(i,p7G_N) = XMX(i,p7G_B) + gm_fs3->xsc[p7P_N][p7P_MOVE];
-      XMX(i,p7G_C) = gm_fs3->xsc[p7P_C][p7P_LOOP] + gm_fs3->xsc[p7P_C][p7P_MOVE];
+      XMX(i,p7G_J) = XMX(i,p7G_B) + gm_cdn3->xsc[p7P_J][p7P_MOVE];
+      XMX(i,p7G_N) = XMX(i,p7G_B) + gm_cdn3->xsc[p7P_N][p7P_MOVE];
+      XMX(i,p7G_C) = gm_cdn3->xsc[p7P_C][p7P_LOOP] + gm_cdn3->xsc[p7P_C][p7P_MOVE];
 
-      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_fs3->xsc[p7P_E][p7P_LOOP],
-                                XMX(i,p7G_C) + gm_fs3->xsc[p7P_E][p7P_MOVE]);
+      XMX(i,p7G_E) = p7_FLogsum(XMX(i,p7G_J) + gm_cdn3->xsc[p7P_E][p7P_LOOP],
+                                XMX(i,p7G_C) + gm_cdn3->xsc[p7P_E][p7P_MOVE]);
 
       MMX(i,M) = DMX(i,M) = XMX(i,p7G_E);
       IMX(i,M) = -eslINFINITY;
@@ -1119,8 +1119,8 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
   c3 = p7P_MINIDX(c3, p7P_DEGEN3_C);
   c4 = p7P_CODON4_FS3(x, w, v, u);
   c4 = p7P_MINIDX(c4, p7P_DEGEN3_QC1);
-  rsc3 = gm_fs3->rsc[c3];
-  rsc4 = gm_fs3->rsc[c4];
+  rsc3 = gm_cdn3->rsc[c3];
+  rsc4 = gm_cdn3->rsc[c4];
 
   if (i > L-5)   /* rows L-3 and L-4: row i+4 exists only for L-4 */
     {
@@ -1159,16 +1159,16 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
         }
     }
 
-  XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_fs3->xsc[p7P_J][p7P_LOOP],
-                             XMX(i,  p7G_B) + gm_fs3->xsc[p7P_J][p7P_MOVE]);
+  XMX(i,p7G_J) = p7_FLogsum( XMX(i+3,p7G_J) + gm_cdn3->xsc[p7P_J][p7P_LOOP],
+                             XMX(i,  p7G_B) + gm_cdn3->xsc[p7P_J][p7P_MOVE]);
 
-  XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_fs3->xsc[p7P_C][p7P_LOOP];
+  XMX(i,p7G_C) =             XMX(i+3,p7G_C) + gm_cdn3->xsc[p7P_C][p7P_LOOP];
 
-  XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_fs3->xsc[p7P_N][p7P_LOOP],
-                             XMX(i,  p7G_B) + gm_fs3->xsc[p7P_N][p7P_MOVE]);
+  XMX(i,p7G_N) = p7_FLogsum( XMX(i+3,p7G_N) + gm_cdn3->xsc[p7P_N][p7P_LOOP],
+                             XMX(i,  p7G_B) + gm_cdn3->xsc[p7P_N][p7P_MOVE]);
 
-  XMX(i,p7G_E) = p7_FLogsum( XMX(i,p7G_J) + gm_fs3->xsc[p7P_E][p7P_LOOP],
-                             XMX(i,p7G_C) + gm_fs3->xsc[p7P_E][p7P_MOVE]);
+  XMX(i,p7G_E) = p7_FLogsum( XMX(i,p7G_J) + gm_cdn3->xsc[p7P_E][p7P_LOOP],
+                             XMX(i,p7G_C) + gm_cdn3->xsc[p7P_E][p7P_MOVE]);
 
   MMX(i,M) = DMX(i,M) = XMX(i,p7G_E); /* {MD}_M <- E (prob 1.0) */
   IMX(i,M) = -eslINFINITY;            /* no I_M state        */
@@ -1213,11 +1213,11 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  *
  * Purpose:   The Backward dynamic programming algorithm for frameshift
  *            aware translated comparison of the DNA sequence <dsq> of
- *            length <L> to the profile <gm_fs3>, with three codon
+ *            length <L> to the profile <gm_cdn3>, with three codon
  *            lengths (2, 3 and 4 nucleotides).
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
- *            <gm_fs3->M> by <L> with <p7G_NSCELLS> cells per position,
+ *            <gm_cdn3->M> by <L> with <p7G_NSCELLS> cells per position,
  *            and the intermediate value matrix <iv> (at least M+1
  *            floats). Each row is computed by
  *            <p7_GBackwardRow_Frameshift_3Codons()>. The Backward
@@ -1233,32 +1233,32 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm_fs3 - frameshift aware codon profile, 3 codon lengths
+ *            gm_cdn3 - frameshift aware codon profile, 3 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
  *            iv     - intermediate value matrix
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Return:    <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs3> isn't for 3 codon lengths or <gx>
+ * Throws:    <eslEINVAL> if <gm_cdn3> isn't for 3 codon lengths or <gx>
  *            doesn't have <p7G_NSCELLS> cells per position.
  */
 int
-p7_GBackward_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
+p7_GBackward_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc)
 {
   float *xmx = gx->xmx;
   int    i;
 
-  if (gm_fs3->codon_lengths != 3) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 3 codon lengths");
+  if (gm_cdn3->codon_lengths != 3) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 3 codon lengths");
   if (gx->nscells != p7G_NSCELLS)    ESL_EXCEPTION(eslEINVAL, "DP matrix not allocated with p7G_NSCELLS cells");
 
   for (i = L; i >= 0; i--)
-    p7_GBackwardRow_Frameshift_3Codons(dsq, L, gm_fs3, gx->dp, xmx, iv->ivx, i);
+    p7_GBackwardRow_Frameshift_3Codons(dsq, L, gm_cdn3, gx->dp, xmx, iv->ivx, i);
 
   if (opt_sc != NULL) *opt_sc =  p7_FLogsum( XMX(0,p7G_N),
                                  p7_FLogsum( XMX(1,p7G_N),
                                              (L >= 2 ? XMX(2,p7G_N) : -eslINFINITY)));
-  gx->M = gm_fs3->M;
+  gx->M = gm_cdn3->M;
   gx->L = L;
   return eslOK;
 }
@@ -1313,8 +1313,8 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgDNA   = NULL;
   P7_BG          *bgAA    = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_PROFILE  *gm_fs3  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn3  = NULL;
   P7_GMX         *fwd     = NULL;
   P7_GMX         *fwd3    = NULL;
   P7_GMX         *bck     = NULL;
@@ -1334,15 +1334,15 @@ main(int argc, char **argv)
   gcode = esl_gencode_Create(abcDNA, abcAA);
   bgDNA = p7_bg_Create(abcDNA);
   bgAA  = p7_bg_Create(abcAA);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  gm_fs3 = p7_profile_fs_Create(hmm->M, abcAA, p7P_3CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, L/3, p7_UNILOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  gm_cdn3 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_3CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, L/3, p7_UNILOCAL);
 
-  fwd   = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
-  fwd3  = p7_gmx_Create(gm_fs3->M, L, L, p7G_NSCELLS);
-  bck   = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
-  iv    = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
+  fwd   = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS_FS);
+  fwd3  = p7_gmx_Create(gm_cdn3->M, L, L, p7G_NSCELLS);
+  bck   = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS);
+  iv    = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS);
 
   /* Baseline time. */
   esl_stopwatch_Start(w);
@@ -1356,12 +1356,12 @@ main(int argc, char **argv)
   {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
       if (! esl_opt_GetBoolean(go, "-B"))  {
-        if (! esl_opt_GetBoolean(go, "-T")) p7_GForward_Frameshift_5Codons(dsq, L, gm_fs5, fwd,  iv, &sc);
-        if (! esl_opt_GetBoolean(go, "-V")) p7_GForward_Frameshift_3Codons(dsq, L, gm_fs3, fwd3, iv, &sc);
+        if (! esl_opt_GetBoolean(go, "-T")) p7_GForward_Frameshift_5Codons(dsq, L, gm_cdn5, fwd,  iv, &sc);
+        if (! esl_opt_GetBoolean(go, "-V")) p7_GForward_Frameshift_3Codons(dsq, L, gm_cdn3, fwd3, iv, &sc);
       }
       if (! esl_opt_GetBoolean(go, "-F"))  {
-        if (! esl_opt_GetBoolean(go, "-T")) p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, bck, iv, NULL);
-        if (! esl_opt_GetBoolean(go, "-V")) p7_GBackward_Frameshift_3Codons(dsq, L, gm_fs3, bck, iv, NULL);
+        if (! esl_opt_GetBoolean(go, "-T")) p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, bck, iv, NULL);
+        if (! esl_opt_GetBoolean(go, "-V")) p7_GBackward_Frameshift_3Codons(dsq, L, gm_cdn3, bck, iv, NULL);
      }
 
      p7_gmx_Reuse(fwd);
@@ -1371,9 +1371,9 @@ main(int argc, char **argv)
   }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
-  Mcs        = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / (double) bench_time;
+  Mcs        = (double) N * (double) L * (double) gm_cdn5->M * 1e-6 / (double) bench_time;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
-  printf("# M    = %d\n",   gm_fs5->M);
+  printf("# M    = %d\n",   gm_cdn5->M);
   printf("# %.1f Mc/s\n", Mcs);
 
   free(dsq);
@@ -1381,8 +1381,8 @@ main(int argc, char **argv)
   p7_gmx_Destroy(fwd3);
   p7_gmx_Destroy(fwd);
   p7_ivx_Destroy(iv);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_profile_fs_Destroy(gm_fs3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn3);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);
@@ -1412,7 +1412,7 @@ main(int argc, char **argv)
 #include "esl_vectorops.h"
 
 static void
-utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_CODONTABLE *codon_table, P7_BG *bgAA, P7_HMM *hmm, P7_PROFILE *gm, P7_FS_PROFILE *gm_fs3, P7_FS_PROFILE *gm_fs5, int nseq, int L)
+utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_CODONTABLE *codon_table, P7_BG *bgAA, P7_HMM *hmm, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn3, P7_CDN_PROFILE *gm_cdn5, int nseq, int L)
 {
   int         i,j;
   float       avg_sc_rnd;
@@ -1436,12 +1436,12 @@ utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_COD
   if ((sq     = esl_sq_CreateDigital(abcAA))                                  == NULL)  esl_fatal("sequence creation failed");
   if ((dsqAA  = malloc(sizeof(ESL_DSQ) *((L/3)+2)))                           == NULL)  esl_fatal("malloc failed");
   if ((dsqDNA = malloc(sizeof(ESL_DSQ) *(L+2)))                               == NULL)  esl_fatal("malloc failed");
-  if ((fwd    = p7_gmx_Create(gm_fs5->M, L,               L, p7G_NSCELLS_FS)) == NULL)  esl_fatal("matrix creation failed");
-  if ((fwd3   = p7_gmx_Create(gm_fs3->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
-  if ((bck    = p7_gmx_Create(gm_fs5->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
-  if ((vit    = p7_gmx_Create(gm_fs5->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
+  if ((fwd    = p7_gmx_Create(gm_cdn5->M, L,               L, p7G_NSCELLS_FS)) == NULL)  esl_fatal("matrix creation failed");
+  if ((fwd3   = p7_gmx_Create(gm_cdn3->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
+  if ((bck    = p7_gmx_Create(gm_cdn5->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
+  if ((vit    = p7_gmx_Create(gm_cdn5->M, L,               L, p7G_NSCELLS))    == NULL)  esl_fatal("matrix creation failed");
   if ((tr     = p7_trace_Create())                                            == NULL)  esl_fatal("trace creation failed");
-  if ((iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS))                        == NULL)  esl_fatal("ivx creation failed");
+  if ((iv     = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS))                        == NULL)  esl_fatal("ivx creation failed");
 
   /* Compare Viterbi, Forward, and Backward scores when aligning to DNA sequences reverse translated
      from randomly generated Amino Acid sequences. Keep track of the average Forward score */
@@ -1454,9 +1454,9 @@ utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_COD
         p7_codontable_GetCodon(codon_table, r, dsqAA[i], dsqDNA+j);
         j+=3;
           }
-      if (p7_GViterbi_Frameshift(dsqDNA, L, gm_fs5, vit, iv, &vsc)      != eslOK) esl_fatal("viterbi failed");
-      if (p7_GForward_Frameshift_5Codons(dsqDNA, L, gm_fs5, fwd, iv, &fsc)      != eslOK) esl_fatal("forward failed");
-      if (p7_GBackward_Frameshift_5Codons(dsqDNA, L, gm_fs5, bck, iv, &bsc)     != eslOK) esl_fatal("backward failed");
+      if (p7_GViterbi_Frameshift(dsqDNA, L, gm_cdn5, vit, iv, &vsc)      != eslOK) esl_fatal("viterbi failed");
+      if (p7_GForward_Frameshift_5Codons(dsqDNA, L, gm_cdn5, fwd, iv, &fsc)      != eslOK) esl_fatal("forward failed");
+      if (p7_GBackward_Frameshift_5Codons(dsqDNA, L, gm_cdn5, bck, iv, &bsc)     != eslOK) esl_fatal("backward failed");
 
       if (fsc < vsc)             esl_fatal("Forward score can't be less than Viterbi score");
       if (fabs(fsc-bsc) > 0.001) esl_fatal("Forward/Backward failed: %f %f\n", fsc, bsc);
@@ -1466,8 +1466,8 @@ utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_COD
       avg_sc_rnd += fsc - nullsc;
 
       p7_gmx_Reuse(bck);
-      if (p7_GForward_Frameshift_3Codons (dsqDNA, L, gm_fs3, fwd3, iv, &fsc3) != eslOK) esl_fatal("forward 3 failed");
-      if (p7_GBackward_Frameshift_3Codons(dsqDNA, L, gm_fs3, bck,  iv, &bsc3) != eslOK) esl_fatal("backward 3 failed");
+      if (p7_GForward_Frameshift_3Codons (dsqDNA, L, gm_cdn3, fwd3, iv, &fsc3) != eslOK) esl_fatal("forward 3 failed");
+      if (p7_GBackward_Frameshift_3Codons(dsqDNA, L, gm_cdn3, bck,  iv, &bsc3) != eslOK) esl_fatal("backward 3 failed");
 
       if (fabs(fsc3-bsc3) > 0.001) esl_fatal("Forward 3 /Backward 3 failed: %f %f\n", fsc3, bsc3);
 
@@ -1502,7 +1502,7 @@ utest_forward_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_COD
 
           p7_gmx_GrowTo(fwd, gm->M, (sq->n*3), (sq->n*3));
 
-          if (p7_GForward_Frameshift_5Codons(dsqDNA, (sq->n*3), gm_fs5, fwd, iv, &fsc)      != eslOK) esl_fatal("forward failed");
+          if (p7_GForward_Frameshift_5Codons(dsqDNA, (sq->n*3), gm_cdn5, fwd, iv, &fsc)      != eslOK) esl_fatal("forward failed");
 
           p7_bg_SetLength(bgAA,  sq->n);
 
@@ -1545,7 +1545,7 @@ utest_fwdback_agree_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abc
   int            M       = hmm->M;
   int            L       = 3*M + 100;
   float          fsprob  = hmm->fsprob;
-  P7_FS_PROFILE *gm_fs5  = p7_profile_fs_Create(M, abcAA, 5);
+  P7_CDN_PROFILE *gm_cdn5  = p7_cdn_profile_Create(M, abcAA, 5);
   P7_GMX        *fx      = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
   P7_GMX        *bx      = p7_gmx_Create(M, L, L, p7G_NSCELLS);
   P7_IVX        *iv      = p7_ivx_Create(M, p7P_5CODONS);
@@ -1576,9 +1576,9 @@ utest_fwdback_agree_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abc
         }
       Ln = j - 1;
 
-      if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, Ln/3, p7_LOCAL)          != eslOK) esl_fatal(msg);
-      if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_fs5, fx, iv, &fsc) != eslOK) esl_fatal(msg);
-      if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_fs5, bx, iv, &bsc) != eslOK) esl_fatal(msg);
+      if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, Ln/3, p7_LOCAL)          != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_cdn5, fx, iv, &fsc) != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_cdn5, bx, iv, &bsc) != eslOK) esl_fatal(msg);
       if (fabs(fsc - bsc) > 0.01)
         esl_fatal("%s: Forward %.4f, Backward %.4f nats", msg, fsc, bsc);
     }
@@ -1590,7 +1590,7 @@ utest_fwdback_agree_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abc
   p7_ivx_Destroy(iv);
   p7_gmx_Destroy(fx);
   p7_gmx_Destroy(bx);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
 }
 #endif /*p7GENERIC_FWDBACK_FRAMESHIFT_TESTDRIVE*/
 /*------------------------- end, unit tests ---------------------*/
@@ -1629,8 +1629,8 @@ main(int argc, char **argv)
   ESL_ALPHABET   *abcDNA = NULL;
   P7_HMM         *hmm    = NULL;
   P7_PROFILE     *gm     = NULL;
-  P7_FS_PROFILE  *gm_fs5 = NULL;
-  P7_FS_PROFILE  *gm_fs3 = NULL;
+  P7_CDN_PROFILE  *gm_cdn5 = NULL;
+  P7_CDN_PROFILE  *gm_cdn3 = NULL;
   P7_BG          *bgAA   = NULL;
   P7_BG          *bgDNA  = NULL;
   ESL_GENCODE    *gcode  = NULL;
@@ -1653,17 +1653,17 @@ main(int argc, char **argv)
   if ((p7_bg_SetLength(bgDNA,  L))                              != eslOK) esl_fatal("failed to config background");
   if ((gm = p7_profile_Create(hmm->M, abcAA))                   == NULL)  esl_fatal("failed to create profile");
   if ((p7_ProfileConfig(hmm, bgAA, gm, L, p7_LOCAL))            != eslOK) esl_fatal("failed to config profile");
-  if ((gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5))           == NULL)  esl_fatal("failed to create profile");
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal("failed to config profile");
-  if ((gm_fs3 = p7_profile_fs_Create(hmm->M, abcAA, 3))           == NULL)  esl_fatal("failed to create profile");
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal("failed to config profile");
+  if ((gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, 5))           == NULL)  esl_fatal("failed to create profile");
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal("failed to config profile");
+  if ((gm_cdn3 = p7_cdn_profile_Create(hmm->M, abcAA, 3))           == NULL)  esl_fatal("failed to create profile");
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal("failed to config profile");
   if (p7_hmm_Validate    (hmm, errbuf, 0.0001)      != eslOK) esl_fatal("whoops, HMM is bad!: %s", errbuf);
 
-  utest_forward_fs    (go, r, abcAA, ct, bgAA, hmm, gm, gm_fs3, gm_fs5, nseq, L);
+  utest_forward_fs    (go, r, abcAA, ct, bgAA, hmm, gm, gm_cdn3, gm_cdn5, nseq, L);
   utest_fwdback_agree_fs(r, abcAA, abcDNA, gcode, ct, bgAA, bgDNA, hmm, nseq);
 
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_profile_fs_Destroy(gm_fs3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn3);
   p7_profile_Destroy(gm);
   p7_bg_Destroy(bgAA);
   p7_bg_Destroy(bgDNA);

@@ -26,15 +26,15 @@
  * Purpose:   AVX2 implementation of null2 estimation by expectation for
  *            the frameshift model. Uses the 8-cell FS layout posterior
  *            matrix <pp> (from p7_Decoding_Frameshift_avx()) and the
- *            frameshift profile <om_fs> to fill <null2[0..Kp-1]>.
+ *            frameshift profile <om_cdn> to fill <null2[0..Kp-1]>.
  *
  * Returns:   <eslOK> on success.
- * Throws:    <eslEINVAL> if <om_fs->codon_lengths> is not 1, 3, or 5.
+ * Throws:    <eslEINVAL> if <om_cdn->codon_lengths> is not 1, 3, or 5.
  */
 int
-p7_Null2_fs_ByExpectation_avx(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *null2)
+p7_Null2_fs_ByExpectation_avx(const P7_CDN_OPROFILE *om_cdn, P7_OMX *pp, float *null2)
 {
-  int      Q    = p7O_NQF_AVX(om_fs->M);
+  int      Q    = p7O_NQF_AVX(om_cdn->M);
   int      Ld   = pp->L;
   float   *xmx  = pp->xmx;   /* enables use of XMXo(i,s) macro */
   int      i, q;
@@ -63,7 +63,7 @@ p7_Null2_fs_ByExpectation_avx(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *nu
       XMXo(0, p7X_J) += XMXo(i, p7X_J);
     }
 
-  return p7_Null2_fs_FromCounts_avx(om_fs, pp->dpf_avx[0], pp->xmx, null2);
+  return p7_Null2_fs_FromCounts_avx(om_cdn, pp->dpf_avx[0], pp->xmx, null2);
 }
 
 
@@ -79,12 +79,12 @@ p7_Null2_fs_ByExpectation_avx(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *nu
  *            overwritten.
  *
  * Returns:   <eslOK> on success.
- * Throws:    <eslEINVAL> if <om_fs> has an unsupported number of codon lengths.
+ * Throws:    <eslEINVAL> if <om_cdn> has an unsupported number of codon lengths.
  */
 int
-p7_Null2_fs_FromCounts_avx(const P7_FS_OPROFILE *om_fs, __m256 *cnt, float *cntx, float *null2)
+p7_Null2_fs_FromCounts_avx(const P7_CDN_OPROFILE *om_cdn, __m256 *cnt, float *cntx, float *null2)
 {
-  int      M    = om_fs->M;
+  int      M    = om_cdn->M;
   int      Q    = p7O_NQF_AVX(M);
   float    norm;
   float    nemit;   /* expected number of emissions in the envelope */
@@ -96,9 +96,9 @@ p7_Null2_fs_FromCounts_avx(const P7_FS_OPROFILE *om_fs, __m256 *cnt, float *cntx
   union { __m256 v; float p[8]; } u;
 
   /* Determine the amino acid emission row offset in rfv_avx[] */
-  if      (om_fs->codon_lengths == 5) amino_offset = p7P_MAXCODONS5;
-  else if (om_fs->codon_lengths == 3) amino_offset = p7P_MAXCODONS3;
-  else if (om_fs->codon_lengths == 1) amino_offset = p7P_MAXCODONS1;
+  if      (om_cdn->codon_lengths == 5) amino_offset = p7P_MAXCODONS5;
+  else if (om_cdn->codon_lengths == 3) amino_offset = p7P_MAXCODONS3;
+  else if (om_cdn->codon_lengths == 1) amino_offset = p7P_MAXCODONS1;
   else    ESL_EXCEPTION(eslEINVAL, "codon_lengths must be 1, 3, or 5");
 
   /* Convert those expected #'s to frequencies, to use as posterior weights.
@@ -129,10 +129,10 @@ p7_Null2_fs_FromCounts_avx(const P7_FS_OPROFILE *om_fs, __m256 *cnt, float *cntx
    * Insert emission odds are implicitly 1.0.
    */
   xfactor = cntx[p7X_N] + cntx[p7X_C] + cntx[p7X_J];
-  for (x = 0; x < om_fs->abc->K; x++)
+  for (x = 0; x < om_cdn->abc->K; x++)
     {
       sv = _mm256_setzero_ps();
-      rp = om_fs->rfv_avx[amino_offset + x];
+      rp = om_cdn->rfv_avx[amino_offset + x];
       for (q = 0; q < Q; q++)
         {
           sv = _mm256_add_ps(sv, _mm256_mul_ps(MMO_FS(cnt, q, p7X_FS_C0), *rp)); rp++;
@@ -144,10 +144,10 @@ p7_Null2_fs_FromCounts_avx(const P7_FS_OPROFILE *om_fs, __m256 *cnt, float *cntx
     }
 
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
-  esl_abc_FAvgScVec(om_fs->abc, null2);
-  null2[om_fs->abc->K]    = 1.0;        /* gap character    */
-  null2[om_fs->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
-  null2[om_fs->abc->Kp-1] = 1.0;        /* missing data "~" */
+  esl_abc_FAvgScVec(om_cdn->abc, null2);
+  null2[om_cdn->abc->K]    = 1.0;        /* gap character    */
+  null2[om_cdn->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[om_cdn->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }

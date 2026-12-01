@@ -58,10 +58,10 @@ codon_argmax_fs(const __m128 *ppc, int q)
  * calculation as each row of p7_OptimalAccuracy_Frameshift_sse(), which calls it.
  */
 void
-p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *ppc, const float *ppx, float *xmx, __m128 *dpc,
+p7_OptimalAccuracyRow_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, const __m128 *ppc, const float *ppx, float *xmx, __m128 *dpc,
            const __m128 *dp1, const __m128 *dp2, const __m128 *dp3, const __m128 *dp4, const __m128 *dp5, int i)
 {
-  int    M   = om_fs->M;
+  int    M   = om_cdn->M;
   int    Q   = p7O_NQF(M);
   int    q, j;
   int    qM  = (M-1) % Q;   /* stripe containing k=M */
@@ -124,7 +124,7 @@ p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *
 
   dcv = infv;
   xEv = infv;
-  tp  = om_fs->tfv;
+  tp  = om_cdn->tfv;
 
   for (q = 0; q < Q; q++)
     {
@@ -214,7 +214,7 @@ p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *
 
   /* DD propagation: first pass */
   dcv = esl_sse_rightshift_ps(dcv, infv);
-  tp  = om_fs->tfv + 7*Q;
+  tp  = om_cdn->tfv + 7*Q;
   for (q = 0; q < Q; q++)
     {
       DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
@@ -225,7 +225,7 @@ p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *
   for (j = 1; j < 4; j++)
     {
       dcv = esl_sse_rightshift_ps(dcv, infv);
-      tp  = om_fs->tfv + 7*Q;
+      tp  = om_cdn->tfv + 7*Q;
       for (q = 0; q < Q; q++)
         {
           DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
@@ -241,38 +241,38 @@ p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *
 
   /* N state: lag-3 */
   if (i > 2)
-    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+    xN = (om_cdn->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
          xmx[(i-3)*p7X_NXCELLS+p7X_N] + ppx[p7X_N];
   else
-    xN = (om_fs->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
+    xN = (om_cdn->xf[p7O_N][p7O_LOOP] == 0.0f) ? 0.0f :
          ppx[p7X_N];
   xmx[i*p7X_NXCELLS+p7X_N] = xN;
 
   /* J state: lag-3 */
   if (i > 2) {
-    t1 = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
+    t1 = (om_cdn->xf[p7O_J][p7O_LOOP] == 0.0f) ? 0.0f :
          xmx[(i-3)*p7X_NXCELLS+p7X_J] + ppx[p7X_J];
-    t2 = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+    t2 = (om_cdn->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
     xJ = ESL_MAX(t1, t2);
   } else {
-    xJ = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
+    xJ = (om_cdn->xf[p7O_E][p7O_LOOP] == 0.0f) ? 0.0f : xE;
   }
   xmx[i*p7X_NXCELLS+p7X_J] = xJ;
 
   /* C state: lag-3 */
   if (i > 2) {
-    t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
+    t1 = (om_cdn->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f :
          xmx[(i-3)*p7X_NXCELLS+p7X_C] + ppx[p7X_C];
-    t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+    t2 = (om_cdn->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
     xC = ESL_MAX(t1, t2);
   } else {
-    xC = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
+    xC = (om_cdn->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : xE;
   }
   xmx[i*p7X_NXCELLS+p7X_C] = xC;
 
   /* B state */
-  t1 = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
-  t2 = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
+  t1 = (om_cdn->xf[p7O_N][p7O_MOVE] == 0.0f) ? 0.0f : xN;
+  t2 = (om_cdn->xf[p7O_J][p7O_MOVE] == 0.0f) ? 0.0f : xJ;
   xmx[i*p7X_NXCELLS+p7X_B] = ESL_MAX(t1, t2);
 }
 
@@ -289,19 +289,19 @@ p7_OptimalAccuracyRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const __m128 *
  * Returns:   <eslOK> on success.
  */
 int
-p7_OptimalAccuracy_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
+p7_OptimalAccuracy_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *pp,
                                   P7_OMX *ox, float *ret_e)
 {
   int    L   = pp->L;
   int    i;
 
-  ox->M = om_fs->M;
+  ox->M = om_cdn->M;
   ox->L = L;
 
-  p7_OptimalAccuracyRow_Frameshift_sse(om_fs, NULL, NULL, ox->xmx, ox->dpf[0], NULL, NULL, NULL, NULL, NULL, 0);
+  p7_OptimalAccuracyRow_Frameshift_sse(om_cdn, NULL, NULL, ox->xmx, ox->dpf[0], NULL, NULL, NULL, NULL, NULL, 0);
   /* row 0 (all -inf M, I, D) stands in for rows before it */
   for (i = 1; i <= L; i++)
-    p7_OptimalAccuracyRow_Frameshift_sse(om_fs, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i],
+    p7_OptimalAccuracyRow_Frameshift_sse(om_cdn, pp->dpf[i], pp->xmx + i*p7X_NXCELLS, ox->xmx, ox->dpf[i],
               ox->dpf[i-1],
               (i >= 2) ? ox->dpf[i-2] : ox->dpf[0],
               (i >= 3) ? ox->dpf[i-3] : ox->dpf[0],
@@ -341,12 +341,12 @@ get_postprob_fs(const P7_OMX *ox, const float *ppx, int scur, int sprv, int k, i
 }
 
 static inline int
-select_m_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
+select_m_fs(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
   int     q     = (k-1) % Q;
   int     r     = (k-1) / Q;
-  __m128 *tp    = om_fs->tfv + 7*q;
+  __m128 *tp    = om_cdn->tfv + 7*q;
   union { __m128 v; float p[4]; } u, tv;
   float   path[4];
   int     state[4] = { p7T_M, p7T_I, p7T_D, p7T_B };
@@ -371,7 +371,7 @@ select_m_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
 }
 
 static inline int
-select_d_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
+select_d_fs(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox, int i, int k)
 {
   int     Q     = p7O_NQF(ox->M);
   int     q     = (k-1) % Q;
@@ -382,14 +382,14 @@ select_d_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
   if (q > 0) {
     mpv.v  = MMO_OA(ox->dpf[i], q-1);
     dpv.v  = DMO_OA(ox->dpf[i], q-1);
-    tmdv.v = om_fs->tfv[7*(q-1) + p7O_MD];
-    tddv.v = om_fs->tfv[7*Q     + (q-1)];
+    tmdv.v = om_cdn->tfv[7*(q-1) + p7O_MD];
+    tddv.v = om_cdn->tfv[7*Q     + (q-1)];
   } else {
     __m128 neg_inf = _mm_set1_ps(-eslINFINITY);
     mpv.v  = esl_sse_rightshift_ps(MMO_OA(ox->dpf[i], Q-1), neg_inf);
     dpv.v  = esl_sse_rightshift_ps(DMO_OA(ox->dpf[i], Q-1), neg_inf);
-    tmdv.v = esl_sse_rightshiftz_float(om_fs->tfv[7*(Q-1) + p7O_MD]);
-    tddv.v = esl_sse_rightshiftz_float(om_fs->tfv[8*Q - 1]);
+    tmdv.v = esl_sse_rightshiftz_float(om_cdn->tfv[7*(Q-1) + p7O_MD]);
+    tddv.v = esl_sse_rightshiftz_float(om_cdn->tfv[8*Q - 1]);
   }
 
   path[0] = ((tmdv.p[r] == 0.0f) ? -eslINFINITY : mpv.p[r]);
@@ -398,13 +398,13 @@ select_d_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
 }
 
 static inline int
-select_i_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int k)
+select_i_fs(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox, int i, int k)
 {
   int     Q      = p7O_NQF(ox->M);
   int     q      = (k-1) % Q;
   int     r      = (k-1) / Q;
   int     prev_i = (i >= 3) ? i-3 : 0;
-  __m128 *tp     = om_fs->tfv + 7*q + p7O_MI;
+  __m128 *tp     = om_cdn->tfv + 7*q + p7O_MI;
   union { __m128 v; float p[4]; } tv, mpv, ipv;
   float   path[2];
 
@@ -422,11 +422,11 @@ select_n_fs(int i)
 }
 
 static inline int
-select_c_fs(const P7_FS_OPROFILE *om_fs, const float *ppx, const P7_OMX *ox, int i)
+select_c_fs(const P7_CDN_OPROFILE *om_cdn, const float *ppx, const P7_OMX *ox, int i)
 {
   int   L     = ox->L;
-  float t1    = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f : 1.0f;
-  float t2    = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : 1.0f;
+  float t1    = (om_cdn->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f : 1.0f;
+  float t2    = (om_cdn->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : 1.0f;
   float path[4];
   int   state[4] = { p7T_C, p7T_C, p7T_C, p7T_E };
 
@@ -443,22 +443,22 @@ select_c_fs(const P7_FS_OPROFILE *om_fs, const float *ppx, const P7_OMX *ox, int
 }
 
 static inline int
-select_j_fs(const P7_FS_OPROFILE *om_fs, const float *ppx, const P7_OMX *ox, int i)
+select_j_fs(const P7_CDN_OPROFILE *om_cdn, const float *ppx, const P7_OMX *ox, int i)
 {
   float path[2];
   int   state[2] = { p7T_J, p7T_E };
 
   if (i <= 5) return p7T_E;
 
-  path[0] = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? -eslINFINITY :
+  path[0] = (om_cdn->xf[p7O_J][p7O_LOOP] == 0.0f) ? -eslINFINITY :
             ox->xmx[i*p7X_NXCELLS+p7X_J] + ppx[i*p7X_NXCELLS+p7X_J];
-  path[1] = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? -eslINFINITY :
+  path[1] = (om_cdn->xf[p7O_E][p7O_LOOP] == 0.0f) ? -eslINFINITY :
             ox->xmx[i*p7X_NXCELLS+p7X_E];
   return state[esl_vec_FArgMax(path, 2)];
 }
 
 static inline int
-select_e_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int *ret_k)
+select_e_fs(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox, int i, int *ret_k)
 {
   int    Q    = p7O_NQF(ox->M);
   union { __m128 v; float p[4]; } u;
@@ -479,11 +479,11 @@ select_e_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i, int *ret_k)
 }
 
 static inline int
-select_b_fs(const P7_FS_OPROFILE *om_fs, const P7_OMX *ox, int i)
+select_b_fs(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox, int i)
 {
   float path[2];
-  path[0] = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7X_NXCELLS+p7X_N];
-  path[1] = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7X_NXCELLS+p7X_J];
+  path[0] = (om_cdn->xf[p7O_N][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7X_NXCELLS+p7X_N];
+  path[1] = (om_cdn->xf[p7O_J][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7X_NXCELLS+p7X_J];
   return ((path[0] > path[1]) ? p7T_N : p7T_J);
 }
 
@@ -513,7 +513,7 @@ select_codon_fs(const P7_OMX *ox, int i, int k)
  *            <eslEMEM> on allocation error.
  */
 int
-p7_OATrace_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *ppx,
+p7_OATrace_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, const float *ppx,
                            const P7_OMX *ox, P7_TRACE *tr)
 {
   int   i    = ox->L;
@@ -532,14 +532,14 @@ p7_OATrace_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *ppx,
   while (sprv != p7T_S)
     {
       switch (sprv) {
-      case p7T_M: scur = select_m_fs(om_fs,     ox, i, k);       k--;    break;
-      case p7T_D: scur = select_d_fs(om_fs,     ox, i, k);       k--;    break;
-      case p7T_I: scur = select_i_fs(om_fs,     ox, i, k);       i -= 3; break;
+      case p7T_M: scur = select_m_fs(om_cdn,     ox, i, k);       k--;    break;
+      case p7T_D: scur = select_d_fs(om_cdn,     ox, i, k);       k--;    break;
+      case p7T_I: scur = select_i_fs(om_cdn,     ox, i, k);       i -= 3; break;
       case p7T_N: scur = select_n_fs(i);                                  break;
-      case p7T_C: scur = select_c_fs(om_fs, ppx, ox, i);                   break;
-      case p7T_J: scur = select_j_fs(om_fs, ppx, ox, i);                   break;
-      case p7T_E: scur = select_e_fs(om_fs,     ox, i, &k);               break;
-      case p7T_B: scur = select_b_fs(om_fs,     ox, i);                   break;
+      case p7T_C: scur = select_c_fs(om_cdn, ppx, ox, i);                   break;
+      case p7T_J: scur = select_j_fs(om_cdn, ppx, ox, i);                   break;
+      case p7T_E: scur = select_e_fs(om_cdn,     ox, i, &k);               break;
+      case p7T_B: scur = select_b_fs(om_cdn,     ox, i);                   break;
       default: ESL_EXCEPTION(eslEINVAL, "bogus state in OA FS traceback");
       }
       if (scur == -1) ESL_EXCEPTION(eslEINVAL, "OA FS SSE traceback choice failed");
@@ -556,7 +556,7 @@ p7_OATrace_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *ppx,
       i   -= c;
     }
 
-  tr->M = om_fs->M;
+  tr->M = om_cdn->M;
   tr->L = ox->L;
   return p7_trace_fs_Reverse(tr);
 }

@@ -924,16 +924,16 @@ p7_oprofile_FGetEmission_sse(const P7_OPROFILE *om, int k, int x)
 }
 
 
-/* Function:  p7_fs_oprofile_FGetEmission_sse()
+/* Function:  p7_cdn_oprofile_FGetEmission_sse()
  * Synopsis:  Retrieve float match emission score [k][c] from SSE-allocated FS profile.
  */
 float
-p7_fs_oprofile_FGetEmission_sse(const P7_FS_OPROFILE *om_fs, int k, int c)
+p7_cdn_oprofile_FGetEmission_sse(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 {
 #ifdef eslENABLE_SSE
   union { __m128 v; float p[4]; } u;
-  int Q = p7O_NQF(om_fs->M);
-  u.v = om_fs->rfv[c][(k-1) % Q];
+  int Q = p7O_NQF(om_cdn->M);
+  u.v = om_cdn->rfv[c][(k-1) % Q];
   return u.p[(k-1)/Q];
 #else
   return 0.0f;

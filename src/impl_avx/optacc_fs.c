@@ -14,11 +14,11 @@
 
 
 /* Forward declaration of dispatcher */
-static int p7_OptimalAccuracy_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
+static int p7_OptimalAccuracy_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *pp,
                                                     P7_OMX *ox, float *ret_e);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_OptimalAccuracy_Frameshift)(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
+int (*p7_OptimalAccuracy_Frameshift)(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *pp,
                                      P7_OMX *ox, float *ret_e) = p7_OptimalAccuracy_Frameshift_Dispatcher;
 
 /* Function:  p7_OptimalAccuracy_Frameshift_Dispatcher()
@@ -28,18 +28,18 @@ int (*p7_OptimalAccuracy_Frameshift)(const P7_FS_OPROFILE *om_fs, const P7_OMX *
  * Returns:   <eslOK> on success.
  */
 static int
-p7_OptimalAccuracy_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OMX *pp,
+p7_OptimalAccuracy_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *pp,
                                          P7_OMX *ox, float *ret_e)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_OptimalAccuracy_Frameshift = p7_OptimalAccuracy_Frameshift_avx512; return p7_OptimalAccuracy_Frameshift_avx512(om_fs, pp, ox, ret_e); }
+  if (esl_cpu_has_avx512()) { p7_OptimalAccuracy_Frameshift = p7_OptimalAccuracy_Frameshift_avx512; return p7_OptimalAccuracy_Frameshift_avx512(om_cdn, pp, ox, ret_e); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_OptimalAccuracy_Frameshift = p7_OptimalAccuracy_Frameshift_avx;    return p7_OptimalAccuracy_Frameshift_avx(om_fs, pp, ox, ret_e); }
+  if (esl_cpu_has_avx())    { p7_OptimalAccuracy_Frameshift = p7_OptimalAccuracy_Frameshift_avx;    return p7_OptimalAccuracy_Frameshift_avx(om_cdn, pp, ox, ret_e); }
 #endif
 #ifdef eslENABLE_SSE
   p7_OptimalAccuracy_Frameshift = p7_OptimalAccuracy_Frameshift_sse;
-  return p7_OptimalAccuracy_Frameshift_sse(om_fs, pp, ox, ret_e);
+  return p7_OptimalAccuracy_Frameshift_sse(om_cdn, pp, ox, ret_e);
 #else
   p7_Die("p7_OptimalAccuracy_Frameshift: no SIMD implementation available");
   return eslENORESULT;
@@ -48,11 +48,11 @@ p7_OptimalAccuracy_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_O
 
 
 /* Forward declaration of dispatcher */
-static int p7_OATrace_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const float *ppx,
+static int p7_OATrace_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const float *ppx,
                                              const P7_OMX *ox, P7_TRACE *tr);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_OATrace_Frameshift)(const P7_FS_OPROFILE *om_fs, const float *ppx,
+int (*p7_OATrace_Frameshift)(const P7_CDN_OPROFILE *om_cdn, const float *ppx,
                              const P7_OMX *ox, P7_TRACE *tr) = p7_OATrace_Frameshift_Dispatcher;
 
 /* Function:  p7_OATrace_Frameshift_Dispatcher()
@@ -64,30 +64,30 @@ int (*p7_OATrace_Frameshift)(const P7_FS_OPROFILE *om_fs, const float *ppx,
  *            <eslEMEM> on allocation error.
  */
 static int
-p7_OATrace_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const float *ppx,
+p7_OATrace_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const float *ppx,
                                   const P7_OMX *ox, P7_TRACE *tr)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_OATrace_Frameshift = p7_OATrace_Frameshift_avx512; return p7_OATrace_Frameshift_avx512(om_fs, ppx, ox, tr); }
+  if (esl_cpu_has_avx512()) { p7_OATrace_Frameshift = p7_OATrace_Frameshift_avx512; return p7_OATrace_Frameshift_avx512(om_cdn, ppx, ox, tr); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_OATrace_Frameshift = p7_OATrace_Frameshift_avx;    return p7_OATrace_Frameshift_avx(om_fs, ppx, ox, tr); }
+  if (esl_cpu_has_avx())    { p7_OATrace_Frameshift = p7_OATrace_Frameshift_avx;    return p7_OATrace_Frameshift_avx(om_cdn, ppx, ox, tr); }
 #endif
 #ifdef eslENABLE_SSE
   p7_OATrace_Frameshift = p7_OATrace_Frameshift_sse;
-  return p7_OATrace_Frameshift_sse(om_fs, ppx, ox, tr);
+  return p7_OATrace_Frameshift_sse(om_cdn, ppx, ox, tr);
 #else
   p7_Die("p7_OATrace_Frameshift: no SIMD implementation available");
   return eslENORESULT;
 #endif
 }
 /* Forward declarations of dispatchers */
-static int p7_OptimalAccuracySweep_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
-static int p7_OATraceSweep_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_TRACE *tr);
+static int p7_OptimalAccuracySweep_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
+static int p7_OATraceSweep_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const P7_OATMX *ox, P7_TRACE *tr);
 
 /* Global function pointers, initially pointing at the dispatchers */
-int (*p7_OptimalAccuracySweep_Frameshift)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc) = p7_OptimalAccuracySweep_Frameshift_Dispatcher;
-int (*p7_OATraceSweep_Frameshift)(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_TRACE *tr) = p7_OATraceSweep_Frameshift_Dispatcher;
+int (*p7_OptimalAccuracySweep_Frameshift)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc) = p7_OptimalAccuracySweep_Frameshift_Dispatcher;
+int (*p7_OATraceSweep_Frameshift)(const P7_CDN_OPROFILE *om_cdn, const P7_OATMX *ox, P7_TRACE *tr) = p7_OATraceSweep_Frameshift_Dispatcher;
 
 /* Function:  p7_OptimalAccuracySweep_Frameshift_Dispatcher()
  *
@@ -95,14 +95,14 @@ int (*p7_OATraceSweep_Frameshift)(const P7_FS_OPROFILE *om_fs, const P7_OATMX *o
  *            checkpointed Backward. See p7_OptimalAccuracySweep_Frameshift_avx().
  */
 static int
-p7_OptimalAccuracySweep_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc)
+p7_OptimalAccuracySweep_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_OptimalAccuracySweep_Frameshift = p7_OptimalAccuracySweep_Frameshift_avx; return p7_OptimalAccuracySweep_Frameshift_avx(dsq, L, om_fs, cx, ov, ox, opt_null2, opt_fsc, ret_oasc); }
+  if (esl_cpu_has_avx()) { p7_OptimalAccuracySweep_Frameshift = p7_OptimalAccuracySweep_Frameshift_avx; return p7_OptimalAccuracySweep_Frameshift_avx(dsq, L, om_cdn, cx, ov, ox, opt_null2, opt_fsc, ret_oasc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_OptimalAccuracySweep_Frameshift = p7_OptimalAccuracySweep_Frameshift_sse;
-  return p7_OptimalAccuracySweep_Frameshift_sse(dsq, L, om_fs, cx, ov, ox, opt_null2, opt_fsc, ret_oasc);
+  return p7_OptimalAccuracySweep_Frameshift_sse(dsq, L, om_cdn, cx, ov, ox, opt_null2, opt_fsc, ret_oasc);
 #else
   p7_Die("p7_OptimalAccuracySweep_Frameshift: no SIMD implementation available");
   return eslENORESULT;
@@ -115,14 +115,14 @@ p7_OptimalAccuracySweep_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P
  *            the OA sweep stored. See p7_OATraceSweep_Frameshift_avx().
  */
 static int
-p7_OATraceSweep_Frameshift_Dispatcher(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_TRACE *tr)
+p7_OATraceSweep_Frameshift_Dispatcher(const P7_CDN_OPROFILE *om_cdn, const P7_OATMX *ox, P7_TRACE *tr)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_OATraceSweep_Frameshift = p7_OATraceSweep_Frameshift_avx; return p7_OATraceSweep_Frameshift_avx(om_fs, ox, tr); }
+  if (esl_cpu_has_avx()) { p7_OATraceSweep_Frameshift = p7_OATraceSweep_Frameshift_avx; return p7_OATraceSweep_Frameshift_avx(om_cdn, ox, tr); }
 #endif
 #ifdef eslENABLE_SSE
   p7_OATraceSweep_Frameshift = p7_OATraceSweep_Frameshift_sse;
-  return p7_OATraceSweep_Frameshift_sse(om_fs, ox, tr);
+  return p7_OATraceSweep_Frameshift_sse(om_cdn, ox, tr);
 #else
   p7_Die("p7_OATraceSweep_Frameshift: no SIMD implementation available");
   return eslENORESULT;
@@ -183,8 +183,8 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_OPROFILE *om_fs5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_OPROFILE *om_cdn5  = NULL;
   P7_OMX         *ox_fwd  = NULL;   /* forward matrix; overwritten in-place by Decoding -> pp */
   P7_OMX         *ox_bck  = NULL;   /* backward matrix                                  */
   P7_OMX         *ox_oa   = NULL;   /* OA matrix (8-cell FS layout)                     */
@@ -206,12 +206,12 @@ main(int argc, char **argv)
   bgAA   = p7_bg_Create(abcAA);                 p7_bg_SetLength(bgAA, L/3);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
 
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, NULL, L/3, p7_UNILOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
 
-  om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
-  p7_fs_oprofile_ReconfigLength(om_fs5, L/3);
+  om_cdn5 = p7_cdn_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
+  p7_cdn_oprofile_ReconfigLength(om_cdn5, L/3);
 
   /* ox_fwd: 8-cell FS layout (Forward input; becomes pp after Decoding)  */
   ox_fwd = p7_omx_Create_dpf(hmm->M, L, L, p7X_NSCELLS_FS);
@@ -222,18 +222,18 @@ main(int argc, char **argv)
 
   /* Fill pipeline once to produce pp matrix in ox_fwd */
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-  p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, ox_fwd, ov5, &fsc);
-  p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, ox_fwd, ox_bck, ov5, &bsc);
-  p7_Decoding_Frameshift(om_fs5, ox_fwd, ox_bck);  /* ox_fwd now holds pp */
+  p7_Forward_Frameshift_5Codons (dsq, L, om_cdn5, ox_fwd, ov5, &fsc);
+  p7_Backward_Frameshift_5Codons(dsq, L, om_cdn5, ox_fwd, ox_bck, ov5, &bsc);
+  p7_Decoding_Frameshift(om_cdn5, ox_fwd, ox_bck);  /* ox_fwd now holds pp */
 
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
     {
-      p7_OptimalAccuracy_Frameshift(om_fs5, ox_fwd, ox_oa, &accscore);
+      p7_OptimalAccuracy_Frameshift(om_cdn5, ox_fwd, ox_oa, &accscore);
 
       if (! esl_opt_GetBoolean(go, "--notrace"))
         {
-          p7_OATrace_Frameshift(om_fs5, ox_fwd->xmx, ox_oa, tr);
+          p7_OATrace_Frameshift(om_cdn5, ox_fwd->xmx, ox_oa, tr);
           p7_trace_Reuse(tr);
         }
     }
@@ -250,8 +250,8 @@ main(int argc, char **argv)
   p7_omx_Destroy(ox_oa);
   p7_omx_Destroy(ox_fwd);
   p7_oivx_Destroy(ov5);
-  p7_fs_oprofile_Destroy(om_fs5);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);
@@ -328,8 +328,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
 {
   char            *msg   = (use_sse ? "optacc_fs SSE unit test failed" : "optacc_fs unit test failed");
   P7_HMM          *hmm   = NULL;
-  P7_FS_PROFILE   *gm_fs = NULL;
-  P7_FS_OPROFILE  *om_fs = NULL;
+  P7_CDN_PROFILE   *gm_cdn = NULL;
+  P7_CDN_OPROFILE  *om_cdn = NULL;
   P7_GMX          *gx_pp  = NULL;   /* scalar pp (8-cell FS) */
   P7_GMX          *gx_oa  = NULL;   /* scalar OA (8-cell FS) */
   P7_GMX          *gx_oa2 = NULL;   /* SSE OA deconverted (8-cell) */
@@ -347,26 +347,26 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
   int              seq_L;
 
   /* SIMD functions: the SSE engines, or the dispatched ones */
-  P7_FS_OPROFILE *(*oprofile_create)(int, const ESL_ALPHABET *, int)                                  = p7_fs_oprofile_Create;
-  int             (*oprofile_convert)(const P7_FS_PROFILE *, P7_FS_OPROFILE *)                         = p7_fs_oprofile_Convert;
-  void            (*oprofile_destroy)(P7_FS_OPROFILE *)                                                = p7_fs_oprofile_Destroy;
+  P7_CDN_OPROFILE *(*oprofile_create)(int, const ESL_ALPHABET *, int)                                  = p7_cdn_oprofile_Create;
+  int             (*oprofile_convert)(const P7_CDN_PROFILE *, P7_CDN_OPROFILE *)                         = p7_cdn_oprofile_Convert;
+  void            (*oprofile_destroy)(P7_CDN_OPROFILE *)                                                = p7_cdn_oprofile_Destroy;
   P7_OMX         *(*omx_create)(int, int, int, int)                                                    = p7_omx_Create_dpf;
   int             (*omx_deconvert)(P7_OMX *, P7_GMX *)                                                 = p7_omx_FDeconvert;
   void            (*omx_destroy)(P7_OMX *)                                                             = p7_omx_Destroy;
   P7_OIVX        *(*oivx_create)(int, int)                                                             = p7_oivx_Create;
   void            (*oivx_destroy)(P7_OIVX *)                                                           = p7_oivx_Destroy;
-  int             (*forward)(const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_OMX *, P7_OIVX *, float *) = p7_Forward_Frameshift_5Codons;
-  int             (*backward)(const ESL_DSQ *, int, const P7_FS_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = p7_Backward_Frameshift_5Codons;
-  int             (*decoding)(const P7_FS_OPROFILE *, P7_OMX *, const P7_OMX *)                        = p7_Decoding_Frameshift;
-  int             (*oa_fill)(const P7_FS_OPROFILE *, const P7_OMX *, P7_OMX *, float *)                = p7_OptimalAccuracy_Frameshift;
-  int             (*oa_trace)(const P7_FS_OPROFILE *, const float *, const P7_OMX *, P7_TRACE *)        = p7_OATrace_Frameshift;
+  int             (*forward)(const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_OMX *, P7_OIVX *, float *) = p7_Forward_Frameshift_5Codons;
+  int             (*backward)(const ESL_DSQ *, int, const P7_CDN_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = p7_Backward_Frameshift_5Codons;
+  int             (*decoding)(const P7_CDN_OPROFILE *, P7_OMX *, const P7_OMX *)                        = p7_Decoding_Frameshift;
+  int             (*oa_fill)(const P7_CDN_OPROFILE *, const P7_OMX *, P7_OMX *, float *)                = p7_OptimalAccuracy_Frameshift;
+  int             (*oa_trace)(const P7_CDN_OPROFILE *, const float *, const P7_OMX *, P7_TRACE *)        = p7_OATrace_Frameshift;
 
 #ifdef eslENABLE_SSE
   if (use_sse)
     {
-      oprofile_create  = p7_fs_oprofile_Create_sse;
-      oprofile_convert = p7_fs_oprofile_Convert_sse;
-      oprofile_destroy = p7_fs_oprofile_Destroy_sse;
+      oprofile_create  = p7_cdn_oprofile_Create_sse;
+      oprofile_convert = p7_cdn_oprofile_Convert_sse;
+      oprofile_destroy = p7_cdn_oprofile_Destroy_sse;
       omx_create       = p7_omx_Create_dpf_sse;
       omx_deconvert    = p7_omx_FDeconvert_sse;
       omx_destroy      = p7_omx_Destroy_sse;
@@ -384,11 +384,11 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                              != eslOK) esl_fatal(msg);
 
-  gm_fs = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs, NULL, L, p7_UNILOCAL) != eslOK) esl_fatal(msg);
+  gm_cdn = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn, NULL, L, p7_UNILOCAL) != eslOK) esl_fatal(msg);
 
-  om_fs = oprofile_create(hmm->M, abcAA, p7P_5CODONS);
-  if (oprofile_convert(gm_fs, om_fs)                          != eslOK) esl_fatal(msg);
+  om_cdn = oprofile_create(hmm->M, abcAA, p7P_5CODONS);
+  if (oprofile_convert(gm_cdn, om_cdn)                          != eslOK) esl_fatal(msg);
 
   seq_L = L;
   dsq   = malloc(sizeof(ESL_DSQ) * (seq_L + 2));
@@ -414,24 +414,24 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, seq_L, dsq);
 
       /* SSE pipeline: Forward -> Backward -> Decoding (in-place into ox_fwd) -> OA -> Trace */
-      if (forward(dsq, seq_L, om_fs,         ox_fwd,      ov5, &fsc) == eslERANGE) continue;
-      if (backward(dsq, seq_L, om_fs, ox_fwd, ox_bck, ov5, &bsc) == eslERANGE) continue;
+      if (forward(dsq, seq_L, om_cdn,         ox_fwd,      ov5, &fsc) == eslERANGE) continue;
+      if (backward(dsq, seq_L, om_cdn, ox_fwd, ox_bck, ov5, &bsc) == eslERANGE) continue;
       if (esl_FCompare_old(fsc, bsc, tol)                                      != eslOK) esl_fatal(msg);
-      if (decoding(om_fs, ox_fwd, ox_bck)                    != eslOK) esl_fatal(msg);
+      if (decoding(om_cdn, ox_fwd, ox_bck)                    != eslOK) esl_fatal(msg);
       /* ox_fwd now holds the SSE posterior probability matrix */
-      if (oa_fill(om_fs, ox_fwd, ox_oa, &accscore_sse)  != eslOK) esl_fatal(msg);
-      if (oa_trace(om_fs, ox_fwd->xmx, ox_oa, tr_sse)          != eslOK) esl_fatal(msg);
+      if (oa_fill(om_cdn, ox_fwd, ox_oa, &accscore_sse)  != eslOK) esl_fatal(msg);
+      if (oa_trace(om_cdn, ox_fwd->xmx, ox_oa, tr_sse)          != eslOK) esl_fatal(msg);
 
       /* Reference: convert SSE pp to scalar GMX, run scalar OA and trace */
       if (omx_deconvert(ox_fwd, gx_pp)                                    != eslOK) esl_fatal(msg);
-      if (p7_GOptimalAccuracy_Frameshift(gm_fs, gx_pp, gx_oa, &accscore_ref)   != eslOK) esl_fatal(msg);
-      if (p7_GOATrace_Frameshift(gm_fs, gx_pp->xmx, gx_oa, tr_ref)             != eslOK) esl_fatal(msg);
+      if (p7_GOptimalAccuracy_Frameshift(gm_cdn, gx_pp, gx_oa, &accscore_ref)   != eslOK) esl_fatal(msg);
+      if (p7_GOATrace_Frameshift(gm_cdn, gx_pp->xmx, gx_oa, tr_ref)             != eslOK) esl_fatal(msg);
 
       /* In place: the scalar OA written over the posteriors, with a copy of
        * their special states for the trace, matches the separate OA exactly */
       esl_vec_FCopy(gx_pp->xmx, (seq_L+1) * p7G_NXCELLS, ppx);
-      if (p7_GOptimalAccuracy_Frameshift(gm_fs, gx_pp, gx_pp, &accscore_ip)  != eslOK) esl_fatal(msg);
-      if (p7_GOATrace_Frameshift(gm_fs, ppx, gx_pp, tr_ip)                   != eslOK) esl_fatal(msg);
+      if (p7_GOptimalAccuracy_Frameshift(gm_cdn, gx_pp, gx_pp, &accscore_ip)  != eslOK) esl_fatal(msg);
+      if (p7_GOATrace_Frameshift(gm_cdn, ppx, gx_pp, tr_ip)                   != eslOK) esl_fatal(msg);
       if (accscore_ip != accscore_ref)                                                 esl_fatal(msg);
       if (oa_fs_compare(gx_pp, gx_oa, 0.0)                                    != eslOK) esl_fatal(msg);
       if (p7_trace_Compare(tr_ip, tr_ref, 0.0)                               != eslOK) esl_fatal(msg);
@@ -447,8 +447,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
        * their special states for the trace, matches the separate OA exactly */
       p7_trace_Reuse(tr_ip);
       esl_vec_FCopy(ox_fwd->xmx, (seq_L+1) * p7X_NXCELLS, ppx);
-      if (oa_fill(om_fs, ox_fwd, ox_fwd, &accscore_simd_ip) != eslOK) esl_fatal(msg);
-      if (oa_trace(om_fs, ppx, ox_fwd, tr_ip)                        != eslOK) esl_fatal(msg);
+      if (oa_fill(om_cdn, ox_fwd, ox_fwd, &accscore_simd_ip) != eslOK) esl_fatal(msg);
+      if (oa_trace(om_cdn, ppx, ox_fwd, tr_ip)                        != eslOK) esl_fatal(msg);
       if (accscore_simd_ip != accscore_sse)                                                esl_fatal(msg);
       if (omx_deconvert(ox_fwd, gx_pp)                                        != eslOK) esl_fatal(msg);
       if (oa_fs_compare(gx_pp, gx_oa2, 0.0)                                       != eslOK) esl_fatal(msg);
@@ -456,8 +456,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
 
       if (esl_opt_GetBoolean(go, "--traces"))
         {
-          p7_trace_fs_Dump(stdout, tr_sse, gm_fs, NULL, dsq, abcDNA);
-          p7_trace_fs_Dump(stdout, tr_ref, gm_fs, NULL, dsq, abcDNA);
+          p7_trace_fs_Dump(stdout, tr_sse, gm_cdn, NULL, dsq, abcDNA);
+          p7_trace_fs_Dump(stdout, tr_ref, gm_cdn, NULL, dsq, abcDNA);
         }
 
       p7_trace_Reuse(tr_sse);
@@ -477,8 +477,8 @@ utest_optacc_fs(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA,
   p7_gmx_Destroy(gx_pp);
   p7_gmx_Destroy(gx_oa);
   p7_gmx_Destroy(gx_oa2);
-  oprofile_destroy(om_fs);
-  p7_profile_fs_Destroy(gm_fs);
+  oprofile_destroy(om_cdn);
+  p7_cdn_profile_Destroy(gm_cdn);
   p7_hmm_Destroy(hmm);
 }
 /* pp_cell_fs()
@@ -517,8 +517,8 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
   char           *msg  = "frameshift OA sweep unit test failed";
   P7_CODONTABLE  *ct   = p7_codontable_Create(gcode);
   P7_HMM         *hmm  = NULL;
-  P7_FS_PROFILE  *gm   = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
-  P7_FS_OPROFILE *om   = NULL;
+  P7_CDN_PROFILE  *gm   = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_OPROFILE *om   = NULL;
   P7_OIVX        *ov   = NULL;
   ESL_SQ         *sq   = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq  = malloc(sizeof(ESL_DSQ) * (L+2));
@@ -543,12 +543,12 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
 
   if (use_sse)
     {
-      om  = p7_fs_oprofile_Create_sse(M, abcAA, p7P_5CODONS);  p7_fs_oprofile_Convert_sse(gm, om);
+      om  = p7_cdn_oprofile_Create_sse(M, abcAA, p7P_5CODONS);  p7_cdn_oprofile_Convert_sse(gm, om);
       ov  = p7_oivx_Create_sse(M, p7P_5CODONS);
       fwd = p7_omx_Create_dpf_sse(M, L, L, p7X_NSCELLS_FS); bck = p7_omx_Create_dpf_sse(M, L, L, p7X_NSCELLS); oa = p7_omx_Create_dpf_sse(M, L, L, p7X_NSCELLS_FS);
       cx1 = p7_chkomx_Create_sse(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_BACKWARD);
@@ -556,7 +556,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
     }
   else
     {
-      om  = p7_fs_oprofile_Create(M, abcAA, p7P_5CODONS);  p7_fs_oprofile_Convert(gm, om);
+      om  = p7_cdn_oprofile_Create(M, abcAA, p7P_5CODONS);  p7_cdn_oprofile_Convert(gm, om);
       ov  = p7_oivx_Create(M, p7P_5CODONS);
       fwd = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS); bck = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS); oa = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS);
       cx1 = p7_chkomx_Create(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_BACKWARD);
@@ -581,7 +581,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
 
       if (use_sse)
         {
-          p7_fs_oprofile_ReconfigLength_sse(om, Ln/3);
+          p7_cdn_oprofile_ReconfigLength_sse(om, Ln/3);
           if (p7_Forward_Frameshift_5Codons_sse(dsq, Ln, om, fwd, ov, &fsc)       != eslOK) continue;
           if (p7_chkomx_GrowTo_sse(cx1, M, Ln, Ln+1)                       != eslOK) esl_fatal(msg);
           if (p7_BackwardChk_Frameshift_5Codons_sse(dsq, Ln, om, cx1, ov, NULL)    != eslOK) continue;
@@ -589,7 +589,7 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
         }
       else
         {
-          p7_fs_oprofile_ReconfigLength(om, Ln/3);
+          p7_cdn_oprofile_ReconfigLength(om, Ln/3);
           if (p7_Forward_Frameshift_5Codons(dsq, Ln, om, fwd, ov, &fsc)           != eslOK) continue;
           if (p7_chkomx_GrowTo(cx1, M, Ln, Ln+1)                           != eslOK) esl_fatal(msg);
           if (p7_BackwardChk_Frameshift_5Codons(dsq, Ln, om, cx1, ov, NULL)        != eslOK) continue;
@@ -660,16 +660,16 @@ utest_sweep_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL
       p7_omx_Destroy_sse(fwd); p7_omx_Destroy_sse(bck); p7_omx_Destroy_sse(oa);
       p7_chkomx_Destroy_sse(cx1); p7_chkomx_Destroy_sse(cx2);
       p7_oivx_Destroy_sse(ov);
-      p7_fs_oprofile_Destroy_sse(om);
+      p7_cdn_oprofile_Destroy_sse(om);
     }
   else
     {
       p7_omx_Destroy(fwd); p7_omx_Destroy(bck); p7_omx_Destroy(oa);
       p7_chkomx_Destroy(cx1); p7_chkomx_Destroy(cx2);
       p7_oivx_Destroy(ov);
-      p7_fs_oprofile_Destroy(om);
+      p7_cdn_oprofile_Destroy(om);
     }
-  p7_profile_fs_Destroy(gm);
+  p7_cdn_profile_Destroy(gm);
   p7_hmm_Destroy(hmm);
   p7_codontable_Destroy(ct);
 }

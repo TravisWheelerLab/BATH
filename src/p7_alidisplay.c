@@ -510,7 +510,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
  * Purpose:   Creates and returns a BATH formatted alignment display
  *            for domain number <which> in traceback <tr> from the fs
  *            pipeline, where the traceback corresponds to an alignment
- *            of optimized profile <gm_fs> to digital sequence <dsq>, and
+ *            of optimized profile <gm_cdn> to digital sequence <dsq>, and
  *            the unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
  *
@@ -524,7 +524,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
  *
  * Args:      tr       - traceback
  *            which    - domain number, 0..tr->ndom-1
- *            gm_fs5   - frameshift codon profile (query)
+ *            gm_cdn5   - frameshift codon profile (query)
  *            sq       - digital nucleotide sequence (target)
  *
  * Returns:   <eslOK> on success.
@@ -533,7 +533,7 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
  *            in the data.
  */
 P7_ALIDISPLAY *
-p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata, const ESL_SQ *sq, int show_cigar)
+p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, int show_cigar)
 {
 
   P7_ALIDISPLAY *ad       = NULL;
@@ -1212,7 +1212,7 @@ p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om,
  * Purpose:   Creates and returns a BATH formatted and spliced alignment
  *            display for domain number <which> in traceback <tr>,
  *            where the traceback corresponds to an alignment of
- *            optimized profile <gm_fs> to digital sequence <dsq>, and the
+ *            optimized profile <gm_cdn> to digital sequence <dsq>, and the
  *            unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
  *
@@ -1792,7 +1792,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
  * Purpose:   Creates and returns a BATH formatted spliced alignment display
  *            for domain number <which> in traceback <tr> from the fs
  *            pipeline, where the traceback corresponds to an alignment
- *            of optimized profile <gm_fs> to digital sequence <dsq>, and
+ *            of optimized profile <gm_cdn> to digital sequence <dsq>, and
  *            the unique name of that target sequence <dsq> is <sqname>.
  *            The <which> index starts at 0.
  *
@@ -1806,7 +1806,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
  *
  * Args:      tr       - traceback
  *            which    - domain number, 0..tr->ndom-1
- *            gm_fs5   - frameshift codon profile (query)
+ *            gm_cdn5   - frameshift codon profile (query)
  *            sq       - digital nucleotide sequence (target)
  *
  * Returns:   <eslOK> on success.
@@ -1815,7 +1815,7 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
  *            in the data.
  */
 P7_ALIDISPLAY *
-p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_FS_ALIDATA *adata, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar)
+p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar)
 {
 
   P7_ALIDISPLAY *ad       = NULL;
@@ -4546,7 +4546,7 @@ main(int argc, char **argv)
   P7_BG          *bg      = NULL;
   P7_PROFILE     *gm      = NULL;
   P7_OPROFILE    *om      = NULL;
-  P7_FS_PROFILE  *gm_fs5   = NULL;
+  P7_CDN_PROFILE  *gm_cdn5   = NULL;
   P7_TRACE       *tr      = NULL;
   ESL_SQ         *sq      = NULL;
   ESL_SQ         *sqDNA   = NULL;
@@ -4572,8 +4572,8 @@ main(int argc, char **argv)
   abcDNA = esl_alphabet_Create(eslDNA);
   gcode  = esl_gencode_Create(abcDNA, abcAA);
   ct     = p7_codontable_Create(gcode);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, NULL, 0, p7_UNIGLOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, NULL, 0, p7_UNIGLOCAL);
 
 
   if (esl_opt_GetBoolean(go, "-p")) tr = p7_trace_fs_CreateWithPP();
@@ -4605,7 +4605,7 @@ main(int argc, char **argv)
         for (z = 0; z < tr->N; z++)
           if (tr->i[z] > 0) tr->pp[z] = esl_random(r);
 
-      ad = p7_alidisplay_fs_Create(tr, 0, gm_fs5, sqDNA, gcode, FALSE);
+      ad = p7_alidisplay_fs_Create(tr, 0, gm_cdn5, sqDNA, gcode, FALSE);
       p7_alidisplay_Print_BATH(stdout, ad, 30, 40, 80, pli);
       p7_alidisplay_Destroy(ad);
     }
@@ -4620,7 +4620,7 @@ main(int argc, char **argv)
   p7_trace_Destroy(tr);
   p7_oprofile_Destroy(om);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_codontable_Destroy(ct);
   p7_bg_Destroy(bg);
   p7_hmm_Destroy(hmm);

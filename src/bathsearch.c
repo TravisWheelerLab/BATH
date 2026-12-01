@@ -48,9 +48,9 @@ typedef struct {
   P7_TOPHITS       *th;         /* top hit results                                                   */
   P7_OPROFILE      *om;         /* optimized query profile                                           */
   P7_PROFILE       *gm;         /* non optimized query profile                                       */
-  P7_FS_ALIDATA    *adata;      /* codon translations and indel positions for --fs alignments, shared by all lanes */
-  P7_FS_OPROFILE   *om_fs5;     /* optimized 5 codon length frameshift query profile             */
-  P7_FS_OPROFILE   *om_fs3;     /* optimized 3 codon length frameshift query profile             */
+  P7_CDN_ALIDATA    *adata;      /* codon translations and indel positions for --fs alignments, shared by all lanes */
+  P7_CDN_OPROFILE   *om_cdn5;     /* optimized 5 codon length frameshift query profile             */
+  P7_CDN_OPROFILE   *om_cdn3;     /* optimized 3 codon length frameshift query profile             */
   P7_SCOREDATA     *scoredata;  /* used to create DNA windows from ORFs                              */
   ESL_GENCODE      *gcode;      /* used for translating ORFs                                         */
   ESL_GENCODE_WORKSTATE *wrk;   /* used for translation of target DNA to ORFs                        */
@@ -724,9 +724,9 @@ typedef struct {
   P7_BG           *bg;
   P7_PROFILE      *gm;
   P7_OPROFILE     *om;
-  P7_FS_ALIDATA   *adata;
-  P7_FS_OPROFILE  *om_fs3;
-  P7_FS_OPROFILE  *om_fs5;
+  P7_CDN_ALIDATA   *adata;
+  P7_CDN_OPROFILE  *om_cdn3;
+  P7_CDN_OPROFILE  *om_cdn5;
   P7_SCOREDATA    *scoredata;
   const ESL_GENCODE *gcode;
 } SCAN_QUERY;
@@ -914,12 +914,12 @@ scan_lane_create(SCAN *s, int k, int l)
   qi->th        = p7_tophits_Create();
   qi->om        = p7_oprofile_Clone(q->om);
   qi->gm        = (l == 0) ? q->gm : p7_profile_Clone(q->gm);   /* read-only in the search */
-  qi->om_fs5    = NULL;
-  qi->om_fs3    = NULL;
+  qi->om_cdn5    = NULL;
+  qi->om_cdn3    = NULL;
   qi->adata     = q->adata;
   if (s->use_fs) {
-    qi->om_fs3 = (l == 0) ? q->om_fs3 : p7_fs_oprofile_Clone(q->om_fs3);
-    qi->om_fs5 = (l == 0) ? q->om_fs5 : p7_fs_oprofile_Clone(q->om_fs5);
+    qi->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
+    qi->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
   }
   qi->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
   qi->pli       = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);   /* small: its DP memory is freed just below */
@@ -940,28 +940,28 @@ scan_build_query(SCAN *s, int k)
 {
   SCAN_QUERY    *q = s->Q + k;
   P7_HMM        *h = q->hmm;
-  P7_FS_PROFILE *gm_fs3, *gm_fs5;
+  P7_CDN_PROFILE *gm_cdn3, *gm_cdn5;
   int            l;
 
   q->bg     = p7_bg_Create(s->abcAA);
   q->gcode  = s->gcode;
-  q->om_fs3 = NULL; q->om_fs5 = NULL; q->adata = NULL;
+  q->om_cdn3 = NULL; q->om_cdn5 = NULL; q->adata = NULL;
   q->gm = p7_profile_Create(h->M, s->abcAA);
   q->om = p7_oprofile_Create(h->M, s->abcAA);
   p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
   p7_oprofile_Convert(q->gm, q->om);
   if (s->use_fs) {   /* frameshift profiles only with --fs; the generic ones are only needed to make the optimized ones */
-    gm_fs3    = p7_profile_fs_Create(h->M, s->abcAA, p7P_3CODONS);
-    gm_fs5    = p7_profile_fs_Create(h->M, s->abcAA, p7P_5CODONS);
-    q->om_fs3 = p7_fs_oprofile_Create(h->M, s->abcAA, p7P_3CODONS);
-    q->om_fs5 = p7_fs_oprofile_Create(h->M, s->abcAA, p7P_5CODONS);
-    q->adata  = p7_fs_alidata_Create(h->M, p7P_5CODONS);
-    p7_ProfileConfig_fs(h, q->bg, s->gcode, gm_fs3, NULL, 100, p7_LOCAL);
-    p7_ProfileConfig_fs(h, q->bg, s->gcode, gm_fs5, q->adata, 100, p7_LOCAL);
-    p7_fs_oprofile_Convert(gm_fs3, q->om_fs3);
-    p7_fs_oprofile_Convert(gm_fs5, q->om_fs5);
-    p7_profile_fs_Destroy(gm_fs3);
-    p7_profile_fs_Destroy(gm_fs5);
+    gm_cdn3    = p7_cdn_profile_Create(h->M, s->abcAA, p7P_3CODONS);
+    gm_cdn5    = p7_cdn_profile_Create(h->M, s->abcAA, p7P_5CODONS);
+    q->om_cdn3 = p7_cdn_oprofile_Create(h->M, s->abcAA, p7P_3CODONS);
+    q->om_cdn5 = p7_cdn_oprofile_Create(h->M, s->abcAA, p7P_5CODONS);
+    q->adata  = p7_cdn_alidata_Create(h->M, p7P_5CODONS);
+    p7_ProfileConfig_cdn(h, q->bg, s->gcode, gm_cdn3, NULL, 100, p7_LOCAL);
+    p7_ProfileConfig_cdn(h, q->bg, s->gcode, gm_cdn5, q->adata, 100, p7_LOCAL);
+    p7_cdn_oprofile_Convert(gm_cdn3, q->om_cdn3);
+    p7_cdn_oprofile_Convert(gm_cdn5, q->om_cdn5);
+    p7_cdn_profile_Destroy(gm_cdn3);
+    p7_cdn_profile_Destroy(gm_cdn5);
   }
   q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
   p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
@@ -1057,7 +1057,7 @@ scan_run_query(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
       qi->nres_searched += dna->W;
       if (! s->fixed_nres) qi->pli->nres += dna->W;
       scan_swap_scratch(qi->pli, wk->ws);
-      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_fs3, qi->om_fs5, qi->adata, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, s->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
+      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, s->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
       p7_pipeline_Reuse_BATH(qi->pli);
       scan_swap_scratch(qi->pli, wk->ws);
     }
@@ -1471,7 +1471,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   ID_LENGTH_LIST    *id_length_list;
   P7_TOPHITS        *seed_hits;
   P7_HMM_WINDOWLIST *seed_accumulator;
-  P7_FS_PROFILE     *gm_tr;
+  P7_CDN_PROFILE     *gm_cdn1;
   P7_HMM           **H = NULL;
   SCAN_ORDER        *ord;
   int                qalloc = 0;
@@ -1627,8 +1627,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
             p7_oprofile_Destroy(qi->om);
             if (qi->gm != q->gm) p7_profile_Destroy(qi->gm);
             if (l > 0) {
-              p7_fs_oprofile_Destroy(qi->om_fs3);
-              p7_fs_oprofile_Destroy(qi->om_fs5);
+              p7_cdn_oprofile_Destroy(qi->om_cdn3);
+              p7_cdn_oprofile_Destroy(qi->om_cdn5);
               p7_hmm_ScoreDataDestroy(qi->scoredata);
             }
             p7_bg_Destroy(qi->bg);
@@ -1643,15 +1643,15 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           p7_tophits_Threshold(th, pl);
 
           scan_tlog(&s, "batch %d query %d merged\thits %d", npass, k, (int) th->N);
-          gm_tr = NULL;
+          gm_cdn1 = NULL;
           if (splice && th->N) {
-            gm_tr = p7_profile_fs_Create(qh->M, abcAA, 1);
-            p7_ProfileConfig_fs(qh, q->bg, gcode, gm_tr, NULL, 100, p7_UNILOCAL);
+            gm_cdn1 = p7_cdn_profile_Create(qh->M, abcAA, 1);
+            p7_ProfileConfig_cdn(qh, q->bg, gcode, gm_cdn1, NULL, 100, p7_UNILOCAL);
             p7_tophits_SortBySeqidxAndAlipos(th);
             p7_hmmwindow_RemoveDuplicates(seed_accumulator, th, pl->F3);
             seed_hits = p7_hmmwindow_GetSeedHits(seed_accumulator, th, qh, q->gm, dbfp, gcode, pl->F3, esl_opt_GetInteger(go, "--max_intron"));
             scan_tlog(&s, "batch %d query %d seeds\tseed hits %d", npass, k, (int) seed_hits->N);
-            p7_splice_SpliceHits(th, seed_hits, q->om, q->gm, gm_tr, go, gcode, dbfp, id_length_list, resCnt);
+            p7_splice_SpliceHits(th, seed_hits, q->om, q->gm, gm_cdn1, go, gcode, dbfp, id_length_list, resCnt);
             for (d = 0; d < seed_hits->N; d++) {
               p7_trace_fs_Destroy(seed_hits->unsrt[d].dcl->tr);
               free(seed_hits->unsrt[d].dcl->scores_per_pos);
@@ -1685,12 +1685,12 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           p7_pipeline_Destroy_BATH(pl);
           p7_tophits_Destroy(th);
           p7_hmmwindow_DestroyList(seed_accumulator);
-          p7_profile_fs_Destroy(gm_tr);
+          p7_cdn_profile_Destroy(gm_cdn1);
           p7_oprofile_Destroy(q->om);
           p7_profile_Destroy(q->gm);
-          p7_fs_oprofile_Destroy(q->om_fs3);
-          p7_fs_oprofile_Destroy(q->om_fs5);
-          p7_fs_alidata_Destroy(q->adata);
+          p7_cdn_oprofile_Destroy(q->om_cdn3);
+          p7_cdn_oprofile_Destroy(q->om_cdn5);
+          p7_cdn_alidata_Destroy(q->adata);
           p7_hmm_ScoreDataDestroy(q->scoredata);
           p7_bg_Destroy(q->bg);
           p7_hmm_Destroy(qh);

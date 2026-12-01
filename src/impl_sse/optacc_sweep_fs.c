@@ -72,9 +72,9 @@ oat_blend_fs_sse(__m128 a, __m128 b, __m128 mask)
 }
 
 static void
-oat_store_row_fs(const P7_FS_OPROFILE *om_fs, P7_OATMX *ox, const __m128 *dpc, const float *xmx, const __m128 *ppp, const float *ppx, int i)
+oat_store_row_fs(const P7_CDN_OPROFILE *om_cdn, P7_OATMX *ox, const __m128 *dpc, const float *xmx, const __m128 *ppp, const float *ppx, int i)
 {
-  int      M     = om_fs->M;
+  int      M     = om_cdn->M;
   int      Q     = p7O_NQF(M);
   __m128   zerov = _mm_setzero_ps();
   __m128   infv  = _mm_set1_ps(-eslINFINITY);
@@ -91,21 +91,21 @@ oat_store_row_fs(const P7_FS_OPROFILE *om_fs, P7_OATMX *ox, const __m128 *dpc, c
 
   for (q = 0; q < Q; q++)
     {
-      tp = om_fs->tfv + 7*q;
+      tp = om_cdn->tfv + 7*q;
 
       /* row i at k-1 */
       if (q > 0) {
         mpv  = MMO_OA(dpc, q-1);
         ipv  = IMO_OA(dpc, q-1);
         dpv  = DMO_OA(dpc, q-1);
-        tmdv = om_fs->tfv[7*(q-1) + p7O_MD];
-        tddv = om_fs->tfv[7*Q + (q-1)];
+        tmdv = om_cdn->tfv[7*(q-1) + p7O_MD];
+        tddv = om_cdn->tfv[7*Q + (q-1)];
       } else {
         mpv  = esl_sse_rightshift_ps(MMO_OA(dpc, Q-1), infv);
         ipv  = esl_sse_rightshift_ps(IMO_OA(dpc, Q-1), infv);
         dpv  = esl_sse_rightshift_ps(DMO_OA(dpc, Q-1), infv);
-        tmdv = esl_sse_rightshiftz_float(om_fs->tfv[7*(Q-1) + p7O_MD]);
-        tddv = esl_sse_rightshiftz_float(om_fs->tfv[8*Q - 1]);
+        tmdv = esl_sse_rightshiftz_float(om_cdn->tfv[7*(Q-1) + p7O_MD]);
+        tddv = esl_sse_rightshiftz_float(om_cdn->tfv[8*Q - 1]);
       }
 
       /* M at (i+c,k): first best of M, I, D, B */
@@ -176,7 +176,7 @@ oat_store_row_fs(const P7_FS_OPROFILE *om_fs, P7_OATMX *ox, const __m128 *dpc, c
 /* Function:  p7_OptimalAccuracySweep_Frameshift()
  * Synopsis:  Frameshift OA alignment in one forward sweep over a checkpointed Backward, SSE.
  *
- * Purpose:   For the 5-codon frameshift profile <om_fs> and DNA sequence
+ * Purpose:   For the 5-codon frameshift profile <om_cdn> and DNA sequence
  *            <dsq> of length <L>, with the checkpointed Backward matrix
  *            <cx> filled by <p7_BackwardChk_Frameshift_5Codons()>, compute in
  *            one sweep through rows 1..L the Forward, posterior and
@@ -200,12 +200,12 @@ oat_store_row_fs(const P7_FS_OPROFILE *om_fs, P7_OATMX *ox, const __m128 *dpc, c
  *            computes them, in the same order.
  *
  *            <ox> must have been created with <p7OAT_NPLANES_FS> planes;
- *            its layout is set to 4 lanes and it is grown for <om_fs->M>
+ *            its layout is set to 4 lanes and it is grown for <om_cdn->M>
  *            by <L>. On return <cx> has its last block loaded.
  *
  * Args:      dsq       - DNA sequence in digitized form, 1..L
  *            L         - length of dsq
- *            om_fs     - 5-codon frameshift profile
+ *            om_cdn     - 5-codon frameshift profile
  *            cx        - checkpointed Backward matrix from p7_BackwardChk_Frameshift_5Codons()
  *            ov        - workspace for the profile's M and 5 codon lengths
  *            ox        - RESULT: what the OA trace reads
@@ -222,10 +222,10 @@ oat_store_row_fs(const P7_FS_OPROFILE *om_fs, P7_OATMX *ox, const __m128 *dpc, c
  *            <p7_Forward_Frameshift_5Codons()> and <p7_Decoding_Frameshift()>).
  */
 int
-p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox,
+p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, P7_OATMX *ox,
                                        float *opt_null2, float *opt_fsc, float *ret_oasc)
 {
-  int            M        = om_fs->M;
+  int            M        = om_cdn->M;
   int            Q        = p7O_NQF(M);
   P7_OMX        *wk       = NULL;   /* rows 0..3: Forward ring; 4..9: OA ring; 10: posteriors; 11: posterior sums; xmx: Forward specials */
   P7_OIVX       *bv       = NULL;   /* workspace for the Backward block reloads, apart from Forward's codon sums in <ov> */
@@ -243,7 +243,7 @@ p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFI
   int            i, q, b;
   int            status;
 
-  if (om_fs->codon_lengths != 5)        ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (om_cdn->codon_lengths != 5)        ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (ox->nplanes != p7OAT_NPLANES_FS)  ESL_EXCEPTION(eslEINVAL, "P7_OATMX not set up for the frameshift OA sweep");
   if (cx->L != L || cx->M != M || cx->dir != p7_CHK_BACKWARD || cx->nscells != p7X_NSCELLS) ESL_EXCEPTION(eslEINVAL, "checkpointed Backward matrix doesn't match");
   ox->lanes = 4;
@@ -269,30 +269,30 @@ p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFI
                    logf(cx->xmx[1*p7X_NXCELLS + p7X_N]) + log_sbck[1],
                    logf(cx->xmx[2*p7X_NXCELLS + p7X_N]) + log_sbck[2]));
 
-  p7_ForwardRow_Frameshift_5Codons(dsq, om_fs, wk->xmx, &totscale, &rg, ov->ivx, wk->dpf[0], NULL, NULL, 0);
+  p7_ForwardRow_Frameshift_5Codons(dsq, om_cdn, wk->xmx, &totscale, &rg, ov->ivx, wk->dpf[0], NULL, NULL, 0);
   log_sfwd[0] = logf(wk->xmx[p7X_SCALE]);
-  p7_OptimalAccuracyRow_Frameshift(om_fs, NULL, NULL, oxmx, oa[0], NULL, NULL, NULL, NULL, NULL, 0);
-  oat_store_row_fs(om_fs, ox, oa[0], oxmx, NULL, NULL, 0);
+  p7_OptimalAccuracyRow_Frameshift(om_cdn, NULL, NULL, oxmx, oa[0], NULL, NULL, NULL, NULL, NULL, 0);
+  oat_store_row_fs(om_cdn, ox, oa[0], oxmx, NULL, NULL, 0);
 
   for (i = 1; i <= L; i++)
     {
       b = (i / cx->blockR) * cx->blockR;
-      if (b != cx->b && (status = p7_BackwardChkLoad_Frameshift_5Codons(dsq, om_fs, cx, bv, b)) != eslOK) goto ERROR;
+      if (b != cx->b && (status = p7_BackwardChkLoad_Frameshift_5Codons(dsq, om_cdn, cx, bv, b)) != eslOK) goto ERROR;
 
-      p7_ForwardRow_Frameshift_5Codons(dsq, om_fs, wk->xmx, &totscale, &rg, ov->ivx, wk->dpf[i%4], wk->dpf[(i-1)%4],
+      p7_ForwardRow_Frameshift_5Codons(dsq, om_cdn, wk->xmx, &totscale, &rg, ov->ivx, wk->dpf[i%4], wk->dpf[(i-1)%4],
                                    (i >= 3) ? wk->dpf[(i-3)%4] : NULL, i);
       log_sfwd[i] = log_sfwd[i-1] + logf(wk->xmx[i*p7X_NXCELLS + p7X_SCALE]);
 
-      if ((status = p7_DecodingRow_Frameshift(om_fs, cx->xmx, (i > 2) ? wk->xmx + (i-3)*p7X_NXCELLS : NULL, log_sfwd, log_sbck, log_inv_Z,
+      if ((status = p7_DecodingRow_Frameshift(om_cdn, cx->xmx, (i > 2) ? wk->xmx + (i-3)*p7X_NXCELLS : NULL, log_sfwd, log_sbck, log_inv_Z,
                                                   wk->dpf[i%4], cx->dpf[i], pp, ppx, i)) != eslOK) goto ERROR;
 
       /* row 0 (all -inf M, I, D) stands in for rows before it */
-      p7_OptimalAccuracyRow_Frameshift(om_fs, pp, ppx, oxmx, oa[i%6], oa[(i-1)%6],
+      p7_OptimalAccuracyRow_Frameshift(om_cdn, pp, ppx, oxmx, oa[i%6], oa[(i-1)%6],
                     (i >= 2) ? oa[(i-2)%6] : oa[0],
                     (i >= 3) ? oa[(i-3)%6] : oa[0],
                     (i >= 4) ? oa[(i-4)%6] : oa[0],
                     (i >= 5) ? oa[(i-5)%6] : oa[0], i);
-      oat_store_row_fs(om_fs, ox, oa[i%6], oxmx, pp, ppx, i);
+      oat_store_row_fs(om_cdn, ox, oa[i%6], oxmx, pp, ppx, i);
 
       /* posterior sums for null2, added up as p7_Null2_fs_ByExpectation() does */
       if (i == 1)
@@ -317,12 +317,12 @@ p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFI
 
   /* Forward score, as p7_Forward_Frameshift_5Codons() computes it */
   xCtot = rg.xC[   L    %PARSER_ROWS_FWD]
-        + rg.xC[((L-1)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD]*om_fs->xf[p7O_C][p7O_LOOP]
-        + rg.xC[((L-2)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD]*om_fs->xf[p7O_C][p7O_LOOP];
+        + rg.xC[((L-1)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD]*om_cdn->xf[p7O_C][p7O_LOOP]
+        + rg.xC[((L-2)%PARSER_ROWS_FWD+PARSER_ROWS_FWD)%PARSER_ROWS_FWD]*om_cdn->xf[p7O_C][p7O_LOOP];
   if (isnan(xCtot) || isinf(xCtot) == 1 || (L > 1 && xCtot == 0.0f)) { status = eslERANGE; goto ERROR; }
 
-  if (opt_null2 != NULL) p7_Null2_fs_FromCounts(om_fs, cnt, cntx, opt_null2);
-  if (opt_fsc   != NULL) *opt_fsc = totscale + logf(xCtot*om_fs->xf[p7O_C][p7O_MOVE]);
+  if (opt_null2 != NULL) p7_Null2_fs_FromCounts(om_cdn, cnt, cntx, opt_null2);
+  if (opt_fsc   != NULL) *opt_fsc = totscale + logf(xCtot*om_cdn->xf[p7O_C][p7O_MOVE]);
   *ret_oasc = oxmx[L*p7X_NXCELLS+p7X_C] + oxmx[(L-1)*p7X_NXCELLS+p7X_C] + oxmx[(L-2)*p7X_NXCELLS+p7X_C];
 
   p7_omx_Destroy(wk);
@@ -341,7 +341,7 @@ p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFI
 /* Function:  p7_OATraceSweep_Frameshift()
  * Synopsis:  Frameshift OA trace from what the SSE OA sweep stored.
  *
- * Purpose:   The frameshift OA trace for profile <om_fs> from <ox>, filled
+ * Purpose:   The frameshift OA trace for profile <om_cdn> from <ox>, filled
  *            by <p7_OptimalAccuracySweep_Frameshift()>, into the empty
  *            trace <tr> (created with <p7_trace_fs_CreateWithPP()>). The
  *            choices are those <p7_OATrace_Frameshift()> makes on the
@@ -356,7 +356,7 @@ p7_OptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_OPROFI
  *            empty or a bogus state is reached.
  */
 int
-p7_OATraceSweep_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_TRACE *tr)
+p7_OATraceSweep_Frameshift(const P7_CDN_OPROFILE *om_cdn, const P7_OATMX *ox, P7_TRACE *tr)
 {
   static const int state[4] = { p7T_M, p7T_I, p7T_D, p7T_B };   /* indexed by p7OAT_FROM_* */
   int   L = ox->L;
@@ -383,8 +383,8 @@ p7_OATraceSweep_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_T
       case p7T_I: scur = (OATO_IPRED(ox, (i >= 3) ? i-3 : 0, k) == p7OAT_FROM_I) ? p7T_I : p7T_M;        i -= 3; break;
       case p7T_N: scur = (i == 0) ? p7T_S : p7T_N;                                                                break;
       case p7T_C:
-        t1 = (om_fs->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f : 1.0f;
-        t2 = (om_fs->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : 1.0f;
+        t1 = (om_cdn->xf[p7O_C][p7O_LOOP] == 0.0f) ? 0.0f : 1.0f;
+        t2 = (om_cdn->xf[p7O_E][p7O_MOVE] == 0.0f) ? 0.0f : 1.0f;
         if (i < 4) { scur = p7T_E; break; }
         path[0] = (t1 == 0.0f) ? -eslINFINITY :
                   ox->xmx[(i-3)*p7OAT_NXCELLS+p7OAT_C] + ox->xmx[ i   *p7OAT_NXCELLS+p7OAT_PPC];
@@ -397,9 +397,9 @@ p7_OATraceSweep_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_T
         break;
       case p7T_J:
         if (i <= 5) { scur = p7T_E; break; }
-        path[0] = (om_fs->xf[p7O_J][p7O_LOOP] == 0.0f) ? -eslINFINITY :
+        path[0] = (om_cdn->xf[p7O_J][p7O_LOOP] == 0.0f) ? -eslINFINITY :
                   ox->xmx[i*p7OAT_NXCELLS+p7OAT_J] + ox->xmx[i*p7OAT_NXCELLS+p7OAT_PPJ];
-        path[1] = (om_fs->xf[p7O_E][p7O_LOOP] == 0.0f) ? -eslINFINITY :
+        path[1] = (om_cdn->xf[p7O_E][p7O_LOOP] == 0.0f) ? -eslINFINITY :
                   ox->xmx[i*p7OAT_NXCELLS+p7OAT_E];
         scur = (esl_vec_FArgMax(path, 2) == 0) ? p7T_J : p7T_E;
         break;
@@ -408,8 +408,8 @@ p7_OATraceSweep_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_T
         k    = abs(ox->ek[i]);
         break;
       case p7T_B:
-        path[0] = (om_fs->xf[p7O_N][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7OAT_NXCELLS+p7OAT_N];
-        path[1] = (om_fs->xf[p7O_J][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7OAT_NXCELLS+p7OAT_J];
+        path[0] = (om_cdn->xf[p7O_N][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7OAT_NXCELLS+p7OAT_N];
+        path[1] = (om_cdn->xf[p7O_J][p7O_MOVE] == 0.0f) ? -eslINFINITY : ox->xmx[i*p7OAT_NXCELLS+p7OAT_J];
         scur = (path[0] > path[1]) ? p7T_N : p7T_J;
         break;
       default: ESL_EXCEPTION(eslEINVAL, "bogus state in OA FS traceback");
@@ -432,7 +432,7 @@ p7_OATraceSweep_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OATMX *ox, P7_T
       i   -= c;
     }
 
-  tr->M = om_fs->M;
+  tr->M = om_cdn->M;
   tr->L = L;
   return p7_trace_fs_Reverse(tr);
 }

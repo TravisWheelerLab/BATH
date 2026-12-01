@@ -57,7 +57,7 @@ static void* splice_thread(void *arg);
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_PROFILE *gm_tr, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt)
+p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt)
 {
 
   int                i;
@@ -82,8 +82,8 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   {
     info[i].gm         = p7_profile_Clone(gm);
     info[i].om         = p7_oprofile_Clone(om);
-    info[i].gm_tr      = p7_profile_fs_Clone(gm_tr);
-    info[i].om_tr      = p7_fs_oprofile_Create(gm_tr->M, gm_tr->abc, 1);
+    info[i].gm_cdn1      = p7_cdn_profile_Clone(gm_cdn1);
+    info[i].om_cdn1      = p7_cdn_oprofile_Create(gm_cdn1->M, gm_cdn1->abc, 1);
         info[i].pli        = p7_splicepipeline_Create(go, 100, 100);
         info[i].pli->bg    = p7_bg_Create(om->abc);
         if (info[i].pli->do_biasfilter)
@@ -120,8 +120,8 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
   {
     p7_profile_Destroy(info[i].gm);
         p7_oprofile_Destroy(info[i].om);
-    p7_profile_fs_Destroy(info[i].gm_tr);
-    p7_fs_oprofile_Destroy(info[i].om_tr);
+    p7_cdn_profile_Destroy(info[i].gm_cdn1);
+    p7_cdn_oprofile_Destroy(info[i].om_cdn1);
     p7_splicepipeline_Destroy(info[i].pli);
     esl_sqfile_Close(info[i].thread_seq_file);
   }
@@ -550,7 +550,7 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
   ESL_SQ            *path_seq;
   SPLICE_GRAPH      *graph;
   SPLICE_PIPELINE   *pli;
-  P7_FS_PROFILE     *gm_tr;
+  P7_CDN_PROFILE     *gm_cdn1;
   ESL_SQFILE        *seq_file;
 
   bounds     = NULL;
@@ -558,13 +558,13 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
 
   graph      = info->graph;
   pli        = info->pli;
-  gm_tr      = info->gm_tr;
+  gm_cdn1      = info->gm_cdn1;
   seq_file   = info->seq_file;
 
   bounds = p7_splicebounds_Create(10);
 
   /* Create edges between original and recovered nodes */
-  p7_splice_CreateUnsplicedEdges(pli, graph, gm_tr);
+  p7_splice_CreateUnsplicedEdges(pli, graph, gm_cdn1);
   /* Build paths from original hit nodes and edge so that every node appears in one and only one path */
   orig_path = p7_splicepath_GetBestPath(graph, FALSE, FALSE);
 
@@ -692,7 +692,7 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
  *
  */
 int
-p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_PROFILE *gm_tr)
+p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN_PROFILE *gm_cdn1)
 {
   int up, down;
   int seq_gap_len;
@@ -756,7 +756,7 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_FS_
 
         /* If the edge has an hmm overlap and cost of eliminating that overlap is greater than the B->M entry
          * for the downstream hit then these hits are better off separate and we will remove the edge */
-        if(edge->edge_score < -eslCONST_LOG2 + p7P_TSC(gm_tr, th->hit[down]->dcl->ihmm-1, p7P_BM)) {
+        if(edge->edge_score < -eslCONST_LOG2 + p7P_TSC(gm_cdn1, th->hit[down]->dcl->ihmm-1, p7P_BM)) {
           graph->num_edges[up]--;
         }
       }
@@ -1610,33 +1610,33 @@ p7_splice_AlignExons(SPLICE_WORKER_INFO *info, SPLICE_PATH *orig_path, ESL_SQ *p
   SPLICE_EDGE *edge;
   SPLICE_GRAPH *graph;
   SPLICE_PIPELINE *pli;
-  P7_FS_PROFILE *gm_tr;
-  P7_FS_OPROFILE *om_tr;
+  P7_CDN_PROFILE *gm_cdn1;
+  P7_CDN_OPROFILE *om_cdn1;
   P7_HIT      *hit;
 
   graph = info->graph;
   pli   = info->pli;
-  gm_tr = info->gm_tr;
-  om_tr = info->om_tr;
+  gm_cdn1 = info->gm_cdn1;
+  om_cdn1 = info->om_cdn1;
 
   *xdrop_fail = FALSE;
 
-  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
-  p7_fs_oprofile_ReconfigLength_Log(om_tr, L/3);
-  p7_fs_ReconfigLength(gm_tr, L/3);
+  p7_cdn_oprofile_SubConvert_Log(gm_cdn1, om_cdn1, k_start, k_end);
+  p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L/3);
+  p7_cdn_ReconfigLength(gm_cdn1, L/3);
   p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, pli->min_intron + 6);
   p7_chkomx_GrowTo(pli->chk, M, L, SPLICE_CHECKPOINT_ROWS);
   p7_chkoivx_GrowTo(pli->don_ck, M, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L / pli->chk->blockR);
   p7_oivx_GrowTo(pli->acc_ov, M, SPLICE_ROWS);
   p7_oivx_GrowTo(pli->don_ov, M, SIGNAL_MEM_SIZE);
 
-  p7_Viterbi_SplicedChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, TRUE);
+  p7_Viterbi_SplicedChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, TRUE);
   /* If the hits were in different frames and no splice site was able to pull score
    * from the upstream frame to the downstream frame the splicing is a failure */
   if(pli->chk->xmx[L*p7X_NXCELLS+p7X_C] == -eslINFINITY) return NULL;
 
   tr = p7_trace_fs_Create();
-  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, gm_tr, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, TRUE, NULL, &max_drop);
+  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, gm_cdn1, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, TRUE, NULL, &max_drop);
 
   /* Find number of introns in trace */
   intron_cnt = 0;
@@ -1927,27 +1927,27 @@ p7_splice_AlignExtendDown(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, E
   P7_HIT      *hit;
   SPLICE_GRAPH *graph;
   SPLICE_PIPELINE *pli;
-  P7_FS_PROFILE *gm_tr;
-  P7_FS_OPROFILE *om_tr;
+  P7_CDN_PROFILE *gm_cdn1;
+  P7_CDN_OPROFILE *om_cdn1;
 
   graph = info->graph;
   pli   = info->pli;
-  gm_tr = info->gm_tr;
-  om_tr = info->om_tr;
+  gm_cdn1 = info->gm_cdn1;
+  om_cdn1 = info->om_cdn1;
 
-  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
-  p7_fs_oprofile_ReconfigLength_Log(om_tr, L/3);
-  p7_fs_ReconfigLength(gm_tr, L/3);
+  p7_cdn_oprofile_SubConvert_Log(gm_cdn1, om_cdn1, k_start, k_end);
+  p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L/3);
+  p7_cdn_ReconfigLength(gm_cdn1, L/3);
   p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, pli->min_intron + 6);
   p7_chkomx_GrowTo(pli->chk, M, L, SPLICE_CHECKPOINT_ROWS);
   p7_chkoivx_GrowTo(pli->don_ck, M, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L / pli->chk->blockR);
   p7_oivx_GrowTo(pli->acc_ov, M, SPLICE_ROWS);
   p7_oivx_GrowTo(pli->don_ov, M, SIGNAL_MEM_SIZE);
 
-  p7_Viterbi_SplicedChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, FALSE);
+  p7_Viterbi_SplicedChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, FALSE);
   tr = p7_trace_fs_Create();
 
-  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, gm_tr, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, FALSE, NULL, NULL);
+  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, gm_cdn1, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, FALSE, NULL, NULL);
 
   /* Find number of introns in trace */
   intron_cnt = 0;
@@ -2201,26 +2201,26 @@ p7_splice_AlignExtendUp(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL
   P7_HIT      *hit;
   SPLICE_GRAPH *graph;
   SPLICE_PIPELINE *pli;
-  P7_FS_PROFILE *gm_tr;
-  P7_FS_OPROFILE *om_tr;
+  P7_CDN_PROFILE *gm_cdn1;
+  P7_CDN_OPROFILE *om_cdn1;
 
   graph = info->graph;
   pli   = info->pli;
-  gm_tr = info->gm_tr;
-  om_tr = info->om_tr;
+  gm_cdn1 = info->gm_cdn1;
+  om_cdn1 = info->om_cdn1;
 
-  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
-  p7_fs_oprofile_ReconfigLength_Log(om_tr, L/3);
-  p7_fs_ReconfigLength(gm_tr, L/3);
+  p7_cdn_oprofile_SubConvert_Log(gm_cdn1, om_cdn1, k_start, k_end);
+  p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L/3);
+  p7_cdn_ReconfigLength(gm_cdn1, L/3);
   p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, pli->min_intron + 6);
   p7_chkomx_GrowTo(pli->chk, M, L, SPLICE_CHECKPOINT_ROWS);
   p7_chkoivx_GrowTo(pli->don_ck, M, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L / pli->chk->blockR);
   p7_oivx_GrowTo(pli->acc_ov, M, SPLICE_ROWS);
   p7_oivx_GrowTo(pli->don_ov, M, SIGNAL_MEM_SIZE);
 
-  p7_Viterbi_SplicedChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, FALSE, TRUE);
+  p7_Viterbi_SplicedChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, FALSE, TRUE);
   tr = p7_trace_fs_Create();
-  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, gm_tr, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, FALSE, TRUE, NULL, NULL);
+  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, gm_cdn1, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, FALSE, TRUE, NULL, NULL);
 
   /* Find number of introns in trace */
   intron_cnt = 0;
@@ -2466,24 +2466,24 @@ p7_splice_AlignSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_S
   P7_TRACE    *tr;
   SPLICE_PATH *ret_path;
   SPLICE_PIPELINE *pli;
-  P7_FS_PROFILE *gm_tr;
-  P7_FS_OPROFILE *om_tr;
+  P7_CDN_PROFILE *gm_cdn1;
+  P7_CDN_OPROFILE *om_cdn1;
 
   pli   = info->pli;
-  gm_tr = info->gm_tr;
-  om_tr = info->om_tr;
+  gm_cdn1 = info->gm_cdn1;
+  om_cdn1 = info->om_cdn1;
 
-  p7_fs_oprofile_SubConvert_Log(gm_tr, om_tr, k_start, k_end);
-  p7_fs_oprofile_ReconfigLength_Log(om_tr, L/3);
+  p7_cdn_oprofile_SubConvert_Log(gm_cdn1, om_cdn1, k_start, k_end);
+  p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L/3);
   p7_chkomx_SetDirection(pli->chk, p7_CHK_FORWARD, pli->min_intron + 6);
   p7_chkomx_GrowTo(pli->chk, M, L, SPLICE_CHECKPOINT_ROWS);
   p7_chkoivx_GrowTo(pli->don_ck, M, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L / pli->chk->blockR);
   p7_oivx_GrowTo(pli->acc_ov, M, SPLICE_ROWS);
   p7_oivx_GrowTo(pli->don_ov, M, SIGNAL_MEM_SIZE);
 
-  p7_Viterbi_SplicedChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, TRUE);
+  p7_Viterbi_SplicedChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, pli->signal_scores, pli->acc_ov, pli->don_ov, i_start, i_end, pli->min_intron, TRUE, TRUE);
   tr = p7_trace_fs_Create();
-  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_tr, pli->chk, pli->don_ck, gm_tr, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, TRUE, NULL, NULL);
+  p7_Viterbi_SplicedTraceChk(path_seq->dsq, om_cdn1, pli->chk, pli->don_ck, gm_cdn1, pli->signal_scores, pli->acc_ov, pli->don_ov, tr, i_start, i_end, k_start, k_end, pli->min_intron, TRUE, TRUE, NULL, NULL);
 
   /* Find number of introns in trace */
   intron_cnt = 0;

@@ -729,6 +729,11 @@ typedef struct {
   P7_CDN_OPROFILE  *om_cdn5;
   P7_SCOREDATA    *scoredata;
   const ESL_GENCODE *gcode;
+  P7_TOPHITS      *th;          /* merged hits, after the threshold: scan_search_merge() */
+  P7_PIPELINE     *pl;          /* merged pipeline counts                               */
+  P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
+  int64_t          searched;    /* residues the lanes searched                          */
+  int64_t          resCnt;      /* residue count the E-values use                       */
 } SCAN_QUERY;
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
@@ -776,6 +781,7 @@ typedef struct {
   pthread_mutex_t  lock;
   pthread_cond_t   cv;          /* workers wait here for something to run or translate */
   pthread_cond_t   cv_rd;       /* the reader waits here for a free slot               */
+  pthread_cond_t   cv_out;      /* the main thread waits here for a query to be merged */
 #endif
   int              nslots;
   SCAN_SLOT      *slot;
@@ -790,6 +796,19 @@ typedef struct {
   int              nbuild;      /* queries whose profile building has started           */
   int              nbuilt;      /* queries whose profiles are built                     */
   unsigned char   *built;       /* [nq] the query's profiles and first lanes are ready  */
+  int64_t          nblocks;     /* blocks the reader has handed to the workers          */
+  int64_t         *sdone;       /* [nq] blocks the query has been run on                */
+  int             *ready;       /* [nq] queries whose search is finished, in the order they finished */
+  int              nready;      /* queries in ready[]                                   */
+  int              nmerge;      /* queries in ready[] whose merge has started           */
+  unsigned char   *merged;      /* [nq] the query's lanes are merged: scan_search_merge() */
+  int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
+  ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
+#ifdef HMMER_THREADS
+  pthread_t       *tid;         /* worker threads of the pass                           */
+  struct scan_worker_s *wk;     /* [nworkers]                                           */
+  int              nworkers;
+#endif
   ESL_GETOPTS     *go;
   ESL_GENCODE     *gcode;
   ESL_ALPHABET    *abcDNA;
@@ -798,6 +817,7 @@ typedef struct {
   int              block_length;
   int              D;           /* DNA kept on each side of the translated part, for --fs windows */
   int              use_fs;
+  int              splice;
   int64_t          fixed_nres;  /* --splice: residue count known before the search (-Z or SSI); 0 = count while searching */
   int              eof;
   FILE            *tlog;        /* --timelog: phase times, or NULL */
@@ -805,17 +825,19 @@ typedef struct {
   int              batch;       /* batch number, for --timelog */
 } SCAN;
 
-typedef struct {
+typedef struct scan_worker_s {
   SCAN                 *s;
   ESL_GENCODE_WORKSTATE *wrk;
   P7_PIPELINE           *ws;        /* scratch lent to the query being run   */
   double                busy;       /* --timelog: wall seconds spent building, searching and translating */
   double                build;      /* --timelog: wall seconds spent building profiles */
+  double                merge;      /* --timelog: wall seconds spent merging queries' lanes */
   double                wait;       /* --timelog: wall seconds spent waiting for work */
   double                cpu;        /* --timelog: the thread's CPU seconds */
   int                   nunits;     /* units of work (query x slot) run */
   int                   ntrans;     /* slots translated */
   int                   nbuilt;     /* queries whose profiles it built */
+  int                   nmerged;    /* queries whose lanes it merged */
 } SCAN_WORKER;
 
 /* --timelog: clocks, and one log line per event: wall seconds since the
@@ -1064,7 +1086,76 @@ scan_run_query(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
   scan_reset_scratch(wk->ws);
 }
 
+/* Merge query <k>'s lanes once its search is finished: compute E-values,
+ * merge hits, pipeline counts and exon seeds, remove duplicates and apply
+ * the threshold. The lanes are freed. The results go in s->Q[k] (th, pl, hw,
+ * searched, resCnt) for the splice step and the output. Run by a worker, or
+ * by the main thread without workers, after the reader is done, so
+ * s->nseqs and s->id_length_list are final. */
+static void
+scan_search_merge(SCAN *s, int k)
+{
+  SCAN_QUERY  *q  = s->Q + k;
+  WORKER_INFO *ql = s->q + k * s->maxl;   /* this query's lanes */
+  P7_TOPHITS  *th;
+  P7_PIPELINE *pl;
+  int64_t      searched = 0, resCnt;
+  int          l;
+
+  ql[0].pli->nseqs = s->nseqs;   /* sequences are counted once, on the first lane */
+  for (l = 0; l < s->nl[k]; l++) searched += ql[l].nres_searched;
+  if      (s->fixed_nres)                 resCnt = s->fixed_nres;
+  else if (esl_opt_IsUsed(s->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(s->go, "-Z"); if (s->strands == p7_STRAND_BOTH) resCnt *= 2; }
+  else                                    resCnt = searched;
+  for (l = 0; l < s->nl[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
+
+  th = p7_tophits_Create();
+  pl = p7_pipeline_Create_BATH(s->go, 100, 300, p7_SEARCH_SEQS);
+  pl->nmodels = 1; pl->nnodes = q->hmm->M;
+  q->hw = s->splice ? p7_hmmwindow_CreateList() : NULL;
+  for (l = 0; l < s->nl[k]; l++) {
+    WORKER_INFO *qi = ql + l;
+    p7_tophits_Merge(th, qi->th);
+    p7_pipeline_Merge(pl, qi->pli);
+    if (s->splice) p7_hmmwindow_Merge(q->hw, qi->hw);
+    p7_pipeline_Destroy_BATH(qi->pli);
+    p7_tophits_Destroy(qi->th);
+    p7_hmmwindow_DestroyList(qi->hw);
+    p7_oprofile_Destroy(qi->om);
+    if (qi->gm != q->gm) p7_profile_Destroy(qi->gm);
+    if (l > 0) {
+      p7_cdn_oprofile_Destroy(qi->om_cdn3);
+      p7_cdn_oprofile_Destroy(qi->om_cdn5);
+      p7_hmm_ScoreDataDestroy(qi->scoredata);
+    }
+    p7_bg_Destroy(qi->bg);
+  }
+  pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
+
+  p7_tophits_SortBySeqidxAndAlipos(th);
+  if (!s->splice) assign_Lengths(th, s->id_length_list);
+  p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
+  p7_tophits_SortBySortkey(th);
+  pl->Z = 1;
+  p7_tophits_Threshold(th, pl);
+
+  q->th = th; q->pl = pl; q->searched = searched; q->resCnt = resCnt;
+  scan_tlog(s, "batch %d query %d merged\thits %d", s->batch, k, (int) th->N);
+}
+
 #ifdef HMMER_THREADS
+/* A run of query <k> on a block is done. Once the reader is done and the
+ * query has run on every block, its search is finished and it is ready to
+ * merge. Called with the lock held. */
+static void
+scan_block_done(SCAN *s, int k)
+{
+  if (++s->sdone[k] == s->nblocks && s->eof) {
+    s->ready[s->nready++] = k;
+    pthread_cond_signal(&s->cv);
+  }
+}
+
 static void *
 scan_worker(void *arg)
 {
@@ -1095,7 +1186,22 @@ scan_worker(void *arg)
         pthread_cond_signal(&s->cv);
         continue;
       }
-      /* 1. the oldest translated slot with a query still to run on it and a free lane of that
+      /* 1. merge a query whose search is finished: it frees the query's lanes, and the
+       *    main thread writes the queries in order as they are merged */
+      if (s->nmerge < s->nready) {
+        k = s->ready[s->nmerge++];
+        pthread_cond_signal(&s->cv);
+        pthread_mutex_unlock(&s->lock);
+        t = tl_wall();
+        scan_search_merge(s, k);
+        t = tl_wall() - t;
+        wk->busy += t; wk->merge += t; wk->nmerged++;
+        pthread_mutex_lock(&s->lock);
+        s->merged[k] = 1;
+        pthread_cond_signal(&s->cv_out);
+        continue;
+      }
+      /* 2. the oldest translated slot with a query still to run on it and a free lane of that
        *    query. Results don't depend on the order a query sees slots in. */
       best = -1; pick_k = -1; pick_li = -1;
       for (j = 0; j < s->nslots; j++) {
@@ -1121,9 +1227,10 @@ scan_worker(void *arg)
         pthread_mutex_lock(&s->lock);
         s->qbusy[li] = 0;
         if (++sl->ndone == s->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&s->cv_rd); }
+        scan_block_done(s, pick_k);
         continue;
       }
-      /* 2. a slot to translate */
+      /* 3. a slot to translate */
       best = -1;
       for (j = 0; j < s->nslots; j++)
         if (s->slot[j].state == SLOT_READ && (best < 0 || s->slot[j].seq < s->slot[best].seq)) best = j;
@@ -1139,7 +1246,7 @@ scan_worker(void *arg)
         sl->state = SLOT_READY;
         continue;
       }
-      /* 3. nothing to run or translate. A query that still has a slot to do is held back only
+      /* 4. nothing to run or translate. A query that still has a slot to do is held back only
        *    by its busy lanes, and is what the other workers wait for: give it another lane. */
       best = -1; pick_k = -1;
       for (j = 0; j < s->nslots; j++) {
@@ -1165,10 +1272,11 @@ scan_worker(void *arg)
         pthread_mutex_lock(&s->lock);
         s->qbusy[li] = 0;
         if (++sl->ndone == s->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&s->cv_rd); }
+        scan_block_done(s, pick_k);
         continue;
       }
-      /* 4. done when the reader is finished and every slot is free */
-      if (s->eof) {
+      /* 5. done when the reader is finished, every slot is free and every merge has started */
+      if (s->eof && s->nmerge == s->nq) {
         for (j = 0; j < s->nslots; j++) if (s->slot[j].state != SLOT_FREE) break;
         if (j == s->nslots) { pthread_cond_broadcast(&s->cv); break; }
       }
@@ -1279,20 +1387,23 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
 }
 
 #ifdef HMMER_THREADS
-/* One pass over the target for queries q[0..nq-1]; the reader runs here. */
+/* One pass over the target for queries q[0..nq-1]. The workers start here
+ * and the reader runs here. Returns when the reader is done; the workers
+ * go on searching and merging until scan_pass_join(). */
 static int
-scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs, int64_t *ret_nseqs)
+scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs)
 {
   pthread_t    *tid = malloc(sizeof(pthread_t) * ncpus);
   SCAN_WORKER *wk  = calloc(ncpus, sizeof(SCAN_WORKER));
   ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   SCAN_CARRY    cr = { .complete = TRUE };
   double        tr, rd_read = 0., rd_wait = 0.;
-  int           abort = FALSE, sstatus = eslOK, j, t;
+  int           abort = FALSE, sstatus = eslOK, j, k, t;
   int64_t       nseqs = 0, order = 0;
 
   for (j = 0; j < s->nslots; j++) { s->slot[j].state = SLOT_FREE; s->slot[j].ndone = 0; }
   s->eof = FALSE;
+  s->tid = tid; s->wk = wk; s->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     wk[t].s   = s;
     wk[t].wrk = esl_gencode_WorkstateCreate(s->go, s->gcode);
@@ -1323,8 +1434,6 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
       pthread_mutex_lock(&s->lock);
       if (sstatus != eslOK || sl->block->count == 0) {
         sl->state = SLOT_FREE;
-        s->eof = TRUE;
-        pthread_cond_broadcast(&s->cv);
         pthread_mutex_unlock(&s->lock);
         break;
       }
@@ -1332,26 +1441,50 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
       sl->ndone = 0;
       sl->seq   = order++;
       sl->state = SLOT_READ;
+      s->nblocks++;
       pthread_cond_signal(&s->cv);
       pthread_mutex_unlock(&s->lock);
     }
+  /* Queries that have already run on every block are ready to merge, in query
+   * order; the rest become ready as their last runs finish. */
   pthread_mutex_lock(&s->lock);
-  s->eof = TRUE;
+  s->nseqs = nseqs;
+  s->eof   = TRUE;
+  for (k = 0; k < s->nq; k++)
+    if (s->sdone[k] == s->nblocks) s->ready[s->nready++] = k;
   pthread_cond_broadcast(&s->cv);
   pthread_mutex_unlock(&s->lock);
   scan_tlog(s, "batch %d reader done\tread %.3f\twait %.3f", s->batch, rd_read, rd_wait);
 
-  for (t = 0; t < ncpus; t++) pthread_join(tid[t], NULL);
+  esl_sq_Destroy(tmpsq);
+  return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
+}
+
+/* Wait until query <k>'s lanes are merged. */
+static void
+scan_wait_merged(SCAN *s, int k)
+{
+  pthread_mutex_lock(&s->lock);
+  while (! s->merged[k]) pthread_cond_wait(&s->cv_out, &s->lock);
+  pthread_mutex_unlock(&s->lock);
+}
+
+/* Wait for the pass's workers to finish, and free them. */
+static void
+scan_pass_join(SCAN *s)
+{
+  SCAN_WORKER *wk = s->wk;
+  int          t;
+
+  for (t = 0; t < s->nworkers; t++) pthread_join(s->tid[t], NULL);
   scan_tlog(s, "batch %d workers done", s->batch);
-  for (t = 0; t < ncpus; t++) {
-    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d\tbuilt %d\tbuild %.3f", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans, wk[t].nbuilt, wk[t].build);
+  for (t = 0; t < s->nworkers; t++) {
+    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d\tbuilt %d\tbuild %.3f\tmerged %d\tmerge %.3f", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans, wk[t].nbuilt, wk[t].build, wk[t].nmerged, wk[t].merge);
     esl_gencode_WorkstateDestroy(wk[t].wrk);
     p7_pipeline_Destroy_BATH(wk[t].ws);
-    }
-  free(tid); free(wk);
-  esl_sq_Destroy(tmpsq);
-  *ret_nseqs = nseqs;
-  return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
+  }
+  free(s->tid); free(s->wk);
+  s->tid = NULL; s->wk = NULL; s->nworkers = 0;
 }
 #endif /*HMMER_THREADS*/
 
@@ -1488,9 +1621,11 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   pthread_mutex_init(&s.lock, NULL);
   pthread_cond_init(&s.cv, NULL);
   pthread_cond_init(&s.cv_rd, NULL);
+  pthread_cond_init(&s.cv_out, NULL);
+  s.tid = NULL; s.wk = NULL; s.nworkers = 0;
 #endif
   s.go = go; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = strands;
-  s.block_length = block_length; s.use_fs = use_fs;
+  s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
   s.t0    = tl_wall();
   s.batch = 0;
   s.tlog  = NULL;
@@ -1561,6 +1696,10 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       s.order = malloc(nb * sizeof(int));
       s.built = calloc(nb, 1);
       s.nbuild = s.nbuilt = 0;
+      s.sdone  = calloc(nb, sizeof(int64_t));
+      s.ready  = malloc(nb * sizeof(int));
+      s.merged = calloc(nb, 1);
+      s.nblocks = 0; s.nready = s.nmerge = 0;
       s.D = 0;
       for (k = 0; k < nb; k++) {
         Q[k].hmm = H[k];
@@ -1577,72 +1716,42 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
         p7_Fail("Failure setting restrictdb_stkey to %s\n", cfg->firstseq_key);
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);
+      s.id_length_list = id_length_list;
       scan_tlog(&s, "batch %d pass start", npass);
 #ifdef HMMER_THREADS
-      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
+      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list, cfg->n_targetseq);
       else
 #endif
-                     sstatus = scan_pass_serial(&s, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
+      {
+        sstatus = scan_pass_serial(&s, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
+        s.nseqs = nseqs;
+      }
       if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
       else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, dbfp->filename);
 
+      /* The workers merge each query's lanes once its search is finished; the
+       * main thread splices (--splice) and writes the queries in order. */
       for (k = 0; k < nb; k++)
         {
           SCAN_QUERY  *q  = Q + k;
-          WORKER_INFO *ql = s.q + k * s.maxl;   /* this query's lanes */
           P7_HMM      *qh = q->hmm;
           P7_TOPHITS  *th;
           P7_PIPELINE *pl;
-          int64_t      searched = 0;
-          int          l;
 
-          scan_tlog(&s, "batch %d query %d start\t%s\tM %d\tlanes %d", npass, k, qh->name, qh->M, s.nl[k]);
+#ifdef HMMER_THREADS
+          if (ncpus > 0) scan_wait_merged(&s, k);
+          else
+#endif
+                         scan_search_merge(&s, k);
+          th = q->th; pl = q->pl; seed_accumulator = q->hw; resCnt = q->resCnt;
+          scan_tlog(&s, "batch %d query %d output start\t%s\tM %d\tlanes %d", npass, k, qh->name, qh->M, s.nl[k]);
           if (fprintf(ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
           if (qh->acc)  fprintf(ofp, "Accession:   %s\n", qh->acc);
           if (qh->desc) fprintf(ofp, "Description: %s\n", qh->desc);
-
-          ql[0].pli->nseqs = nseqs;   /* sequences are counted once, on the first lane */
-          for (l = 0; l < s.nl[k]; l++) searched += ql[l].nres_searched;
-          if      (s.fixed_nres)              resCnt = s.fixed_nres;
-          else if (esl_opt_IsUsed(go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) resCnt *= 2; }
-          else                                resCnt = searched;
-          if (k == 0 && npass == 0 && s.fixed_nres && ! esl_opt_IsUsed(go, "-Z") && searched != s.fixed_nres)
+          if (k == 0 && npass == 0 && s.fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != s.fixed_nres)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
-                    dbfp->filename, s.fixed_nres, searched);
-          for (l = 0; l < s.nl[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
+                    dbfp->filename, s.fixed_nres, q->searched);
 
-          /* merge the lanes */
-          th = p7_tophits_Create();
-          pl = p7_pipeline_Create_BATH(go, 100, 300, p7_SEARCH_SEQS);
-          pl->nmodels = 1; pl->nnodes = qh->M;
-          seed_accumulator = splice ? p7_hmmwindow_CreateList() : NULL;
-          for (l = 0; l < s.nl[k]; l++) {
-            WORKER_INFO *qi = ql + l;
-            p7_tophits_Merge(th, qi->th);
-            p7_pipeline_Merge(pl, qi->pli);
-            if (splice) p7_hmmwindow_Merge(seed_accumulator, qi->hw);
-            p7_pipeline_Destroy_BATH(qi->pli);
-            p7_tophits_Destroy(qi->th);
-            p7_hmmwindow_DestroyList(qi->hw);
-            p7_oprofile_Destroy(qi->om);
-            if (qi->gm != q->gm) p7_profile_Destroy(qi->gm);
-            if (l > 0) {
-              p7_cdn_oprofile_Destroy(qi->om_cdn3);
-              p7_cdn_oprofile_Destroy(qi->om_cdn5);
-              p7_hmm_ScoreDataDestroy(qi->scoredata);
-            }
-            p7_bg_Destroy(qi->bg);
-          }
-          pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
-
-          p7_tophits_SortBySeqidxAndAlipos(th);
-          if (!splice) assign_Lengths(th, id_length_list);
-          p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
-          p7_tophits_SortBySortkey(th);
-          pl->Z = 1;
-          p7_tophits_Threshold(th, pl);
-
-          scan_tlog(&s, "batch %d query %d merged\thits %d", npass, k, (int) th->N);
           gm_cdn1 = NULL;
           if (splice && th->N) {
             gm_cdn1 = p7_cdn_profile_Create(qh->M, abcAA, 1);
@@ -1695,6 +1804,9 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           p7_bg_Destroy(q->bg);
           p7_hmm_Destroy(qh);
         }
+#ifdef HMMER_THREADS
+      if (ncpus > 0) scan_pass_join(&s);
+#endif
       destroy_id_length(id_length_list);
 
   for (j = 0; j < s.nslots; j++) {
@@ -1706,6 +1818,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
     free(s.slot[j].rc); free(s.slot[j].orf_start[0]); free(s.slot[j].orf_start[1]); free(s.slot[j].qdone);
   }
       free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl); free(s.order); free(s.built);
+      free(s.sdone); free(s.ready); free(s.merged);
       npass++;
     }
   free(H);
@@ -1715,6 +1828,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   pthread_mutex_destroy(&s.lock);
   pthread_cond_destroy(&s.cv);
   pthread_cond_destroy(&s.cv_rd);
+  pthread_cond_destroy(&s.cv_out);
 #endif
   return eslOK;
 }

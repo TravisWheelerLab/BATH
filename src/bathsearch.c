@@ -704,17 +704,19 @@ ERROR:
 
 /*****************************************************************
  * The search driver.
- * The reader fills a small ring of block slots. A free worker translates
- * a whole slot once (both strands) into shared, read-only ORFs and
- * reverse-complemented DNA. A unit of work is one query over one
+ * The workers first build each query's profiles, longest query first,
+ * while the reader fills a small ring of block slots. A free worker
+ * translates a whole slot once (both strands) into shared, read-only ORFs
+ * and reverse-complemented DNA. A unit of work is one query over one
  * translated slot; a query's state (profiles, pipeline, hit list) is a
  * lane, used by one worker at a time, so nothing is copied per thread.
  * A query has one lane unless workers would otherwise wait for it. A
- * slot is freed when every query has run on it.
+ * slot is freed when every query has run on it. A query runs on slots
+ * once its profiles are built.
  *
  * Without worker threads (--cpu 0) there is one slot and one lane per
- * query: each block is read, translated and searched with every query
- * in turn.
+ * query: the profiles are built first, then each block is read,
+ * translated and searched with every query in turn.
  *****************************************************************/
 
 typedef struct {
@@ -785,6 +787,10 @@ typedef struct {
   WORKER_INFO     *q;           /* [nq*maxl] one state per query lane                   */
   unsigned char   *qbusy;       /* [nq*maxl]                                            */
   SCAN_QUERY      *Q;           /* [nq]                                                 */
+  int             *order;       /* [nq] queries by length, longest first: the order their profiles are built in */
+  int              nbuild;      /* queries whose profile building has started           */
+  int              nbuilt;      /* queries whose profiles are built                     */
+  unsigned char   *built;       /* [nq] the query's profiles and first lanes are ready  */
   ESL_GETOPTS     *go;
   ESL_GENCODE     *gcode;
   ESL_ALPHABET    *abcDNA;
@@ -804,11 +810,13 @@ typedef struct {
   SCAN                 *s;
   ESL_GENCODE_WORKSTATE *wrk;
   P7_PIPELINE           *ws;        /* scratch lent to the query being run   */
-  double                busy;       /* --timelog: wall seconds spent searching and translating */
+  double                busy;       /* --timelog: wall seconds spent building, searching and translating */
+  double                build;      /* --timelog: wall seconds spent building profiles */
   double                wait;       /* --timelog: wall seconds spent waiting for work */
   double                cpu;        /* --timelog: the thread's CPU seconds */
   int                   nunits;     /* units of work (query x slot) run */
   int                   ntrans;     /* slots translated */
+  int                   nbuilt;     /* queries whose profiles it built */
 } SCAN_WORKER;
 
 /* --timelog: clocks, and one log line per event: wall seconds since the
@@ -927,6 +935,39 @@ scan_lane_create(SCAN *s, int k, int l)
 /* Keep only the ORFs <list[first..]> of a window that the window searches
  * (see SCAN_WIN); <wstart> is the window's first position on its sequence.
  * Their residues stay where they are; only the list shrinks. */
+/* Build query <k>'s profiles and score data, and its first s->L lanes.
+ * Called by one worker per query, or before the pass without workers. */
+static void
+scan_build_query(SCAN *s, int k)
+{
+  SCAN_QUERY *q = s->Q + k;
+  P7_HMM     *h = q->hmm;
+  int         l;
+
+  q->bg     = p7_bg_Create(s->abcAA);
+  q->gcode  = s->gcode;
+  q->gm_fs5 = NULL; q->gm_fs3 = NULL; q->om_fs3 = NULL; q->om_fs5 = NULL;
+  q->gm = p7_profile_Create(h->M, s->abcAA);
+  q->om = p7_oprofile_Create(h->M, s->abcAA);
+  p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
+  p7_oprofile_Convert(q->gm, q->om);
+  if (s->use_fs) {   /* frameshift profiles only with --fs; gm_fs3 is only needed to make om_fs3 */
+    q->gm_fs3 = p7_profile_fs_Create(h->M, s->abcAA, p7P_3CODONS);
+    q->om_fs3 = p7_fs_oprofile_Create(h->M, s->abcAA, p7P_3CODONS);
+    q->gm_fs5 = p7_profile_fs_Create(h->M, s->abcAA, p7P_5CODONS);
+    q->om_fs5 = p7_fs_oprofile_Create(h->M, s->abcAA, p7P_5CODONS);
+    p7_ProfileConfig_fs(h, q->bg, s->gcode, q->gm_fs3, 100, p7_LOCAL);
+    p7_ProfileConfig_fs(h, q->bg, s->gcode, q->gm_fs5, 100, p7_LOCAL);
+    p7_fs_oprofile_Convert(q->gm_fs3, q->om_fs3);
+    p7_fs_oprofile_Convert(q->gm_fs5, q->om_fs5);
+    p7_profile_fs_Destroy(q->gm_fs3);
+    q->gm_fs3 = NULL;
+  }
+  q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
+  p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
+  for (l = 0; l < s->nl[k]; l++) scan_lane_create(s, k, l);
+}
+
 static void
 scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const SCAN_WIN *wn, int64_t wstart, int bottom)
 {
@@ -1039,6 +1080,21 @@ scan_worker(void *arg)
    * another, and the idle ones don't all queue for the lock at every change. */
   while (1)
     {
+      /* 0. the next query's profiles: its search waits on them */
+      if (s->nbuild < s->nq) {
+        k = s->order[s->nbuild++];
+        pthread_cond_signal(&s->cv);
+        pthread_mutex_unlock(&s->lock);
+        t = tl_wall();
+        scan_build_query(s, k);
+        t = tl_wall() - t;
+        wk->busy += t; wk->build += t; wk->nbuilt++;
+        pthread_mutex_lock(&s->lock);
+        s->built[k] = 1;
+        if (++s->nbuilt == s->nq) scan_tlog(s, "batch %d profiles done", s->batch);
+        pthread_cond_signal(&s->cv);
+        continue;
+      }
       /* 1. the oldest translated slot with a query still to run on it and a free lane of that
        *    query. Results don't depend on the order a query sees slots in. */
       best = -1; pick_k = -1; pick_li = -1;
@@ -1047,7 +1103,7 @@ scan_worker(void *arg)
         if (sl->state != SLOT_READY || sl->ndone == s->nq) continue;
         if (best >= 0 && sl->seq > s->slot[best].seq)    continue;
         for (k = 0; k < s->nq; k++) {
-          if (sl->qdone[k]) continue;
+          if (sl->qdone[k] || !s->built[k]) continue;
           for (l = 0; l < s->nl[k]; l++) if (!s->qbusy[k * s->maxl + l]) break;
           if (l < s->nl[k]) { best = j; pick_k = k; pick_li = k * s->maxl + l; break; }
         }
@@ -1091,7 +1147,7 @@ scan_worker(void *arg)
         if (sl->state != SLOT_READY || sl->ndone == s->nq) continue;
         if (best >= 0 && sl->seq > s->slot[best].seq)    continue;
         for (k = 0; k < s->nq; k++)
-          if (!sl->qdone[k] && s->nl[k] < s->maxl) { best = j; pick_k = k; break; }
+          if (!sl->qdone[k] && s->built[k] && s->nl[k] < s->maxl) { best = j; pick_k = k; break; }
       }
       if (best >= 0) {
         SCAN_SLOT *sl = s->slot + best;
@@ -1288,7 +1344,7 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
   for (t = 0; t < ncpus; t++) pthread_join(tid[t], NULL);
   scan_tlog(s, "batch %d workers done", s->batch);
   for (t = 0; t < ncpus; t++) {
-    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans);
+    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d\tbuilt %d\tbuild %.3f", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans, wk[t].nbuilt, wk[t].build);
     esl_gencode_WorkstateDestroy(wk[t].wrk);
     p7_pipeline_Destroy_BATH(wk[t].ws);
     }
@@ -1314,6 +1370,8 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
   wk.s   = s;
   wk.wrk = esl_gencode_WorkstateCreate(s->go, s->gcode);
   wk.ws  = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);
+  for (k = 0; k < s->nq; k++) scan_build_query(s, s->order[k]);
+  scan_tlog(s, "batch %d profiles done", s->batch);
   scan_slot_ready(s, sl);
 
   while (!abort)
@@ -1385,6 +1443,17 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, const char *firstseq_k
 }
 
 /* Search every query in one pass over the target */
+/* Sort order for building profiles: longest query first, then file order. */
+typedef struct { int M, k; } SCAN_ORDER;
+
+static int
+scan_order_cmp(const void *a, const void *b)
+{
+  const SCAN_ORDER *x = a, *y = b;
+  if (x->M != y->M) return (y->M > x->M) ? 1 : -1;
+  return (x->k > y->k) - (x->k < y->k);
+}
+
 static int
 scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ESL_ALPHABET **p_abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
              int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
@@ -1404,6 +1473,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   P7_HMM_WINDOWLIST *seed_accumulator;
   P7_FS_PROFILE     *gm_tr;
   P7_HMM           **H = NULL;
+  SCAN_ORDER        *ord;
   int                qalloc = 0;
 
   if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) strands = p7_STRAND_BOTH;
@@ -1487,41 +1557,21 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       s.q     = calloc(nb * s.maxl, sizeof(WORKER_INFO));
       s.qbusy = calloc(nb * s.maxl, 1);
       s.nl    = calloc(nb, sizeof(int));
+      ord     = malloc(nb * sizeof(SCAN_ORDER));
+      s.order = malloc(nb * sizeof(int));
+      s.built = calloc(nb, 1);
+      s.nbuild = s.nbuilt = 0;
       s.D = 0;
-      for (k = 0; k < nb; k++) {       /* one state per query */
-        SCAN_QUERY  *q  = Q + k;
-        P7_HMM      *h  = H[k];
-        int          l;
-        q->hmm = h;
-        q->bg  = p7_bg_Create(abcAA);
-        q->gcode    = gcode;
-        q->gm_fs5 = NULL; q->gm_fs3 = NULL; q->om_fs3 = NULL; q->om_fs5 = NULL;
-        q->gm = p7_profile_Create(h->M, abcAA);
-        q->om = p7_oprofile_Create(h->M, abcAA);
-        p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
-        p7_oprofile_Convert(q->gm, q->om);
-        if (use_fs) {   /* frameshift profiles only with --fs; gm_fs3 is only needed to make om_fs3 */
-          q->gm_fs3 = p7_profile_fs_Create(h->M, abcAA, p7P_3CODONS);
-          q->om_fs3 = p7_fs_oprofile_Create(h->M, abcAA, p7P_3CODONS);
-          q->gm_fs5 = p7_profile_fs_Create(h->M, abcAA, p7P_5CODONS);
-          q->om_fs5 = p7_fs_oprofile_Create(h->M, abcAA, p7P_5CODONS);
-          p7_ProfileConfig_fs(h, q->bg, gcode, q->gm_fs3, 100, p7_LOCAL);
-          p7_ProfileConfig_fs(h, q->bg, gcode, q->gm_fs5, 100, p7_LOCAL);
-          p7_fs_oprofile_Convert(q->gm_fs3, q->om_fs3);
-          p7_fs_oprofile_Convert(q->gm_fs5, q->om_fs5);
-          p7_profile_fs_Destroy(q->gm_fs3);
-          q->gm_fs3 = NULL;
-        }
-        q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
-        p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
+      for (k = 0; k < nb; k++) {
+        Q[k].hmm = H[k];
+        s.nl[k]  = s.L;
+        ord[k].M = H[k]->M; ord[k].k = k;
         if (use_fs)    /* a --fs window reaches at most 1.1 * max_length residues past its hit */
-          s.D = ESL_MAX(s.D, 3 * ((11 * q->om->max_length + 9) / 10) + 6);
-
-        s.nl[k] = s.L;
-        for (l = 0; l < s.nl[k]; l++) scan_lane_create(&s, k, l);
+          s.D = ESL_MAX(s.D, 3 * ((11 * H[k]->max_length + 9) / 10) + 6);
       }
-
-      scan_tlog(&s, "batch %d profiles done", npass);
+      qsort(ord, nb, sizeof(SCAN_ORDER), scan_order_cmp);   /* the profiles are built longest query first */
+      for (k = 0; k < nb; k++) s.order[k] = ord[k].k;
+      free(ord);
       if (npass > 0 && esl_sqfile_Position(dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
       if (cfg->firstseq_key != NULL && esl_sqfile_PositionByKey(dbfp, cfg->firstseq_key) != eslOK)
         p7_Fail("Failure setting restrictdb_stkey to %s\n", cfg->firstseq_key);
@@ -1657,7 +1707,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
     for (k = 0; k < s.slot[j].rc_alloc; k++) esl_sq_Destroy(s.slot[j].rc[k]);
     free(s.slot[j].rc); free(s.slot[j].orf_start[0]); free(s.slot[j].orf_start[1]); free(s.slot[j].qdone);
   }
-      free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl);
+      free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl); free(s.order); free(s.built);
       npass++;
     }
   free(H);

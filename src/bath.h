@@ -3,28 +3,33 @@
  * Derived from HMMER3's hmmer.h.
  *
  * Contents:
- *    1. P7_HMM:         a core model
- *    2. P7_PROFILE:     a scoring profile; P7_CDN_PROFILE, its frameshift version
- *    3. P7_BG:          a null (background) model
- *    4. P7_TRACE:       a traceback path (alignment of seq to profile)
- *    5. P7_HMMFILE:     an HMM save file or database, open for reading
- *    6. P7_GMX:         a generic dynamic programming matrix; P7_IVX
- *    7. P7_CHKGMX:      a checkpointed generic matrix; P7_CHKIVX
- *    8. P7_OATMX:       what the optimal accuracy trace reads
- *    9. P7_CODONTABLE:  codons of each amino acid, for reverse translation
- *   10. P7_PRIOR:       mixture Dirichlet prior for profile HMMs
- *   11. P7_SPENSEMBLE:  segment pair ensembles for domain locations
- *   12. P7_ALIDISPLAY:  an alignment formatted for printing
- *   13. P7_DOMAINDEF:   reusable workspace for defining domains; P7_DOMAIN
- *   14. P7_TOPHITS:     ranked list of hits; P7_HIT
- *   15. P7_SCOREDATA:   data used in diagonal recovery and extension
- *   16. P7_HMM_WINDOW:  sequence windows; P7_HMM_WINDOWLIST
- *   17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
- *   18. Choice of vector implementation
- *   19. P7_PIPELINE:    the accelerated seq/profile comparison pipeline
- *   20. P7_BUILDER:     configuration options for new HMM construction
- *   21. ID_LENGTH_LIST: sequence lengths by internal ID; ID_LENGTH
- *   22. Function declarations
+ *    1. P7_HMM:            a core model
+ *    2. P7_PROFILE:        a scoring profile
+ *    3. P7_CDN_PROFILE:    a codon profile, scoring codons and quasicodons
+ *    4. P7_CDN_ALIDATA:    codon translations and indel positions for codon alignments
+ *    5. P7_BG:             a null (background) model
+ *    6. P7_TRACE:          a traceback path (alignment of seq to profile)
+ *    7. P7_HMMFILE:        an HMM save file or database, open for reading
+ *    8. P7_GMX:            a generic dynamic programming matrix
+ *    9. P7_IVX:            a row of intermediate values for codon dynamic programming
+ *   10. P7_CHKGMX:         a checkpointed generic matrix
+ *   11. P7_CHKIVX:         values saved at each checkpoint of a P7_CHKGMX
+ *   12. P7_OATMX:          what the optimal accuracy trace reads
+ *   13. P7_CODONTABLE:     codons of each amino acid, for reverse translation
+ *   14. P7_PRIOR:          mixture Dirichlet prior for profile HMMs
+ *   15. P7_SPENSEMBLE:     segment pair ensembles for domain locations
+ *   16. P7_ALIDISPLAY:     an alignment formatted for printing
+ *   17. P7_DOMAIN:         one domain of a hit
+ *   18. P7_DOMAINDEF:      reusable workspace for defining domains
+ *   19. P7_HIT, P7_TOPHITS: ranked list of hits
+ *   20. P7_SCOREDATA:      data used in diagonal recovery and extension
+ *   21. P7_HMM_WINDOW, P7_HMM_WINDOWLIST: sequence windows
+ *   22. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ *   23. Choice of vector implementation
+ *   24. P7_PIPELINE:       the accelerated seq/profile comparison pipeline
+ *   25. P7_BUILDER:        configuration options for new HMM construction
+ *   26. ID_LENGTH, ID_LENGTH_LIST: sequence lengths by internal ID
+ *   27. Function declarations
  *
  * The optimized profiles (P7_OPROFILE, P7_CDN_OPROFILE) and the SIMD
  * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_CHKOIVX) are declared in
@@ -244,6 +249,52 @@ enum p7p_rsc_e {
 };
 #define p7P_NR 2
 
+/* Accessing transition, emission scores */
+/* _BM is specially stored off-by-one: [k-1][p7P_BM] is score for entering at Mk */
+#define p7P_TSC(gm, k, s)        ((gm)->tsc[(k) * p7P_NTRANS + (s)])
+#define p7P_MSC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_MSC])
+#define p7P_ISC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_ISC])
+typedef struct p7_profile_s {
+  float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed  */
+  float **rsc;                            /* emissions [0..Kp-1][0.1..M][p7P_NR], hand-indexed       */
+  float   xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [NECJ][LOOP,MOVE] */
+
+  int     mode;                           /* configured algorithm mode (e.g. p7_LOCAL)               */
+  int     L;                              /* current configured target seq length                    */
+  int     allocM;                         /* max # of nodes allocated in this structure              */
+  int     M;                              /* number of nodes in the model                            */
+  int     max_length;                     /* calculated upper bound on emitted seq length            */
+  float   nj;                             /* expected # of uses of J; precalculated from loop config */
+
+  /* Info, most of which is a copy from parent HMM:                                                 */
+  char  *name;                            /* unique name of model                                   */
+  char  *acc;                             /* unique accession of model, or NULL                     */
+  char  *desc;                            /* brief (1-line) description of model, or NULL           */
+  char  *rf;                              /* reference line from alignment 1..M; *rf=0 means unused */
+  char  *mm;                              /* modelmask line           1..M; *mm=0: unused           */
+  char  *cs;                              /* consensus structure line      1..M, *cs=0 means unused */
+  char  *consensus;                       /* consensus residues to display in alignments, 1..M      */
+  float  evparam[p7_NEVPARAM];            /* parameters for determining E-values, or UNSET          */
+  float  cutoff[p7_NCUTOFFS];             /* per-seq/per-domain bit score cutoffs, or UNSET         */
+  float  compo[p7_MAXABET];               /* per-model HMM filter composition, or UNSET             */
+
+  /* Disk offset information for hmmpfam's fast model retrieval                                     */
+  off_t  offs[p7_NOFFSETS];               /* p7_{MFP}OFFSET, or -1                                  */
+
+  off_t  roff;                            /* record offset (start of record); -1 if none            */
+  off_t  eoff;                            /* offset to last byte of record; -1 if unknown           */
+
+  const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                */
+
+  int    clone;                           /* TRUE if a shallow p7_profile_Clone(): arrays and
+                                           * annotation belong to the original                      */
+} P7_PROFILE;
+
+
+/*****************************************************************
+ * 3. P7_CDN_PROFILE: a codon profile, scoring codons and quasicodons.
+ *****************************************************************/
+
 /* Out of order to allow either 3 or 5 codon lengths */
 enum p7p_rsc_codon {
   p7P_C1 = 0,
@@ -254,34 +305,6 @@ enum p7p_rsc_codon {
 };
 #define p7P_5CODONS 5
 #define p7P_3CODONS 3
-
-enum p7p_rsc_indels {
-  p7P___X   = 0,  // two deletes then one nucleotide
-  p7P_X__   = 1,  // one nucleotide then two deletes
-  p7P_XX_   = 2,  // two nucleotides then one delete
-  p7P_X_X   = 3,  // one nucleotide, one delete, one nucleotide
-  p7P__XX   = 4,  // one delete then two nucleotides
-  p7P_XXX   = 5,  // standard codon
-  p7P_XXx   = 6,  // stop codon with substitution at last nucleotide
-  p7P_XxX   = 7,  // stop codon with substitution at middle nucleotide
-  p7P_xXX   = 8,  // stop codon with substitution at first nucleotide
-  p7P_xxx   = 9,  // degenerate codon
-  p7P_XXxX  = 10, // two nucleotides, one insert, one nucleotide
-  p7P_XxXX  = 11, // one nucleotide, one insert, two nucleotides
-  p7P_xXXX  = 12, // one insert then three nucleotides
-  p7P_XXxxX = 13, // two nucleotides, two inserts, one nucleotide
-  p7P_XxxXX = 14, // one nucleotide, two inserts, two nucleotides
-  p7P_xxXXX = 15, // two inserts then three nucleotides
-};
-
-enum p7p_ivx_codon {
-  p7P_V1 = 0,
-  p7P_V2 = 1,
-  p7P_V3 = 2,
-  p7P_V4 = 3,
-  p7P_V5 = 4,
-};
-
 
 /* Indexing variables for codons and quasicodons */
 #define p7P_MAXNUC         4
@@ -323,59 +346,13 @@ enum p7p_ivx_codon {
 
 #define p7P_MINIDX(a,b)           ((b) ^ (((a) ^ (b)) & -((a) < (b))))
 
-/* Accessing codon translations */
-#define p7P_AMINO(gm, k, x)       ((gm)->codons[(k)][(x)])
-
-/* Accessing codon indel positions */
-#define p7P_INDEL(gm, k, x)      ((gm)->indel_pos[(k)][(x)])
-
-/* Accessing transition, emission scores */
-/* _BM is specially stored off-by-one: [k-1][p7P_BM] is score for entering at Mk */
-#define p7P_TSC(gm, k, s)        ((gm)->tsc[(k) * p7P_NTRANS + (s)])
-#define p7P_MSC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_MSC])
-#define p7P_ISC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_ISC])
+/* Accessing codon and quasicodon emission scores; transitions use p7P_TSC() */
 #define p7P_MSC_CODON(gm, k ,x)   ((gm)->rsc[(x)][(k)])
 #define p7P_MSC_AMINO5(gm, k ,x)  ((gm)->rsc[p7P_MAXCODONS5 + (x)][(k)])
 #define p7P_MSC_AMINO3(gm, k ,x)  ((gm)->rsc[p7P_MAXCODONS3 + (x)][(k)])
 #define p7P_MSC_AMINO1(gm, k ,x)  ((gm)->rsc[p7P_MAXCODONS1 + (x)][(k)])
 
 #define p7P_FSPROB      0.01
-
-typedef struct p7_profile_s {
-  float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed  */
-  float **rsc;                            /* emissions [0..Kp-1][0.1..M][p7P_NR], hand-indexed       */
-  float   xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [NECJ][LOOP,MOVE] */
-
-  int     mode;                           /* configured algorithm mode (e.g. p7_LOCAL)               */
-  int     L;                              /* current configured target seq length                    */
-  int     allocM;                         /* max # of nodes allocated in this structure              */
-  int     M;                              /* number of nodes in the model                            */
-  int     max_length;                     /* calculated upper bound on emitted seq length            */
-  float   nj;                             /* expected # of uses of J; precalculated from loop config */
-
-  /* Info, most of which is a copy from parent HMM:                                                 */
-  char  *name;                            /* unique name of model                                   */
-  char  *acc;                             /* unique accession of model, or NULL                     */
-  char  *desc;                            /* brief (1-line) description of model, or NULL           */
-  char  *rf;                              /* reference line from alignment 1..M; *rf=0 means unused */
-  char  *mm;                              /* modelmask line           1..M; *mm=0: unused           */
-  char  *cs;                              /* consensus structure line      1..M, *cs=0 means unused */
-  char  *consensus;                       /* consensus residues to display in alignments, 1..M      */
-  float  evparam[p7_NEVPARAM];            /* parameters for determining E-values, or UNSET          */
-  float  cutoff[p7_NCUTOFFS];             /* per-seq/per-domain bit score cutoffs, or UNSET         */
-  float  compo[p7_MAXABET];               /* per-model HMM filter composition, or UNSET             */
-
-  /* Disk offset information for hmmpfam's fast model retrieval                                     */
-  off_t  offs[p7_NOFFSETS];               /* p7_{MFP}OFFSET, or -1                                  */
-
-  off_t  roff;                            /* record offset (start of record); -1 if none            */
-  off_t  eoff;                            /* offset to last byte of record; -1 if unknown           */
-
-  const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                */
-
-  int    clone;                           /* TRUE if a shallow p7_profile_Clone(): arrays and
-                                           * annotation belong to the original                      */
-} P7_PROFILE;
 
 typedef struct p7_cdn_profile_s {
   float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed           */
@@ -418,6 +395,37 @@ typedef struct p7_cdn_profile_s {
                                            * annotation belong to the original                                */
 } P7_CDN_PROFILE;
 
+
+/*****************************************************************
+ * 4. P7_CDN_ALIDATA: codon translations and indel positions for codon alignments.
+ *****************************************************************/
+
+/* Indel position codes, P7_CDN_ALIDATA indel_pos[][] */
+enum p7p_rsc_indels {
+  p7P___X   = 0,  // two deletes then one nucleotide
+  p7P_X__   = 1,  // one nucleotide then two deletes
+  p7P_XX_   = 2,  // two nucleotides then one delete
+  p7P_X_X   = 3,  // one nucleotide, one delete, one nucleotide
+  p7P__XX   = 4,  // one delete then two nucleotides
+  p7P_XXX   = 5,  // standard codon
+  p7P_XXx   = 6,  // stop codon with substitution at last nucleotide
+  p7P_XxX   = 7,  // stop codon with substitution at middle nucleotide
+  p7P_xXX   = 8,  // stop codon with substitution at first nucleotide
+  p7P_xxx   = 9,  // degenerate codon
+  p7P_XXxX  = 10, // two nucleotides, one insert, one nucleotide
+  p7P_XxXX  = 11, // one nucleotide, one insert, two nucleotides
+  p7P_xXXX  = 12, // one insert then three nucleotides
+  p7P_XXxxX = 13, // two nucleotides, two inserts, one nucleotide
+  p7P_XxxXX = 14, // one nucleotide, two inserts, two nucleotides
+  p7P_xxXXX = 15, // two inserts then three nucleotides
+};
+
+/* Accessing codon translations */
+#define p7P_AMINO(gm, k, x)       ((gm)->codons[(k)][(x)])
+
+/* Accessing codon indel positions */
+#define p7P_INDEL(gm, k, x)      ((gm)->indel_pos[(k)][(x)])
+
 /* For each model position and codon or quasicodon, the amino acid whose
  * match emission gives that codon its score in a frameshift profile, and
  * where the codon's inserted or deleted nucleotides are. Frameshift
@@ -433,8 +441,9 @@ typedef struct p7_cdn_alidata_s {
   int       allocM;                       /* model positions allocated                                        */
 } P7_CDN_ALIDATA;
 
+
 /*****************************************************************
- * 3. P7_BG: a null (background) model.
+ * 5. P7_BG: a null (background) model.
  *****************************************************************/
 
 /* This really contains three different things:
@@ -467,7 +476,7 @@ typedef struct p7_bg_s {
 } P7_BG;
 
 /*****************************************************************
- * 4. P7_TRACE:  a traceback (alignment of seq to profile).
+ * 6. P7_TRACE:  a traceback (alignment of seq to profile).
  *****************************************************************/
 
 /* Traceback structure for alignment of a model to a sequence.
@@ -565,7 +574,7 @@ typedef struct p7_trace_s {
 
 
 /*****************************************************************
- * 5. P7_HMMFILE:  an HMM save file or database, open for reading.
+ * 7. P7_HMMFILE:  an HMM save file or database, open for reading.
  *****************************************************************/
 
 /* These tags need to be in temporal order, so we can do tests
@@ -622,7 +631,7 @@ typedef struct p7_hmmfile_s {
 
 
 /*****************************************************************
- * 6. P7_GMX: a generic dynamic programming matrix
+ * 8. P7_GMX: a generic dynamic programming matrix
  *****************************************************************/
 enum p7g_scells_e {
   p7G_D = 0,
@@ -667,12 +676,6 @@ typedef struct p7_gmx_s {
   float  *dp_mem;
 } P7_GMX;
 
-typedef struct p7_ivx_s {
-  int   allocM;
-  int   allocC;
-  float *ivx;
-
-} P7_IVX;
 
 /* Macros below implement indexing idioms for generic DP routines.
  * They require the following setup, for profile <gm> and matrix <gx>:
@@ -704,7 +707,28 @@ typedef struct p7_ivx_s {
 
 
 /*****************************************************************
- * 7. P7_CHKGMX: a checkpointed generic dynamic programming matrix
+ * 9. P7_IVX: a row of intermediate values for codon dynamic programming
+ *****************************************************************/
+
+/* Indices of P7_IVX value channels */
+enum p7p_ivx_codon {
+  p7P_V1 = 0,
+  p7P_V2 = 1,
+  p7P_V3 = 2,
+  p7P_V4 = 3,
+  p7P_V5 = 4,
+};
+
+typedef struct p7_ivx_s {
+  int   allocM;
+  int   allocC;
+  float *ivx;
+
+} P7_IVX;
+
+
+/*****************************************************************
+ * 10. P7_CHKGMX: a checkpointed generic dynamic programming matrix
  *****************************************************************/
 /* A checkpointed matrix whose rows all fit in this many bytes is filled in one block */
 #define p7_CHK_ONEBLOCK_BYTES (32.0 * 1024.0 * 1024.0)
@@ -755,6 +779,10 @@ typedef struct p7_chkgmx_s {
   int       allocXR;
 } P7_CHKGMX;
 
+
+/*****************************************************************
+ * 11. P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX
+ *****************************************************************/
 /* P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX.
  *
  * Holds <allocCI> working int channels, and for each of <allocK>
@@ -774,7 +802,7 @@ typedef struct p7_chkivx_s {
 
 
 /*****************************************************************
- * 8. P7_OATMX: what the optimal accuracy trace reads
+ * 12. P7_OATMX: what the optimal accuracy trace reads
  *****************************************************************/
 /* P7_OATMX: everything the optimal accuracy (OA) trace reads.
  *
@@ -897,7 +925,7 @@ p7_oatmx_SetField(P7_OATMX *ox, int i, int b, int p0, int nbits, int v)
 
 
 /*****************************************************************
- * 9. P7_CODONTABLE: codons of each amino acid, for reverse translation
+ * 13. P7_CODONTABLE: codons of each amino acid, for reverse translation
  *****************************************************************/
 typedef struct p7_codon_table {
 
@@ -910,7 +938,7 @@ typedef struct p7_codon_table {
 
 
 /*****************************************************************
- * 10. P7_PRIOR: mixture Dirichlet prior for profile HMMs
+ * 14. P7_PRIOR: mixture Dirichlet prior for profile HMMs
  *****************************************************************/
 
 typedef struct p7_prior_s {
@@ -925,7 +953,7 @@ typedef struct p7_prior_s {
 
 
 /*****************************************************************
- * 11. P7_SPENSEMBLE: segment pair ensembles for domain locations
+ * 15. P7_SPENSEMBLE: segment pair ensembles for domain locations
  *****************************************************************/
 
 /* struct p7_spcoord_s:
@@ -969,7 +997,7 @@ typedef struct p7_spensemble_s {
 
 
 /*****************************************************************
- * 12. P7_ALIDISPLAY: an alignment formatted for printing
+ * 16. P7_ALIDISPLAY: an alignment formatted for printing
  *****************************************************************/
 
 /* Structure: P7_ALIDISPLAY
@@ -1031,7 +1059,7 @@ typedef struct p7_alidisplay_s {
 
 
 /*****************************************************************
- * 13. P7_DOMAINDEF: reusably managing workflow in defining domains
+ * 17. P7_DOMAIN: one domain of a hit
  *****************************************************************/
 
 typedef struct p7_dom_s {
@@ -1058,6 +1086,10 @@ typedef struct p7_dom_s {
   P7_TRACE      *tr;  /*used by bathsearch when --fstblout flag is used */
 } P7_DOMAIN;
 
+
+/*****************************************************************
+ * 18. P7_DOMAINDEF: reusably managing workflow in defining domains
+ *****************************************************************/
 /* Structure: P7_DOMAINDEF
  *
  * This is a container for all the necessary information for domain
@@ -1125,7 +1157,7 @@ typedef struct p7_domaindef_s {
 
 
 /*****************************************************************
- * 14. P7_TOPHITS: ranking lists of top-scoring hits
+ * 19. P7_HIT, P7_TOPHITS: ranking lists of top-scoring hits
  *****************************************************************/
 
 #define p7_HITFLAGS_DEFAULT 0
@@ -1202,7 +1234,7 @@ typedef struct p7_tophits_s {
 
 
 /*****************************************************************
- * 15. P7_SCOREDATA: data used in diagonal recovery and extension
+ * 20. P7_SCOREDATA: data used in diagonal recovery and extension
  *****************************************************************/
 
 enum p7_scoredatatype_e {
@@ -1233,7 +1265,7 @@ typedef struct p7_scoredata_s {
 
 
 /*****************************************************************
- * 16. P7_HMM_WINDOW: data used to track lists of sequence windows
+ * 21. P7_HMM_WINDOW, P7_HMM_WINDOWLIST: lists of sequence windows
  *****************************************************************/
 
 
@@ -1259,7 +1291,7 @@ typedef struct p7_hmm_window_list_s {
 
 
 /*****************************************************************
- * 17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ * 22. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
  *****************************************************************/
 #define PARSER_ROWS_FWD 4
 
@@ -1289,7 +1321,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 18. Choice of vector implementation.
+ * 23. Choice of vector implementation.
  *****************************************************************/
 #if   defined (eslENABLE_NEON)
 #include "impl_neon/impl_neon.h"
@@ -1303,7 +1335,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 19. P7_PIPELINE: the accelerated seq/profile comparison pipeline
+ * 24. P7_PIPELINE: the accelerated seq/profile comparison pipeline
  *****************************************************************/
 
 enum p7_pipemodes_e { p7_SEARCH_SEQS = 0, p7_SCAN_MODELS = 1 };
@@ -1398,7 +1430,7 @@ typedef struct p7_pipeline_s {
 
 
 /*****************************************************************
- * 20. P7_BUILDER: configuration options for new HMM construction
+ * 25. P7_BUILDER: configuration options for new HMM construction
  *****************************************************************/
 
 #define p7_DEFAULT_WINDOW_BETA  1e-7
@@ -1465,7 +1497,7 @@ typedef struct p7_builder_s {
 
 
 /*****************************************************************
- * 21. ID_LENGTH_LIST: sequence lengths by internal ID
+ * 26. ID_LENGTH, ID_LENGTH_LIST: sequence lengths by internal ID
  *****************************************************************/
 /* ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
 typedef struct {
@@ -1481,7 +1513,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 22. Function declarations
+ * 27. Function declarations
  *****************************************************************/
 
 /* build.c */

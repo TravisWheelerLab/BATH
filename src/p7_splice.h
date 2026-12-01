@@ -279,9 +279,11 @@ extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *
 extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 
 /* p7_splice.c */
+extern int p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list, SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs);
+extern int p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, SPLICE_GRAPH **graphs, int num_graphs, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, int64_t db_nuc_cnt);
 extern int p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info);
-extern int p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *tophits);
-extern int p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits);
+extern int p7_splice_AddAnchors(SPLICE_GRAPH *graph, const P7_TOPHITS *tophits, double F3);
+extern int p7_splice_AddSeeds(SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits, int max_intron);
 extern int p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *path, SPLICE_PATH *spliced_path, SPLICE_GRAPH *graph, SPLICE_BOUNDS *bounds);
 extern int p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN_PROFILE *gm_cdn1);
 extern int p7_splice_CreateExtensionEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *orig_graph, SPLICE_GRAPH *extension_graph);

@@ -37,18 +37,111 @@
  * 1. Graph Creation
  *****************************************************************/
 
-static int serial_loop(SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list);
+static int serial_loop(SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs);
 #ifdef HMMER_THREADS
-static int thread_loop(SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list, int infocnt);
+static int thread_loop(SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs, int infocnt);
 static void* splice_thread(void *arg);
 #endif /*HMMER_THREADS*/
+
+/*  Function: p7_splice_BuildGraphs
+ *  Synopsis: Build the splice graphs for a query's hits
+ *
+ *  Purpose : Build one graph per target sequence and strand that
+ *            has a spliceable hit in <tophits>: a hit that is not
+ *            a duplicate and is reported or has P < <F3>. Each
+ *            graph gets those hits as anchor nodes and the hits in
+ *            <seed_hits> that lie between two of its anchors, at
+ *            most <max_intron> from each, as seed nodes. <tophits>
+ *            must be sorted by sequence and position
+ *            (p7_tophits_SortBySeqidxAndAlipos()).
+ *
+ *            All graphs are built before any is spliced: splicing
+ *            changes anchor hits, which the graph building reads.
+ *
+ * Returns:   <eslOK> on success; <*ret_graphs> is the array of
+ *            <*ret_num_graphs> graphs, NULL if there are none.
+ *
+ * Throws:    <eslEMEM> on allocation failure.
+ */
+int
+p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list,
+                      SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs)
+{
+  int              i, g, h;
+  int              num_graphs;
+  int              revcomp, curr_revcomp;
+  int64_t          seqidx, curr_seqidx;
+  SPLICE_GRAPH   **graphs = NULL;
+  SPLICE_GRAPH    *graph;
+  int              status;
+
+  *ret_graphs     = NULL;
+  *ret_num_graphs = 0;
+
+  /* One graph per sequence and strand with a spliceable hit */
+  num_graphs = 0;
+  seqidx  = -1;
+  revcomp = -1;
+  for (h = 0; h < tophits->N; h++) {
+    curr_seqidx  = tophits->hit[h]->seqidx;
+    curr_revcomp = (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali) ? 0 : 1;
+    if (curr_seqidx == seqidx && curr_revcomp == revcomp)    continue;
+    if (tophits->hit[h]->flags & p7_IS_DUPLICATE)            continue;
+    if (!(tophits->hit[h]->flags & p7_IS_REPORTED) && exp(tophits->hit[h]->sum_lnP) >= F3) continue;
+    num_graphs++;
+    seqidx  = curr_seqidx;
+    revcomp = curr_revcomp;
+  }
+  if (num_graphs == 0) return eslOK;
+
+  ESL_ALLOC(graphs, sizeof(SPLICE_GRAPH*) * num_graphs);
+
+  seqidx  = -1;
+  revcomp = -1;
+  g = 0;
+  for (h = 0; h < tophits->N; h++) {
+    curr_seqidx  = tophits->hit[h]->seqidx;
+    curr_revcomp = (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali) ? 0 : 1;
+    if (curr_seqidx == seqidx && curr_revcomp == revcomp)    continue;
+    if (tophits->hit[h]->flags & p7_IS_DUPLICATE)            continue;
+    if (!(tophits->hit[h]->flags & p7_IS_REPORTED) && exp(tophits->hit[h]->sum_lnP) >= F3) continue;
+    graphs[g] = p7_splicegraph_Create();
+    graphs[g]->seqidx  = curr_seqidx;
+    graphs[g]->revcomp = curr_revcomp;
+    g++;
+    seqidx  = curr_seqidx;
+    revcomp = curr_revcomp;
+  }
+
+  for (g = 0; g < num_graphs; g++) {
+    graph = graphs[g];
+    for (i = 0; i < id_length_list->count; i++) {
+      if (graph->seqidx == id_length_list->id_lengths[i].id) {
+        graph->seqL = id_length_list->id_lengths[i].length;
+        break;
+      }
+    }
+    p7_splice_AddAnchors(graph, tophits, F3);
+    p7_splice_AddSeeds(graph, seed_hits, max_intron);
+  }
+
+  *ret_graphs     = graphs;
+  *ret_num_graphs = num_graphs;
+  return eslOK;
+
+ ERROR:
+  free(graphs);
+  return status;
+}
 
 /*  Function: p7_splice_SpliceHits
  *  Synopsis: Splicing pipeline
  *
- *  Purpose : Run the splicing pipeline on a collections of hits
- *            <tophits> between a protein query model <om> and a
- *            nucleotide sequence from the target file <seq_file>.
+ *  Purpose : Splice the <num_graphs> graphs <graphs> built by
+ *            p7_splice_BuildGraphs() from the hits <tophits> and
+ *            <seed_hits> of protein query model <om> on nucleotide
+ *            sequences from the target file <seq_file>. The graphs
+ *            are freed.
  *
  * Returns:   <eslOK> on success. If hits are successfully splice
  *            the new spliced alignments, scores, etc will be
@@ -57,7 +150,7 @@ static void* splice_thread(void *arg);
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt)
+p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, SPLICE_GRAPH **graphs, int num_graphs, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, int64_t db_nuc_cnt)
 {
 
   int                i;
@@ -103,10 +196,10 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
 
   /* Begin splicing */
 #ifdef HMMER_THREADS
-  if (ncpus > 0) thread_loop(info, tophits, seed_hits, id_length_list, infocnt);
+  if (ncpus > 0) thread_loop(info, graphs, num_graphs, infocnt);
   else
 #endif  /*HMMER_THREADS*/
-    serial_loop (info, tophits, seed_hits, id_length_list);
+    serial_loop (info, graphs, num_graphs);
 
   for (i = 0; i < infocnt; ++i) {
     p7_tophits_Merge(tophits, info[i].new_hits);
@@ -136,189 +229,33 @@ p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om
 
 
 int
-serial_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list)
+serial_loop (SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs)
 {
+  int g;
 
-  int              i, g, h;
-  int              num_graphs;
-  int              revcomp, curr_revcomp;
-  int64_t          seqidx, curr_seqidx;
-  SPLICE_GRAPH    **graphs;
-  SPLICE_GRAPH    *graph;
-  int              status;
-
-  graphs           = NULL;
-  graph            = NULL;
-
-  /*Find the number of unique sequences/strands with spliceable hits - this is the number of graphs to build*/
-  num_graphs = 0;
-
-  seqidx  = -1;
-  revcomp = -1;
-
-  for(h = 0; h < tophits->N; h++) {
-        curr_seqidx = tophits->hit[h]->seqidx;
-    curr_revcomp = 1;
-        if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
-      curr_revcomp = 0;
-
-    if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
-      if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
-        if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
-
-              num_graphs++;
-              seqidx  = curr_seqidx;
-              revcomp = curr_revcomp;
-            }
-          }
-        }
-  }
-
-  if(num_graphs == 0) return eslOK;
-
-  ESL_ALLOC(graphs, sizeof(SPLICE_GRAPH*) * num_graphs);
-
-  /* Set the seqidx and revcomp of all graphs */
-  seqidx  = -1;
-  revcomp = -1;
-  g = 0;
-  for(h = 0; h < tophits->N; h++) {
-    curr_seqidx = tophits->hit[h]->seqidx;
-    curr_revcomp = 1;
-    if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
-      curr_revcomp = 0;
-
-    if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
-      if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
-        if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
-          graphs[g] = p7_splicegraph_Create();
-                  graphs[g]->seqidx  = curr_seqidx;
-                  graphs[g]->revcomp = curr_revcomp;
-          g++;
-          seqidx  = curr_seqidx;
-          revcomp = curr_revcomp;
-        }
-      }
-    }
-  }
-
-  /* Loop through all graphs and splice */
-  for(g = 0; g < num_graphs; g++) {
-
-        graph = graphs[g];
-    for (i=0; i < id_length_list->count; i++) {
-      if(graph->seqidx == id_length_list->id_lengths[i].id) {
-        graph->seqL = id_length_list->id_lengths[i].length;
-        break;
-      }
-    }
-    /* Add all BATH hits from the correct seqidx and strand as nodes to graph */
-    p7_splice_AddAnchors(info, graph, tophits);
-    p7_splice_AddSeeds(info, graph, seed_hits);
-
-    info->graph     = graph;
-        info->thread_id = -1;
-
+  for (g = 0; g < num_graphs; g++) {
+    info->graph     = graphs[g];
+    info->thread_id = -1;
     p7_splice_SpliceGraph(info);
-
-        p7_splicegraph_Destroy(graph);
-
+    p7_splicegraph_Destroy(graphs[g]);
   }
-
-  if(graphs != NULL) free(graphs);
-
+  free(graphs);
   return eslOK;
-
-  ERROR:
-    if(graphs != NULL)           free(graphs);
-    return status;
 }
 
 #ifdef HMMER_THREADS
 int
-thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, ID_LENGTH_LIST *id_length_list, int infocnt)
+thread_loop (SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs, int infocnt)
 {
-  int              i, g, h;
-  int              num_graphs;
-  int              revcomp, curr_revcomp;
+  int              i, g;
   int              graph_idx;
-  int64_t          seqidx, curr_seqidx;
-  SPLICE_GRAPH    **graphs;
-  SPLICE_GRAPH    *graph;
   pthread_t       *threads;
   pthread_mutex_t  mutex;
   int              status;
 
-  graphs           = NULL;
-  graph            = NULL;
   threads          = NULL;
 
-  /*Find the number of unique sequences/strands with spliceable hits - this is the number of graphs to build*/
-  num_graphs = 0;
-
-  seqidx  = -1;
-  revcomp = -1;
-
-  for(h = 0; h < tophits->N; h++) {
-        curr_seqidx = tophits->hit[h]->seqidx;
-    curr_revcomp = 1;
-        if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
-      curr_revcomp = 0;
-
-    if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
-      if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
-        if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
-
-              num_graphs++;
-              seqidx  = curr_seqidx;
-              revcomp = curr_revcomp;
-            }
-          }
-        }
-  }
-
-  if(num_graphs == 0) return eslOK;
-
-  ESL_ALLOC(graphs, sizeof(SPLICE_GRAPH*) * num_graphs);
-
-  /* Set the seqidx and revcomp of all graphs */
-  seqidx  = -1;
-  revcomp = -1;
-  g = 0;
-  for(h = 0; h < tophits->N; h++) {
-    curr_seqidx = tophits->hit[h]->seqidx;
-    curr_revcomp = 1;
-    if (tophits->hit[h]->dcl->iali < tophits->hit[h]->dcl->jali)
-      curr_revcomp = 0;
-
-    if(curr_seqidx != seqidx || curr_revcomp != revcomp) {
-      if(!(tophits->hit[h]->flags & p7_IS_DUPLICATE)) {
-        if((tophits->hit[h]->flags & p7_IS_REPORTED) || exp(tophits->hit[h]->sum_lnP) < info->pli->F3) {
-          graphs[g] = p7_splicegraph_Create();
-                  graphs[g]->seqidx  = curr_seqidx;
-                  graphs[g]->revcomp = curr_revcomp;
-          g++;
-          seqidx  = curr_seqidx;
-          revcomp = curr_revcomp;
-        }
-      }
-    }
-  }
-
-  /* Loop though graphs and add BATH hits */
-  for(g = 0; g < num_graphs; g++) {
-
-        graph = graphs[g];
-    for (i=0; i < id_length_list->count; i++) {
-      if(graph->seqidx == id_length_list->id_lengths[i].id) {
-        graph->seqL = id_length_list->id_lengths[i].length;
-        break;
-      }
-    }
-    p7_splice_AddAnchors(info, graph, tophits);
-    p7_splice_AddSeeds(info, graph, seed_hits);
-
-  }
+  if (num_graphs == 0) { free(graphs); return eslOK; }
 
   /* Initialize mutex */
   if (pthread_mutex_init(&mutex, NULL)) { status = eslFAIL; goto ERROR; }
@@ -352,6 +289,7 @@ thread_loop (SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seed_hit
 
   ERROR:
     if(threads != NULL) free(threads);
+    for(g = 0; g < num_graphs; g++) p7_splicegraph_Destroy(graphs[g]);
     if(graphs != NULL)  free(graphs);
     pthread_mutex_destroy(&mutex);
     return status;
@@ -389,13 +327,14 @@ splice_thread(void *arg)
  *  Synopsis: Add BATH hits to graph
  *
  *  Purpose : Find all hits in <tophits> that match the seqidx
- *            and revcomp of the <graph> and add them as nodes.
+ *            and revcomp of the <graph>, are not duplicates and are
+ *            reported or have P < <F3>, and add them as nodes.
  *
  * Returns:   <eslOK>.
  *
  */
 int
-p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *tophits)
+p7_splice_AddAnchors(SPLICE_GRAPH *graph, const P7_TOPHITS *tophits, double F3)
 {
 
   int     i;
@@ -411,7 +350,7 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
     if ((!graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
 
     if ((curr_hit->flags & p7_IS_DUPLICATE)) continue;
-    if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= info->pli->F3) continue;
+    if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= F3) continue;
 
     hit_cnt++;
   }
@@ -429,7 +368,7 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
     if ((!graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
 
     if ((curr_hit->flags & p7_IS_DUPLICATE)) continue;
-        if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= info->pli->F3) continue;
+        if(!(curr_hit->flags & p7_IS_REPORTED) && exp(curr_hit->sum_lnP) >= F3) continue;
 
     graph->node_in_graph[graph->th->N] = TRUE;
     graph->orig_hit_idx[graph->th->N]  = i;
@@ -452,13 +391,14 @@ p7_splice_AddAnchors(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOP
  *            and revcomp of the <graph>, that are not already
  *            added to the graph by p7_splice_AddAnchors(), and
  *            are upstream of one anchor node and downstream of
- *            another and add them to the graph
+ *            another, with gaps of at most <max_intron>, and add
+ *            them to the graph
  *
  * Returns:   <eslOK>.
  *
  */
 int
-p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits)
+p7_splice_AddSeeds(SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits, int max_intron)
 {
 
   int     i;
@@ -489,7 +429,7 @@ p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHI
 
         if(graph->revcomp) gap_len = curr_hit->dcl->jali - th->hit[h1]->dcl->iali - 1;
         else               gap_len = th->hit[h1]->dcl->iali - curr_hit->dcl->jali - 1;
-        if(gap_len > info->pli->max_intron) continue;
+        if(gap_len > max_intron) continue;
 
         for(h2 = 0; h2 < graph->anchor_N; h2++) {
           if(h2 == h1) continue;
@@ -499,7 +439,7 @@ p7_splice_AddSeeds(SPLICE_WORKER_INFO *info, SPLICE_GRAPH *graph, const P7_TOPHI
 
              if(graph->revcomp) gap_len = th->hit[h2]->dcl->jali - curr_hit->dcl->iali - 1;
              else               gap_len = curr_hit->dcl->iali - th->hit[h2]->dcl->jali - 1;
-             if(gap_len > info->pli->max_intron) continue;
+             if(gap_len > max_intron) continue;
 
              /* Re-purpose domain "is_included" for seed hits added to graph */
              curr_hit->dcl->is_included = TRUE;

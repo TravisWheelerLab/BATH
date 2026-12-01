@@ -1478,8 +1478,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       scan_tlog(&s, "batch %d read done\tqueries %d", npass, nb);
       s.nq = nb;
       s.L  = ESL_MAX(1, (ncpus + nb - 1) / nb);   /* rounded up, so every worker has a lane */
-  s.nslots = (ncpus > 0) ? ESL_MAX(4, 2*s.L + 2) : 1;
-  s.maxl   = ESL_MAX(s.L, ESL_MIN(ncpus, s.nslots));   /* a query can run on one slot per lane */
+  s.nslots = (ncpus > 0) ? ESL_MAX(4, 2*ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
+  s.maxl   = ESL_MAX(s.L, ESL_MIN(ncpus, s.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
   s.slot   = calloc(s.nslots, sizeof(SCAN_SLOT));
       for (j = 0; j < s.nslots; j++) s.slot[j].qdone = calloc(nb, 1);   /* its blocks come on first use: scan_slot_ready() */
       Q       = calloc(nb, sizeof(SCAN_QUERY));

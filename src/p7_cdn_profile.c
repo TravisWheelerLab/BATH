@@ -53,7 +53,7 @@ p7_cdn_profile_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   if      (codon_lengths == 5) maxcodons = p7P_MAXCODONS5;
   else if (codon_lengths == 3) maxcodons = p7P_MAXCODONS3;
   else if (codon_lengths == 1) maxcodons = p7P_MAXCODONS1;
-  else    ESL_XEXCEPTION_SYS(eslEINVAL, "codon_lengths must be 1, 3 or 5");
+  else    ESL_XEXCEPTION(eslEINVAL, "codon_lengths must be 1, 3 or 5");
 
   /* level 0 */
   ESL_ALLOC(gm_cdn, sizeof(P7_CDN_PROFILE));
@@ -63,16 +63,19 @@ p7_cdn_profile_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
   gm_cdn->mm        = NULL;
   gm_cdn->cs        = NULL;
   gm_cdn->consensus = NULL;
+  gm_cdn->name      = NULL;
+  gm_cdn->acc       = NULL;
+  gm_cdn->desc      = NULL;
   gm_cdn->clone     = FALSE;
 
   /* level 1 */
   ESL_ALLOC(gm_cdn->tsc,       sizeof(float)     * allocM * p7P_NTRANS);
   ESL_ALLOC(gm_cdn->rsc,       sizeof(float *)   * (maxcodons + abc->Kp));
+  gm_cdn->rsc[0]       = NULL;
   ESL_ALLOC(gm_cdn->rf,        sizeof(char)      * (allocM+2)); /* yes, +2: each is (0)1..M, +trailing \0  */
   ESL_ALLOC(gm_cdn->mm,        sizeof(char)      * (allocM+2));
   ESL_ALLOC(gm_cdn->cs,        sizeof(char)      * (allocM+2));
   ESL_ALLOC(gm_cdn->consensus, sizeof(char)      * (allocM+2));
-  gm_cdn->rsc[0]       = NULL;
 
   /* level 2 */
   ESL_ALLOC(gm_cdn->rsc[0], sizeof(float) * (allocM+1) * (maxcodons + abc->Kp));
@@ -107,9 +110,6 @@ p7_cdn_profile_Create(int allocM, const ESL_ALPHABET *abc, int codon_lengths)
 
   gm_cdn->codon_lengths = codon_lengths;
 
-  gm_cdn->name             = NULL;
-  gm_cdn->acc              = NULL;
-  gm_cdn->desc             = NULL;
   gm_cdn->rf[0]            = 0;     /* RF line is optional annotation; this flags that it's not set yet */
   gm_cdn->mm[0]            = 0;     /* likewise for MM annotation line */
   gm_cdn->cs[0]            = 0;     /* likewise for CS annotation line */
@@ -279,15 +279,15 @@ p7_cdn_alidata_Create(int allocM, int codon_lengths)
   if      (codon_lengths == 5) maxcodons = p7P_MAXCODONS5;
   else if (codon_lengths == 3) maxcodons = p7P_MAXCODONS3;
   else if (codon_lengths == 1) maxcodons = p7P_MAXCODONS1;
-  else    ESL_XEXCEPTION_SYS(eslEINVAL, "codon_lengths must be 1, 3 or 5");
+  else    ESL_XEXCEPTION(eslEINVAL, "codon_lengths must be 1, 3 or 5");
 
   ESL_ALLOC(adata, sizeof(P7_CDN_ALIDATA));
   adata->codons    = NULL;
   adata->indel_pos = NULL;
 
   ESL_ALLOC(adata->codons,    sizeof(ESL_DSQ *) * (allocM+1));
-  ESL_ALLOC(adata->indel_pos, sizeof(ESL_DSQ *) * (allocM+1));
   adata->codons[0]    = NULL;
+  ESL_ALLOC(adata->indel_pos, sizeof(ESL_DSQ *) * (allocM+1));
   adata->indel_pos[0] = NULL;
   ESL_ALLOC(adata->codons[0],    sizeof(ESL_DSQ) * (allocM+1) * maxcodons);
   ESL_ALLOC(adata->indel_pos[0], sizeof(ESL_DSQ) * (allocM+1) * maxcodons);

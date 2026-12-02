@@ -682,13 +682,15 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 
     curr_hit = &(seed_hits->unsrt[i]);
 
-    /* skip seeds already added to a graph */
-    if(curr_hit->dcl->is_included) continue;
-
-    /* Is the seed hit on the same sequence and strand as the tmp_graph */
+    /* Is the seed hit on the same sequence and strand as the tmp_graph. Checked
+     * before is_included: graphs of other sequences and strands, which may be
+     * spliced at the same time, set is_included on their own seeds. */
     if (curr_hit->seqidx != tmp_graph->seqidx) continue;
     if (tmp_graph->revcomp    && curr_hit->dcl->iali < curr_hit->dcl->jali) continue;
     if ((!tmp_graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
+
+    /* skip seeds already added to a graph */
+    if(curr_hit->dcl->is_included) continue;
 
     /*If the seed is upstream of the first hit add it to the tmp graph unless there are any anchor nodes between */
     if(p7_splice_HitUpstream(curr_hit->dcl, first_hit->dcl, tmp_graph->revcomp)) {
@@ -831,13 +833,15 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
 
     curr_hit = &(seed_hits->unsrt[i]);
 
-    /* skip seeds already added to a graph */
-    if(curr_hit->dcl->is_included) continue;
-
-    /* Is the seed hit on the same sequence and strand as the tmp_graph */
+    /* Is the seed hit on the same sequence and strand as the tmp_graph. Checked
+     * before is_included: graphs of other sequences and strands, which may be
+     * spliced at the same time, set is_included on their own seeds. */
     if (curr_hit->seqidx != tmp_graph->seqidx) continue;
     if (tmp_graph->revcomp    && curr_hit->dcl->iali < curr_hit->dcl->jali) continue;
     if ((!tmp_graph->revcomp) && curr_hit->dcl->iali > curr_hit->dcl->jali) continue;
+
+    /* skip seeds already added to a graph */
+    if(curr_hit->dcl->is_included) continue;
 
     /*If the seed is downstream of the last hit, add it to the tmp graph unless there are any anchor nodes between*/
     if(p7_splice_HitUpstream(last_hit->dcl, curr_hit->dcl, tmp_graph->revcomp)) {

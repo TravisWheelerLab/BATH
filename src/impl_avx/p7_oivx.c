@@ -84,3 +84,38 @@ p7_oivx_Destroy_Dispatcher(P7_OIVX *ov)
   p7_Die("p7_oivx_Destroy: no SIMD implementation available");
 #endif
 }
+
+/* Function:  p7_oivx_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_oivx_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_oivx_Create  = p7_oivx_Create_sse;
+    p7_oivx_GrowTo  = p7_oivx_GrowTo_sse;
+    p7_oivx_Destroy = p7_oivx_Destroy_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_oivx_Create  = p7_oivx_Create_avx;
+    p7_oivx_GrowTo  = p7_oivx_GrowTo_avx;
+    p7_oivx_Destroy = p7_oivx_Destroy_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_oivx_Create  = p7_oivx_Create_avx512;
+    p7_oivx_GrowTo  = p7_oivx_GrowTo_avx512;
+    p7_oivx_Destroy = p7_oivx_Destroy_avx512;
+  }
+#endif
+}
+

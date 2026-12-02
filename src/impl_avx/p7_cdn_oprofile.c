@@ -249,6 +249,65 @@ p7_cdn_oprofile_Logify_Dispatcher(P7_CDN_OPROFILE *om_cdn)
 #endif
 }
 
+/* Function:  p7_cdn_oprofile_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_cdn_oprofile_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_cdn_oprofile_Create             = p7_cdn_oprofile_Create_sse;
+    p7_cdn_oprofile_Destroy            = p7_cdn_oprofile_Destroy_sse;
+    p7_cdn_oprofile_Clone              = p7_cdn_oprofile_Clone_sse;
+    p7_cdn_oprofile_Convert            = p7_cdn_oprofile_Convert_sse;
+    p7_cdn_oprofile_Convert_Log        = p7_cdn_oprofile_Convert_Log_sse;
+    p7_cdn_oprofile_SubConvert_Log     = p7_cdn_oprofile_SubConvert_Log_sse;
+    p7_cdn_oprofile_ReconfigLength     = p7_cdn_oprofile_ReconfigLength_sse;
+    p7_cdn_oprofile_ReconfigLength_Log = p7_cdn_oprofile_ReconfigLength_Log_sse;
+    p7_cdn_oprofile_ReconfigMultihit   = p7_cdn_oprofile_ReconfigMultihit_sse;
+    p7_cdn_oprofile_ReconfigUnihit     = p7_cdn_oprofile_ReconfigUnihit_sse;
+    p7_cdn_oprofile_Logify             = p7_cdn_oprofile_Logify_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_cdn_oprofile_Create             = p7_cdn_oprofile_Create_avx;
+    p7_cdn_oprofile_Destroy            = p7_cdn_oprofile_Destroy_avx;
+    p7_cdn_oprofile_Clone              = p7_cdn_oprofile_Clone_avx;
+    p7_cdn_oprofile_Convert            = p7_cdn_oprofile_Convert_avx;
+    p7_cdn_oprofile_Convert_Log        = p7_cdn_oprofile_Convert_Log_avx;
+    p7_cdn_oprofile_SubConvert_Log     = p7_cdn_oprofile_SubConvert_Log_avx;
+    p7_cdn_oprofile_ReconfigLength     = p7_cdn_oprofile_ReconfigLength_avx;
+    p7_cdn_oprofile_ReconfigLength_Log = p7_cdn_oprofile_ReconfigLength_Log_avx;
+    p7_cdn_oprofile_ReconfigMultihit   = p7_cdn_oprofile_ReconfigMultihit_avx;
+    p7_cdn_oprofile_ReconfigUnihit     = p7_cdn_oprofile_ReconfigUnihit_avx;
+    p7_cdn_oprofile_Logify             = p7_cdn_oprofile_Logify_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_cdn_oprofile_Create             = p7_cdn_oprofile_Create_avx512;
+    p7_cdn_oprofile_Destroy            = p7_cdn_oprofile_Destroy_avx512;
+    p7_cdn_oprofile_Clone              = p7_cdn_oprofile_Clone_avx512;
+    p7_cdn_oprofile_Convert            = p7_cdn_oprofile_Convert_avx512;
+    p7_cdn_oprofile_Convert_Log        = p7_cdn_oprofile_Convert_Log_avx512;
+    p7_cdn_oprofile_SubConvert_Log     = p7_cdn_oprofile_SubConvert_Log_avx512;
+    p7_cdn_oprofile_ReconfigLength     = p7_cdn_oprofile_ReconfigLength_avx512;
+    p7_cdn_oprofile_ReconfigLength_Log = p7_cdn_oprofile_ReconfigLength_Log_avx512;
+    p7_cdn_oprofile_ReconfigMultihit   = p7_cdn_oprofile_ReconfigMultihit_avx512;
+    p7_cdn_oprofile_ReconfigUnihit     = p7_cdn_oprofile_ReconfigUnihit_avx512;
+    p7_cdn_oprofile_Logify             = p7_cdn_oprofile_Logify_avx512;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 2. ISA-independent functions.

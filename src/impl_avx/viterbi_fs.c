@@ -82,6 +82,38 @@ p7_Viterbi_Frameshift_Trace_Dispatcher(const ESL_DSQ *dsq, int L,
 #endif
 }
 
+/* Function:  p7_viterbi_fs_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_viterbi_fs_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_sse;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_avx;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_avx512;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx512;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 3. Unit tests.

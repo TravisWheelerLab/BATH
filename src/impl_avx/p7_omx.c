@@ -268,6 +268,62 @@ p7_omx_Destroy_Dispatcher(P7_OMX *ox)
 #endif
 }
 
+/* Function:  p7_omx_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_omx_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    extern float p7_omx_FGetMDI_sse(const P7_OMX *, int, int, int);
+    extern void p7_omx_FSetMDI_sse(const P7_OMX *, int, int, int, float);
+    p7_omx_Create     = p7_omx_Create_sse;
+    p7_omx_GrowTo     = p7_omx_GrowTo_sse;
+    p7_omx_Create_dpf = p7_omx_Create_dpf_sse;
+    p7_omx_GrowTo_dpf = p7_omx_GrowTo_dpf_sse;
+    p7_omx_FDeconvert = p7_omx_FDeconvert_sse;
+    p7_omx_FGetMDI    = p7_omx_FGetMDI_sse;
+    p7_omx_FSetMDI    = p7_omx_FSetMDI_sse;
+    p7_omx_Destroy    = p7_omx_Destroy_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    extern float p7_omx_FGetMDI_avx(const P7_OMX *, int, int, int);
+    extern void p7_omx_FSetMDI_avx(const P7_OMX *, int, int, int, float);
+    p7_omx_Create     = p7_omx_Create_avx;
+    p7_omx_GrowTo     = p7_omx_GrowTo_avx;
+    p7_omx_Create_dpf = p7_omx_Create_dpf_avx;
+    p7_omx_GrowTo_dpf = p7_omx_GrowTo_dpf_avx;
+    p7_omx_FDeconvert = p7_omx_FDeconvert_avx;
+    p7_omx_FGetMDI    = p7_omx_FGetMDI_avx;
+    p7_omx_FSetMDI    = p7_omx_FSetMDI_avx;
+    p7_omx_Destroy    = p7_omx_Destroy_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    extern float p7_omx_FGetMDI_avx512(const P7_OMX *, int, int, int);
+    extern void p7_omx_FSetMDI_avx512(const P7_OMX *, int, int, int, float);
+    p7_omx_Create     = p7_omx_Create_avx512;
+    p7_omx_GrowTo     = p7_omx_GrowTo_avx512;
+    p7_omx_Create_dpf = p7_omx_Create_dpf_avx512;
+    p7_omx_GrowTo_dpf = p7_omx_GrowTo_dpf_avx512;
+    p7_omx_FDeconvert = p7_omx_FDeconvert_avx512;
+    p7_omx_FGetMDI    = p7_omx_FGetMDI_avx512;
+    p7_omx_FSetMDI    = p7_omx_FSetMDI_avx512;
+    p7_omx_Destroy    = p7_omx_Destroy_avx512;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 2. ISA-independent functions.

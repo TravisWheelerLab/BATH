@@ -99,6 +99,32 @@ p7_Viterbi_SplicedTraceChk_Dispatcher(const ESL_DSQ *sub_dsq, const P7_CDN_OPROF
 #endif
 }
 
+/* Function:  p7_viterbi_sp_chk_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_viterbi_sp_chk_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_Viterbi_SplicedChk      = p7_Viterbi_SplicedChk_sse;
+    p7_Viterbi_SplicedTraceChk = p7_Viterbi_SplicedTraceChk_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_Viterbi_SplicedChk      = p7_Viterbi_SplicedChk_avx;
+    p7_Viterbi_SplicedTraceChk = p7_Viterbi_SplicedTraceChk_avx;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 2. Unit tests.

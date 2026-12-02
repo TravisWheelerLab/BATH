@@ -1146,10 +1146,40 @@ extern int p7_Viterbi_SplicedTraceChk_avx(const ESL_DSQ *sub_dsq, const P7_CDN_O
 /*****************************************************************
  * 6. Runtime dispatch initializer
  *
- * Call impl_Init() once at startup (before any profile operations).
- * It detects available ISA features, sets SSE flush-zero mode, and
- * wires the function pointers to the fastest available implementations.
+ * Call impl_Init() at startup (before any profile operations) and at
+ * the start of each thread. It sets flush-to-zero and denormals-are-zero
+ * modes, which are per thread, and points every dispatched function at
+ * its version for this CPU (p7_impl_Resolve(), which does this once).
  *****************************************************************/
+
+/* dispatch.c */
+extern void p7_impl_Resolve(void);
+
+/* p7_*_Resolve(): one per file of dispatchers, called by p7_impl_Resolve() */
+extern void p7_decoding_Resolve(void);
+extern void p7_decoding_fs_Resolve(void);
+extern void p7_fwdback_Resolve(void);
+extern void p7_fwdback_fs_Resolve(void);
+extern void p7_msvfilter_Resolve(void);
+extern void p7_null2_Resolve(void);
+extern void p7_null2_fs_Resolve(void);
+extern void p7_optacc_Resolve(void);
+extern void p7_optacc_fs_Resolve(void);
+extern void p7_cdn_oprofile_Resolve(void);
+extern void p7_chkoivx_Resolve(void);
+extern void p7_chkomx_Resolve(void);
+extern void p7_oivx_Resolve(void);
+extern void p7_omx_Resolve(void);
+extern void p7_oprofile_Resolve(void);
+extern void p7_ssvfilter_Resolve(void);
+extern void p7_stotrace_Resolve(void);
+extern void p7_stotrace_fs_Resolve(void);
+extern void p7_viterbi_Resolve(void);
+extern void p7_viterbi_fs_Resolve(void);
+extern void p7_viterbi_sp_Resolve(void);
+extern void p7_viterbi_sp_chk_Resolve(void);
+extern void p7_vitfilter_Resolve(void);
+
 static inline void
 impl_Init(void)
 {
@@ -1159,6 +1189,7 @@ impl_Init(void)
 #ifdef _PMMINTRIN_H_INCLUDED
   _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
 #endif
+  p7_impl_Resolve();
 }
 
 

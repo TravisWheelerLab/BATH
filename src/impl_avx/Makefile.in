@@ -34,7 +34,8 @@ MYINCDIRS      = -I../../${ESLDIR} \
 		 -I${top_srcdir}/src \
 		 -I${srcdir}/..
 
-OBJS =  decoding.o\
+OBJS =  dispatch.o\
+	decoding.o\
 	decoding_sse.o\
 	decoding_avx.o\
 	decoding_fs.o\

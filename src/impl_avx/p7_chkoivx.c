@@ -112,6 +112,38 @@ p7_chkoivx_Destroy_Dispatcher(P7_CHKOIVX *cv)
 #endif
 }
 
+/* Function:  p7_chkoivx_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_chkoivx_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_chkoivx_Create  = p7_chkoivx_Create_sse;
+    p7_chkoivx_GrowTo  = p7_chkoivx_GrowTo_sse;
+    p7_chkoivx_Save    = p7_chkoivx_Save_sse;
+    p7_chkoivx_Load    = p7_chkoivx_Load_sse;
+    p7_chkoivx_Destroy = p7_chkoivx_Destroy_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_chkoivx_Create  = p7_chkoivx_Create_avx;
+    p7_chkoivx_GrowTo  = p7_chkoivx_GrowTo_avx;
+    p7_chkoivx_Save    = p7_chkoivx_Save_avx;
+    p7_chkoivx_Load    = p7_chkoivx_Load_avx;
+    p7_chkoivx_Destroy = p7_chkoivx_Destroy_avx;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 2. Unit tests.

@@ -242,6 +242,52 @@ p7_ForwardChkLoad_Dispatcher(const ESL_DSQ *dsq, const P7_OPROFILE *om, P7_CHKOM
 #endif
 }
 
+/* Function:  p7_fwdback_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_fwdback_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_Forward         = p7_Forward_sse;
+    p7_ForwardParser   = p7_ForwardParser_sse;
+    p7_Backward        = p7_Backward_sse;
+    p7_BackwardParser  = p7_BackwardParser_sse;
+    p7_BackwardChk     = p7_BackwardChk_sse;
+    p7_BackwardChkLoad = p7_BackwardChkLoad_sse;
+    p7_ForwardChk      = p7_ForwardChk_sse;
+    p7_ForwardChkLoad  = p7_ForwardChkLoad_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_Forward         = p7_Forward_avx;
+    p7_ForwardParser   = p7_ForwardParser_avx;
+    p7_Backward        = p7_Backward_avx;
+    p7_BackwardParser  = p7_BackwardParser_avx;
+    p7_BackwardChk     = p7_BackwardChk_avx;
+    p7_BackwardChkLoad = p7_BackwardChkLoad_avx;
+    p7_ForwardChk      = p7_ForwardChk_avx;
+    p7_ForwardChkLoad  = p7_ForwardChkLoad_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_Forward         = p7_Forward_avx512;
+    p7_ForwardParser   = p7_ForwardParser_avx512;
+    p7_Backward        = p7_Backward_avx512;
+    p7_BackwardParser  = p7_BackwardParser_avx512;
+  }
+#endif
+}
+
+
 
 /*****************************************************************
  * 4. Benchmark driver.

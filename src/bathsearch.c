@@ -738,6 +738,10 @@ typedef struct {
   P7_TOPHITS      *seed_hits;   /* --splice: hits from the exon seeds                   */
   SPLICE_GRAPH   **graphs;      /* --splice: [ngraphs] graphs to splice                 */
   int              ngraphs;
+  P7_TOPHITS     **new_hits;    /* --splice: [ngraphs] new hits from splicing each graph */
+  uint64_t         nreported_dec;  /* --splice: hits splicing made unreported, summed over graphs  */
+  uint64_t         nincluded_dec;  /* --splice: hits splicing made not included, summed over graphs */
+  int              gleft;       /* --splice: graphs not yet spliced                     */
 } SCAN_QUERY;
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
@@ -805,7 +809,12 @@ typedef struct {
   int             *ready;       /* [nq] queries whose search is finished, in the order they finished */
   int              nready;      /* queries in ready[]                                   */
   int              nmerge;      /* queries in ready[] whose merge has started           */
-  unsigned char   *finished;    /* [nq] the workers are done with the query: merged, and with --splice prepared for splicing */
+  unsigned char   *finished;    /* [nq] the workers are done with the query: merged, and with --splice spliced */
+  int              nfinished;   /* queries finished                                     */
+  int             *gq;          /* --splice: graphs to splice, as (query, graph) pairs, in the order they were queued */
+  int              ngq;         /* graphs in gq[]                                       */
+  int              gq_next;     /* graphs in gq[] whose splicing has started            */
+  int              gq_alloc;    /* pairs gq[] has room for                              */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 #ifdef HMMER_THREADS
@@ -838,6 +847,7 @@ typedef struct scan_worker_s {
   double                build;      /* --timelog: wall seconds spent building profiles */
   double                merge;      /* --timelog: wall seconds spent merging queries' lanes */
   double                prep;       /* --timelog: wall seconds spent preparing queries for splicing */
+  double                splice;     /* --timelog: wall seconds spent splicing graphs and merging their hits */
   double                wait;       /* --timelog: wall seconds spent waiting for work */
   double                cpu;        /* --timelog: the thread's CPU seconds */
   int                   nunits;     /* units of work (query x slot) run */
@@ -845,6 +855,9 @@ typedef struct scan_worker_s {
   int                   nbuilt;     /* queries whose profiles it built */
   int                   nmerged;    /* queries whose lanes it merged */
   int                   nprepped;   /* queries it prepared for splicing */
+  int                   nspliced;   /* graphs it spliced */
+  SPLICE_WORKER_INFO   *sp;         /* --splice: splicing workspace, created on first use */
+  int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
 } SCAN_WORKER;
 
 /* --timelog: clocks, and one log line per event: wall seconds since the
@@ -1169,10 +1182,86 @@ scan_splice_prep(SCAN *s, int k)
   q->seed_hits = p7_hmmwindow_GetSeedHits(q->hw, th, q->hmm, q->gm, s->dbfp, s->gcode, q->pl->F3, max_intron);
   if (p7_splice_BuildGraphs(th, q->seed_hits, q->pl->F3, max_intron, s->id_length_list, &q->graphs, &q->ngraphs) != eslOK)
     p7_Fail("failed to build splice graphs");
+  q->new_hits = calloc(ESL_MAX(1, q->ngraphs), sizeof(P7_TOPHITS *));
+  q->gleft    = q->ngraphs;
   scan_tlog(s, "batch %d query %d prepped\tseed hits %d\tgraphs %d", s->batch, k, (int) q->seed_hits->N, q->ngraphs);
 }
 
+/* SPLICE: splice graph <g> of query <k> with workspace <*p_sp>, which holds
+ * the profiles of query <*p_sp_k>. The workspace is created on first use and
+ * given query <k> if it holds another. The graph's new hits go in
+ * q->new_hits[g]; the counts of hits splicing made unreported or not
+ * included are left in (*p_sp)->nreported_dec and nincluded_dec for the
+ * caller to add to the query's. The graph is freed. */
+static void
+scan_splice_graph(SCAN *s, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
+{
+  SCAN_QUERY         *q  = s->Q + k;
+  SPLICE_WORKER_INFO *sp = *p_sp;
+
+  if (sp == NULL) {
+    if ((sp = p7_splice_CreateWorker(s->go, s->dbfp, s->gcode)) == NULL) p7_Fail("failed to create splicing workspace");
+    *p_sp = sp; *p_sp_k = -1;
+  }
+  if (*p_sp_k != k) {
+    if (p7_splice_SetQuery(sp, q->th, q->seed_hits, q->gm, q->om, q->gm_cdn1, q->resCnt) != eslOK) p7_Fail("failed to set up splicing");
+    *p_sp_k = k;
+  }
+  sp->graph         = q->graphs[g];
+  sp->new_hits      = q->new_hits[g] = p7_tophits_Create();
+  sp->nreported_dec = sp->nincluded_dec = 0;
+  p7_splice_SpliceGraph(sp);
+  p7_splicegraph_Destroy(q->graphs[g]);
+  q->graphs[g] = NULL;
+}
+
+/* SPLICE_MERGE: once all of query <k>'s graphs are spliced, add their new
+ * hits in graph order, take off the hits splicing made unreported or not
+ * included, free the seed hits, set target lengths, remove duplicates and
+ * sort the hits for output. Run by the worker that spliced the query's last
+ * graph (or prepared a query with none), or by the main thread without
+ * workers. */
+static void
+scan_splice_merge(SCAN *s, int k)
+{
+  SCAN_QUERY *q  = s->Q + k;
+  P7_TOPHITS *th = q->th;
+  int         g, d;
+
+  for (g = 0; g < q->ngraphs; g++) {
+    p7_tophits_Merge(th, q->new_hits[g]);
+    p7_tophits_Destroy(q->new_hits[g]);
+  }
+  free(q->new_hits); free(q->graphs);
+  q->new_hits = NULL; q->graphs = NULL;
+  th->nreported -= q->nreported_dec;
+  th->nincluded -= q->nincluded_dec;
+  p7_tophits_SortBySeqidxAndAlipos(th);
+
+  for (d = 0; d < q->seed_hits->N; d++) {
+    p7_trace_fs_Destroy(q->seed_hits->unsrt[d].dcl->tr);
+    free(q->seed_hits->unsrt[d].dcl->scores_per_pos);
+    free(q->seed_hits->unsrt[d].dcl->k_per_pos);
+  }
+  p7_tophits_Destroy(q->seed_hits);
+  q->seed_hits = NULL;
+  assign_Lengths(th, s->id_length_list);
+  p7_tophits_RemoveDuplicates(th, q->pl->use_bit_cutoffs);
+  p7_tophits_SortBySortkey(th);
+  scan_tlog(s, "batch %d query %d spliced\thits %d", s->batch, k, (int) th->N);
+}
+
 #ifdef HMMER_THREADS
+/* The workers are done with query <k>: the main thread can write it. Called
+ * with the lock held. */
+static void
+scan_finish(SCAN *s, int k)
+{
+  s->finished[k] = 1;
+  pthread_cond_signal(&s->cv_out);
+  if (++s->nfinished == s->nq) pthread_cond_broadcast(&s->cv);
+}
+
 /* A run of query <k> on a block is done. Once the reader is done and the
  * query has run on every block, its search is finished and it is ready to
  * merge. Called with the lock held. */
@@ -1216,28 +1305,62 @@ scan_worker(void *arg)
         continue;
       }
       /* 1. merge a query whose search is finished (SEARCH_MERGE), then with --splice
-       *    prepare it for splicing (SPLICE_PREP): the merge frees the query's lanes, and
-       *    the main thread writes the queries in order as they are finished */
+       *    prepare it for splicing (SPLICE_PREP) and queue its graphs: the merge frees the
+       *    query's lanes, and the main thread writes the queries in order as they are
+       *    finished */
       if (s->nmerge < s->nready) {
+        SCAN_QUERY *q;
         k = s->ready[s->nmerge++];
+        q = s->Q + k;
         pthread_cond_signal(&s->cv);
         pthread_mutex_unlock(&s->lock);
         t = tl_wall();
         scan_search_merge(s, k);
         t = tl_wall() - t;
         wk->busy += t; wk->merge += t; wk->nmerged++;
-        if (s->splice && s->Q[k].th->N) {
+        if (s->splice && q->th->N) {
           t = tl_wall();
           scan_splice_prep(s, k);
+          if (q->ngraphs == 0) scan_splice_merge(s, k);
           t = tl_wall() - t;
           wk->busy += t; wk->prep += t; wk->nprepped++;
         }
         pthread_mutex_lock(&s->lock);
-        s->finished[k] = 1;
-        pthread_cond_signal(&s->cv_out);
+        if (s->splice && q->th->N && q->ngraphs > 0) {
+          if (s->ngq + q->ngraphs > s->gq_alloc) {
+            s->gq_alloc = ESL_MAX(2 * s->gq_alloc, s->ngq + q->ngraphs);
+            s->gq = realloc(s->gq, 2 * s->gq_alloc * sizeof(int));
+          }
+          for (j = 0; j < q->ngraphs; j++) { s->gq[2*s->ngq] = k; s->gq[2*s->ngq+1] = j; s->ngq++; }
+          pthread_cond_signal(&s->cv);
+        }
+        else scan_finish(s, k);
         continue;
       }
-      /* 2. the oldest translated slot with a query still to run on it and a free lane of that
+      /* 2. splice a queued graph (SPLICE); the worker that splices a query's last graph
+       *    merges its hits (SPLICE_MERGE) */
+      if (s->gq_next < s->ngq) {
+        SCAN_QUERY *q;
+        int         g, last;
+        k = s->gq[2*s->gq_next]; g = s->gq[2*s->gq_next+1]; s->gq_next++;
+        q = s->Q + k;
+        pthread_cond_signal(&s->cv);
+        pthread_mutex_unlock(&s->lock);
+        t = tl_wall();
+        scan_splice_graph(s, &wk->sp, &wk->sp_k, k, g);
+        pthread_mutex_lock(&s->lock);
+        q->nreported_dec += wk->sp->nreported_dec;
+        q->nincluded_dec += wk->sp->nincluded_dec;
+        last = (--q->gleft == 0);
+        pthread_mutex_unlock(&s->lock);
+        if (last) scan_splice_merge(s, k);
+        t = tl_wall() - t;
+        wk->busy += t; wk->splice += t; wk->nspliced++;
+        pthread_mutex_lock(&s->lock);
+        if (last) scan_finish(s, k);
+        continue;
+      }
+      /* 3. the oldest translated slot with a query still to run on it and a free lane of that
        *    query. Results don't depend on the order a query sees slots in. */
       best = -1; pick_k = -1; pick_li = -1;
       for (j = 0; j < s->nslots; j++) {
@@ -1266,7 +1389,7 @@ scan_worker(void *arg)
         scan_block_done(s, pick_k);
         continue;
       }
-      /* 3. a slot to translate */
+      /* 4. a slot to translate */
       best = -1;
       for (j = 0; j < s->nslots; j++)
         if (s->slot[j].state == SLOT_READ && (best < 0 || s->slot[j].seq < s->slot[best].seq)) best = j;
@@ -1282,7 +1405,7 @@ scan_worker(void *arg)
         sl->state = SLOT_READY;
         continue;
       }
-      /* 4. nothing to run or translate. A query that still has a slot to do is held back only
+      /* 5. nothing to run or translate. A query that still has a slot to do is held back only
        *    by its busy lanes, and is what the other workers wait for: give it another lane. */
       best = -1; pick_k = -1;
       for (j = 0; j < s->nslots; j++) {
@@ -1311,8 +1434,8 @@ scan_worker(void *arg)
         scan_block_done(s, pick_k);
         continue;
       }
-      /* 5. done when the reader is finished, every slot is free and every merge has started */
-      if (s->eof && s->nmerge == s->nq) {
+      /* 6. done when the reader is finished, every slot is free and every query is finished */
+      if (s->eof && s->nfinished == s->nq) {
         for (j = 0; j < s->nslots; j++) if (s->slot[j].state != SLOT_FREE) break;
         if (j == s->nslots) { pthread_cond_broadcast(&s->cv); break; }
       }
@@ -1515,9 +1638,10 @@ scan_pass_join(SCAN *s)
   for (t = 0; t < s->nworkers; t++) pthread_join(s->tid[t], NULL);
   scan_tlog(s, "batch %d workers done", s->batch);
   for (t = 0; t < s->nworkers; t++) {
-    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d\tbuilt %d\tbuild %.3f\tmerged %d\tmerge %.3f\tprepped %d\tprep %.3f", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans, wk[t].nbuilt, wk[t].build, wk[t].nmerged, wk[t].merge, wk[t].nprepped, wk[t].prep);
+    scan_tlog(s, "batch %d worker %d\tbusy %.3f\twait %.3f\tcpu %.3f\tunits %d\ttranslated %d\tbuilt %d\tbuild %.3f\tmerged %d\tmerge %.3f\tprepped %d\tprep %.3f\tspliced %d\tsplice %.3f", s->batch, t, wk[t].busy, wk[t].wait, wk[t].cpu, wk[t].nunits, wk[t].ntrans, wk[t].nbuilt, wk[t].build, wk[t].nmerged, wk[t].merge, wk[t].nprepped, wk[t].prep, wk[t].nspliced, wk[t].splice);
     esl_gencode_WorkstateDestroy(wk[t].wrk);
     p7_pipeline_Destroy_BATH(wk[t].ws);
+    p7_splice_DestroyWorker(wk[t].sp);
   }
   free(s->tid); free(s->wk);
   s->tid = NULL; s->wk = NULL; s->nworkers = 0;
@@ -1634,12 +1758,13 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   int                batch;
   int                strands, block_length, qhstatus = eslOK, nout = 0;
   int                nb, npass = 0, k, j, t, d, sstatus;
-  int64_t            nseqs, resCnt;
+  int64_t            nseqs;
   SCAN              s;
   SCAN_QUERY        *Q;
   ID_LENGTH_LIST    *id_length_list;
-  P7_TOPHITS        *seed_hits;
   P7_HMM_WINDOWLIST *seed_accumulator;
+  SPLICE_WORKER_INFO *sp   = NULL;   /* --splice without workers: the main thread's splicing workspace */
+  int                sp_k = -1;
   P7_HMM           **H = NULL;
   SCAN_ORDER        *ord;
   int                qalloc = 0;
@@ -1664,6 +1789,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   s.t0    = tl_wall();
   s.batch = 0;
   s.tlog  = NULL;
+  s.gq    = NULL; s.gq_alloc = 0;
   if (esl_opt_IsOn(go, "--timelog") && (s.tlog = fopen(esl_opt_GetString(go, "--timelog"), "w")) == NULL)
     p7_Fail("Failed to open --timelog file %s for writing\n", esl_opt_GetString(go, "--timelog"));
   if (s.tlog) fprintf(s.tlog, "# wall_s\tcpu_s\tevent\n");
@@ -1734,7 +1860,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       s.sdone  = calloc(nb, sizeof(int64_t));
       s.ready  = malloc(nb * sizeof(int));
       s.finished = calloc(nb, 1);
-      s.nblocks = 0; s.nready = s.nmerge = 0;
+      s.nblocks = 0; s.nready = s.nmerge = s.nfinished = 0;
+      s.ngq = s.gq_next = 0;
       s.D = 0;
       for (k = 0; k < nb; k++) {
         Q[k].hmm = H[k];
@@ -1765,8 +1892,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, dbfp->filename);
 
       /* The workers merge each query's lanes once its search is finished, and
-       * with --splice build its splice graphs; the main thread splices and
-       * writes the queries in order. */
+       * with --splice splice its hits; the main thread writes the queries in
+       * order. Without workers, the main thread does it all. */
       for (k = 0; k < nb; k++)
         {
           SCAN_QUERY  *q  = Q + k;
@@ -1780,9 +1907,17 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 #endif
           {
             scan_search_merge(&s, k);
-            if (splice && q->th->N) scan_splice_prep(&s, k);
+            if (splice && q->th->N) {
+              scan_splice_prep(&s, k);
+              for (j = 0; j < q->ngraphs; j++) {
+                scan_splice_graph(&s, &sp, &sp_k, k, j);
+                q->nreported_dec += sp->nreported_dec;
+                q->nincluded_dec += sp->nincluded_dec;
+              }
+              scan_splice_merge(&s, k);
+            }
           }
-          th = q->th; pl = q->pl; seed_accumulator = q->hw; resCnt = q->resCnt;
+          th = q->th; pl = q->pl; seed_accumulator = q->hw;
           scan_tlog(&s, "batch %d query %d output start\t%s\tM %d\tlanes %d", npass, k, qh->name, qh->M, s.nl[k]);
           if (fprintf(ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
           if (qh->acc)  fprintf(ofp, "Accession:   %s\n", qh->acc);
@@ -1790,22 +1925,6 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
           if (k == 0 && npass == 0 && s.fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != s.fixed_nres)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
                     dbfp->filename, s.fixed_nres, q->searched);
-
-          if (splice && th->N) {
-            seed_hits = q->seed_hits;
-            p7_splice_SpliceHits(th, seed_hits, q->graphs, q->ngraphs, q->om, q->gm, q->gm_cdn1, go, gcode, dbfp, resCnt);
-            q->graphs = NULL;
-            for (d = 0; d < seed_hits->N; d++) {
-              p7_trace_fs_Destroy(seed_hits->unsrt[d].dcl->tr);
-              free(seed_hits->unsrt[d].dcl->scores_per_pos);
-              free(seed_hits->unsrt[d].dcl->k_per_pos);
-            }
-            p7_tophits_Destroy(seed_hits);
-            assign_Lengths(th, id_length_list);
-            p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
-            p7_tophits_SortBySortkey(th);
-            scan_tlog(&s, "batch %d query %d spliced\thits %d", npass, k, (int) th->N);
-          }
 
           pl->n_output = pl->pos_output = 0;
           for (t = 0; t < th->N; t++)
@@ -1853,9 +1972,10 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   }
       free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl); free(s.order); free(s.built);
       free(s.sdone); free(s.ready); free(s.finished);
+      p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
       npass++;
     }
-  free(H);
+  free(H); free(s.gq);
   scan_tlog(&s, "search done");
   if (s.tlog) fclose(s.tlog);
 #ifdef HMMER_THREADS

@@ -3,9 +3,6 @@
 #include "p7_config.h"
 
 #include <string.h>
-#ifdef HMMER_THREADS
-#include <pthread.h>
-#endif /*HMMER_THREADS*/
 
 #include "easel.h"
 #include "bath.h"
@@ -166,7 +163,6 @@ typedef struct _splice_bounds
 
 typedef struct _splice_info
 {
-  SPLICE_GRAPH      **graphs;     /* array of graphs to process               */
   SPLICE_GRAPH       *graph;      /* graph to splice                          */
   SPLICE_PIPELINE    *pli;        /* work pipeline                            */
   P7_PROFILE         *gm;         /* non-optimized query profile              */
@@ -176,17 +172,14 @@ typedef struct _splice_info
   P7_TOPHITS         *tophits;    /* original tophits                         */
   P7_TOPHITS         *new_hits;   /* hits created by AlignSplicedPath that
                                                                          don't replace an existing anchor; */
+  uint64_t            nreported_dec; /* reported hits of <tophits> that splicing made unreported */
+  uint64_t            nincluded_dec; /* included hits of <tophits> that splicing made not included */
   P7_TOPHITS         *seeds;      /* seed hits from SSV                       */
+  ESL_GETOPTS        *go;         /* options, for the splice pipeline         */
   ESL_GENCODE        *gcode;      /* used for translation                     */
   ESL_SQFILE         *seq_file;         /* target sequence file (reference only)    */
   ESL_SQFILE         *thread_seq_file; /* per-thread open handle with SSI loaded   */
   int64_t             db_nuc_cnt; /* sequence database size for e-values      */
-  int                 num_graphs; /* total number of graphs                   */
-  int                 thread_id;  /* ID of this thread                        */
-  int                *graph_idx;  /* current graph index                      */
-#ifdef HMMER_THREADS
-  pthread_mutex_t    *mutex;      /* mutex for thread synchronization         */
-#endif /*HMMER_THREADS*/
 } SPLICE_WORKER_INFO;
 
 
@@ -280,7 +273,9 @@ extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROF
 
 /* p7_splice.c */
 extern int p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list, SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs);
-extern int p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, SPLICE_GRAPH **graphs, int num_graphs, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, int64_t db_nuc_cnt);
+extern SPLICE_WORKER_INFO *p7_splice_CreateWorker(ESL_GETOPTS *go, ESL_SQFILE *seq_file, ESL_GENCODE *gcode);
+extern int  p7_splice_SetQuery(SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seeds, P7_PROFILE *gm, P7_OPROFILE *om, P7_CDN_PROFILE *gm_cdn1, int64_t db_nuc_cnt);
+extern void p7_splice_DestroyWorker(SPLICE_WORKER_INFO *info);
 extern int p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info);
 extern int p7_splice_AddAnchors(SPLICE_GRAPH *graph, const P7_TOPHITS *tophits, double F3);
 extern int p7_splice_AddSeeds(SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits, int max_intron);

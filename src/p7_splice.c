@@ -24,11 +24,6 @@
 #include "esl_gumbel.h"
 #include "esl_exponential.h"
 
-#ifdef HMMER_THREADS
-#include <pthread.h>
-#include "esl_threads.h"
-#endif /*HMMER_THREADS*/
-
 #include "bath.h"
 #include "p7_splice.h"
 
@@ -36,12 +31,6 @@
 /*****************************************************************
  * 1. Graph Creation
  *****************************************************************/
-
-static int serial_loop(SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs);
-#ifdef HMMER_THREADS
-static int thread_loop(SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs, int infocnt);
-static void* splice_thread(void *arg);
-#endif /*HMMER_THREADS*/
 
 /*  Function: p7_splice_BuildGraphs
  *  Synopsis: Build the splice graphs for a query's hits
@@ -134,193 +123,94 @@ p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, do
   return status;
 }
 
-/*  Function: p7_splice_SpliceHits
- *  Synopsis: Splicing pipeline
+/*  Function: p7_splice_CreateWorker
+ *  Synopsis: Create one thread's splicing workspace
  *
- *  Purpose : Splice the <num_graphs> graphs <graphs> built by
- *            p7_splice_BuildGraphs() from the hits <tophits> and
- *            <seed_hits> of protein query model <om> on nucleotide
- *            sequences from the target file <seq_file>. The graphs
- *            are freed.
+ *  Purpose : Create the workspace one thread splices graphs with:
+ *            its own handle on the target file <seq_file>, with
+ *            the SSI index loaded. p7_splice_SetQuery() gives it
+ *            a query before its first graph.
  *
- * Returns:   <eslOK> on success. If hits are successfully splice
- *            the new spliced alignments, scores, etc will be
- *            included in the <tophits> to be reported.
+ * Returns:   the workspace.
+ *
+ * Throws:    NULL on allocation failure.
+ */
+SPLICE_WORKER_INFO *
+p7_splice_CreateWorker(ESL_GETOPTS *go, ESL_SQFILE *seq_file, ESL_GENCODE *gcode)
+{
+  SPLICE_WORKER_INFO *info = NULL;
+  int                 status;
+
+  ESL_ALLOC(info, sizeof(SPLICE_WORKER_INFO));
+  memset(info, 0, sizeof(SPLICE_WORKER_INFO));
+  info->go       = go;
+  info->gcode    = gcode;
+  info->seq_file = seq_file;
+  if (esl_sqfile_Open(seq_file->filename, seq_file->format, NULL, &info->thread_seq_file) != eslOK) goto ERROR;
+  if (esl_sqfile_OpenSSI(info->thread_seq_file, NULL) != eslOK) goto ERROR;
+  info->thread_seq_file->abc = seq_file->abc;
+  return info;
+
+ ERROR:
+  p7_splice_DestroyWorker(info);
+  return NULL;
+}
+
+/*  Function: p7_splice_SetQuery
+ *  Synopsis: Give a splicing workspace the query to splice
+ *
+ *  Purpose : Set up workspace <info> to splice graphs of one
+ *            query: its hits <tophits> and seed hits <seeds>,
+ *            its profiles <gm>, <om> and <gm_cdn1>, and the
+ *            residue count <db_nuc_cnt> the E-values use. The
+ *            workspace gets its own copies of the profiles, which
+ *            splicing reconfigures, and a new splice pipeline.
+ *
+ * Returns:   <eslOK> on success.
  *
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, SPLICE_GRAPH **graphs, int num_graphs, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn1, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, int64_t db_nuc_cnt)
+p7_splice_SetQuery(SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seeds, P7_PROFILE *gm, P7_OPROFILE *om, P7_CDN_PROFILE *gm_cdn1, int64_t db_nuc_cnt)
 {
+  p7_profile_Destroy(info->gm);
+  p7_oprofile_Destroy(info->om);
+  p7_cdn_profile_Destroy(info->gm_cdn1);
+  p7_cdn_oprofile_Destroy(info->om_cdn1);
+  p7_splicepipeline_Destroy(info->pli);
 
-  int                i;
-  int                ncpus;
-  int                infocnt;
-  SPLICE_WORKER_INFO *info;
-  int                 status;
+  info->gm      = p7_profile_Clone(gm);
+  info->om      = p7_oprofile_Clone(om);
+  info->gm_cdn1 = p7_cdn_profile_Clone(gm_cdn1);
+  info->om_cdn1 = p7_cdn_oprofile_Create(gm_cdn1->M, gm_cdn1->abc, 1);
+  info->pli     = p7_splicepipeline_Create(info->go, 100, 100);
+  if (info->gm == NULL || info->om == NULL || info->gm_cdn1 == NULL || info->om_cdn1 == NULL || info->pli == NULL) return eslEMEM;
+  info->pli->bg = p7_bg_Create(om->abc);
+  if (info->pli->bg == NULL) return eslEMEM;
+  if (info->pli->do_biasfilter) p7_bg_SetFilter(info->pli->bg, om->M, om->compo);
 
-  info     = NULL;
-
-  /* Get the number of threads */
-  ncpus = 0;
-#ifdef HMMER_THREADS
-  ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
-#endif
-
-  /* Initialize data for threads */
-  infocnt = (ncpus == 0) ? 1 : ncpus;
-  ESL_ALLOC(info, sizeof(*info) * infocnt);
-
-  for (i = 0; i < infocnt; ++i)
-  {
-    info[i].gm         = p7_profile_Clone(gm);
-    info[i].om         = p7_oprofile_Clone(om);
-    info[i].gm_cdn1      = p7_cdn_profile_Clone(gm_cdn1);
-    info[i].om_cdn1      = p7_cdn_oprofile_Create(gm_cdn1->M, gm_cdn1->abc, 1);
-        info[i].pli        = p7_splicepipeline_Create(go, 100, 100);
-        info[i].pli->bg    = p7_bg_Create(om->abc);
-        if (info[i].pli->do_biasfilter)
-          p7_bg_SetFilter(info[i].pli->bg, om->M, om->compo);
-        info[i].tophits    = tophits;
-        info[i].new_hits   = p7_tophits_Create();
-    info[i].gcode      = gcode;
-        info[i].seq_file   = seq_file;
-        info[i].db_nuc_cnt = db_nuc_cnt;
-        esl_sqfile_Open(seq_file->filename, seq_file->format, NULL, &info[i].thread_seq_file);
-        esl_sqfile_OpenSSI(info[i].thread_seq_file, NULL);
-        info[i].thread_seq_file->abc = seq_file->abc;
-  }
-
-  for (i = 0; i < infocnt; ++i)
-    info[i].seeds = seed_hits;
-
-  /* Begin splicing */
-#ifdef HMMER_THREADS
-  if (ncpus > 0) thread_loop(info, graphs, num_graphs, infocnt);
-  else
-#endif  /*HMMER_THREADS*/
-    serial_loop (info, graphs, num_graphs);
-
-  for (i = 0; i < infocnt; ++i) {
-    p7_tophits_Merge(tophits, info[i].new_hits);
-    p7_tophits_Destroy(info[i].new_hits);
-  }
-
-  p7_tophits_SortBySeqidxAndAlipos(tophits);
-
-  /* Clean up */
-  for (i = 0; i < infocnt; ++i)
-  {
-    p7_profile_Destroy(info[i].gm);
-        p7_oprofile_Destroy(info[i].om);
-    p7_cdn_profile_Destroy(info[i].gm_cdn1);
-    p7_cdn_oprofile_Destroy(info[i].om_cdn1);
-    p7_splicepipeline_Destroy(info[i].pli);
-    esl_sqfile_Close(info[i].thread_seq_file);
-  }
-  if(info           != NULL) free(info);
-
-  return eslOK;
-
-  ERROR:
-        if(info != NULL) free(info);
-    return status;
-}
-
-
-int
-serial_loop (SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs)
-{
-  int g;
-
-  for (g = 0; g < num_graphs; g++) {
-    info->graph     = graphs[g];
-    info->thread_id = -1;
-    p7_splice_SpliceGraph(info);
-    p7_splicegraph_Destroy(graphs[g]);
-  }
-  free(graphs);
+  info->tophits    = tophits;
+  info->seeds      = seeds;
+  info->db_nuc_cnt = db_nuc_cnt;
   return eslOK;
 }
 
-#ifdef HMMER_THREADS
-int
-thread_loop (SPLICE_WORKER_INFO *info, SPLICE_GRAPH **graphs, int num_graphs, int infocnt)
+/*  Function: p7_splice_DestroyWorker
+ *  Synopsis: Free a splicing workspace
+ */
+void
+p7_splice_DestroyWorker(SPLICE_WORKER_INFO *info)
 {
-  int              i, g;
-  int              graph_idx;
-  pthread_t       *threads;
-  pthread_mutex_t  mutex;
-  int              status;
-
-  threads          = NULL;
-
-  if (num_graphs == 0) { free(graphs); return eslOK; }
-
-  /* Initialize mutex */
-  if (pthread_mutex_init(&mutex, NULL)) { status = eslFAIL; goto ERROR; }
-
-  /* Allocate space for threads */
-  ESL_ALLOC(threads, sizeof(pthread_t) * infocnt);
-
-  /* Add data needed for multi-threading and spin up threads to splice graphs */
-  graph_idx = 0;
-  for(i = 0; i < infocnt; i++) {
-    info[i].mutex = &mutex;
-    info[i].graph_idx  = &graph_idx;
-        info[i].num_graphs = num_graphs;
-    info[i].graphs     = graphs;
-        info[i].thread_id  = i;
-        if (pthread_create(&threads[i], NULL, &splice_thread, &info[i])) { status = eslFAIL; goto ERROR; }
-  }
-
-  /* Wait for threads to complete */
-  for (i = 0; i < infocnt; i++) {
-    pthread_join(threads[i], NULL);
-  }
-
-  /* Clean up */
-  pthread_mutex_destroy(&mutex);
-  if (threads != NULL) free(threads);
-  for(g = 0; g < num_graphs; g++) p7_splicegraph_Destroy(graphs[g]);
-  if(graphs != NULL) free(graphs);
-
-  return eslOK;
-
-  ERROR:
-    if(threads != NULL) free(threads);
-    for(g = 0; g < num_graphs; g++) p7_splicegraph_Destroy(graphs[g]);
-    if(graphs != NULL)  free(graphs);
-    pthread_mutex_destroy(&mutex);
-    return status;
-
+  if (info == NULL) return;
+  p7_profile_Destroy(info->gm);
+  p7_oprofile_Destroy(info->om);
+  p7_cdn_profile_Destroy(info->gm_cdn1);
+  p7_cdn_oprofile_Destroy(info->om_cdn1);
+  p7_splicepipeline_Destroy(info->pli);
+  if (info->thread_seq_file) esl_sqfile_Close(info->thread_seq_file);
+  free(info);
 }
 
-void*
-splice_thread(void *arg)
-{
-
-  SPLICE_WORKER_INFO *info = (SPLICE_WORKER_INFO *)arg;
-  int graph_idx;
-
-  impl_Init();
-
-  while (1) {
-    /* Get next graph to process */
-    pthread_mutex_lock(info->mutex);
-    graph_idx = (*info->graph_idx)++;
-    pthread_mutex_unlock(info->mutex);
-
-    /* Exit if no more graphs to process */
-    if (graph_idx >= info->num_graphs) break;
-
-    info->graph =  info->graphs[graph_idx];
-    p7_splice_SpliceGraph(info);
-
-  }
-  return NULL;
-}
-#endif  /*HMMER_THREADS*/
 
 
 /*  Function: p7_splice_AddAnchors
@@ -463,9 +353,14 @@ p7_splice_AddSeeds(SPLICE_GRAPH *graph, const P7_TOPHITS *seed_hits, int max_int
 /*  Function: p7_splice_SpliceGraph
  *  Synopsis: Main splicing function
  *
- *  Purpose : Given a splice graph with BATH hits from a single target
- *            sequence and strand, find and splice the best path(s) and
- *            align the spliced sequence to the model
+ *  Purpose : Given the splice graph <info->graph> with BATH hits from a
+ *            single target sequence and strand, find and splice the best
+ *            path(s) and align the spliced sequence to the model. A
+ *            spliced hit either replaces an anchor hit in <info->tophits>
+ *            or is added to <info->new_hits>. Anchor hits that splicing
+ *            makes unreported or not included are counted in
+ *            <info->nreported_dec> and <info->nincluded_dec>; the caller
+ *            takes them off <info->tophits>.
  *
  * Returns:   <eslOK>.
  *
@@ -2692,8 +2587,9 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
          * and strand (p7_splice_AddAnchors/AddSeeds), so no two graphs -
          * and so no two threads - ever share the same underlying P7_HIT.
          * replace_hit and graph->th->hit[n] are exclusively this thread's.
-         * Only tophits->nreported/nincluded are genuinely shared; tally
-         * those locally and apply them under a lock once, below. */
+         * Only tophits->nreported/nincluded are shared: the counts to take
+         * off them go in info->nreported_dec/nincluded_dec, and the caller
+         * applies them once all of the query's graphs are spliced. */
 
         /* Find which exons overlap with anchor nodes so those hit can either
          * be repalced by the new spliced hit or set to unreportable  */
@@ -2819,16 +2715,8 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
                 }
           }
 
-          if (nreported_dec > 0 || nincluded_dec > 0) {
-#ifdef HMMER_THREADS
-            if(info->thread_id >= 0) pthread_mutex_lock(info->mutex);
-#endif /*HMMER_THREADS*/
-            tophits->nreported -= nreported_dec;
-            tophits->nincluded -= nincluded_dec;
-#ifdef HMMER_THREADS
-            if(info->thread_id >= 0) pthread_mutex_unlock(info->mutex);
-#endif /*HMMER_THREADS*/
-          }
+          info->nreported_dec += nreported_dec;
+          info->nincluded_dec += nincluded_dec;
 
           /* If no orignal hit was suffeciently overlaped to warrent replacing
            * that hit create a new one for the new spliced hit. */

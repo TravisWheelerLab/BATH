@@ -1793,7 +1793,8 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 
   if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) strands = p7_STRAND_BOTH;
   else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) strands = p7_STRAND_TOPONLY;
-  else                                                                strands = p7_STRAND_BOTTOMONLY;
+  else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) strands = p7_STRAND_BOTTOMONLY;
+  else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
   block_length = esl_opt_IsUsed(go, "--block_length") ? esl_opt_GetInteger(go, "--block_length") : BATH_MAX_RESIDUE_COUNT;
 
   batch = esl_opt_GetInteger(go, "--qbatch");

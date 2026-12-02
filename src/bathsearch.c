@@ -1343,13 +1343,90 @@ scan_try_search(SCAN *s, SCAN_WORKER *wk)
   return TRUE;
 }
 
+/* SEARCH_MERGE, then with --splice SPLICE_PREP: merge the longest query whose
+ * search is finished, then prepare it for splicing, which makes its graphs
+ * ready to splice. The merge frees the query's lanes, and the main thread
+ * writes the queries in order as they are finished. Called with the lock
+ * held, and returns with it held. Returns TRUE if there was a query to merge. */
+static int
+scan_try_merge(SCAN *s, SCAN_WORKER *wk)
+{
+  SCAN_QUERY *q;
+  double      t;
+  int         j, k = -1;
+
+  if (s->nmerge == s->nready) return FALSE;
+  for (j = 0; j < s->nq; j++) { k = s->order[j]; if (s->ready[k] && !s->merging[k]) break; }
+  s->merging[k] = 1; s->nmerge++;
+  q = s->Q + k;
+  pthread_cond_signal(&s->cv);
+  pthread_mutex_unlock(&s->lock);
+  t = tl_wall();
+  scan_search_merge(s, k);
+  t = tl_wall() - t;
+  wk->busy += t; wk->merge += t; wk->nmerged++;
+  if (s->splice && q->th->N) {
+    t = tl_wall();
+    scan_splice_prep(s, k);
+    if (q->ngraphs == 0) scan_splice_merge(s, k);
+    t = tl_wall() - t;
+    wk->busy += t; wk->prep += t; wk->nprepped++;
+  }
+  pthread_mutex_lock(&s->lock);
+  if (s->splice && q->th->N && q->ngraphs > 0) {
+    q->gavail = q->ngraphs; s->ngavail += q->ngraphs;
+    pthread_cond_signal(&s->cv);
+  }
+  else scan_finish(s, k);
+  return TRUE;
+}
+
+/* Add a lane: the longest query that still has to run on the oldest translated
+ * slot but has all its lanes busy gets another lane, which runs it there. Called
+ * with the lock held, and returns with it held. Returns TRUE if a query got a
+ * lane. */
+static int
+scan_try_lane(SCAN *s, SCAN_WORKER *wk)
+{
+  SCAN_SLOT *sl;
+  double     t;
+  int        i, j, k, l, li, best = -1, pick_k = -1;
+
+  for (j = 0; j < s->nslots; j++) {
+    sl = s->slot + j;
+    if (sl->state != SLOT_READY || sl->ndone == s->nq) continue;
+    if (best >= 0 && sl->seq > s->slot[best].seq)    continue;
+    for (i = 0; i < s->nq; i++) {
+      k = s->order[i];
+      if (!sl->qdone[k] && s->built[k] && s->nl[k] < s->maxl) { best = j; pick_k = k; break; }
+    }
+  }
+  if (best < 0) return FALSE;
+  sl = s->slot + best;
+  l  = s->nl[pick_k]++;
+  li = pick_k * s->maxl + l;
+  s->qbusy[li] = 1;
+  sl->qdone[pick_k] = 1;
+  pthread_cond_signal(&s->cv);
+  pthread_mutex_unlock(&s->lock);
+  t = tl_wall();
+  scan_lane_create(s, pick_k, l);
+  scan_run_query(s, wk, sl, li);
+  wk->busy += tl_wall() - t; wk->nunits++;
+  pthread_mutex_lock(&s->lock);
+  s->qbusy[li] = 0;
+  if (++sl->ndone == s->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&s->cv_rd); }
+  scan_block_done(s, pick_k);
+  return TRUE;
+}
+
 static void *
 scan_worker(void *arg)
 {
   SCAN_WORKER *wk = (SCAN_WORKER *) arg;
   SCAN        *s  = wk->s;
   double        t;
-  int           j, k, l, best, pick_k;
+  int           j, k, best;
 
   impl_Init();
   pthread_mutex_lock(&s->lock);
@@ -1389,71 +1466,11 @@ scan_worker(void *arg)
         sl->state = SLOT_READY;
         continue;
       }
-      /* 2. merge a query whose search is finished (SEARCH_MERGE), then with --splice
-       *    prepare it for splicing (SPLICE_PREP), which makes its graphs ready to splice.
-       *    The merge frees the query's lanes, and the main thread writes the queries in
-       *    order as they are finished. */
-      if (s->nmerge < s->nready) {
-        SCAN_QUERY *q;
-        for (j = 0; j < s->nq; j++) { k = s->order[j]; if (s->ready[k] && !s->merging[k]) break; }
-        s->merging[k] = 1; s->nmerge++;
-        q = s->Q + k;
-        pthread_cond_signal(&s->cv);
-        pthread_mutex_unlock(&s->lock);
-        t = tl_wall();
-        scan_search_merge(s, k);
-        t = tl_wall() - t;
-        wk->busy += t; wk->merge += t; wk->nmerged++;
-        if (s->splice && q->th->N) {
-          t = tl_wall();
-          scan_splice_prep(s, k);
-          if (q->ngraphs == 0) scan_splice_merge(s, k);
-          t = tl_wall() - t;
-          wk->busy += t; wk->prep += t; wk->nprepped++;
-        }
-        pthread_mutex_lock(&s->lock);
-        if (s->splice && q->th->N && q->ngraphs > 0) {
-          q->gavail = q->ngraphs; s->ngavail += q->ngraphs;
-          pthread_cond_signal(&s->cv);
-        }
-        else scan_finish(s, k);
-        continue;
-      }
-      /* 3. search, then 4. splice */
+      /* 2. search, 3. add a lane, 4. merge and prepare, 5. splice */
       if (scan_try_search(s, wk)) continue;
+      if (scan_try_lane(s, wk))   continue;
+      if (scan_try_merge(s, wk))  continue;
       if (scan_try_splice(s, wk)) continue;
-      /* 5. nothing to translate, merge, search or splice. A query that still has a slot to do
-       *    is held back only by its busy lanes, and is what the other workers wait for: give
-       *    the longest such query another lane. */
-      best = -1; pick_k = -1;
-      for (j = 0; j < s->nslots; j++) {
-        SCAN_SLOT *sl = s->slot + j;
-        if (sl->state != SLOT_READY || sl->ndone == s->nq) continue;
-        if (best >= 0 && sl->seq > s->slot[best].seq)    continue;
-        for (l = 0; l < s->nq; l++) {
-          k = s->order[l];
-          if (!sl->qdone[k] && s->built[k] && s->nl[k] < s->maxl) { best = j; pick_k = k; break; }
-        }
-      }
-      if (best >= 0) {
-        SCAN_SLOT *sl = s->slot + best;
-        int li;
-        l  = s->nl[pick_k]++;
-        li = pick_k * s->maxl + l;
-        s->qbusy[li] = 1;
-        sl->qdone[pick_k] = 1;
-        pthread_cond_signal(&s->cv);
-        pthread_mutex_unlock(&s->lock);
-        t = tl_wall();
-        scan_lane_create(s, pick_k, l);
-        scan_run_query(s, wk, sl, li);
-        wk->busy += tl_wall() - t; wk->nunits++;
-        pthread_mutex_lock(&s->lock);
-        s->qbusy[li] = 0;
-        if (++sl->ndone == s->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&s->cv_rd); }
-        scan_block_done(s, pick_k);
-        continue;
-      }
       /* 6. done when the reader is finished, every slot is free and every query is finished */
       if (s->eof && s->nfinished == s->nq) {
         for (j = 0; j < s->nslots; j++) if (s->slot[j].state != SLOT_FREE) break;

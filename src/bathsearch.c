@@ -151,7 +151,6 @@ static ESL_OPTIONS options[] = {
   { "--ssifile",          eslARG_STRING, NULL,   NULL,        NULL,      NULL,   NULL, NULL,           "restrictdb_x values require ssi file. Override default to <s>",            99 },
 
   /* Hidden frameshift options - for debugging/testing */
-  { "--searchfirst",  eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, NULL,           "workers search before they splice graphs (task order test)",              99 },
   { "--timelog",      eslARG_OUTFILE, NULL,      NULL,        NULL,      NULL,   NULL, NULL,           "write a log of when each search phase starts and ends to file <f>",        99 },
   { "--fsonly",       eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, "--splice",     "send all potential hits to the frameshift aware pipeline",                 99 },
 
@@ -815,7 +814,6 @@ typedef struct {
   unsigned char   *finished;    /* [nq] the workers are done with the query: merged, and with --splice spliced */
   int              nfinished;   /* queries finished                                     */
   int              ngavail;     /* --splice: graphs ready to splice whose splicing has not started, over all queries */
-  int              search_first;  /* --searchfirst: search before splicing graphs        */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 #ifdef HMMER_THREADS
@@ -1421,10 +1419,10 @@ scan_worker(void *arg)
         else scan_finish(s, k);
         continue;
       }
-      /* 3. search and splice, in the order --searchfirst sets */
-      if (s->search_first) { if (scan_try_search(s, wk) || scan_try_splice(s, wk)) continue; }
-      else                 { if (scan_try_splice(s, wk) || scan_try_search(s, wk)) continue; }
-      /* 4. nothing to translate, merge, search or splice. A query that still has a slot to do
+      /* 3. search, then 4. splice */
+      if (scan_try_search(s, wk)) continue;
+      if (scan_try_splice(s, wk)) continue;
+      /* 5. nothing to translate, merge, search or splice. A query that still has a slot to do
        *    is held back only by its busy lanes, and is what the other workers wait for: give
        *    the longest such query another lane. */
       best = -1; pick_k = -1;
@@ -1456,7 +1454,7 @@ scan_worker(void *arg)
         scan_block_done(s, pick_k);
         continue;
       }
-      /* 5. done when the reader is finished, every slot is free and every query is finished */
+      /* 6. done when the reader is finished, every slot is free and every query is finished */
       if (s->eof && s->nfinished == s->nq) {
         for (j = 0; j < s->nslots; j++) if (s->slot[j].state != SLOT_FREE) break;
         if (j == s->nslots) { pthread_cond_broadcast(&s->cv); break; }
@@ -1809,7 +1807,6 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 #endif
   s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = strands;
   s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
-  s.search_first = esl_opt_GetBoolean(go, "--searchfirst");
   s.t0    = tl_wall();
   s.batch = 0;
   s.tlog  = NULL;

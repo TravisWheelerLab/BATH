@@ -1784,6 +1784,62 @@ scan_order_cmp(const void *a, const void *b)
   return (x->k > y->k) - (x->k < y->k);
 }
 
+/* Read up to <batch> queries from <hfp> into <*p_H> (grown as needed, <*p_alloc>
+ * entries), starting with <*p_hmm>, the query already read; leave the first
+ * query of the following batch in <*p_hmm>. Each query without a maximum hit
+ * length gets one. Reading stops at a read error, which <*p_qhstatus> keeps for
+ * scan_check_queries() to report. Only the main thread calls this, so it can run
+ * while the workers search. Returns the number of queries read. */
+static int
+scan_read_queries(P7_HMMFILE *hfp, ESL_ALPHABET **p_abcAA, P7_HMM **p_hmm, int *p_qhstatus, P7_HMM ***p_H, int *p_alloc, int batch)
+{
+  int nb = 0;
+
+  while (*p_qhstatus == eslOK && nb < batch) {
+    if ((*p_hmm)->max_length == -1) p7_Builder_MaxLength(*p_hmm, p7_DEFAULT_WINDOW_BETA);
+    if (nb == *p_alloc) { *p_alloc = *p_alloc ? 2 * *p_alloc : 64; *p_H = realloc(*p_H, sizeof(P7_HMM *) * *p_alloc); }
+    (*p_H)[nb++] = *p_hmm;
+    *p_hmm       = NULL;
+    *p_qhstatus  = p7_hmmfile_Read(hfp, p_abcAA, p_hmm);
+  }
+  return nb;
+}
+
+/* Check a batch's queries <H[0..nb-1]> in order before the batch is searched:
+ * each needs E-value statistics, and with --fs frameshift statistics from the
+ * codon table <codon_table>. Then report <qhstatus> if a read error ended the
+ * batch. Without --fs, a query's frameshift fields are cleared. */
+static void
+scan_check_queries(struct cfg_s *cfg, P7_HMM **H, int nb, int qhstatus, int use_fs, int codon_table)
+{
+  P7_HMM *hmm;
+  int     k;
+
+  for (k = 0; k < nb; k++) {
+    hmm = H[k];
+    if (use_fs) { //check that HMM is properly formated for bathsearch
+      if( !(hmm->flags & p7H_STATS) )
+        p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
+
+      if( !(hmm->fsprob && hmm->ct)                      ||
+          hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
+          hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
+        p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
+
+      /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
+       * requires the HMM's table to match the one bathsearch is using */
+      if( hmm->ct != codon_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", codon_table, cfg->queryfile, hmm->ct, codon_table);
+    } else {
+      if( !(hmm->flags & p7H_STATS) )
+        p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
+
+      hmm->fs = FALSE;
+      hmm->fsprob = 0.;
+    }
+  }
+  if (qhstatus != eslOK && qhstatus != eslEOF) p7_Fail("reading from query file %s (%d)\n", cfg->queryfile, qhstatus);
+}
+
 static int
 scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ESL_ALPHABET **p_abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
              int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
@@ -1802,9 +1858,10 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   P7_HMM_WINDOWLIST *seed_accumulator;
   SPLICE_WORKER_INFO *sp   = NULL;   /* --splice without workers: the main thread's splicing workspace */
   int                sp_k = -1;
-  P7_HMM           **H = NULL;
+  P7_HMM           **H  = NULL;   /* the batch's queries                    */
+  P7_HMM           **Hn = NULL;   /* the next batch's queries, read ahead  */
   SCAN_ORDER        *ord;
-  int                qalloc = 0;
+  int                qalloc = 0, qalloc_n = 0, nbn;
 
   if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) strands = p7_STRAND_BOTH;
   else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) strands = p7_STRAND_TOPONLY;
@@ -1843,41 +1900,15 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so
-   * the batch size bounds both. <hmm> is the first query of the next batch. */
-  while (qhstatus == eslOK)
+   * the batch size bounds both. The main thread reads the next batch's queries
+   * while the workers finish the current one. <hmm> is the first query of the
+   * next batch. */
+  nb = scan_read_queries(hfp, p_abcAA, &hmm, &qhstatus, &H, &qalloc, batch);
+  while (nb > 0)
     {
-      /* read the batch */
       s.batch = npass;
       scan_tlog(&s, "batch %d read start", npass);
-      nb = 0;
-      while (qhstatus == eslOK && nb < batch) {
-    if (use_fs) { //check that HMM is properly formated for bathsearch
-      if( !(hmm->flags & p7H_STATS) )
-        p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
-
-      if( !(hmm->fsprob && hmm->ct)                      ||
-          hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
-          hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
-        p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
-
-      /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
-       * requires the HMM's table to match the one bathsearch is using */
-      if( hmm->ct != codon_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", codon_table, cfg->queryfile, hmm->ct, codon_table);
-    } else {
-      if( !(hmm->flags & p7H_STATS) )
-        p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", cfg->queryfile, cfg->queryfile);
-
-      hmm->fs = FALSE;
-      hmm->fsprob = 0.;
-    }
-    if (hmm->max_length == -1) p7_Builder_MaxLength(hmm, p7_DEFAULT_WINDOW_BETA);
-        if (nb == qalloc) { qalloc = qalloc ? qalloc*2 : 64; H = realloc(H, sizeof(P7_HMM *) * qalloc); }
-        H[nb++] = hmm;
-    hmm = NULL;
-    qhstatus = p7_hmmfile_Read(hfp, p_abcAA, &hmm);
-    if (qhstatus != eslOK && qhstatus != eslEOF) p7_Fail("reading from query file %s (%d)\n", cfg->queryfile, qhstatus);
-  }
-
+      scan_check_queries(cfg, H, nb, qhstatus, use_fs, codon_table);
       scan_tlog(&s, "batch %d read done\tqueries %d", npass, nb);
       s.nq = nb;
       s.L  = ESL_MAX(1, (ncpus + nb - 1) / nb);   /* rounded up, so every worker has a lane */
@@ -1928,6 +1959,12 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       }
       if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
       else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, dbfp->filename);
+
+      /* The reader is done; the main thread has nothing to do until the workers
+       * finish a query, so it reads the next batch's queries now. */
+      scan_tlog(&s, "batch %d next queries read start", npass);
+      nbn = scan_read_queries(hfp, p_abcAA, &hmm, &qhstatus, &Hn, &qalloc_n, batch);
+      scan_tlog(&s, "batch %d next queries read\tqueries %d", npass, nbn);
 
       /* The workers merge each query's lanes once its search is finished, and
        * with --splice splice its hits; the main thread writes the queries in
@@ -2011,9 +2048,13 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl); free(s.order); free(s.built);
       free(s.sdone); free(s.ready); free(s.merging); free(s.finished);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
+      ESL_SWAP(H, Hn, P7_HMM **);
+      ESL_SWAP(qalloc, qalloc_n, int);
+      nb = nbn;
       npass++;
     }
-  free(H);
+  if (qhstatus != eslOK && qhstatus != eslEOF) p7_Fail("reading from query file %s (%d)\n", cfg->queryfile, qhstatus);
+  free(H); free(Hn);
   scan_tlog(&s, "search done");
   if (s.tlog) fclose(s.tlog);
 #ifdef HMMER_THREADS

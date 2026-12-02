@@ -13,7 +13,7 @@
  *    8. P7_GMX:            a generic dynamic programming matrix
  *    9. P7_IVX:            a row of intermediate values for codon dynamic programming
  *   10. P7_CHKGMX:         a checkpointed generic matrix
- *   11. P7_CHKIVX:         values saved at each checkpoint of a P7_CHKGMX
+ *   11. P7_DONORS:         the checkpointed spliced Viterbi's donor state
  *   12. P7_OATMX:          what the optimal accuracy trace reads
  *   13. P7_CODONTABLE:     codons of each amino acid, for reverse translation
  *   14. P7_PRIOR:          mixture Dirichlet prior for profile HMMs
@@ -32,7 +32,7 @@
  *   27. Function declarations
  *
  * The optimized profiles (P7_OPROFILE, P7_CDN_OPROFILE) and the SIMD
- * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_CHKOIVX) are declared in
+ * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_ODONORS) are declared in
  * impl_neon/impl_neon.h, impl_avx/impl_avx.h and impl_sse/impl_sse.h.
  */
 #ifndef P7_BATHH_INCLUDED
@@ -719,11 +719,16 @@ enum p7p_ivx_codon {
   p7P_V5 = 4,
 };
 
+/* P7_IVX: <allocC> float values for each model position 0..allocM,
+ * value c of position k at ivx[k*allocC + c]. What the values are is
+ * up to the code using it, through its own macros: the frameshift
+ * codon sums (IVX5, IVX3), the spliced Viterbi's acceptor P values
+ * (PVX4) and the full-matrix spliced Viterbi's donor scores (SSX0..2).
+ */
 typedef struct p7_ivx_s {
-  int   allocM;
-  int   allocC;
-  float *ivx;
-
+  int    allocM;        /* largest model length ivx fits     */
+  int    allocC;        /* float values per model position   */
+  float *ivx;           /* (allocM+1) * allocC values        */
 } P7_IVX;
 
 
@@ -781,24 +786,34 @@ typedef struct p7_chkgmx_s {
 
 
 /*****************************************************************
- * 11. P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX
+ * 11. P7_DONORS: the checkpointed spliced Viterbi's donor state
  *****************************************************************/
-/* P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX.
+/* P7_DONORS: the checkpointed spliced Viterbi's donor state.
  *
- * Holds <allocCI> working int channels, and for each of <allocK>
- * checkpoints a copy of <allocCF> float channels (taken from a
- * P7_IVX) and of the <allocCI> int channels. Channels use the same
- * layout as P7_IVX: value c of model position k is at [k*C + c].
+ * For each model position k the spliced Viterbi keeps <ndonor>
+ * (SIGNAL_MEM_SIZE) donor scores: the best score so far of an
+ * alignment that has reached k and stops just before a possible donor
+ * site, one for each kind of half-finished splice codon (by splice
+ * signal and by the nucleotides the codon has or still needs; see the
+ * SSX macros in p7_splice.h). With each score goes the row it came
+ * from, so the traceback can jump from an acceptor straight to its
+ * donor without computing the blocks in between again.
+ *
+ * The scores are a best over every earlier row, so they can't be
+ * computed again from the rows a checkpoint of the P7_CHKGMX saves.
+ * Each checkpoint therefore keeps a copy of the scores and their rows
+ * (p7_donors_Save()), and computing a block again starts from that
+ * copy (p7_donors_Load()).
  */
-typedef struct p7_chkivx_s {
-  int    allocM;
-  int    allocCF;       /* float channels saved per checkpoint                     */
-  int    allocCI;       /* int channels, working and saved per checkpoint          */
-  int    allocK;        /* number of checkpoints                                   */
-  int   *ivx;           /* [(allocM+1)*allocCI] working ints; [k*allocCI + c]      */
-  float *ckf;           /* [allocK][(allocM+1)*allocCF] saved floats               */
-  int   *cki;           /* [allocK][(allocM+1)*allocCI] saved ints                 */
-} P7_CHKIVX;
+typedef struct p7_donors_s {
+  int    allocM;        /* largest model length the arrays fit                         */
+  int    ndonor;        /* donor scores per model position                             */
+  int    allocK;        /* checkpoints the saved copies fit                            */
+  float *score;         /* current donor scores, (allocM+1) * ndonor: [k*ndonor + d]   */
+  int   *pos;           /* row each current donor score came from, same layout         */
+  float *ck_score;      /* donor scores saved at each checkpoint: allocK copies of score */
+  int   *ck_pos;        /* their rows saved at each checkpoint: allocK copies of pos   */
+} P7_DONORS;
 
 
 /*****************************************************************
@@ -1780,12 +1795,12 @@ extern P7_IVX *p7_ivx_Create(int allocM, int allocC);
 extern int     p7_ivx_GrowTo(P7_IVX *iv, int M, int C);
 extern void    p7_ivx_Destroy(P7_IVX *iv);
 
-/* p7_chkivx.c */
-extern P7_CHKIVX *p7_chkivx_Create (int allocM, int CF, int CI, int K);
-extern int        p7_chkivx_GrowTo (P7_CHKIVX *cv, int M, int CF, int CI, int K);
-extern int        p7_chkivx_Save   (P7_CHKIVX *cv, const P7_IVX *iv, int M, int k);
-extern int        p7_chkivx_Load   (P7_CHKIVX *cv, P7_IVX *iv, int M, int k);
-extern void       p7_chkivx_Destroy(P7_CHKIVX *cv);
+/* p7_donors.c */
+extern P7_DONORS *p7_donors_Create (int allocM, int ndonor, int K);
+extern int        p7_donors_GrowTo (P7_DONORS *dn, int M, int ndonor, int K);
+extern int        p7_donors_Save   (P7_DONORS *dn, int M, int k);
+extern int        p7_donors_Load   (P7_DONORS *dn, int M, int k);
+extern void       p7_donors_Destroy(P7_DONORS *dn);
 
 /* p7_hit.c */
 extern P7_HIT *p7_hit_Create_empty();

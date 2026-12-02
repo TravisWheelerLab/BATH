@@ -31,7 +31,7 @@ resolve_all(void)
   p7_optacc_Resolve();
   p7_optacc_fs_Resolve();
   p7_cdn_oprofile_Resolve();
-  p7_chkoivx_Resolve();
+  p7_odonors_Resolve();
   p7_chkomx_Resolve();
   p7_oivx_Resolve();
   p7_omx_Resolve();

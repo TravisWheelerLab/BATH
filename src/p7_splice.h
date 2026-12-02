@@ -131,9 +131,8 @@ typedef struct _splice_pipeline
   ESL_SQ  *nuc_sq;
   ESL_SQ  *amino_sq;
 
-  P7_OIVX    *acc_ov;
-  P7_OIVX    *don_ov;
-  P7_CHKOIVX *don_ck;   /* rows of the donor scores in don_ov, and both saved at each checkpoint of chk */
+  P7_OIVX    *acc_ov;   /* the spliced Viterbi's acceptor P values: SPLICE_ROWS rows                  */
+  P7_ODONORS *donors;   /* the spliced Viterbi's donor scores and rows, and their copy at each checkpoint of chk */
 
   P7_CHKOMX  *chk;      /* checkpointed matrix: forward for the spliced Viterbi, backward for aligning the spliced sequence */
   P7_OATMX   *oat;      /* what the OA trace reads, for aligning the spliced sequence                  */
@@ -189,10 +188,10 @@ typedef struct _splice_info
 #define SSX1(k, signal, nuc1)     (don_ivx[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_1 + (nuc1) * p7S_SPLICE_SIGNALS + (signal)])  //XxxxxXX
 #define SSX2(k, signal, nuc3)     (don_ivx[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_2 + (nuc3) * p7S_SPLICE_SIGNALS + (signal)])  //XXxxxxX
 
-/* MACROS for the row each P state score in don_ivx came from (checkpointed spliced Viterbi) */
-#define DIX0(k, signal)           (don_idx[(k)*SIGNAL_MEM_SIZE+(signal)])
-#define DIX1(k, signal, nuc1)     (don_idx[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_1 + (nuc1) * p7S_SPLICE_SIGNALS + (signal)])
-#define DIX2(k, signal, nuc3)     (don_idx[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_2 + (nuc3) * p7S_SPLICE_SIGNALS + (signal)])
+/* MACROS for the row each donor score in don_ivx came from (checkpointed spliced Viterbi) */
+#define DPOS0(k, signal)          (don_pos[(k)*SIGNAL_MEM_SIZE+(signal)])
+#define DPOS1(k, signal, nuc1)    (don_pos[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_1 + (nuc1) * p7S_SPLICE_SIGNALS + (signal)])
+#define DPOS2(k, signal, nuc3)    (don_pos[(k)*SIGNAL_MEM_SIZE + SPLICE_OFFSET_2 + (nuc3) * p7S_SPLICE_SIGNALS + (signal)])
 
 #define SIGNAL(nuc1, nuc2)        (4*(nuc1)+(nuc2))
 
@@ -268,8 +267,8 @@ extern void p7_splicepipeline_Destroy(SPLICE_PIPELINE *pli);
 /* generic_viterbi_spliced.c */
 extern int p7_GViterbi_Spliced(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_GMX *gx, P7_IVX *acc_iv, P7_IVX *don_iv, float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
 extern int p7_GViterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, const P7_GMX *gx, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, float *vitsc, float *max_drop);
-extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
-extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_CHKIVX *cv, P7_IVX *acc_iv, P7_IVX *don_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_DONORS *dn, P7_IVX *acc_iv, const float *signal_scores, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end);
+extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_DONORS *dn, P7_IVX *acc_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 
 /* p7_splice.c */
 extern int p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list, SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs);

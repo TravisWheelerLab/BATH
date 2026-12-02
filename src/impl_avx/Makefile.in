@@ -109,14 +109,14 @@ OBJS =  dispatch.o\
 	p7_oivx.o\
 	p7_oivx_sse.o\
 	p7_oivx_avx.o\
-	p7_chkoivx.o\
-	p7_chkoivx_sse.o\
-	p7_chkoivx_avx.o
+	p7_odonors.o\
+	p7_odonors_sse.o\
+	p7_odonors_avx.o
 
 HDRS =  impl_avx.h
 
 UTESTS =\
-	chkoivx_utest\
+	odonors_utest\
 	chkomx_utest\
 	decoding_utest\
 	decoding_fs_utest\

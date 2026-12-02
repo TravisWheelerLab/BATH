@@ -271,44 +271,46 @@ p7_cdn_oprofile_FGetEmission(const P7_CDN_OPROFILE *om_cdn, int k, int c)
  *****************************************************************/
 
 /* P7_OIVX is the SSE analog of P7_IVX (p7_ivx.c).  It stores __m128
- * vectors in [channel][stripe] layout, where stripe q covers model
+ * vectors in [value][stripe] layout, where stripe q covers model
  * positions k such that (k-1) % Q == q and lane r = (k-1) / Q.
  * This matches the striped layout used throughout impl_sse and lets
- * the inner k loop over channels be fully vectorized.
+ * the inner k loop be fully vectorized. What the values are is up to
+ * the code using it.
  *
- * ivx[c][q] is the __m128 vector for channel c and stripe q.
+ * ivx[c][q] is the __m128 vector for value c and stripe q.
  */
 typedef struct p7_oivx_s {
   int      allocM;    /* max model length for which ivx is allocated  */
-  int      allocC;    /* number of channels                           */
+  int      allocC;    /* float values per model position              */
   int      allocQ4;   /* p7O_NQF(allocM): allocated stripe count      */
   __m128 **ivx;       /* [allocC][allocQ4] striped intermediate values */
   __m128  *ivx_mem;   /* flat backing memory (+15 bytes for alignment) */
 } P7_OIVX;
 
-/* OIVXo(c,q): access channel c, stripe q.
+/* OIVXo(c,q): value c, stripe q.
  * Requires a local pointer  __m128 **ivx = ov->ivx;  in the caller. */
 #define OIVXo(c, q)  (ivx[(c)][(q)])
 
 
-/* P7_CHKOIVX: vectors saved at each checkpoint of a P7_CHKOMX
+/* P7_ODONORS: the checkpointed spliced Viterbi's donor state, striped.
  *
- * Holds <allocCI> working int32 vector channels, and for each of
- * <allocK> checkpoints a copy of <allocCF> float channels (taken
- * from a P7_OIVX) and of the <allocCI> int channels. Vectors use the
- * same [channel][stripe] layout as P7_OIVX, so int32 lane j lines up
- * with float lane j.
+ * The SIMD version of P7_DONORS (see bath.h): for each model position,
+ * <ndonor> (SIGNAL_MEM_SIZE) donor scores and the row each came from,
+ * and a copy of both at each of <allocK> checkpoints. Donor score d of
+ * all model positions is one striped row of vectors, score[d][q], and
+ * its rows are pos[d][q], so int32 lane j of pos lines up with float
+ * lane j of score.
  */
-typedef struct p7_chkoivx_s {
-  int        allocM;       /* max model length currently allocated for          */
-  int        allocCF;      /* float channels saved per checkpoint               */
-  int        allocCI;      /* int channels, working and saved per checkpoint    */
-  int        allocK;       /* number of checkpoints                             */
-  int        allocQ4;      /* p7O_NQF(allocM)                                   */
-  __m128i  **ivx;          /* [allocCI][allocQ4] working int32 vectors          */
-  void      *ivx_mem;      /* backing memory for ivx (+15 bytes for alignment)  */
-  void      *ck_mem;       /* [allocK][allocCF+allocCI][allocQ4] saved vectors  */
-} P7_CHKOIVX;
+typedef struct p7_odonors_s {
+  int        allocM;      /* largest model length the vectors fit                         */
+  int        ndonor;      /* donor scores per model position                              */
+  int        allocK;      /* checkpoints the saved copies fit                             */
+  int        allocQ4;     /* p7O_NQF(allocM)                                              */
+  __m128   **score;       /* [ndonor][allocQ4] current donor scores                       */
+  __m128i  **pos;         /* [ndonor][allocQ4] row each current donor score came from     */
+  void      *cur_mem;     /* backing memory for score and pos (+15 bytes for alignment)   */
+  void      *ck_mem;      /* [allocK][2*ndonor][allocQ4]: each checkpoint's scores, then their rows */
+} P7_ODONORS;
 
 
 /*****************************************************************
@@ -600,12 +602,12 @@ extern P7_OIVX        *p7_oivx_Create (int M_hint, int C);
 extern int             p7_oivx_GrowTo (P7_OIVX *ov, int M, int C);
 extern void            p7_oivx_Destroy(P7_OIVX *ov);
 
-/* p7_chkoivx.c */
-extern P7_CHKOIVX     *p7_chkoivx_Create (int M_hint, int CF, int CI, int K);
-extern int             p7_chkoivx_GrowTo (P7_CHKOIVX *cv, int M, int CF, int CI, int K);
-extern int             p7_chkoivx_Save   (P7_CHKOIVX *cv, const P7_OIVX *ov, int M, int k);
-extern int             p7_chkoivx_Load   (P7_CHKOIVX *cv, P7_OIVX *ov, int M, int k);
-extern void            p7_chkoivx_Destroy(P7_CHKOIVX *cv);
+/* p7_odonors.c */
+extern P7_ODONORS   *p7_odonors_Create (int M_hint, int ndonor, int K);
+extern int           p7_odonors_GrowTo (P7_ODONORS *od, int M, int ndonor, int K);
+extern int           p7_odonors_Save   (P7_ODONORS *od, int M, int k);
+extern int           p7_odonors_Load   (P7_ODONORS *od, int M, int k);
+extern void          p7_odonors_Destroy(P7_ODONORS *od);
 extern int             p7_cdn_oprofile_ReconfigLength    (P7_CDN_OPROFILE *om_cdn, int L);
 extern int             p7_cdn_oprofile_ReconfigLength_Log(P7_CDN_OPROFILE *om_cdn, int L);
 extern int             p7_cdn_oprofile_ReconfigMultihit  (P7_CDN_OPROFILE *om_cdn, int L);
@@ -712,8 +714,8 @@ extern int p7_Viterbi_Spliced(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_
 extern int p7_Viterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_OMX *ox, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, float *vitsc, float *max_drop);
 
 /* viterbi_sp_chk.c */
-extern int p7_Viterbi_SplicedChk     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
-extern int p7_Viterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int p7_Viterbi_SplicedChk     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const float *signal_scores, P7_OIVX *acc_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
+extern int p7_Viterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 
 
 

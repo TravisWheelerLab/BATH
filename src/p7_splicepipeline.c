@@ -103,11 +103,9 @@ p7_splicepipeline_Create(const ESL_GETOPTS *go, int M_hint, int L_hint)
   p7_SignalScores(pli->signal_scores);
 
   pli->acc_ov = NULL;
-  pli->don_ov = NULL;
-  pli->don_ck = NULL;
+  pli->donors = NULL;
   pli->acc_ov = p7_oivx_Create(M_hint, SPLICE_ROWS);
-  pli->don_ov = p7_oivx_Create(M_hint, SIGNAL_MEM_SIZE);
-  if ((pli->don_ck = p7_chkoivx_Create(M_hint, SIGNAL_MEM_SIZE, SIGNAL_MEM_SIZE, L_hint / SPLICE_CHECKPOINT_ROWS)) == NULL) goto ERROR;
+  if ((pli->donors = p7_odonors_Create(M_hint, SIGNAL_MEM_SIZE, L_hint / SPLICE_CHECKPOINT_ROWS)) == NULL) goto ERROR;
 
   pli->chk = NULL;
   pli->oat = NULL;
@@ -185,8 +183,7 @@ p7_splicepipeline_Destroy(SPLICE_PIPELINE *pli)
   if(pli->signal_scores != NULL) free(pli->signal_scores);
 
   p7_oivx_Destroy(pli->acc_ov);
-  p7_oivx_Destroy(pli->don_ov);
-  p7_chkoivx_Destroy(pli->don_ck);
+  p7_odonors_Destroy(pli->donors);
 
   p7_chkomx_Destroy(pli->chk);
   if(pli->oat   != NULL) p7_oatmx_Destroy(pli->oat);

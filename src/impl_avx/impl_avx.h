@@ -303,14 +303,18 @@ extern float p7_cdn_oprofile_FGetEmission(const P7_CDN_OPROFILE *om_cdn, int k, 
 
 
 /*****************************************************************
- * 3. P7_OIVX: vectorized intermediate-value matrix
+ * 3. P7_OIVX: striped float values per model position
  *
- * Stores vectors in [channel][stripe] layout for the splice
- * algorithm.  Each ISA has its own pointer and stripe count.
+ * The SIMD version of P7_IVX: <allocC> float values for each model
+ * position, value c of all model positions as one striped row of
+ * vectors, ivx[c][q]. What the values are is up to the code using it:
+ * the frameshift codon sums, the spliced Viterbi's acceptor P values,
+ * and the full-matrix spliced Viterbi's donor scores.
+ * Each ISA has its own pointer and stripe count.
  *****************************************************************/
 typedef struct p7_oivx_s {
   int      allocM;         /* max model length currently allocated for    */
-  int      allocC;         /* number of channels                          */
+  int      allocC;         /* float values per model position             */
 #ifdef eslENABLE_SSE
   __m128 **ivx;            /* [allocC][allocQ4] striped float vectors     */
   __m128  *ivx_mem;        /* flat backing memory (+15 bytes for alignment)*/
@@ -328,7 +332,7 @@ typedef struct p7_oivx_s {
 #endif
 } P7_OIVX;
 
-/* OIVXo(c,q): access channel c, stripe q.
+/* OIVXo(c,q): value c, stripe q.
  * Caller must declare a local pointer to the appropriate ivx array:
  *   __m128 **ivx = ov->ivx;          (SSE)
  *   __m256 **ivx = ov->ivx_avx;      (AVX)
@@ -337,32 +341,34 @@ typedef struct p7_oivx_s {
 #define OIVXo(c, q)  (ivx[(c)][(q)])
 
 
-/* P7_CHKOIVX: vectors saved at each checkpoint of a P7_CHKOMX
+/* P7_ODONORS: the checkpointed spliced Viterbi's donor state, striped.
  *
- * Holds <allocCI> working int32 vector channels, and for each of
- * <allocK> checkpoints a copy of <allocCF> float channels (taken
- * from a P7_OIVX) and of the <allocCI> int channels. Vectors use the
- * same [channel][stripe] layout as P7_OIVX, so int32 lane j lines up
- * with float lane j. Each ISA has its own pointers and stripe count.
+ * The SIMD version of P7_DONORS (see bath.h): for each model position,
+ * <ndonor> (SIGNAL_MEM_SIZE) donor scores and the row each came from,
+ * and a copy of both at each of <allocK> checkpoints. Donor score d of
+ * all model positions is one striped row of vectors, score[d][q], and
+ * its rows are pos[d][q], so int32 lane j of pos lines up with float
+ * lane j of score. Each ISA has its own pointers and stripe count.
  */
-typedef struct p7_chkoivx_s {
-  int        allocM;       /* max model length currently allocated for          */
-  int        allocCF;      /* float channels saved per checkpoint               */
-  int        allocCI;      /* int channels, working and saved per checkpoint    */
-  int        allocK;       /* number of checkpoints                             */
+typedef struct p7_odonors_s {
+  int        allocM;       /* largest model length the vectors fit                   */
+  int        ndonor;       /* donor scores per model position                        */
+  int        allocK;       /* checkpoints the saved copies fit                       */
 #ifdef eslENABLE_SSE
-  __m128i  **ivx;          /* [allocCI][allocQ4] working int32 vectors          */
-  void      *ivx_mem;      /* backing memory for ivx (+15 bytes for alignment)  */
-  void      *ck_mem;       /* [allocK][allocCF+allocCI][allocQ4] saved vectors  */
-  int        allocQ4;      /* p7O_NQF(allocM)                                   */
+  __m128   **score;        /* [ndonor][allocQ4] current donor scores                 */
+  __m128i  **pos;          /* [ndonor][allocQ4] row each current donor score came from */
+  void      *cur_mem;      /* backing memory for score and pos (+15 bytes for alignment) */
+  void      *ck_mem;       /* [allocK][2*ndonor][allocQ4]: each checkpoint's scores, then their rows */
+  int        allocQ4;      /* p7O_NQF(allocM)                                        */
 #endif
 #ifdef eslENABLE_AVX
-  __m256i  **ivx_avx;
-  void      *ivx_mem_avx;
+  __m256   **score_avx;
+  __m256i  **pos_avx;
+  void      *cur_mem_avx;
   void      *ck_mem_avx;
-  int        allocQ4_avx;  /* p7O_NQF_AVX(allocM)                               */
+  int        allocQ4_avx;  /* p7O_NQF_AVX(allocM)                                    */
 #endif
-} P7_CHKOIVX;
+} P7_ODONORS;
 
 
 /*****************************************************************
@@ -792,26 +798,26 @@ extern P7_OIVX *p7_oivx_Create_sse(int M_hint, int C);
 extern int      p7_oivx_GrowTo_sse(P7_OIVX *ov, int M, int C);
 extern void     p7_oivx_Destroy_sse(P7_OIVX *ov);
 
-/* p7_chkoivx.c — function pointers (dispatched at runtime) */
-extern P7_CHKOIVX *(*p7_chkoivx_Create) (int M_hint, int CF, int CI, int K);
-extern int         (*p7_chkoivx_GrowTo) (P7_CHKOIVX *cv, int M, int CF, int CI, int K);
-extern int         (*p7_chkoivx_Save)   (P7_CHKOIVX *cv, const P7_OIVX *ov, int M, int k);
-extern int         (*p7_chkoivx_Load)   (P7_CHKOIVX *cv, P7_OIVX *ov, int M, int k);
-extern void        (*p7_chkoivx_Destroy)(P7_CHKOIVX *cv);
+/* p7_odonors.c — function pointers (dispatched at runtime) */
+extern P7_ODONORS *(*p7_odonors_Create) (int M_hint, int ndonor, int K);
+extern int         (*p7_odonors_GrowTo) (P7_ODONORS *od, int M, int ndonor, int K);
+extern int         (*p7_odonors_Save)   (P7_ODONORS *od, int M, int k);
+extern int         (*p7_odonors_Load)   (P7_ODONORS *od, int M, int k);
+extern void        (*p7_odonors_Destroy)(P7_ODONORS *od);
 
-/* p7_chkoivx_avx.c — AVX2 implementations */
-extern P7_CHKOIVX *p7_chkoivx_Create_avx (int M_hint, int CF, int CI, int K);
-extern int         p7_chkoivx_GrowTo_avx (P7_CHKOIVX *cv, int M, int CF, int CI, int K);
-extern int         p7_chkoivx_Save_avx   (P7_CHKOIVX *cv, const P7_OIVX *ov, int M, int k);
-extern int         p7_chkoivx_Load_avx   (P7_CHKOIVX *cv, P7_OIVX *ov, int M, int k);
-extern void        p7_chkoivx_Destroy_avx(P7_CHKOIVX *cv);
+/* p7_odonors_avx.c — AVX2 implementations */
+extern P7_ODONORS *p7_odonors_Create_avx (int M_hint, int ndonor, int K);
+extern int         p7_odonors_GrowTo_avx (P7_ODONORS *od, int M, int ndonor, int K);
+extern int         p7_odonors_Save_avx   (P7_ODONORS *od, int M, int k);
+extern int         p7_odonors_Load_avx   (P7_ODONORS *od, int M, int k);
+extern void        p7_odonors_Destroy_avx(P7_ODONORS *od);
 
-/* p7_chkoivx_sse.c — SSE implementations (used as SSE fallback in dispatch) */
-extern P7_CHKOIVX *p7_chkoivx_Create_sse (int M_hint, int CF, int CI, int K);
-extern int         p7_chkoivx_GrowTo_sse (P7_CHKOIVX *cv, int M, int CF, int CI, int K);
-extern int         p7_chkoivx_Save_sse   (P7_CHKOIVX *cv, const P7_OIVX *ov, int M, int k);
-extern int         p7_chkoivx_Load_sse   (P7_CHKOIVX *cv, P7_OIVX *ov, int M, int k);
-extern void        p7_chkoivx_Destroy_sse(P7_CHKOIVX *cv);
+/* p7_odonors_sse.c — SSE implementations (used as SSE fallback in dispatch) */
+extern P7_ODONORS *p7_odonors_Create_sse (int M_hint, int ndonor, int K);
+extern int         p7_odonors_GrowTo_sse (P7_ODONORS *od, int M, int ndonor, int K);
+extern int         p7_odonors_Save_sse   (P7_ODONORS *od, int M, int k);
+extern int         p7_odonors_Load_sse   (P7_ODONORS *od, int M, int k);
+extern void        p7_odonors_Destroy_sse(P7_ODONORS *od);
 
 /* decoding.c — self-patching dispatchers */
 extern int (*p7_Decoding)      (const P7_OPROFILE *om, const P7_OMX *oxf,       P7_OMX *oxb, P7_OMX *pp);
@@ -1129,17 +1135,17 @@ extern int p7_Viterbi_SplicedTrace_avx(const ESL_DSQ *sub_dsq, const P7_OMX *ox,
 #endif
 
 /* viterbi_sp_chk.c — self-patching dispatchers */
-extern int (*p7_Viterbi_SplicedChk)     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
-extern int (*p7_Viterbi_SplicedTraceChk)(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int (*p7_Viterbi_SplicedChk)     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const float *signal_scores, P7_OIVX *acc_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
+extern int (*p7_Viterbi_SplicedTraceChk)(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 /* viterbi_sp_chk_sse.c — SSE implementations */
 #ifdef eslENABLE_SSE
-extern int p7_Viterbi_SplicedChk_sse     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
-extern int p7_Viterbi_SplicedTraceChk_sse(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int p7_Viterbi_SplicedChk_sse     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const float *signal_scores, P7_OIVX *acc_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
+extern int p7_Viterbi_SplicedTraceChk_sse(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 #endif
 /* viterbi_sp_chk_avx.c — AVX2 implementations */
 #ifdef eslENABLE_AVX
-extern int p7_Viterbi_SplicedChk_avx     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
-extern int p7_Viterbi_SplicedTraceChk_avx(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_CHKOIVX *cv, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
+extern int p7_Viterbi_SplicedChk_avx     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const float *signal_scores, P7_OIVX *acc_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
+extern int p7_Viterbi_SplicedTraceChk_avx(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_OIVX *acc_ov, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 #endif
 
 
@@ -1166,7 +1172,7 @@ extern void p7_null2_fs_Resolve(void);
 extern void p7_optacc_Resolve(void);
 extern void p7_optacc_fs_Resolve(void);
 extern void p7_cdn_oprofile_Resolve(void);
-extern void p7_chkoivx_Resolve(void);
+extern void p7_odonors_Resolve(void);
 extern void p7_chkomx_Resolve(void);
 extern void p7_oivx_Resolve(void);
 extern void p7_omx_Resolve(void);

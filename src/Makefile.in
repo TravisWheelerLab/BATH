@@ -101,7 +101,7 @@ OBJS =  bath.o\
 	p7_chkgmx.o\
 	p7_oatmx.o\
     p7_ivx.o\
-	p7_chkivx.o\
+	p7_donors.o\
 	p7_hit.o\
 	p7_hmm.o\
 	p7_hmmfile.o\
@@ -172,7 +172,7 @@ UTESTS =\
 	p7_gmx_utest\
 	p7_chkgmx_utest\
 	p7_oatmx_utest\
-	p7_chkivx_utest\
+	p7_donors_utest\
 	p7_hit_utest\
 	p7_hmm_utest\
 	p7_hmmfile_utest\

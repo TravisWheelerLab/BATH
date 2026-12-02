@@ -47,7 +47,7 @@
 1 exercise p7_gmx             @src/p7_gmx_utest@
 1 exercise p7_chkgmx          @src/p7_chkgmx_utest@
 1 exercise p7_oatmx           @src/p7_oatmx_utest@
-1 exercise p7_chkivx          @src/p7_chkivx_utest@
+1 exercise p7_donors          @src/p7_donors_utest@
 1 exercise p7_hit             @src/p7_hit_utest@
 1 exercise p7_hmm             @src/p7_hmm_utest@
 1 exercise p7_hmmfile         @src/p7_hmmfile_utest@
@@ -59,7 +59,7 @@
 
 
 1 exercise chkomx             @src/impl/chkomx_utest@
-1 exercise chkoivx            @src/impl/chkoivx_utest@
+1 exercise odonors            @src/impl/odonors_utest@
 1 exercise decoding           @src/impl/decoding_utest@
 1 exercise decoding_fs        @src/impl/decoding_fs_utest@
 1 exercise fwdback            @src/impl/fwdback_utest@

@@ -177,6 +177,7 @@ main(int argc, char **argv)
   P7_CODONTABLE  *codon_table  = NULL;
   ESL_SQ         *sq           = NULL;
   SPLICE_PIPELINE *pli         = NULL;
+  P7_OIVX         *don_ov      = NULL;   /* donor scores of the full-matrix spliced Viterbi */
   P7_OMX          *ox          = NULL;
   int             do_T         = esl_opt_GetBoolean(go, "-T");
   int             N            = esl_opt_GetInteger(go, "-N");
@@ -203,6 +204,7 @@ main(int argc, char **argv)
   p7_cdn_oprofile_Convert_Log(gm_cdn1, om_cdn1);
 
   pli = p7_splicepipeline_Create(NULL, hmm->M, hmm->M * 3);
+  don_ov = p7_oivx_Create(hmm->M, SIGNAL_MEM_SIZE);
   ox  = p7_omx_Create_dpf(hmm->M, hmm->M * 3, hmm->M * 3, p7X_NSCELLS);
 
   tr = p7_trace_fs_Create();
@@ -251,7 +253,7 @@ main(int argc, char **argv)
       p7_cdn_ReconfigLength(gm_cdn1, L_dna_total/3);
       p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L_dna_total/3);
       p7_omx_GrowTo_dpf(ox, hmm->M, L_dna_total, L_dna_total);
-      p7_Viterbi_Spliced(dsq, om_cdn1, ox, pli->signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
+      p7_Viterbi_Spliced(dsq, om_cdn1, ox, pli->signal_scores, pli->acc_ov, don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
 
       if(do_T)
         p7_Viterbi_SplicedTrace(dsq, ox, gm_cdn1, pli->signal_scores, tr, 1, L_dna_total, 1, hmm->M, pli->min_intron, NULL, NULL);
@@ -273,6 +275,7 @@ main(int argc, char **argv)
   p7_cdn_profile_Destroy(gm_cdn1);
   p7_cdn_oprofile_Destroy(om_cdn1);
   p7_omx_Destroy(ox);
+  p7_oivx_Destroy(don_ov);
   p7_splicepipeline_Destroy(pli);
   p7_profile_Destroy(gm);
   p7_bg_Destroy(bgAA);
@@ -336,6 +339,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   P7_IVX         *acc_iv      = NULL;
   P7_IVX         *don_iv      = NULL;
   SPLICE_PIPELINE *pli        = NULL;
+  P7_OIVX         *don_ov     = NULL;   /* donor scores of the full-matrix spliced Viterbi */
   P7_OMX          *ox         = NULL;
   int             intron_total = intron_len + 4;  /* GT + intron_len random nucs + AG */
   int             L_amino, L_dna_total;
@@ -349,6 +353,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_cdn_oprofile_Convert_Log(gm_cdn1, om_cdn1);
 
   pli = p7_splicepipeline_Create(NULL, M, M * 3);
+  don_ov = p7_oivx_Create(M, SIGNAL_MEM_SIZE);
   ox  = p7_omx_Create_dpf(M, M * 3, M * 3, p7X_NSCELLS);
   gx     = p7_gmx_Create(M, M, M, p7G_NSCELLS);
   acc_iv = p7_ivx_Create(M, SPLICE_ROWS);
@@ -397,9 +402,9 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_cdn_oprofile_ReconfigLength_Log(om_cdn1, L_dna_total/3);
           p7_omx_GrowTo_dpf(ox, sub_M, L_dna_total, L_dna_total);
           p7_oivx_GrowTo(pli->acc_ov, sub_M, SPLICE_ROWS);
-          p7_oivx_GrowTo(pli->don_ov, sub_M, SIGNAL_MEM_SIZE);
+          p7_oivx_GrowTo(don_ov, sub_M, SIGNAL_MEM_SIZE);
 
-      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
+      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, don_ov, 1, L_dna_total, pli->min_intron, TRUE, TRUE);
       final_oC = ox->xmx[L_dna_total * p7X_NXCELLS + p7X_C];
 
       p7_cdn_ReconfigLength(gm_cdn1, L_dna_total/3);
@@ -421,7 +426,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_trace_Reuse(rtr);
       p7_trace_Reuse(gtr);
 
-      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, TRUE, FALSE);
+      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, don_ov, 1, L_dna_total, pli->min_intron, TRUE, FALSE);
       final_oC = ox->xmx[L_dna_total * p7X_NXCELLS + p7X_C];
 
       p7_GViterbi_Spliced(dsq, gm_cdn1, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, TRUE, FALSE);
@@ -433,7 +438,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
       p7_trace_Reuse(rtr);
       p7_trace_Reuse(gtr);
 
-      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, pli->don_ov, 1, L_dna_total, pli->min_intron, FALSE, TRUE);
+      p7_Viterbi_Spliced(dsq, om_cdn1, ox, signal_scores, pli->acc_ov, don_ov, 1, L_dna_total, pli->min_intron, FALSE, TRUE);
       final_oC = ox->xmx[L_dna_total * p7X_NXCELLS + p7X_C];
 
       p7_GViterbi_Spliced(dsq, gm_cdn1, gx, acc_iv, don_iv, signal_scores, 1, L_dna_total, k_start, k_end, pli->min_intron, FALSE, TRUE);
@@ -452,6 +457,7 @@ utest_viterbi_sp(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_cdn_profile_Destroy(gm_cdn1);
   p7_cdn_oprofile_Destroy(om_cdn1);
   p7_omx_Destroy(ox);
+  p7_oivx_Destroy(don_ov);
   p7_splicepipeline_Destroy(pli);
   p7_gmx_Destroy(gx);
   p7_ivx_Destroy(acc_iv);

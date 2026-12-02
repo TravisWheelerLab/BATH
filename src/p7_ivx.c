@@ -1,7 +1,8 @@
-/* P7_IVX implementation: a generic intermediate value matrix for a frameshift aware model
+/* P7_IVX implementation: an array of intermediate values for frameshift
+ * and spliced dynamic programming
  *
  * Contents:
- *   1. The <P7_IVX> frameshift aware object
+ *   1. The <P7_IVX> object
  */
 #include "p7_config.h"
 #include "bath.h"
@@ -43,7 +44,7 @@ p7_ivx_Create(int allocM, int allocC)
 
 
 /* Function:  p7_ivx_GrowTo()
- * Synopsis:  Assure that intermediate values matrix is big enough.
+ * Synopsis:  Assure that a <P7_IVX> is big enough.
  *
  * Returns:   <eslOK> on success, and <iv> may be reallocated upon
  *            return; any data that may have been in <iv> must be
@@ -71,7 +72,7 @@ p7_ivx_GrowTo(P7_IVX *iv, int M, int C)
 }
 
 /* Function:  p7_ivx_Destroy()
- * Synopsis:  Frees an intermediate values matrix.
+ * Synopsis:  Frees a <P7_IVX>.
  *
  * Purpose:   Frees a <P7_IVX>.
  *

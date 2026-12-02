@@ -71,7 +71,7 @@
  *            Calculations are in probability space (odds ratios) with sparse
  *            rescaling. The profile must be in local alignment mode.
  *
- *            The intermediate value matrix (IVX) is allocated locally as
+ *            The intermediate values (IVX) is allocated locally as
  *            p7P_3CODONS circular rows of Q SIMD vectors each. MDI rows in
  *            <ox> are used in a circular fashion (PARSER_ROWS_FWD = 4 rows).
  *            Special states are maintained in scalar circular buffers of size
@@ -86,7 +86,7 @@
  *            L      - length of dsq
  *            om_cdn  - optimized frameshift profile (codon_lengths must be 3)
  *            ox     - DP matrix with PARSER_ROWS_FWD MDI rows and L X rows
- *            ov     - intermediate value matrix (p7P_3CODONS channels, Q stripes)
+ *            ov     - intermediate values (p7P_3CODONS per model position, Q stripes)
  *            opt_sc - optRETURN: Forward score in nats
  *
  * Returns:   <eslOK> on success.
@@ -552,7 +552,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
  *            om_cdn  - optimized frameshift profile (codon_lengths must be 3)
  *            fwd    - filled Forward DP matrix, for sparse scale factors
  *            bck    - RETURN: Backward DP matrix (PARSER_ROWS_BWD MDI rows, L X rows)
- *            ov     - intermediate value matrix (reuses channel 0 as ivxf scratch)
+ *            ov     - intermediate values (reuses value 0 as ivxf scratch)
  *            opt_sc - optRETURN: Backward score in nats
  *
  * Returns:   <eslOK> on success.
@@ -1083,7 +1083,7 @@ p7_ForwardParser_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
  *            L      - length of dsq
  *            om_cdn  - optimized frameshift profile (codon_lengths == 5)
  *            fwd     - DP matrix, created with p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS)
- *            ov     - intermediate value matrix (p7P_5CODONS rows x Q stripes)
+ *            ov     - intermediate values (p7P_5CODONS per model position, Q stripes)
  *            opt_sc - optRETURN: Forward score in nats
  *
  * Returns:   <eslOK> on success.
@@ -1863,7 +1863,7 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
  *            om_cdn  - optimized frameshift profile (codon_lengths == 5)
  *            fwd    - forward matrix from p7_Forward_Frameshift_5Codons()
  *            bck    - RETURN: backward DP matrix (standard P7_OMX, 3-cell)
- *            ov     - intermediate value scratch space (uses channel 0)
+ *            ov     - intermediate value scratch space (uses value 0)
  *            opt_sc - optRETURN: Backward score in nats
  *
  * Returns:   <eslOK> on success.

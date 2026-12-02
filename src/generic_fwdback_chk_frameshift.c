@@ -401,7 +401,7 @@ forward_ivx_row(const P7_CDN_PROFILE *gm_cdn5, float **dp, const float *xmx, flo
  *            L      - length of dsq (>= 1)
  *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            cx     - checkpointed DP matrix
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Returns:   <eslOK> on success.
@@ -507,7 +507,7 @@ p7_GForwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *
  *            L      - length of dsq (>= 1)
  *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            cx     - checkpointed DP matrix
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Returns:   <eslOK> on success.

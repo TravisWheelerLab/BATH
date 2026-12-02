@@ -48,7 +48,7 @@
  *            L      - length of dsq
  *            gm_cdn5  - profile.
  *            gx     - DP matrix with room for an MxL alignment
- *            iv     - intermediate value matrix
+ *            iv     - intermediate values
  *            opt_sc - optRETURN: Viterbi lod score in nats
  *
  * Return:   <eslOK> on success.

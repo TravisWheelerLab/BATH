@@ -338,7 +338,7 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_c
  *            Caller provides the DP matrix <gx>, allocated for at least
  *            <gm_cdn5->M> by <L> with <p7G_NSCELLS_FS> cells per position
  *            (M_C0..M_C5, I, D; M_C1..M_C5 are the M state by codon
- *            length, M_C0 their sum), and the intermediate value matrix
+ *            length, M_C0 their sum), and the intermediate values
  *            <iv> with <p7P_5CODONS> rows. Each row is computed by
  *            <p7_GForwardRow_Frameshift_5Codons()>. The Forward matrix
  *            is returned in <gx> and the Forward score in <opt_sc>.
@@ -354,7 +354,7 @@ p7_GForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_c
  *            L      - length of dsq
  *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
- *            iv     - intermediate value matrix
+ *            iv     - intermediate values
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Return:    <eslOK> on success.
@@ -558,7 +558,7 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_c
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
  *            <gm_cdn3->M> by <L> with <p7G_NSCELLS> cells per position
- *            (M, I, D), and the intermediate value matrix <iv> with
+ *            (M, I, D), and the intermediate values <iv> with
  *            <p7P_3CODONS> rows. Each row is computed by
  *            <p7_GForwardRow_Frameshift_3Codons()>. The Forward matrix
  *            is returned in <gx> and the Forward score in <opt_sc>.
@@ -574,7 +574,7 @@ p7_GForwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_c
  *            L      - length of dsq
  *            gm_cdn3 - frameshift aware codon profile, 3 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
- *            iv     - intermediate value matrix
+ *            iv     - intermediate values
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Return:    <eslOK> on success.
@@ -929,7 +929,7 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFI
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
  *            <gm_cdn5->M> by <L> with <p7G_NSCELLS> cells per position,
- *            and the intermediate value matrix <iv> (at least M+1
+ *            and the intermediate values <iv> (at least M+1
  *            floats). Each row is computed by
  *            <p7_GBackwardRow_Frameshift_5Codons()>. The Backward
  *            matrix is returned in <gx> and the Backward score in
@@ -946,7 +946,7 @@ p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFI
  *            L      - length of dsq
  *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
- *            iv     - intermediate value matrix
+ *            iv     - intermediate values
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Return:    <eslOK> on success.
@@ -1218,7 +1218,7 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFI
  *
  *            Caller provides the DP matrix <gx>, allocated for at least
  *            <gm_cdn3->M> by <L> with <p7G_NSCELLS> cells per position,
- *            and the intermediate value matrix <iv> (at least M+1
+ *            and the intermediate values <iv> (at least M+1
  *            floats). Each row is computed by
  *            <p7_GBackwardRow_Frameshift_3Codons()>. The Backward
  *            matrix is returned in <gx> and the Backward score in
@@ -1235,7 +1235,7 @@ p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFI
  *            L      - length of dsq
  *            gm_cdn3 - frameshift aware codon profile, 3 codon lengths
  *            gx     - DP matrix with room for an MxL alignment
- *            iv     - intermediate value matrix
+ *            iv     - intermediate values
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Return:    <eslOK> on success.

@@ -72,7 +72,7 @@
  *            Calculations are in probability space (odds ratios) with sparse
  *            rescaling. The profile must be in local alignment mode.
  *
- *            The intermediate value matrix (IVX) is allocated locally as
+ *            The intermediate values (IVX) is allocated locally as
  *            p7P_3CODONS circular rows of Q SIMD vectors each. MDI rows in
  *            <ox> are used in a circular fashion (PARSER_ROWS_FWD = 4 rows).
  *            Special states are maintained in scalar circular buffers of size

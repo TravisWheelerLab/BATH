@@ -11,7 +11,7 @@
  *    6. P7_TRACE:          a traceback path (alignment of seq to profile)
  *    7. P7_HMMFILE:        an HMM save file or database, open for reading
  *    8. P7_GMX:            a generic dynamic programming matrix
- *    9. P7_IVX:            a row of intermediate values for codon dynamic programming
+ *    9. P7_IVX:            an array of intermediate values for frameshift and spliced dynamic programming
  *   10. P7_CHKGMX:         a checkpointed generic matrix
  *   11. P7_DONORS:         the checkpointed spliced Viterbi's donor state
  *   12. P7_OATMX:          what the optimal accuracy trace reads
@@ -707,17 +707,8 @@ typedef struct p7_gmx_s {
 
 
 /*****************************************************************
- * 9. P7_IVX: a row of intermediate values for codon dynamic programming
+ * 9. P7_IVX: an array of intermediate values for frameshift and spliced dynamic programming
  *****************************************************************/
-
-/* Indices of P7_IVX value channels */
-enum p7p_ivx_codon {
-  p7P_V1 = 0,
-  p7P_V2 = 1,
-  p7P_V3 = 2,
-  p7P_V4 = 3,
-  p7P_V5 = 4,
-};
 
 /* P7_IVX: <allocC> float values for each model position 0..allocM,
  * value c of position k at ivx[k*allocC + c]. What the values are is

@@ -253,7 +253,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_CDN_PROFILE *gm_cdn, float * const *dp,
  *            L      - length of dsq
  *            gm_cdn5 - 5-codon frameshift profile
  *            cx     - checkpointed Forward matrix from p7_GForwardChk_Frameshift_5Codons()
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            tr     - <ntr> traces; RETURN: the sampled traces
  *
  * Returns:   <eslOK> on success.

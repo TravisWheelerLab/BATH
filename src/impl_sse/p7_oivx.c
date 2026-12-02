@@ -1,7 +1,8 @@
 /* P7_OIVX:
- * Vectorized intermediate-value matrix for the SSE spliced Viterbi.
+ * Striped intermediate values for the SSE frameshift and spliced
+ * dynamic programming.
  * Mirrors P7_IVX (p7_ivx.c) but stores __m128 vectors in striped
- * [channel][stripe] layout so that the inner k loop can be vectorized.
+ * [value][stripe] layout so that the inner k loop can be vectorized.
  *
  * Contents:
  *    1. The P7_OIVX object.
@@ -20,9 +21,9 @@
 /* Function:  p7_oivx_Create()
  *
  * Purpose:   Allocate a <P7_OIVX> for a model of up to <M_hint> nodes
- *            and <C> channels.  The storage layout is [C][Q] where
+ *            and <C> values per model position.  The storage layout is [C][Q] where
  *            Q = p7O_NQF(M_hint); element [c][q] holds the striped
- *            __m128 vector for channel c and stripe q.  Backing memory
+ *            __m128 vector for value c and stripe q.  Backing memory
  *            is over-allocated by 15 bytes so the aligned pointer can
  *            be computed without a separate posix_memalign call,
  *            consistent with the alignment strategy used throughout
@@ -67,7 +68,7 @@ p7_oivx_Create(int M_hint, int C)
 /* Function:  p7_oivx_GrowTo()
  *
  * Purpose:   Ensure that <ov> has storage for at least <M> model nodes
- *            and <C> channels.  If the existing allocation is sufficient,
+ *            and <C> values per model position.  If the existing allocation is sufficient,
  *            returns immediately.  Otherwise frees and re-allocates the
  *            backing memory and re-establishes the pointer array.
  *

@@ -264,7 +264,7 @@ p7_cdn_oprofile_FGetEmission(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 
 
 /*****************************************************************
- * 3. P7_OIVX: vectorized intermediate-value matrix
+ * 3. P7_OIVX: striped intermediate values for frameshift and spliced DP
  *****************************************************************/
 
 /* P7_OIVX is the NEON analog of P7_IVX (p7_ivx.c).  It stores float32x4_t

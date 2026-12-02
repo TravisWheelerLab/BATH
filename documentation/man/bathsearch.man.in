@@ -377,11 +377,9 @@ bypassing format autodetection. Common choices include
 
 .TP
 .BI \-\-block_length " <n>"
-Set the length of sequence blocks read from the target database in
-multithreaded mode to
+Set the length of sequence blocks read from the target database to
 .I <n>
 nucleotides. The default is chosen automatically.
-(Only available when BATH is compiled with thread support.)
 
 .TP
 .BI \-\-cpu " <n>"

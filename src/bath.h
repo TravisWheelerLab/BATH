@@ -1930,8 +1930,6 @@ extern int         p7_cdn_profile_IsMultihit(const P7_CDN_PROFILE *gm_cdn);
 extern int         p7_cdn_profile_GetT(const P7_CDN_PROFILE *gm_cdn, char st1, int k1, char st2, int k2, float *ret_tsc);
 extern int         p7_cdn_profile_Validate(const P7_CDN_PROFILE *gm_cdn, char *errbuf, float tol);
 
-/* p7_search_builder.c */
-extern int p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *hmmfile, int fmt);
 
 /* p7_spensemble.c */
 P7_SPENSEMBLE *p7_spensemble_Create(int init_n, int init_epc, int init_sigc);

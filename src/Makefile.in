@@ -110,7 +110,6 @@ OBJS =  bath.o\
 	p7_prior.o\
 	p7_profile.o\
 	p7_cdn_profile.o\
-    p7_search_builder.o\
 	p7_spensemble.o\
 	p7_splice.o\
     p7_splicebounds.o\

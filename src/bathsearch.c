@@ -19,6 +19,7 @@
 #include "esl_getopts.h"
 #include "esl_msa.h"
 #include "esl_msafile.h"
+#include "esl_quicksort.h"
 #include "esl_sq.h"
 #include "esl_sqio.h"
 #include "esl_ssi.h"
@@ -1950,15 +1951,25 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
   return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
 }
 
-/* Sort order for building profiles: longest query first, then file order. */
-typedef struct { int M, k; } SCAN_ORDER;
-
+/* The length query <in> is ordered by: its HMM's length, or, for an HMM
+ * not built yet, its alignment's or sequence's length. */
 static int
-scan_order_cmp(const void *a, const void *b)
+scan_input_length(const QUERY_INPUT *in)
 {
-  const SCAN_ORDER *x = a, *y = b;
-  if (x->M != y->M) return (y->M > x->M) ? 1 : -1;
-  return (x->k > y->k) - (x->k < y->k);
+  return in->hmm ? in->hmm->M : (in->msa ? (int) in->msa->alen : (int) in->sq->n);
+}
+
+/* esl_quicksort() comparison for the order the queries' profiles are built
+ * in: longest first, then file order. <data> is the batch's QUERY_INPUT array. */
+static int
+scan_order_cmp(const void *data, int o1, int o2)
+{
+  const QUERY_INPUT *in = data;
+  int M1 = scan_input_length(in + o1);
+  int M2 = scan_input_length(in + o2);
+
+  if (M1 != M2) return (M2 > M1) ? 1 : -1;
+  return (o1 > o2) - (o1 < o2);
 }
 
 /* Name alignment <msa>, the <qf->nali>'th of its file, as bathbuild does:
@@ -2079,7 +2090,6 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                sp_k = -1;
   QUERY_INPUT       *query_in     = NULL;   /* the batch's queries                   */
   QUERY_INPUT       *nxt_query_in = NULL;   /* the next batch's queries, read ahead  */
-  SCAN_ORDER        *ord;
   int                qalloc = 0, qalloc_n = 0, nxt_nq;
 
   batch = esl_opt_GetInteger(go, "--qbatch");
@@ -2122,7 +2132,6 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       bsearch.q     = calloc(bsearch.nq * bsearch.maxl, sizeof(WORKER_INFO));
       bsearch.qbusy = calloc(bsearch.nq * bsearch.maxl, 1);
       bsearch.nl    = calloc(bsearch.nq, sizeof(int));
-      ord     = malloc(bsearch.nq * sizeof(SCAN_ORDER));
       bsearch.order = malloc(bsearch.nq * sizeof(int));
       bsearch.built = calloc(bsearch.nq, 1);
       bsearch.nbuild = bsearch.nbuilt = 0;
@@ -2137,15 +2146,10 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
         bquery[k].msa = query_in[k].msa;
         bquery[k].sq  = query_in[k].sq;
         bsearch.nl[k]  = bsearch.L;
-        /* longest first; an HMM not built yet is ordered by its alignment's or sequence's length */
-        ord[k].M = query_in[k].hmm ? query_in[k].hmm->M : (query_in[k].msa ? (int) query_in[k].msa->alen : (int) query_in[k].sq->n);
-        ord[k].k = k;
       }
       bsearch.D = 0;
       if (! globals->qbuild) scan_set_margin(&bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
-      qsort(ord, bsearch.nq, sizeof(SCAN_ORDER), scan_order_cmp);   /* the profiles are built longest query first */
-      for (k = 0; k < bsearch.nq; k++) bsearch.order[k] = ord[k].k;
-      free(ord);
+      esl_quicksort(query_in, bsearch.nq, scan_order_cmp, bsearch.order);   /* the profiles are built longest query first */
       if (npass > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);

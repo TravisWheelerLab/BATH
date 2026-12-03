@@ -151,18 +151,27 @@ static ESL_OPTIONS options[] = {
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
- /* struct cfg_s : "Global" application configuration shared by all threads/processes
- *
- * This structure is passed to routines within main.c, as a means of semi-encapsulation
- * of shared data amongst different parallel processes (threads).
+/* SEARCH_GLOBALS: the settings of one bathsearch run, set by search_main()
+ * before the search starts.
  */
-struct cfg_s {
+typedef struct {
+  ESL_GETOPTS     *go;                /* command-line options                            */
   char            *dbfile;            /* target sequence database file                   */
   char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
-  int              qfmt;
+  int              qfmt;              /* query file format                               */
+  ESL_SQFILE      *dbfp;              /* open target file, read by the reader; --splice seeds fetch from their own handle on it */
+  ESL_ALPHABET    *abcAA;             /* query (amino acid) alphabet                     */
+  ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                           */
+  ESL_GENCODE     *gcode;             /* genetic code the target is translated with      */
   int              strands;           /* strands to translate (--strand)                 */
+  int              block_length;      /* residues in each block read from the target     */
+  int              use_fs;            /* --fs or --fsonly                                */
+  int              splice;            /* --splice                                        */
+  int              qbuild;            /* the queries come as alignments or sequences, and the workers build their HMMs */
+  int              qseqs;             /* ... from single sequences                       */
+  FILE            *hmmoutfp;          /* --hmmout: file the built HMMs are written to, or NULL */
   int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
-};
+} SEARCH_GLOBALS;
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
  * its HMM from. */
@@ -190,15 +199,14 @@ typedef struct {
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
 static char banner[] = "search protein profile(s) against DNA sequence database";
 
-static int  search_main(ESL_GETOPTS *go, struct cfg_s *cfg);
+static int  search_main(SEARCH_GLOBALS *globals);
 
 #define BLOCK_SIZE 1000
 
 static int64_t ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands);
 
-static int  search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutfp,
-               ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
-                           int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch);
+static int  search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
+                           int ncpus, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch);
 
 
 
@@ -345,22 +353,34 @@ int
 main(int argc, char **argv)
 {
   ESL_GETOPTS     *go       = NULL;
-  struct cfg_s     cfg;
+  SEARCH_GLOBALS   globals;
   int              status   = eslOK;
 
   impl_Init();                  /* processor specific initialization */
   p7_FLogsumInit();             /* we're going to use table-driven Logsum() approximations at times */
   tzset();                      /* load the time zone now, before any worker stamps a built HMM with its date */
 
-  /* Initialize what we can in the config structure (without knowing the alphabet yet) */
-  cfg.queryfile    = NULL;
-  cfg.dbfile       = NULL;
-  cfg.qfmt         = eslSQFILE_UNKNOWN;
-  cfg.strands      = p7_STRAND_BOTH;
-  cfg.fixed_nres   = 0;
-  process_commandline(argc, argv, &go, &cfg.queryfile, &cfg.dbfile);
+  /* Initialize what we can in the globals (search_main() sets the rest) */
+  globals.go           = NULL;
+  globals.queryfile    = NULL;
+  globals.dbfile       = NULL;
+  globals.qfmt         = eslSQFILE_UNKNOWN;
+  globals.dbfp         = NULL;
+  globals.abcAA        = NULL;
+  globals.abcDNA       = NULL;
+  globals.gcode        = NULL;
+  globals.strands      = p7_STRAND_BOTH;
+  globals.block_length = BATH_MAX_RESIDUE_COUNT;
+  globals.use_fs       = FALSE;
+  globals.splice       = FALSE;
+  globals.qbuild       = FALSE;
+  globals.qseqs        = FALSE;
+  globals.hmmoutfp     = NULL;
+  globals.fixed_nres   = 0;
+  process_commandline(argc, argv, &go, &globals.queryfile, &globals.dbfile);
+  globals.go = go;
 
-  status = search_main(go, &cfg);
+  status = search_main(&globals);
 
   esl_getopts_Destroy(go);
 
@@ -369,41 +389,41 @@ main(int argc, char **argv)
 
 /* query file open functions */
 static int
-bath_open_hmm_file(struct cfg_s *cfg,  P7_HMMFILE **hfp, char *errbuf, ESL_ALPHABET **abc, P7_HMM **hmm   ) {
+bath_open_hmm_file(SEARCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, ESL_ALPHABET **abc, P7_HMM **hmm   ) {
 
-  int status = p7_hmmfile_OpenE(cfg->queryfile, NULL, hfp, errbuf);
+  int status = p7_hmmfile_OpenE(globals->queryfile, NULL, hfp, errbuf);
 
   if (status == eslENOTFOUND) {
-    p7_Fail("File existence/permissions problem in trying to open query file %s.\n%s\n", cfg->queryfile, errbuf);
+    p7_Fail("File existence/permissions problem in trying to open query file %s.\n%s\n", globals->queryfile, errbuf);
   } else if (status == eslOK) {
     //Successfully opened HMM file
     status = p7_hmmfile_Read(*hfp, abc, hmm);
-    if (status != eslOK) p7_Fail("Error reading hmm from file %s (%d)\n", cfg->queryfile, status);
+    if (status != eslOK) p7_Fail("Error reading hmm from file %s (%d)\n", globals->queryfile, status);
   }
     return status;
 }
 
 static int
-bath_open_msa_file(struct cfg_s *cfg,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc) {
+bath_open_msa_file(SEARCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc) {
 
 
   ESL_MSA *msa = NULL;
 
-  int status = esl_msafile_Open(abc, cfg->queryfile, NULL, cfg->qfmt, NULL, qfp_msa);
-  if (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", cfg->queryfile);
+  int status = esl_msafile_Open(abc, globals->queryfile, NULL, globals->qfmt, NULL, qfp_msa);
+  if (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", globals->queryfile);
 
   if (status == eslOK) {
     status = esl_msafile_Read(*qfp_msa, &msa);
   }
 
-  if (status == eslOK && (*qfp_msa)->format == eslMSAFILE_AFA && cfg->qfmt != eslMSAFILE_AFA) {
+  if (status == eslOK && (*qfp_msa)->format == eslMSAFILE_AFA && globals->qfmt != eslMSAFILE_AFA) {
     /* this could just be a sequence file with a single sequence (in which case, fall through
      * to the "sequence" case), or with several same-sized sequences (in which case ask for guidance) */
     if (msa != NULL && msa->nseq > 1)
       p7_Fail("Query file type could be either aligned or unaligned; please specify (--qformat [afa|fasta])");
   } else if (status == eslOK) {
     /* if ok, and not fasta, then it's an MSA ... proceed */
-    cfg->qfmt = (*qfp_msa)->format;
+    globals->qfmt = (*qfp_msa)->format;
   }
   else {
     esl_msafile_Close(*qfp_msa);
@@ -415,27 +435,27 @@ bath_open_msa_file(struct cfg_s *cfg,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc
 }
 
 static int
-bath_open_seq_file (struct cfg_s *cfg, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) {
+bath_open_seq_file (SEARCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) {
 
   ESL_SQ *qsq = NULL;
-  int status = esl_sqfile_Open(cfg->queryfile, cfg->qfmt, NULL, qfp_sq);
+  int status = esl_sqfile_Open(globals->queryfile, globals->qfmt, NULL, qfp_sq);
 
-  if (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", cfg->queryfile);
+  if (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", globals->queryfile);
     if (status == eslOK) {
       if (*abc == NULL) {
         int q_type = eslUNKNOWN;
         status = esl_sqfile_GuessAlphabet(*qfp_sq, &q_type);
         if (status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", (*qfp_sq)->filename, esl_sqfile_GetErrorBuf(*qfp_sq));
-         if (q_type == eslUNKNOWN) p7_Fail("Unable to guess alphabet for the %s%s query file %s\n", (cfg->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(cfg->qfmt)), (cfg->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted"), cfg->queryfile);
+         if (q_type == eslUNKNOWN) p7_Fail("Unable to guess alphabet for the %s%s query file %s\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted"), globals->queryfile);
            *abc = esl_alphabet_Create(q_type);
       }
-      if ((*abc)->type != eslAMINO) p7_Fail("Invalid alphabet type in the %s%squery file %s. Expect Amino Acid\n", (cfg->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(cfg->qfmt)), (cfg->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted "), cfg->queryfile);
+      if ((*abc)->type != eslAMINO) p7_Fail("Invalid alphabet type in the %s%squery file %s. Expect Amino Acid\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted "), globals->queryfile);
 
         esl_sqfile_SetDigital(*qfp_sq, *abc);
         // read first sequence
         qsq = esl_sq_CreateDigital(*abc);
         status = esl_sqio_Read(*qfp_sq, qsq);
-        if (status != eslOK) p7_Fail("reading sequence from file %s (%d): \n%s\n", cfg->queryfile, status, esl_sqfile_GetErrorBuf(*qfp_sq));
+        if (status != eslOK) p7_Fail("reading sequence from file %s (%d): \n%s\n", globals->queryfile, status, esl_sqfile_GetErrorBuf(*qfp_sq));
     }
     if (qsq!=NULL) esl_sq_Destroy(qsq);
     return status;
@@ -450,29 +470,25 @@ bath_open_seq_file (struct cfg_s *cfg, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) 
  * with p7_Fail().
  */
 static int
-search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
+search_main(SEARCH_GLOBALS *globals)
 {
+  ESL_GETOPTS     *go                       = globals->go;
 
   /* output files */
   FILE            *ofp                      = stdout;            /* results output file (-o)                        */
   FILE            *tblfp                    = NULL;              /* output stream for tabular per-seq (--tblout)    */
   FILE            *exontblfp                = NULL;               /* output stream for tabular per-seq (--exontblout)    */
   FILE            *fstblfp                  = NULL;              /* output stream for tabular per-ali (--fstblout)  */
-  FILE            *hmmoutfp                 = NULL;              /* --hmmout: the HMMs built from the query file    */
   int              textw                    = 0;
 
  /* input files */
   QUERY_FILE       qf;                                            /* the query file the search reads                 */
-  ESL_SQFILE      *dbfp                     = NULL;              /* open input sequence file                        */
   ESL_MSAFILE     *qfp_msa                  = NULL;              /* open query alifile                              */
   ESL_SQFILE      *qfp_sq                   = NULL;              /* open query seqfile                              */
   int              dbfmt                    = eslSQFILE_UNKNOWN; /* format code for sequence database file          */
 
   /* alphabets and translation */
   int              codon_table;
-  ESL_ALPHABET    *abcAA                    = NULL;              /* AA  query  alphabet                                */
-  ESL_ALPHABET    *abcDNA                   = NULL;              /* DNA target alphabet                              */
-  ESL_GENCODE     *gcode                    = NULL;
 
   ESL_STOPWATCH   *watch;
 
@@ -492,32 +508,32 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
    */
 
   memset(&qf, 0, sizeof(qf));
-  qf.p_abc    = &abcAA;
-  qf.filename = cfg->queryfile;
+  qf.p_abc    = &globals->abcAA;
+  qf.filename = globals->queryfile;
   qf.status   = eslOK;
 
   if (esl_opt_IsOn(go, "--qformat")) { /* is this an msa or a single sequence file? */
-    cfg->qfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--qformat")); // try single sequence format
-    if (cfg->qfmt == eslSQFILE_UNKNOWN) {
+    globals->qfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--qformat")); // try single sequence format
+    if (globals->qfmt == eslSQFILE_UNKNOWN) {
       p7_Fail("%s is not a recognized input file format\n", esl_opt_GetString(go, "--qformat"));
     } else { /* disallow target-only formats */
-      if (cfg->qfmt == eslSQFILE_NCBI    || cfg->qfmt == eslSQFILE_DAEMON ||
-          cfg->qfmt == eslSQFILE_HMMPGMD || cfg->qfmt == eslSQFILE_FMINDEX )
+      if (globals->qfmt == eslSQFILE_NCBI    || globals->qfmt == eslSQFILE_DAEMON ||
+          globals->qfmt == eslSQFILE_HMMPGMD || globals->qfmt == eslSQFILE_FMINDEX )
         p7_Fail("%s is not a valid query format\n", esl_opt_GetString(go, "--qformat"));
     }
   }
 
   /* (1) If we were told a specific query file type, just do what we're told */
 
-  if (esl_sqio_IsAlignment(cfg->qfmt) /* msa file */) {
+  if (esl_sqio_IsAlignment(globals->qfmt) /* msa file */) {
 
 
-    status = bath_open_msa_file(cfg, &qfp_msa, &abcAA);
-    if (status != eslOK) p7_Fail("Error reading msa from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(cfg->qfmt), cfg->queryfile, status);
-  } else if (cfg->qfmt != eslSQFILE_UNKNOWN /* sequence file */) {
+    status = bath_open_msa_file(globals, &qfp_msa, &globals->abcAA);
+    if (status != eslOK) p7_Fail("Error reading msa from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(globals->qfmt), globals->queryfile, status);
+  } else if (globals->qfmt != eslSQFILE_UNKNOWN /* sequence file */) {
 
-      status = bath_open_seq_file(cfg, &qfp_sq, &abcAA);
-      if (status != eslOK) p7_Fail("Error reading sequence from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(cfg->qfmt), cfg->queryfile, status);
+      status = bath_open_seq_file(globals, &qfp_sq, &globals->abcAA);
+      if (status != eslOK) p7_Fail("Error reading sequence from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(globals->qfmt), globals->queryfile, status);
   }
 
 /* (2) Guessing query format.
@@ -542,27 +558,27 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
  */
 
 
- if ( cfg->qfmt == eslSQFILE_UNKNOWN ) {
-    status = bath_open_hmm_file(cfg, &qf.hfp, errbuf, &abcAA, &qf.hmm);
+ if ( globals->qfmt == eslSQFILE_UNKNOWN ) {
+    status = bath_open_hmm_file(globals, &qf.hfp, errbuf, &globals->abcAA, &qf.hmm);
     if (status != eslOK) { /* if it is eslOK, then it's an HMM, so we're done guessing */
       if (qf.hfp!=NULL) { p7_hmmfile_Close(qf.hfp); qf.hfp=NULL;}
-      if (strcmp(cfg->queryfile, "-") == 0 ) {
+      if (strcmp(globals->queryfile, "-") == 0 ) {
           /* we can't rewind a piped file, so we can't perform any more autodetection on the query format*/
           p7_Fail("Must specify query file format (--qformat) to read <query file> from stdin ('-')");
       } else {
 
 
-        status = bath_open_msa_file(cfg, &qfp_msa, &abcAA);
+        status = bath_open_msa_file(globals, &qfp_msa, &globals->abcAA);
 
-        if (cfg->qfmt == eslSQFILE_UNKNOWN) { /* it's not an MSA, try seq */
-          status = bath_open_seq_file(cfg, &qfp_sq, &abcAA);
-          if (status != eslOK) p7_Fail("Error reading query file %s (%d)\n", cfg->queryfile, status);
+        if (globals->qfmt == eslSQFILE_UNKNOWN) { /* it's not an MSA, try seq */
+          status = bath_open_seq_file(globals, &qfp_sq, &globals->abcAA);
+          if (status != eslOK) p7_Fail("Error reading query file %s (%d)\n", globals->queryfile, status);
         }
       }
     }
   }
 
-  if (abcAA->type != eslAMINO)
+  if (globals->abcAA->type != eslAMINO)
      p7_Fail("Invalid alphabet type in query for bathsearch. Expect Amino Acid.\n");
 
   /* If the query is alignments or sequences, the workers build their HMMs:
@@ -572,18 +588,20 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
     if (qfp_msa) esl_msafile_Close(qfp_msa);
     if (qfp_sq)  esl_sqfile_Close(qfp_sq);
 
-    if (cfg->qfmt > 100) {   /* an alignment format */
-      status = esl_msafile_Open(&abcAA, cfg->queryfile, NULL, cfg->qfmt, NULL, &qf.afp);
+    if (globals->qfmt > 100) {   /* an alignment format */
+      status = esl_msafile_Open(&globals->abcAA, globals->queryfile, NULL, globals->qfmt, NULL, &qf.afp);
       if (status != eslOK) esl_msafile_OpenFailure(qf.afp, status);
     } else {
-      status = esl_sqfile_Open(cfg->queryfile, cfg->qfmt, NULL, &qf.sfp);
-      if      (status == eslENOTFOUND) p7_Fail("Failed to open input sequence file %s for reading\n",   cfg->queryfile);
-      else if (status == eslEFORMAT)   p7_Fail("Input sequence file %s is empty or misformatted\n",     cfg->queryfile);
+      status = esl_sqfile_Open(globals->queryfile, globals->qfmt, NULL, &qf.sfp);
+      if      (status == eslENOTFOUND) p7_Fail("Failed to open input sequence file %s for reading\n",   globals->queryfile);
+      else if (status == eslEFORMAT)   p7_Fail("Input sequence file %s is empty or misformatted\n",     globals->queryfile);
       else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
-      else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, cfg->queryfile);
-      esl_sqfile_SetDigital(qf.sfp, abcAA);
+      else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, globals->queryfile);
+      esl_sqfile_SetDigital(qf.sfp, globals->abcAA);
     }
   }
+  globals->qbuild = (qf.hfp == NULL);
+  globals->qseqs  = (qf.sfp != NULL);
 
   /*****************************************************************
    * Target
@@ -594,15 +612,15 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
     if (dbfmt == eslSQFILE_UNKNOWN) p7_Fail("%s is not a recognized sequence database file format\n", esl_opt_GetString(go, "--tformat"));
   }
 
-  status = esl_sqfile_Open(cfg->dbfile, dbfmt, p7_SEQDBENV, &dbfp);
-  if      (status == eslENOTFOUND) p7_Fail("Failed to open sequence file %s for reading\n",          cfg->dbfile);
-  else if (status == eslEFORMAT)   p7_Fail("Sequence file %s is empty or misformatted\n",            cfg->dbfile);
+  status = esl_sqfile_Open(globals->dbfile, dbfmt, p7_SEQDBENV, &globals->dbfp);
+  if      (status == eslENOTFOUND) p7_Fail("Failed to open sequence file %s for reading\n",          globals->dbfile);
+  else if (status == eslEFORMAT)   p7_Fail("Sequence file %s is empty or misformatted\n",            globals->dbfile);
   else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
-  else if (status != eslOK)        p7_Fail("Unexpected error %d opening sequence file %s\n", status, cfg->dbfile);
+  else if (status != eslOK)        p7_Fail("Unexpected error %d opening sequence file %s\n", status, globals->dbfile);
 
-  if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) cfg->strands = p7_STRAND_BOTH;
-  else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) cfg->strands = p7_STRAND_TOPONLY;
-  else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) cfg->strands = p7_STRAND_BOTTOMONLY;
+  if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) globals->strands = p7_STRAND_BOTH;
+  else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) globals->strands = p7_STRAND_TOPONLY;
+  else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) globals->strands = p7_STRAND_BOTTOMONLY;
   else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
 
   /* --splice needs the target's SSI index. The residue count E-values use is
@@ -610,24 +628,24 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
    * pipeline holds it from the start and its running E-value check uses the
    * final count. Default and --fs searches sum the count while searching. */
   if (esl_opt_IsUsed(go, "--splice")) {
-    ssistatus = esl_sqfile_OpenSSI(dbfp, NULL);
-    if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", cfg->dbfile);
+    ssistatus = esl_sqfile_OpenSSI(globals->dbfp, NULL);
+    if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", globals->dbfile);
 
-    if (esl_opt_IsUsed(go, "-Z")) { cfg->fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (cfg->strands == p7_STRAND_BOTH) cfg->fixed_nres *= 2; }
-    else                            cfg->fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, cfg->strands);
+    if (esl_opt_IsUsed(go, "-Z")) { globals->fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (globals->strands == p7_STRAND_BOTH) globals->fixed_nres *= 2; }
+    else                            globals->fixed_nres = ssi_target_residues(globals->dbfp, globals->dbfile, globals->strands);
   }
 
   /* the target is DNA, translated to amino acids */
-  abcDNA = esl_alphabet_Create(eslDNA);
-  esl_sqfile_SetDigital(dbfp, abcDNA); //ReadBlock requires knowledge of the alphabet to decide how best to read blocks
+  globals->abcDNA = esl_alphabet_Create(eslDNA);
+  esl_sqfile_SetDigital(globals->dbfp, globals->abcDNA); //ReadBlock requires knowledge of the alphabet to decide how best to read blocks
 
   /* Set up the genetic code. Default = NCBI 1, the standard code; allow ORFs to start at any aa   */
   codon_table = esl_opt_GetInteger(go, "--ct");
-  gcode = esl_gencode_Create(abcDNA, abcAA);
-  esl_gencode_Set(gcode, codon_table);  // default = 1, the standard genetic code
+  globals->gcode = esl_gencode_Create(globals->abcDNA, globals->abcAA);
+  esl_gencode_Set(globals->gcode, codon_table);  // default = 1, the standard genetic code
 
-  if      (esl_opt_GetBoolean(go, "-m"))   esl_gencode_SetInitiatorOnlyAUG(gcode);
-  else if (! esl_opt_GetBoolean(go, "-M")) esl_gencode_SetInitiatorAny(gcode);      // note this is the default, if neither -m nor -M are set
+  if      (esl_opt_GetBoolean(go, "-m"))   esl_gencode_SetInitiatorOnlyAUG(globals->gcode);
+  else if (! esl_opt_GetBoolean(go, "-M")) esl_gencode_SetInitiatorAny(globals->gcode);      // note this is the default, if neither -m nor -M are set
 
   /*****************************************************************
    * Outputs
@@ -637,14 +655,14 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   if (esl_opt_IsOn(go, "--tblout"))     { if ((tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
   if (esl_opt_IsOn(go, "--exontblout")) { if ((exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
   if (esl_opt_IsOn(go, "--fstblout"))   { if ((fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
-  if ((qf.afp != NULL || qf.sfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
+  if ((qf.afp != NULL || qf.sfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (globals->hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
     p7_Fail("Failed to open HMM file %s for writing", esl_opt_GetString(go, "--hmmout"));
 
   if (esl_opt_GetBoolean(go, "--notextw")) textw = 0;
   else                                     textw = esl_opt_GetInteger(go, "--textw");
 
   p7_banner(ofp, go->argv[0], banner);
-  output_header(ofp, go, cfg->queryfile, cfg->dbfile);
+  output_header(ofp, go, globals->queryfile, globals->dbfile);
 
   /*****************************************************************
    * Setup
@@ -654,6 +672,10 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
 #endif
 
+  if (esl_opt_IsUsed(go, "--block_length")) globals->block_length = esl_opt_GetInteger(go, "--block_length");
+  globals->use_fs = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
+  globals->splice = esl_opt_IsUsed(go, "--splice");
+
   watch = esl_stopwatch_Create();
 
   /*****************************************************************
@@ -661,22 +683,22 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
    */
 
   /* search the queries a batch at a time, one pass over the target per batch */
-  search_batches(go, cfg, &qf, hmmoutfp, abcDNA, gcode, ncpus, dbfp, ofp, tblfp, exontblfp, fstblfp, textw, watch);
+  search_batches(globals, &qf, ncpus, ofp, tblfp, exontblfp, fstblfp, textw, watch);
 
   /*****************************************************************
    * Finish
    */
 
-  if (tblfp)      p7_tophits_TabularTail(tblfp,      "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
-  if (fstblfp)    p7_tophits_TabularTail(fstblfp,    "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
-  if (exontblfp)  p7_tophits_TabularTail(exontblfp,  "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
+  if (tblfp)      p7_tophits_TabularTail(tblfp,      "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
+  if (fstblfp)    p7_tophits_TabularTail(fstblfp,    "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
+  if (exontblfp)  p7_tophits_TabularTail(exontblfp,  "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
   if (ofp)      { if (fprintf(ofp, "[ok]\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed"); }
 
   if (qf.hfp) p7_hmmfile_Close(qf.hfp);
-  esl_sqfile_Close(dbfp);
-  esl_alphabet_Destroy(abcAA);
-  esl_alphabet_Destroy(abcDNA);
-  esl_gencode_Destroy(gcode);
+  esl_sqfile_Close(globals->dbfp);
+  esl_alphabet_Destroy(globals->abcAA);
+  esl_alphabet_Destroy(globals->abcDNA);
+  esl_gencode_Destroy(globals->gcode);
   esl_stopwatch_Destroy(watch);
 
   if (ofp != stdout) fclose(ofp);
@@ -686,7 +708,7 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
 
   if (qf.afp)        esl_msafile_Close(qf.afp);
   if (qf.sfp)        esl_sqfile_Close(qf.sfp);
-  if (hmmoutfp)      fclose(hmmoutfp);
+  if (globals->hmmoutfp)      fclose(globals->hmmoutfp);
 
   return eslOK;
 }
@@ -813,21 +835,8 @@ typedef struct {
   struct scan_worker_s *wk;     /* [nworkers]                                           */
   int              nworkers;
 #endif
-  ESL_GETOPTS     *go;
-  ESL_SQFILE      *dbfp;        /* target file: --splice seeds fetch from their own handle on it */
-  ESL_GENCODE     *gcode;
-  ESL_ALPHABET    *abcDNA;
-  ESL_ALPHABET    *abcAA;
-  int              strands;
-  int              block_length;
+  const SEARCH_GLOBALS *globals;  /* the run's settings */
   int              D;           /* DNA kept on each side of the translated part, for --fs windows */
-  int              use_fs;
-  int              splice;
-  const char      *queryfile;   /* query file name, for messages                        */
-  int              qbuild;      /* the queries come as alignments or sequences, and the workers build their HMMs */
-  int              qseqs;       /* ... from single sequences                            */
-  FILE            *hmmoutfp;    /* --hmmout: file the built HMMs are written to, or NULL */
-  int64_t          fixed_nres;  /* --splice: residue count known before the search (-Z or SSI); 0 = count while searching */
   int              eof;
   FILE            *tlog;        /* --timelog: phase times, or NULL */
   double           t0;          /* wall-clock start of the search, for --timelog */
@@ -947,8 +956,8 @@ scan_lane_create(SCAN *s, int k, int l)
   SCAN_QUERY  *q  = s->Q + k;
   WORKER_INFO *qi = s->q + k * s->maxl + l;
 
-  qi->bg        = p7_bg_Create(s->abcAA);
-  qi->gcode     = s->gcode;
+  qi->bg        = p7_bg_Create(s->globals->abcAA);
+  qi->gcode     = s->globals->gcode;
   qi->hw        = p7_hmmwindow_CreateList();
   qi->th        = p7_tophits_Create();
   qi->om        = p7_oprofile_Clone(q->om);
@@ -956,17 +965,17 @@ scan_lane_create(SCAN *s, int k, int l)
   qi->om_cdn5    = NULL;
   qi->om_cdn3    = NULL;
   qi->adata     = q->adata;
-  if (s->use_fs) {
+  if (s->globals->use_fs) {
     qi->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
     qi->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
   }
   qi->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
-  qi->pli       = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);   /* small: its DP memory is freed just below */
+  qi->pli       = p7_pipeline_Create_BATH(s->globals->go, 100, 100, p7_SEARCH_SEQS);   /* small: its DP memory is freed just below */
   if (p7_pli_NewModel(qi->pli, qi->om, qi->bg) == eslEINVAL) p7_Fail(qi->pli->errbuf);
   scan_free_scratch(qi->pli);
-  qi->pli->strands      = s->strands;
-  qi->pli->block_length = s->block_length;
-  if (s->fixed_nres) qi->pli->nres = s->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
+  qi->pli->strands      = s->globals->strands;
+  qi->pli->block_length = s->globals->block_length;
+  if (s->globals->fixed_nres) qi->pli->nres = s->globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
 }
 
 /* Keep only the ORFs <list[first..]> of a window that the window searches
@@ -978,21 +987,21 @@ scan_lane_create(SCAN *s, int k, int l)
 static void
 scan_check_hmm(const SCAN *s, P7_HMM *hmm)
 {
-  if (s->use_fs) {
+  if (s->globals->use_fs) {
     if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", s->queryfile, s->queryfile);
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", s->globals->queryfile, s->globals->queryfile);
 
     if( !(hmm->fsprob && hmm->ct)                      ||
         hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
         hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
-      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", s->queryfile, s->queryfile);
+      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", s->globals->queryfile, s->globals->queryfile);
 
     /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
      * requires the HMM's table to match the one bathsearch is using */
-    if( hmm->ct != s->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", s->gcode->transl_table, s->queryfile, hmm->ct, s->gcode->transl_table);
+    if( hmm->ct != s->globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", s->globals->gcode->transl_table, s->globals->queryfile, hmm->ct, s->globals->gcode->transl_table);
   } else {
     if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", s->queryfile, s->queryfile);
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", s->globals->queryfile, s->globals->queryfile);
 
     hmm->fs = FALSE;
     hmm->fsprob = 0.;
@@ -1008,9 +1017,9 @@ scan_check_hmm(const SCAN *s, P7_HMM *hmm)
 static void
 scan_builder_create(const SCAN *s, P7_BUILDER **ret_bld, P7_BG **ret_bg)
 {
-  ESL_GETOPTS *go      = s->go;
-  P7_BG       *bg      = p7_bg_Create(s->abcAA);
-  P7_BUILDER  *bld     = p7_builder_Create(NULL, s->abcAA);
+  ESL_GETOPTS *go      = s->globals->go;
+  P7_BG       *bg      = p7_bg_Create(s->globals->abcAA);
+  P7_BUILDER  *bld     = p7_builder_Create(NULL, s->globals->abcAA);
   double       popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : 0.02;   /* protein defaults */
   double       pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : 0.4;
   int          status;
@@ -1019,7 +1028,7 @@ scan_builder_create(const SCAN *s, P7_BUILDER **ret_bld, P7_BG **ret_bg)
 
   /* The default matrix is stored in the --mx option, so it's always IsOn().
    * Check --mxfile first; then go to the --mx option and the default. */
-  if (esl_opt_IsUsed(go, "--singlemx") || s->qseqs) {
+  if (esl_opt_IsUsed(go, "--singlemx") || s->globals->qseqs) {
     if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, bg);
     else                              status = p7_builder_LoadScoreSystem(bld, esl_opt_GetString(go, "--mx"),           popen, pextend, bg);
     if (status != eslOK) p7_Fail("Failed to set single query seq score system:\n%s\n", bld->errbuf);
@@ -1081,7 +1090,7 @@ scan_build_hmm(SCAN *s, SCAN_WORKER *wk, int k)
   SCAN_QUERY   *q    = s->Q + k;
   P7_HMM       *hmm  = NULL;
   ESL_SQ       *sq   = NULL;
-  ESL_ALPHABET *abc  = s->abcAA;
+  ESL_ALPHABET *abc  = s->globals->abcAA;
   P7_HMMFILE   *hfp  = NULL;
   char         *text = NULL;
   size_t        n    = 0;
@@ -1089,7 +1098,7 @@ scan_build_hmm(SCAN *s, SCAN_WORKER *wk, int k)
 
   if (wk->bld == NULL) scan_builder_create(s, &wk->bld, &wk->bldbg);
 
-  if (q->sq != NULL || (q->msa->nseq == 1 && esl_opt_IsUsed(s->go, "--singlemx"))) {
+  if (q->sq != NULL || (q->msa->nseq == 1 && esl_opt_IsUsed(s->globals->go, "--singlemx"))) {
     if (q->msa != NULL && esl_sq_FetchFromMSA(q->msa, 0, &sq) != eslOK)       p7_Fail("build failed: %s", wk->bld->errbuf);
     if (p7_SingleBuilder(wk->bld, sq ? sq : q->sq, wk->bldbg, &hmm, NULL, NULL, NULL) != eslOK) p7_Fail("build failed: %s", wk->bld->errbuf);
     hmm->eff_nseq = 1;
@@ -1107,7 +1116,7 @@ scan_build_hmm(SCAN *s, SCAN_WORKER *wk, int k)
   p7_hmmfile_Close(hfp);
   p7_hmm_Destroy(hmm);
 
-  if (s->hmmoutfp != NULL) q->hmmtext = text; else free(text);
+  if (s->globals->hmmoutfp != NULL) q->hmmtext = text; else free(text);
   esl_msa_Destroy(q->msa); q->msa = NULL;
   esl_sq_Destroy(q->sq);   q->sq  = NULL;
 
@@ -1130,21 +1139,21 @@ scan_build_query(SCAN *s, SCAN_WORKER *wk, int k)
   if (q->hmm == NULL) scan_build_hmm(s, wk, k);
   h = q->hmm;
 
-  q->bg     = p7_bg_Create(s->abcAA);
-  q->gcode  = s->gcode;
+  q->bg     = p7_bg_Create(s->globals->abcAA);
+  q->gcode  = s->globals->gcode;
   q->om_cdn3 = NULL; q->om_cdn5 = NULL; q->adata = NULL;
-  q->gm = p7_profile_Create(h->M, s->abcAA);
-  q->om = p7_oprofile_Create(h->M, s->abcAA);
+  q->gm = p7_profile_Create(h->M, s->globals->abcAA);
+  q->om = p7_oprofile_Create(h->M, s->globals->abcAA);
   p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
   p7_oprofile_Convert(q->gm, q->om);
-  if (s->use_fs) {   /* frameshift profiles only with --fs; the generic ones are only needed to make the optimized ones */
-    gm_cdn3    = p7_cdn_profile_Create(h->M, s->abcAA, p7P_3CODONS);
-    gm_cdn5    = p7_cdn_profile_Create(h->M, s->abcAA, p7P_5CODONS);
-    q->om_cdn3 = p7_cdn_oprofile_Create(h->M, s->abcAA, p7P_3CODONS);
-    q->om_cdn5 = p7_cdn_oprofile_Create(h->M, s->abcAA, p7P_5CODONS);
+  if (s->globals->use_fs) {   /* frameshift profiles only with --fs; the generic ones are only needed to make the optimized ones */
+    gm_cdn3    = p7_cdn_profile_Create(h->M, s->globals->abcAA, p7P_3CODONS);
+    gm_cdn5    = p7_cdn_profile_Create(h->M, s->globals->abcAA, p7P_5CODONS);
+    q->om_cdn3 = p7_cdn_oprofile_Create(h->M, s->globals->abcAA, p7P_3CODONS);
+    q->om_cdn5 = p7_cdn_oprofile_Create(h->M, s->globals->abcAA, p7P_5CODONS);
     q->adata  = p7_cdn_alidata_Create(h->M, p7P_5CODONS);
-    p7_ProfileConfig_cdn(h, q->bg, s->gcode, gm_cdn3, NULL, 100, p7_LOCAL);
-    p7_ProfileConfig_cdn(h, q->bg, s->gcode, gm_cdn5, q->adata, 100, p7_LOCAL);
+    p7_ProfileConfig_cdn(h, q->bg, s->globals->gcode, gm_cdn3, NULL, 100, p7_LOCAL);
+    p7_ProfileConfig_cdn(h, q->bg, s->globals->gcode, gm_cdn5, q->adata, 100, p7_LOCAL);
     p7_cdn_oprofile_Convert(gm_cdn3, q->om_cdn3);
     p7_cdn_oprofile_Convert(gm_cdn5, q->om_cdn5);
     p7_cdn_profile_Destroy(gm_cdn3);
@@ -1190,7 +1199,7 @@ scan_translate(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl)
   }
   if (b->count > sl->rc_alloc) {
     sl->rc = realloc(sl->rc, sizeof(ESL_SQ *) * b->count);
-    for (i = sl->rc_alloc; i < b->count; i++) sl->rc[i] = esl_sq_CreateDigital(s->abcDNA);
+    for (i = sl->rc_alloc; i < b->count; i++) sl->rc[i] = esl_sq_CreateDigital(s->globals->abcDNA);
     sl->rc_alloc = b->count;
   }
   esl_gencode_OrfBlockReuse(sl->orf[0]);
@@ -1204,17 +1213,17 @@ scan_translate(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl)
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
-    if (s->strands != p7_STRAND_BOTTOMONLY) {
+    if (s->globals->strands != p7_STRAND_BOTTOMONLY) {
       wk->wrk->orf_block = sl->orf[0];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->gcode, wk->wrk, dna, tbeg, tend);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->globals->gcode, wk->wrk, dna, tbeg, tend);
       scan_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
     }
-    if (s->strands != p7_STRAND_TOPONLY) {
+    if (s->globals->strands != p7_STRAND_TOPONLY) {
       esl_sq_Reuse(sl->rc[i]);
       esl_sq_Copy(dna, sl->rc[i]);
       esl_sq_ReverseComplement(sl->rc[i]);
       wk->wrk->orf_block = sl->orf[1];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->gcode, wk->wrk, sl->rc[i], dna->n - tend + 1, dna->n - tbeg + 1);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(s->globals->gcode, wk->wrk, sl->rc[i], dna->n - tend + 1, dna->n - tbeg + 1);
       scan_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
     }
   }
@@ -1233,8 +1242,8 @@ scan_run_query(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
       ESL_SQ *dna;
-      if (strand == 0 && s->strands == p7_STRAND_BOTTOMONLY) continue;
-      if (strand == 1 && s->strands == p7_STRAND_TOPONLY)    continue;
+      if (strand == 0 && s->globals->strands == p7_STRAND_BOTTOMONLY) continue;
+      if (strand == 1 && s->globals->strands == p7_STRAND_TOPONLY)    continue;
       dna = (strand == 0) ? sl->block->list + i : sl->rc[i];
       st  = sl->orf_start[strand][i];
       n   = sl->orf_start[strand][i+1] - st;
@@ -1242,9 +1251,9 @@ scan_run_query(SCAN *s, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
       v.list = sl->orf[strand]->list + st;   /* shared, read-only: the pipeline writes nothing into ORFs */
 
       qi->nres_searched += dna->W;
-      if (! s->fixed_nres) qi->pli->nres += dna->W;
+      if (! s->globals->fixed_nres) qi->pli->nres += dna->W;
       scan_swap_scratch(qi->pli, wk->ws);
-      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, s->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
+      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, s->globals->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
       p7_pipeline_Reuse_BATH(qi->pli);
       scan_swap_scratch(qi->pli, wk->ws);
     }
@@ -1269,20 +1278,20 @@ scan_search_merge(SCAN *s, int k)
 
   ql[0].pli->nseqs = s->nseqs;   /* sequences are counted once, on the first lane */
   for (l = 0; l < s->nl[k]; l++) searched += ql[l].nres_searched;
-  if      (s->fixed_nres)                 resCnt = s->fixed_nres;
-  else if (esl_opt_IsUsed(s->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(s->go, "-Z"); if (s->strands == p7_STRAND_BOTH) resCnt *= 2; }
+  if      (s->globals->fixed_nres)                 resCnt = s->globals->fixed_nres;
+  else if (esl_opt_IsUsed(s->globals->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(s->globals->go, "-Z"); if (s->globals->strands == p7_STRAND_BOTH) resCnt *= 2; }
   else                                    resCnt = searched;
   for (l = 0; l < s->nl[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
 
   th = p7_tophits_Create();
-  pl = p7_pipeline_Create_BATH(s->go, 100, 300, p7_SEARCH_SEQS);
+  pl = p7_pipeline_Create_BATH(s->globals->go, 100, 300, p7_SEARCH_SEQS);
   pl->nmodels = 1; pl->nnodes = q->hmm->M;
-  q->hw = s->splice ? p7_hmmwindow_CreateList() : NULL;
+  q->hw = s->globals->splice ? p7_hmmwindow_CreateList() : NULL;
   for (l = 0; l < s->nl[k]; l++) {
     WORKER_INFO *qi = ql + l;
     p7_tophits_Merge(th, qi->th);
     p7_pipeline_Merge(pl, qi->pli);
-    if (s->splice) p7_hmmwindow_Merge(q->hw, qi->hw);
+    if (s->globals->splice) p7_hmmwindow_Merge(q->hw, qi->hw);
     p7_pipeline_Destroy_BATH(qi->pli);
     p7_tophits_Destroy(qi->th);
     p7_hmmwindow_DestroyList(qi->hw);
@@ -1298,7 +1307,7 @@ scan_search_merge(SCAN *s, int k)
   pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 
   p7_tophits_SortBySeqidxAndAlipos(th);
-  if (!s->splice) assign_Lengths(th, s->id_length_list);
+  if (!s->globals->splice) assign_Lengths(th, s->id_length_list);
   p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
   pl->Z = 1;
@@ -1318,13 +1327,13 @@ scan_splice_prep(SCAN *s, int k)
 {
   SCAN_QUERY  *q  = s->Q + k;
   P7_TOPHITS  *th = q->th;
-  int          max_intron = esl_opt_GetInteger(s->go, "--max_intron");
+  int          max_intron = esl_opt_GetInteger(s->globals->go, "--max_intron");
 
-  q->gm_cdn1 = p7_cdn_profile_Create(q->hmm->M, s->abcAA, 1);
-  p7_ProfileConfig_cdn(q->hmm, q->bg, s->gcode, q->gm_cdn1, NULL, 100, p7_UNILOCAL);
+  q->gm_cdn1 = p7_cdn_profile_Create(q->hmm->M, s->globals->abcAA, 1);
+  p7_ProfileConfig_cdn(q->hmm, q->bg, s->globals->gcode, q->gm_cdn1, NULL, 100, p7_UNILOCAL);
   p7_tophits_SortBySeqidxAndAlipos(th);
   p7_hmmwindow_RemoveDuplicates(q->hw, th, q->pl->F3);
-  q->seed_hits = p7_hmmwindow_GetSeedHits(q->hw, th, q->hmm, q->gm, s->dbfp, s->gcode, q->pl->F3, max_intron);
+  q->seed_hits = p7_hmmwindow_GetSeedHits(q->hw, th, q->hmm, q->gm, s->globals->dbfp, s->globals->gcode, q->pl->F3, max_intron);
   if (p7_splice_BuildGraphs(th, q->seed_hits, q->pl->F3, max_intron, s->id_length_list, &q->graphs, &q->ngraphs) != eslOK)
     p7_Fail("failed to build splice graphs");
   q->new_hits = calloc(ESL_MAX(1, q->ngraphs), sizeof(P7_TOPHITS *));
@@ -1345,7 +1354,7 @@ scan_splice_graph(SCAN *s, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
   SPLICE_WORKER_INFO *sp = *p_sp;
 
   if (sp == NULL) {
-    if ((sp = p7_splice_CreateWorker(s->go, s->dbfp, s->gcode)) == NULL) p7_Fail("failed to create splicing workspace");
+    if ((sp = p7_splice_CreateWorker(s->globals->go, s->globals->dbfp, s->globals->gcode)) == NULL) p7_Fail("failed to create splicing workspace");
     *p_sp = sp; *p_sp_k = -1;
   }
   if (*p_sp_k != k) {
@@ -1511,7 +1520,7 @@ scan_try_merge(SCAN *s, SCAN_WORKER *wk)
   scan_search_merge(s, k);
   t = tl_wall() - t;
   wk->busy += t; wk->merge += t; wk->nmerged++;
-  if (s->splice && q->th->N) {
+  if (s->globals->splice && q->th->N) {
     t = tl_wall();
     scan_splice_prep(s, k);
     if (q->ngraphs == 0) scan_splice_merge(s, k);
@@ -1519,7 +1528,7 @@ scan_try_merge(SCAN *s, SCAN_WORKER *wk)
     wk->busy += t; wk->prep += t; wk->nprepped++;
   }
   pthread_mutex_lock(&s->lock);
-  if (s->splice && q->th->N && q->ngraphs > 0) {
+  if (s->globals->splice && q->th->N && q->ngraphs > 0) {
     q->gavail = q->ngraphs; s->ngavail += q->ngraphs;
     pthread_cond_signal(&s->cv);
   }
@@ -1649,7 +1658,7 @@ scan_set_margin(SCAN *s)
   int k;
 
   s->D = 0;
-  if (s->use_fs)
+  if (s->globals->use_fs)
     for (k = 0; k < s->nq; k++)
       s->D = ESL_MAX(s->D, 3 * ((11 * s->Q[k].hmm->max_length + 9) / 10) + 6);
 }
@@ -1658,7 +1667,7 @@ static void
 scan_slot_ready(SCAN *s, SCAN_SLOT *sl)
 {
   if (sl->block != NULL) return;
-  sl->block  = esl_sq_CreateDigitalBlock(BLOCK_SIZE, s->abcDNA);
+  sl->block  = esl_sq_CreateDigitalBlock(BLOCK_SIZE, s->globals->abcDNA);
   sl->win    = calloc(BLOCK_SIZE, sizeof(SCAN_WIN));
   sl->orf[0] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
   sl->orf[1] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
@@ -1689,7 +1698,7 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
     esl_sq_Copy(tmpsq, b->list);
     b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
   }
-  sstatus = esl_sqio_ReadBlock(dbfp, b, s->block_length, -1, FALSE, TRUE, s->D);
+  sstatus = esl_sqio_ReadBlock(dbfp, b, s->globals->block_length, -1, FALSE, TRUE, s->D);
 
   b->first_seqidx = *nseqs;
   seqid = *nseqs;
@@ -1723,7 +1732,7 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
       int     seqstart = (w->start == 1 && lo == 1);   /* looked back to the start of the sequence */
 
       e = w->n - s->D;                   /* in window positions */
-      esl_gencode_FindRestart(s->gcode, w->dsq, lo, e, reset, &p);
+      esl_gencode_FindRestart(s->globals->gcode, w->dsq, lo, e, reset, &p);
       wn->e      = w->start + e - 1;
       wn->seqend = FALSE;
       for (f = 0; f < 3; f++) {
@@ -1766,14 +1775,14 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list)
   s->tid = tid; s->wk = wk; s->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     wk[t].s   = s;
-    wk[t].wrk = esl_gencode_WorkstateCreate(s->go, s->gcode);
-    wk[t].ws  = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);
+    wk[t].wrk = esl_gencode_WorkstateCreate(s->globals->go, s->globals->gcode);
+    wk[t].ws  = p7_pipeline_Create_BATH(s->globals->go, 100, 100, p7_SEARCH_SEQS);
     pthread_create(&tid[t], NULL, scan_worker, &wk[t]);
     }
 
   /* With --fs, the windows' DNA margin depends on every query's HMM, so when
    * the workers build the HMMs, the reader waits for them all. */
-  if (s->qbuild && s->use_fs) {
+  if (s->globals->qbuild && s->globals->use_fs) {
     pthread_mutex_lock(&s->lock);
     while (s->nbuilt < s->nq) pthread_cond_wait(&s->cv_rd, &s->lock);
     pthread_mutex_unlock(&s->lock);
@@ -1873,11 +1882,11 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int6
 
   memset(&wk, 0, sizeof(wk));
   wk.s   = s;
-  wk.wrk = esl_gencode_WorkstateCreate(s->go, s->gcode);
-  wk.ws  = p7_pipeline_Create_BATH(s->go, 100, 100, p7_SEARCH_SEQS);
+  wk.wrk = esl_gencode_WorkstateCreate(s->globals->go, s->globals->gcode);
+  wk.ws  = p7_pipeline_Create_BATH(s->globals->go, 100, 100, p7_SEARCH_SEQS);
   for (k = 0; k < s->nq; k++) scan_build_query(s, &wk, s->order[k]);
   scan_tlog(s, "batch %d profiles done", s->batch);
-  if (s->qbuild) scan_set_margin(s);
+  if (s->globals->qbuild) scan_set_margin(s);
   scan_slot_ready(s, sl);
 
   for (;;)
@@ -2038,15 +2047,12 @@ scan_check_queries(const SCAN *s, const QUERY_INPUT *in, int nb, const QUERY_FIL
 }
 
 static int
-search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutfp,
-               ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
-                int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
+search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
+               int ncpus, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
 {
-  ESL_ALPHABET      *abcAA   = *qf->p_abc;
-  int                use_fs  = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
-  int                splice  = esl_opt_IsUsed(go, "--splice");
+  ESL_GETOPTS       *go      = globals->go;
   int                batch;
-  int                block_length, nout = 0;
+  int                nout = 0;
   int                nb, npass = 0, k, j, t, d, sstatus;
   int64_t            nseqs;
   SCAN              s;
@@ -2060,10 +2066,8 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   SCAN_ORDER        *ord;
   int                qalloc = 0, qalloc_n = 0, nbn;
 
-  block_length = esl_opt_IsUsed(go, "--block_length") ? esl_opt_GetInteger(go, "--block_length") : BATH_MAX_RESIDUE_COUNT;
-
   batch = esl_opt_GetInteger(go, "--qbatch");
-  if (! esl_sqfile_IsRewindable(dbfp)) batch = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
+  if (! esl_sqfile_IsRewindable(globals->dbfp)) batch = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
 
 #ifdef HMMER_THREADS
   pthread_mutex_init(&s.lock, NULL);
@@ -2072,13 +2076,9 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   pthread_cond_init(&s.cv_out, NULL);
   s.tid = NULL; s.wk = NULL; s.nworkers = 0;
 #endif
-  s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = cfg->strands;
-  s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
-  s.queryfile = qf->filename; s.hmmoutfp = hmmoutfp;
-  s.qbuild = (qf->hfp == NULL); s.qseqs = (qf->sfp != NULL);
-  s.t0    = tl_wall();
-  s.batch = 0;
-  s.fixed_nres = cfg->fixed_nres;
+  s.globals = globals;
+  s.t0      = tl_wall();
+  s.batch   = 0;
   s.tlog  = NULL;
   if (esl_opt_IsOn(go, "--timelog") && (s.tlog = fopen(esl_opt_GetString(go, "--timelog"), "w")) == NULL)
     p7_Fail("Failed to open --timelog file %s for writing\n", esl_opt_GetString(go, "--timelog"));
@@ -2127,25 +2127,25 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
         ord[k].k = k;
       }
       s.D = 0;
-      if (! s.qbuild) scan_set_margin(&s);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
+      if (! globals->qbuild) scan_set_margin(&s);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
       qsort(ord, nb, sizeof(SCAN_ORDER), scan_order_cmp);   /* the profiles are built longest query first */
       for (k = 0; k < nb; k++) s.order[k] = ord[k].k;
       free(ord);
-      if (npass > 0 && esl_sqfile_Position(dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
+      if (npass > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);
       s.id_length_list = id_length_list;
       scan_tlog(&s, "batch %d pass start", npass);
 #ifdef HMMER_THREADS
-      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list);
+      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, globals->dbfp, id_length_list);
       else
 #endif
       {
-        sstatus = scan_pass_serial(&s, dbfp, id_length_list, &nseqs);
+        sstatus = scan_pass_serial(&s, globals->dbfp, id_length_list, &nseqs);
         s.nseqs = nseqs;
       }
-      if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));
-      else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, dbfp->filename);
+      if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
+      else if (sstatus != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", sstatus, globals->dbfp->filename);
 
       /* The reader is done; the main thread has nothing to do until the workers
        * finish a query, so it reads the next batch's queries now. */
@@ -2169,7 +2169,7 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
 #endif
           {
             scan_search_merge(&s, k);
-            if (splice && q->th->N) {
+            if (globals->splice && q->th->N) {
               scan_splice_prep(&s, k);
               for (j = 0; j < q->ngraphs; j++) {
                 scan_splice_graph(&s, &sp, &sp_k, k, j);
@@ -2181,16 +2181,16 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
           }
           qh = q->hmm; th = q->th; pl = q->pl; seed_accumulator = q->hw;
           if (q->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
-            if (fputs(q->hmmtext, s.hmmoutfp) < 0) p7_Fail("write failed");
+            if (fputs(q->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
             free(q->hmmtext); q->hmmtext = NULL;
           }
           scan_tlog(&s, "batch %d query %d output start\t%s\tM %d\tlanes %d", npass, k, qh->name, qh->M, s.nl[k]);
           if (fprintf(ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
           if (qh->acc)  fprintf(ofp, "Accession:   %s\n", qh->acc);
           if (qh->desc) fprintf(ofp, "Description: %s\n", qh->desc);
-          if (k == 0 && npass == 0 && s.fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != s.fixed_nres)
+          if (k == 0 && npass == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != globals->fixed_nres)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
-                    dbfp->filename, s.fixed_nres, q->searched);
+                    globals->dbfp->filename, globals->fixed_nres, q->searched);
 
           pl->n_output = pl->pos_output = 0;
           for (t = 0; t < th->N; t++)

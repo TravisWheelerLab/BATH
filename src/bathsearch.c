@@ -160,6 +160,8 @@ struct cfg_s {
   char            *dbfile;            /* target sequence database file                   */
   char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
   int              qfmt;
+  int              strands;           /* strands to translate (--strand)                 */
+  int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
 };
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
@@ -191,6 +193,8 @@ static char banner[] = "search protein profile(s) against DNA sequence database"
 static int  search_main(ESL_GETOPTS *go, struct cfg_s *cfg);
 
 #define BLOCK_SIZE 1000
+
+static int64_t ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands);
 
 static int  search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutfp,
                ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
@@ -352,6 +356,8 @@ main(int argc, char **argv)
   cfg.queryfile    = NULL;
   cfg.dbfile       = NULL;
   cfg.qfmt         = eslSQFILE_UNKNOWN;
+  cfg.strands      = p7_STRAND_BOTH;
+  cfg.fixed_nres   = 0;
   process_commandline(argc, argv, &go, &cfg.queryfile, &cfg.dbfile);
 
   status = search_main(go, &cfg);
@@ -594,10 +600,21 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
   else if (status != eslOK)        p7_Fail("Unexpected error %d opening sequence file %s\n", status, cfg->dbfile);
 
-  /* if splicing is enabled check for SSI index*/
+  if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) cfg->strands = p7_STRAND_BOTH;
+  else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) cfg->strands = p7_STRAND_TOPONLY;
+  else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) cfg->strands = p7_STRAND_BOTTOMONLY;
+  else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
+
+  /* --splice needs the target's SSI index. The residue count E-values use is
+   * known before the search, from -Z or the SSI index, so every lane's
+   * pipeline holds it from the start and its running E-value check uses the
+   * final count. Default and --fs searches sum the count while searching. */
   if (esl_opt_IsUsed(go, "--splice")) {
     ssistatus = esl_sqfile_OpenSSI(dbfp, NULL);
     if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", cfg->dbfile);
+
+    if (esl_opt_IsUsed(go, "-Z")) { cfg->fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (cfg->strands == p7_STRAND_BOTH) cfg->fixed_nres *= 2; }
+    else                            cfg->fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, cfg->strands);
   }
 
   /* the target is DNA, translated to amino acids */
@@ -1909,7 +1926,6 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
   return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
 }
 
-/* Search every query in one pass over the target */
 /* Sort order for building profiles: longest query first, then file order. */
 typedef struct { int M, k; } SCAN_ORDER;
 
@@ -2032,7 +2048,7 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   int                splice  = esl_opt_IsUsed(go, "--splice");
   int                codon_table = esl_opt_GetInteger(go, "--ct");
   int                batch;
-  int                strands, block_length, nout = 0;
+  int                block_length, nout = 0;
   int                nb, npass = 0, k, j, t, d, sstatus;
   int64_t            nseqs;
   SCAN              s;
@@ -2046,10 +2062,6 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   SCAN_ORDER        *ord;
   int                qalloc = 0, qalloc_n = 0, nbn;
 
-  if      (strcmp(esl_opt_GetString(go, "--strand"), "both")  == 0) strands = p7_STRAND_BOTH;
-  else if (strcmp(esl_opt_GetString(go, "--strand"), "plus")  == 0) strands = p7_STRAND_TOPONLY;
-  else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) strands = p7_STRAND_BOTTOMONLY;
-  else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
   block_length = esl_opt_IsUsed(go, "--block_length") ? esl_opt_GetInteger(go, "--block_length") : BATH_MAX_RESIDUE_COUNT;
 
   batch = esl_opt_GetInteger(go, "--qbatch");
@@ -2062,26 +2074,17 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   pthread_cond_init(&s.cv_out, NULL);
   s.tid = NULL; s.wk = NULL; s.nworkers = 0;
 #endif
-  s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = strands;
+  s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = cfg->strands;
   s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
   s.queryfile = cfg->queryfile; s.codon_table = codon_table; s.hmmoutfp = hmmoutfp;
   s.qbuild = (qf->hfp == NULL); s.qseqs = (qf->sfp != NULL);
   s.t0    = tl_wall();
   s.batch = 0;
+  s.fixed_nres = cfg->fixed_nres;
   s.tlog  = NULL;
   if (esl_opt_IsOn(go, "--timelog") && (s.tlog = fopen(esl_opt_GetString(go, "--timelog"), "w")) == NULL)
     p7_Fail("Failed to open --timelog file %s for writing\n", esl_opt_GetString(go, "--timelog"));
   if (s.tlog) fprintf(s.tlog, "# wall_s\tcpu_s\tevent\n");
-
-  /* --splice: the residue count E-values use is known before the search, from
-   * -Z or the target's SSI index (which --splice requires), so every lane's
-   * pipeline holds it from the start and its running E-value check uses the
-   * final count. Default and --fs searches sum the count while searching. */
-  s.fixed_nres = 0;
-  if (splice) {
-    if (esl_opt_IsUsed(go, "-Z")) { s.fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) s.fixed_nres *= 2; }
-    else                            s.fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, strands);
-  }
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so

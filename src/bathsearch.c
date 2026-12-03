@@ -74,6 +74,9 @@ static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_
 static ESL_OPTIONS options[] = {
   /* name             type            default    env          range      toggles reqs  incomp          help                                                                        docgroup*/
   { "-h",             eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, NULL,           "show brief help on version and usage",                                     1 },
+#ifdef HMMER_THREADS
+  { "--cpu",          eslARG_INT,     p7_NCPU,  "HMMER_NCPU","n>=0",     NULL,   NULL, CPUOPTS,        "number of parallel CPU workers to use for multithreads",                   1 },
+#endif
 
   /* Algorithm options */
   { "--fs",           eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, "--splice",     "use frameshift alignment algorithms",                                      2 },
@@ -138,9 +141,6 @@ static ESL_OPTIONS options[] = {
   { "--w_length",     eslARG_INT,     NULL,      NULL,       "x>=4",      NULL,   NULL, NULL,           "window length - essentially max expected hit length" ,                   10 },
   { "--block_length", eslARG_INT,     NULL,      NULL,       "n>=50000", NULL,   NULL, NULL,           "length of blocks read from target database",                              10 },
   { "--qbatch",       eslARG_INT,     "250",     NULL,       "n>0",      NULL,   NULL, NULL,           "number of queries searched in each pass over the target",                 10 },
-#ifdef HMMER_THREADS
-  { "--cpu",          eslARG_INT,     p7_NCPU,  "HMMER_NCPU","n>=0",     NULL,   NULL, CPUOPTS,        "number of parallel CPU workers to use for multithreads",                  10 },
-#endif
 
   /* Hidden frameshift options - for debugging/testing */
   { "--timelog",      eslARG_OUTFILE, NULL,      NULL,        NULL,      NULL,   NULL, NULL,           "write a log of when each search phase starts and ends to file <f>",        99 },

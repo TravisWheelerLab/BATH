@@ -80,6 +80,15 @@ option redirects main output to a file.
 Help; print a brief reminder of command line usage and all available
 options.
 
+.TP
+.BI \-\-cpu " <n>"
+Set the number of parallel worker threads to
+.IR <n> .
+On multicore machines, the default is 2. The environment variable
+.B HMMER_NCPU
+also controls this.
+(Only available when BATH is compiled with thread support.)
+
 
 .SH OPTIONS FOR CONTROLLING SEARCH MODE
 
@@ -380,15 +389,6 @@ bypassing format autodetection. Common choices include
 Set the length of sequence blocks read from the target database to
 .I <n>
 nucleotides. The default is chosen automatically.
-
-.TP
-.BI \-\-cpu " <n>"
-Set the number of parallel worker threads to
-.IR <n> .
-On multicore machines, the default is 2. The environment variable
-.B HMMER_NCPU
-also controls this.
-(Only available when BATH is compiled with thread support.)
 
 .TP
 .BI \-\-qbatch " <n>"

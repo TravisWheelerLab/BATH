@@ -2030,6 +2030,10 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       for (k = 0; k < bsearch.nq; k++)
         if (query_list.query_in[k].hmm != NULL) check_query_hmm(globals, query_list.query_in[k].hmm);
       check_query_read(qf);
+
+      /* Set up the batch: the lanes each query starts with and may grow to, the
+       * slot ring, the per-query state and progress counters, the --fs DNA
+       * margin, and the order the queries' profiles are built in. */
       bsearch.L  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
   bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
   bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */

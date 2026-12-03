@@ -1936,7 +1936,7 @@ scan_name_msa(SCAN_QFILE *qf, ESL_MSA *msa)
   else
     {
       if (msa->name != NULL) qf->nnamed++;
-      else ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", qf->nali+1);
+      else ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", qf->nali);
 
       /* the first alignment had no name and took the file's; with a second one, that was wrong */
       if (qf->nnamed != qf->nali) ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");

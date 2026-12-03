@@ -1918,7 +1918,7 @@ scan_name_msa(QUERY_FILE *qf, ESL_MSA *msa)
  * needed), setting <list->nquery>: HMMs, each without a maximum hit length
  * given one, or alignments (named by scan_name_msa()) or sequences. Reading
  * stops at the end of the file or at a read error, which <qf->status> keeps
- * for scan_check_read() to report. Only the main thread calls this, so it can
+ * for check_query_read() to report. Only the main thread calls this, so it can
  * run while the workers search. */
 static void
 batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
@@ -1968,13 +1968,20 @@ batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
 
 /* If a read error ended reading <qf>, report it. */
 static void
-scan_check_read(const QUERY_FILE *qf)
+check_query_read(const QUERY_FILE *qf)
 {
   if (qf->status == eslOK || qf->status == eslEOF) return;
   if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
-  if (qf->hfp != NULL)        p7_Fail("reading from query file %s (%d)\n", qf->filename, qf->status);
-  if (qf->afp != NULL)        esl_msafile_ReadFailure(qf->afp, qf->status);
-  p7_Fail("reading unaligned sequences from input file %s (%d)\n", qf->filename, qf->status);
+
+  if (qf->hfp != NULL) {
+    if      (qf->status == eslEFORMAT)   p7_Fail("Bad format in HMM file %s:\n%s\n", qf->filename, qf->hfp->errbuf);
+    else if (qf->status == eslEINCOMPAT) p7_Fail("HMM file %s contains HMMs with different alphabets\n", qf->filename);
+    else                                 p7_Fail("Unexpected error %d reading HMMs from %s\n", qf->status, qf->filename);
+  }
+  if (qf->afp != NULL) esl_msafile_ReadFailure(qf->afp, qf->status);
+
+  if (qf->status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", qf->filename, esl_sqfile_GetErrorBuf(qf->sfp));
+  else                          p7_Fail("Unexpected error %d reading sequences from %s\n", qf->status, qf->filename);
 }
 
 static int
@@ -2022,7 +2029,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
        * checked when built), then a read error that ended the batch is reported. */
       for (k = 0; k < bsearch.nq; k++)
         if (query_list.query_in[k].hmm != NULL) check_query_hmm(globals, query_list.query_in[k].hmm);
-      scan_check_read(qf);
+      check_query_read(qf);
       bsearch.L  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
   bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
   bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
@@ -2158,7 +2165,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       bsearch.nq = query_list.nquery;
       batches_done++;
     }
-  scan_check_read(qf);
+  check_query_read(qf);
   free(query_list.query_in); free(nxt_query_list.query_in);
   esl_stopwatch_Destroy(watch);
 #ifdef HMMER_THREADS

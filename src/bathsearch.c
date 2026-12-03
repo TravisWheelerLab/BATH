@@ -946,9 +946,6 @@ scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
   if (bsearch->globals->fixed_nres) qi->pli->nres = bsearch->globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
 }
 
-/* Keep only the ORFs <list[first..]> of a window that the window searches
- * (see SCAN_WIN); <wstart> is the window's first position on its sequence.
- * Their residues stay where they are; only the list shrinks. */
 /* Check that query HMM <hmm> can be searched as asked: it needs E-value
  * statistics, and with --fs frameshift statistics from the codon table in
  * use. Without --fs, its frameshift fields are cleared. */
@@ -1132,6 +1129,9 @@ scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
   for (l = 0; l < bsearch->nl[k]; l++) scan_lane_create(bsearch, k, l);
 }
 
+/* Keep only the ORFs <list[first..]> of a window that the window searches
+ * (see SCAN_WIN); <wstart> is the window's first position on its sequence.
+ * Their residues stay where they are; only the list shrinks. */
 static void
 scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const SCAN_WIN *wn, int64_t wstart, int bottom)
 {

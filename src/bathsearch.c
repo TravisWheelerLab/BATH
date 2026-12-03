@@ -824,7 +824,6 @@ typedef struct {
   int              use_fs;
   int              splice;
   const char      *queryfile;   /* query file name, for messages                        */
-  int              codon_table; /* --ct                                                 */
   int              qbuild;      /* the queries come as alignments or sequences, and the workers build their HMMs */
   int              qseqs;       /* ... from single sequences                            */
   FILE            *hmmoutfp;    /* --hmmout: file the built HMMs are written to, or NULL */
@@ -990,7 +989,7 @@ scan_check_hmm(const SCAN *s, P7_HMM *hmm)
 
     /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
      * requires the HMM's table to match the one bathsearch is using */
-    if( hmm->ct != s->codon_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", s->codon_table, s->queryfile, hmm->ct, s->codon_table);
+    if( hmm->ct != s->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", s->gcode->transl_table, s->queryfile, hmm->ct, s->gcode->transl_table);
   } else {
     if( !(hmm->flags & p7H_STATS) )
       p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", s->queryfile, s->queryfile);
@@ -2046,7 +2045,6 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
   ESL_ALPHABET      *abcAA   = *qf->p_abc;
   int                use_fs  = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
   int                splice  = esl_opt_IsUsed(go, "--splice");
-  int                codon_table = esl_opt_GetInteger(go, "--ct");
   int                batch;
   int                block_length, nout = 0;
   int                nb, npass = 0, k, j, t, d, sstatus;
@@ -2076,7 +2074,7 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutf
 #endif
   s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = cfg->strands;
   s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
-  s.queryfile = cfg->queryfile; s.codon_table = codon_table; s.hmmoutfp = hmmoutfp;
+  s.queryfile = qf->filename; s.hmmoutfp = hmmoutfp;
   s.qbuild = (qf->hfp == NULL); s.qseqs = (qf->sfp != NULL);
   s.t0    = tl_wall();
   s.batch = 0;

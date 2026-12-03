@@ -799,48 +799,58 @@ typedef struct {
   int64_t         seq;
 } SCAN_SLOT;
 
+/* BATCH_SEARCH: the state of the search, shared by the main thread, the
+ * reader and the workers. */
 typedef struct {
+  const SEARCH_GLOBALS *globals;  /* the run's settings */
+
+  /* threads */
 #ifdef HMMER_THREADS
   pthread_mutex_t  lock;
   pthread_cond_t   cv_wk;       /* workers wait here for something to run or translate */
   pthread_cond_t   cv_rd;       /* the reader waits here for a free slot               */
   pthread_cond_t   cv_out;      /* the main thread waits here for a query to be finished */
+  pthread_t       *tid;         /* worker threads of the pass                           */
+  struct scan_worker_s *wk;     /* [nworkers]                                           */
+  int              nworkers;    /* workers in the pass                                  */
 #endif
-  int              nslots;
-  SCAN_SLOT      *slot;
-  int              nq;
-  int              L;           /* lanes a query starts with: states that can run it at the same time */
-  int              maxl;        /* most lanes a query can have; stride of q[] and qbusy[]             */
-  int             *nl;          /* [nq] lanes each query has                            */
-  WORKER_INFO     *q;           /* [nq*maxl] one state per query lane                   */
-  unsigned char   *qbusy;       /* [nq*maxl]                                            */
+
+  /* the batch's queries */
+  int              nq;          /* queries in the batch                                 */
   SCAN_QUERY      *Q;           /* [nq]                                                 */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
+  int              D;           /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */
   int              nbuilt;      /* queries whose profiles are built                     */
   unsigned char   *built;       /* [nq] the query's profiles and first lanes are ready  */
-  int64_t          nblocks;     /* blocks the reader has handed to the workers          */
   int64_t         *sdone;       /* [nq] blocks the query has been run on                */
   unsigned char   *ready;       /* [nq] the query's search is finished                  */
-  unsigned char   *merging;     /* [nq] the query's merge has started                   */
   int              nready;      /* queries whose search is finished                     */
+  unsigned char   *merging;     /* [nq] the query's merge has started                   */
   int              nmerge;      /* queries whose merge has started                      */
   unsigned char   *finished;    /* [nq] the workers are done with the query: merged, and with --splice spliced */
   int              nfinished;   /* queries finished                                     */
   int              ngavail;     /* --splice: graphs ready to splice whose splicing has not started, over all queries */
+
+  /* the queries' lanes */
+  int              L;           /* lanes a query starts with: states that can run it at the same time */
+  int              maxl;        /* most lanes a query can have; stride of q[] and qbusy[]             */
+  int             *nl;          /* [nq] lanes each query has                            */
+  WORKER_INFO     *q;           /* [nq*maxl] one state per query lane                   */
+  unsigned char   *qbusy;       /* [nq*maxl] a worker is using the lane                 */
+
+  /* the reader and its slots */
+  int              nslots;      /* slots in the ring                                    */
+  SCAN_SLOT       *slot;        /* [nslots] target blocks, each read and translated once */
+  int64_t          nblocks;     /* blocks the reader has handed to the workers          */
+  int              eof;         /* the reader is done with the pass                     */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
-#ifdef HMMER_THREADS
-  pthread_t       *tid;         /* worker threads of the pass                           */
-  struct scan_worker_s *wk;     /* [nworkers]                                           */
-  int              nworkers;
-#endif
-  const SEARCH_GLOBALS *globals;  /* the run's settings */
-  int              D;           /* DNA kept on each side of the translated part, for --fs windows */
-  int              eof;
-  FILE            *tlog;        /* --timelog: phase times, or NULL */
-  double           t0;          /* wall-clock start of the search, for --timelog */
-  int              batch;       /* batch number, for --timelog */
+
+  /* --timelog */
+  FILE            *tlog;        /* phase times, or NULL                                 */
+  double           t0;          /* wall-clock start of the search                       */
+  int              batch;       /* batch number                                         */
 } BATCH_SEARCH;
 
 typedef struct scan_worker_s {

@@ -162,6 +162,29 @@ struct cfg_s {
   int              qfmt;
 };
 
+/* One query as read: an HMM, or the alignment or sequence a worker builds
+ * its HMM from. */
+typedef struct {
+  P7_HMM  *hmm;
+  ESL_MSA *msa;
+  ESL_SQ  *sq;
+} QUERY_INPUT;
+
+/* Where the queries come from: an HMM file, or an alignment or sequence
+ * file the workers build HMMs from. */
+typedef struct {
+  P7_HMMFILE    *hfp;      /* HMM file, with <hmm> the next query, already read     */
+  P7_HMM        *hmm;
+  ESL_MSAFILE   *afp;      /* alignment file                                       */
+  ESL_SQFILE    *sfp;      /* sequence file                                        */
+  ESL_ALPHABET **p_abc;
+  const char    *filename;
+  int            status;   /* eslOK, eslEOF at the end, or the read error that ended reading */
+  int            nali;     /* alignments read                                      */
+  int            nnamed;   /* alignments read that have their own name             */
+  char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named; "" if it could */
+} QUERY_FILE;
+
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
 static char banner[] = "search protein profile(s) against DNA sequence database";
 
@@ -169,8 +192,8 @@ static int  search_main(ESL_GETOPTS *go, struct cfg_s *cfg);
 
 #define BLOCK_SIZE 1000
 
-static int  search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ESL_MSAFILE *qafp, ESL_SQFILE *qsfp, FILE *hmmoutfp,
-               ESL_ALPHABET **p_abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
+static int  search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutfp,
+               ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
                            int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch);
 
 
@@ -433,16 +456,11 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   int              textw                    = 0;
 
  /* input files */
-  P7_HMMFILE      *hfp                      = NULL;              /* open input HMM file                             */
+  QUERY_FILE       qf;                                            /* the query file the search reads                 */
   ESL_SQFILE      *dbfp                     = NULL;              /* open input sequence file                        */
   ESL_MSAFILE     *qfp_msa                  = NULL;              /* open query alifile                              */
   ESL_SQFILE      *qfp_sq                   = NULL;              /* open query seqfile                              */
-  ESL_MSAFILE     *qafp                     = NULL;              /* query alignments the workers build HMMs from     */
-  ESL_SQFILE      *qsfp                     = NULL;              /* query sequences the workers build HMMs from      */
   int              dbfmt                    = eslSQFILE_UNKNOWN; /* format code for sequence database file          */
-
- /* query formats and HMM construction*/
-  P7_HMM          *hmm                      = NULL;              /* one HMM query                                   */
 
   /* alphabets and translation */
   int              codon_table;
@@ -466,6 +484,11 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
    * bathsearch accepts query files that are either hmm(s), msa(s), or sequence(s). The following
    * code will follow the mandate of --qformat, and otherwise figure what the file type is.
    */
+
+  memset(&qf, 0, sizeof(qf));
+  qf.p_abc    = &abcAA;
+  qf.filename = cfg->queryfile;
+  qf.status   = eslOK;
 
   if (esl_opt_IsOn(go, "--qformat")) { /* is this an msa or a single sequence file? */
     cfg->qfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--qformat")); // try single sequence format
@@ -514,9 +537,9 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
 
 
  if ( cfg->qfmt == eslSQFILE_UNKNOWN ) {
-    status = bath_open_hmm_file(cfg, &hfp, errbuf, &abcAA, &hmm);
+    status = bath_open_hmm_file(cfg, &qf.hfp, errbuf, &abcAA, &qf.hmm);
     if (status != eslOK) { /* if it is eslOK, then it's an HMM, so we're done guessing */
-      if (hfp!=NULL) { p7_hmmfile_Close(hfp); hfp=NULL;}
+      if (qf.hfp!=NULL) { p7_hmmfile_Close(qf.hfp); qf.hfp=NULL;}
       if (strcmp(cfg->queryfile, "-") == 0 ) {
           /* we can't rewind a piped file, so we can't perform any more autodetection on the query format*/
           p7_Fail("Must specify query file format (--qformat) to read <query file> from stdin ('-')");
@@ -544,15 +567,15 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
     if (qfp_sq)  esl_sqfile_Close(qfp_sq);
 
     if (cfg->qfmt > 100) {   /* an alignment format */
-      status = esl_msafile_Open(&abcAA, cfg->queryfile, NULL, cfg->qfmt, NULL, &qafp);
-      if (status != eslOK) esl_msafile_OpenFailure(qafp, status);
+      status = esl_msafile_Open(&abcAA, cfg->queryfile, NULL, cfg->qfmt, NULL, &qf.afp);
+      if (status != eslOK) esl_msafile_OpenFailure(qf.afp, status);
     } else {
-      status = esl_sqfile_Open(cfg->queryfile, cfg->qfmt, NULL, &qsfp);
+      status = esl_sqfile_Open(cfg->queryfile, cfg->qfmt, NULL, &qf.sfp);
       if      (status == eslENOTFOUND) p7_Fail("Failed to open input sequence file %s for reading\n",   cfg->queryfile);
       else if (status == eslEFORMAT)   p7_Fail("Input sequence file %s is empty or misformatted\n",     cfg->queryfile);
       else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
       else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, cfg->queryfile);
-      esl_sqfile_SetDigital(qsfp, abcAA);
+      esl_sqfile_SetDigital(qf.sfp, abcAA);
     }
   }
 
@@ -597,7 +620,7 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   if (esl_opt_IsOn(go, "--tblout"))     { if ((tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
   if (esl_opt_IsOn(go, "--exontblout")) { if ((exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
   if (esl_opt_IsOn(go, "--fstblout"))   { if ((fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
-  if ((qafp != NULL || qsfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
+  if ((qf.afp != NULL || qf.sfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
     p7_Fail("Failed to open HMM file %s for writing", esl_opt_GetString(go, "--hmmout"));
 
   if (esl_opt_GetBoolean(go, "--notextw")) textw = 0;
@@ -621,7 +644,7 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
    */
 
   /* search the queries a batch at a time, one pass over the target per batch */
-  search_batches(go, cfg, hfp, hmm, qafp, qsfp, hmmoutfp, &abcAA, abcDNA, gcode, ncpus, dbfp, ofp, tblfp, exontblfp, fstblfp, textw, watch);
+  search_batches(go, cfg, &qf, hmmoutfp, abcDNA, gcode, ncpus, dbfp, ofp, tblfp, exontblfp, fstblfp, textw, watch);
 
   /*****************************************************************
    * Finish
@@ -632,7 +655,7 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   if (exontblfp)  p7_tophits_TabularTail(exontblfp,  "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
   if (ofp)      { if (fprintf(ofp, "[ok]\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed"); }
 
-  if (hfp) p7_hmmfile_Close(hfp);
+  if (qf.hfp) p7_hmmfile_Close(qf.hfp);
   esl_sqfile_Close(dbfp);
   esl_alphabet_Destroy(abcAA);
   esl_alphabet_Destroy(abcDNA);
@@ -644,8 +667,8 @@ search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
   if (exontblfp)     fclose(exontblfp);
   if (fstblfp)       fclose(fstblfp);
 
-  if (qafp)          esl_msafile_Close(qafp);
-  if (qsfp)          esl_sqfile_Close(qsfp);
+  if (qf.afp)        esl_msafile_Close(qf.afp);
+  if (qf.sfp)        esl_sqfile_Close(qf.sfp);
   if (hmmoutfp)      fclose(hmmoutfp);
 
   return eslOK;
@@ -1898,35 +1921,12 @@ scan_order_cmp(const void *a, const void *b)
   return (x->k > y->k) - (x->k < y->k);
 }
 
-/* One query as read: an HMM, or the alignment or sequence a worker builds
- * its HMM from. */
-typedef struct {
-  P7_HMM  *hmm;
-  ESL_MSA *msa;
-  ESL_SQ  *sq;
-} SCAN_INPUT;
-
-/* Where the queries come from: an HMM file, or an alignment or sequence
- * file the workers build HMMs from. */
-typedef struct {
-  P7_HMMFILE    *hfp;      /* HMM file, with <hmm> the next query, already read     */
-  P7_HMM        *hmm;
-  ESL_MSAFILE   *afp;      /* alignment file                                       */
-  ESL_SQFILE    *sfp;      /* sequence file                                        */
-  ESL_ALPHABET **p_abc;
-  const char    *filename;
-  int            status;   /* eslOK, eslEOF at the end, or the read error that ended reading */
-  int            nali;     /* alignments read                                      */
-  int            nnamed;   /* alignments read that have their own name             */
-  char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named; "" if it could */
-} SCAN_QFILE;
-
 /* Name alignment <msa>, the <qf->nali>'th of its file, as bathbuild does:
  * the first alignment may take its name from the file name if it has none;
  * in a file of several, every alignment needs its own name. Returns
  * <eslEINVAL> with the reason in <qf->errmsg> if it can't be named. */
 static int
-scan_name_msa(SCAN_QFILE *qf, ESL_MSA *msa)
+scan_name_msa(QUERY_FILE *qf, ESL_MSA *msa)
 {
   char *name = NULL;
   int   status;
@@ -1960,15 +1960,15 @@ scan_name_msa(SCAN_QFILE *qf, ESL_MSA *msa)
  * scan_check_queries() to report. Only the main thread calls this, so it can
  * run while the workers search. Returns the number of queries read. */
 static int
-scan_read_queries(SCAN_QFILE *qf, SCAN_INPUT **p_in, int *p_alloc, int batch)
+scan_read_queries(QUERY_FILE *qf, QUERY_INPUT **p_in, int *p_alloc, int batch)
 {
-  SCAN_INPUT *in;
+  QUERY_INPUT *in;
   ESL_MSA    *msa;
   ESL_SQ     *sq;
   int         nb = 0;
 
   while (qf->status == eslOK && nb < batch) {
-    if (nb == *p_alloc) { *p_alloc = *p_alloc ? 2 * *p_alloc : 64; *p_in = realloc(*p_in, sizeof(SCAN_INPUT) * *p_alloc); }
+    if (nb == *p_alloc) { *p_alloc = *p_alloc ? 2 * *p_alloc : 64; *p_in = realloc(*p_in, sizeof(QUERY_INPUT) * *p_alloc); }
     in = *p_in + nb;
     in->hmm = NULL; in->msa = NULL; in->sq = NULL;
 
@@ -1999,7 +1999,7 @@ scan_read_queries(SCAN_QFILE *qf, SCAN_INPUT **p_in, int *p_alloc, int batch)
 
 /* If a read error ended reading <qf>, report it. */
 static void
-scan_check_read(const SCAN_QFILE *qf)
+scan_check_read(const QUERY_FILE *qf)
 {
   if (qf->status == eslOK || qf->status == eslEOF) return;
   if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
@@ -2013,7 +2013,7 @@ scan_check_read(const SCAN_QFILE *qf)
  * workers build are checked when built). Then report a read error that
  * ended the batch. */
 static void
-scan_check_queries(const SCAN *s, const SCAN_INPUT *in, int nb, const SCAN_QFILE *qf)
+scan_check_queries(const SCAN *s, const QUERY_INPUT *in, int nb, const QUERY_FILE *qf)
 {
   int k;
 
@@ -2023,11 +2023,11 @@ scan_check_queries(const SCAN *s, const SCAN_INPUT *in, int nb, const SCAN_QFILE
 }
 
 static int
-search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ESL_MSAFILE *qafp, ESL_SQFILE *qsfp, FILE *hmmoutfp,
-               ESL_ALPHABET **p_abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
+search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, QUERY_FILE *qf, FILE *hmmoutfp,
+               ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode,
                 int ncpus, ESL_SQFILE *dbfp, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
 {
-  ESL_ALPHABET      *abcAA   = *p_abcAA;
+  ESL_ALPHABET      *abcAA   = *qf->p_abc;
   int                use_fs  = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
   int                splice  = esl_opt_IsUsed(go, "--splice");
   int                codon_table = esl_opt_GetInteger(go, "--ct");
@@ -2041,9 +2041,8 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm,
   P7_HMM_WINDOWLIST *seed_accumulator;
   SPLICE_WORKER_INFO *sp   = NULL;   /* --splice without workers: the main thread's splicing workspace */
   int                sp_k = -1;
-  SCAN_INPUT        *H  = NULL;   /* the batch's queries                    */
-  SCAN_INPUT        *Hn = NULL;   /* the next batch's queries, read ahead  */
-  SCAN_QFILE         qf;
+  QUERY_INPUT        *H  = NULL;   /* the batch's queries                    */
+  QUERY_INPUT        *Hn = NULL;   /* the next batch's queries, read ahead  */
   SCAN_ORDER        *ord;
   int                qalloc = 0, qalloc_n = 0, nbn;
 
@@ -2066,7 +2065,7 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm,
   s.go = go; s.dbfp = dbfp; s.gcode = gcode; s.abcDNA = abcDNA; s.abcAA = abcAA; s.strands = strands;
   s.block_length = block_length; s.use_fs = use_fs; s.splice = splice;
   s.queryfile = cfg->queryfile; s.codon_table = codon_table; s.hmmoutfp = hmmoutfp;
-  s.qbuild = (hfp == NULL); s.qseqs = (qsfp != NULL);
+  s.qbuild = (qf->hfp == NULL); s.qseqs = (qf->sfp != NULL);
   s.t0    = tl_wall();
   s.batch = 0;
   s.tlog  = NULL;
@@ -2089,15 +2088,12 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm,
    * the batch size bounds both. The main thread reads the next batch's queries
    * while the workers finish the current one. Queries that come as alignments
    * or sequences have their HMMs built by the workers. */
-  memset(&qf, 0, sizeof(qf));
-  qf.hfp = hfp; qf.hmm = hmm; qf.afp = qafp; qf.sfp = qsfp;
-  qf.p_abc = p_abcAA; qf.filename = cfg->queryfile; qf.status = eslOK;
-  nb = scan_read_queries(&qf, &H, &qalloc, batch);
+  nb = scan_read_queries(qf, &H, &qalloc, batch);
   while (nb > 0)
     {
       s.batch = npass;
       scan_tlog(&s, "batch %d read start", npass);
-      scan_check_queries(&s, H, nb, &qf);
+      scan_check_queries(&s, H, nb, qf);
       scan_tlog(&s, "batch %d read done\tqueries %d", npass, nb);
       s.nq = nb;
       s.L  = ESL_MAX(1, (ncpus + nb - 1) / nb);   /* rounded up, so every worker has a lane */
@@ -2153,7 +2149,7 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm,
       /* The reader is done; the main thread has nothing to do until the workers
        * finish a query, so it reads the next batch's queries now. */
       scan_tlog(&s, "batch %d next queries read start", npass);
-      nbn = scan_read_queries(&qf, &Hn, &qalloc_n, batch);
+      nbn = scan_read_queries(qf, &Hn, &qalloc_n, batch);
       scan_tlog(&s, "batch %d next queries read\tqueries %d", npass, nbn);
 
       /* The workers merge each query's lanes once its search is finished, and
@@ -2242,12 +2238,12 @@ search_batches(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm,
       free(s.slot); free(Q); free(s.q); free(s.qbusy); free(s.nl); free(s.order); free(s.built);
       free(s.sdone); free(s.ready); free(s.merging); free(s.finished);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
-      ESL_SWAP(H, Hn, SCAN_INPUT *);
+      ESL_SWAP(H, Hn, QUERY_INPUT *);
       ESL_SWAP(qalloc, qalloc_n, int);
       nb = nbn;
       npass++;
     }
-  scan_check_read(&qf);
+  scan_check_read(qf);
   free(H); free(Hn);
   scan_tlog(&s, "search done");
   if (s.tlog) fclose(s.tlog);

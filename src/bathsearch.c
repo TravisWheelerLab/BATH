@@ -2018,27 +2018,27 @@ scan_name_msa(QUERY_FILE *qf, ESL_MSA *msa)
  * for scan_check_queries() to report. Only the main thread calls this, so it
  * can run while the workers search. */
 static void
-scan_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
+batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
 {
   QUERY_INPUT *in;
   ESL_MSA    *msa;
   ESL_SQ     *sq;
-  int         nb = 0;
+  int         nq = 0;
+  int         status;
 
-  while (qf->status == eslOK && nb < batch_size) {
-    if (nb == list->nalloc) {
-      list->nalloc   = list->nalloc ? 2 * list->nalloc : 64;
-      list->query_in = realloc(list->query_in, sizeof(QUERY_INPUT) * list->nalloc);
-      if (list->query_in == NULL) p7_Fail("out of memory reading queries");
+  while (qf->status == eslOK && nq < batch_size) {
+    if (nq == list->nalloc) {
+      list->nalloc = list->nalloc ? 2 * list->nalloc : 64;
+      ESL_REALLOC(list->query_in, sizeof(QUERY_INPUT) * list->nalloc);
     }
-    in = list->query_in + nb;
+    in = list->query_in + nq;
     in->hmm = NULL; in->msa = NULL; in->sq = NULL;
 
     if (qf->hfp != NULL) {
       if (qf->hmm->max_length == -1) p7_Builder_MaxLength(qf->hmm, p7_DEFAULT_WINDOW_BETA);
       in->hmm    = qf->hmm;
       qf->hmm    = NULL;
-      nb++;
+      nq++;
       qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &qf->hmm);
     }
     else if (qf->afp != NULL) {
@@ -2047,16 +2047,20 @@ scan_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
       qf->nali++;
       if ((qf->status = scan_name_msa(qf, msa)) != eslOK) { esl_msa_Destroy(msa); break; }
       in->msa = msa;
-      nb++;
+      nq++;
     }
     else {
       sq = esl_sq_CreateDigital(*qf->p_abc);
       if ((qf->status = esl_sqio_Read(qf->sfp, sq)) != eslOK) { esl_sq_Destroy(sq); break; }
       in->sq = sq;
-      nb++;
+      nq++;
     }
   }
-  list->nquery = nb;
+  list->nquery = nq;
+  return;
+
+ ERROR:
+  p7_Fail("out of memory reading queries");
 }
 
 /* If a read error ended reading <qf>, report it. */
@@ -2127,7 +2131,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
    * the batch size bounds both. With worker threads, the main thread reads the
    * next batch's queries while the workers finish the current one. Queries that
    * come as alignments or sequences have their HMMs built during the search. */
-  scan_read_queries(qf, &query_list, batch_size);
+  batch_read_queries(qf, &query_list, batch_size);
   bsearch.nq = query_list.nquery;
   while (bsearch.nq > 0)
     {
@@ -2182,7 +2186,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       /* The reader is done; the main thread has nothing to do until the workers
        * finish a query, so it reads the next batch's queries now. */
       scan_tlog(&bsearch, "batch %d next queries read start", batches_done);
-      scan_read_queries(qf, &nxt_query_list, batch_size);
+      batch_read_queries(qf, &nxt_query_list, batch_size);
       scan_tlog(&bsearch, "batch %d next queries read\tqueries %d", batches_done, nxt_query_list.nquery);
 
       /* The workers merge each query's lanes once its search is finished, and

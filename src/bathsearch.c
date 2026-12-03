@@ -841,10 +841,10 @@ typedef struct {
 
   /* the queries' lanes */
   int              L;           /* lanes a query starts with: states that can run it at the same time */
-  int              maxl;        /* most lanes a query can have; stride of q[] and qbusy[]             */
+  int              maxl;        /* most lanes a query can have; stride of lane[] and lane_busy[]      */
   int             *nl;          /* [nq] lanes each query has                            */
-  QUERY_LANE      *q;           /* [nq*maxl] one state per query lane                   */
-  unsigned char   *qbusy;       /* [nq*maxl] a worker is using the lane                 */
+  QUERY_LANE      *lane;        /* [nq*maxl] one state per query lane                   */
+  unsigned char   *lane_busy;   /* [nq*maxl] a worker is using the lane                 */
 
   /* the reader and its slots */
   int              nslots;      /* slots in the ring                                    */
@@ -971,7 +971,7 @@ static void
 scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
 {
   BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *qi = bsearch->q + k * bsearch->maxl + l;
+  QUERY_LANE *qi = bsearch->lane + k * bsearch->maxl + l;
 
   qi->bg        = p7_bg_Create(bsearch->globals->abcAA);
   qi->gcode     = bsearch->globals->gcode;
@@ -1252,7 +1252,7 @@ scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl)
 static void
 scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
 {
-  QUERY_LANE  *qi = bsearch->q + li;
+  QUERY_LANE  *qi = bsearch->lane + li;
   ESL_ORF_BLOCK v = { 0 };
   int           i, st, n, strand;
 
@@ -1287,7 +1287,7 @@ static void
 scan_search_merge(BATCH_SEARCH *bsearch, int k)
 {
   BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *ql = bsearch->q + k * bsearch->maxl;   /* this query's lanes */
+  QUERY_LANE *ql = bsearch->lane + k * bsearch->maxl;   /* this query's lanes */
   P7_TOPHITS  *th;
   P7_PIPELINE *pl;
   int64_t      searched = 0, resCnt;
@@ -1495,13 +1495,13 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
       if (sl->qdone[k] || !bsearch->built[k]) continue;
-      for (l = 0; l < bsearch->nl[k]; l++) if (!bsearch->qbusy[k * bsearch->maxl + l]) break;
+      for (l = 0; l < bsearch->nl[k]; l++) if (!bsearch->lane_busy[k * bsearch->maxl + l]) break;
       if (l < bsearch->nl[k]) { best = j; pick_k = k; li = k * bsearch->maxl + l; break; }
     }
   }
   if (best < 0) return FALSE;
   sl = bsearch->slot + best;
-  bsearch->qbusy[li] = 1;
+  bsearch->lane_busy[li] = 1;
   sl->qdone[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
@@ -1509,7 +1509,7 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   scan_run_query(bsearch, wk, sl, li);
   wk->busy += tl_wall() - t; wk->nunits++;
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->qbusy[li] = 0;
+  bsearch->lane_busy[li] = 0;
   if (++sl->ndone == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
   scan_block_done(bsearch, pick_k);
   return TRUE;
@@ -1577,7 +1577,7 @@ scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   sl = bsearch->slot + best;
   l  = bsearch->nl[pick_k]++;
   li = pick_k * bsearch->maxl + l;
-  bsearch->qbusy[li] = 1;
+  bsearch->lane_busy[li] = 1;
   sl->qdone[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
@@ -1586,7 +1586,7 @@ scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   scan_run_query(bsearch, wk, sl, li);
   wk->busy += tl_wall() - t; wk->nunits++;
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->qbusy[li] = 0;
+  bsearch->lane_busy[li] = 0;
   if (++sl->ndone == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
   scan_block_done(bsearch, pick_k);
   return TRUE;
@@ -2129,8 +2129,8 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       for (j = 0; j < bsearch.nslots; j++) bsearch.slot[j].qdone = calloc(bsearch.nq, 1);   /* its blocks come on first use: scan_slot_ready() */
       bquery       = calloc(bsearch.nq, sizeof(BATCH_QUERY));
   bsearch.bquery     = bquery;
-      bsearch.q     = calloc(bsearch.nq * bsearch.maxl, sizeof(QUERY_LANE));
-      bsearch.qbusy = calloc(bsearch.nq * bsearch.maxl, 1);
+      bsearch.lane      = calloc(bsearch.nq * bsearch.maxl, sizeof(QUERY_LANE));
+      bsearch.lane_busy = calloc(bsearch.nq * bsearch.maxl, 1);
       bsearch.nl    = calloc(bsearch.nq, sizeof(int));
       bsearch.order = malloc(bsearch.nq * sizeof(int));
       bsearch.built = calloc(bsearch.nq, 1);
@@ -2255,7 +2255,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
     for (k = 0; k < bsearch.slot[j].rc_alloc; k++) esl_sq_Destroy(bsearch.slot[j].rc[k]);
     free(bsearch.slot[j].rc); free(bsearch.slot[j].orf_start[0]); free(bsearch.slot[j].orf_start[1]); free(bsearch.slot[j].qdone);
   }
-      free(bsearch.slot); free(bquery); free(bsearch.q); free(bsearch.qbusy); free(bsearch.nl); free(bsearch.order); free(bsearch.built);
+      free(bsearch.slot); free(bquery); free(bsearch.lane); free(bsearch.lane_busy); free(bsearch.nl); free(bsearch.order); free(bsearch.built);
       free(bsearch.sdone); free(bsearch.ready); free(bsearch.merging); free(bsearch.finished);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
       ESL_SWAP(query_in, nxt_query_in, QUERY_INPUT *);

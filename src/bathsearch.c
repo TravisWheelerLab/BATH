@@ -1918,8 +1918,8 @@ scan_name_msa(QUERY_FILE *qf, ESL_MSA *msa)
  * needed), setting <list->nquery>: HMMs, each without a maximum hit length
  * given one, or alignments (named by scan_name_msa()) or sequences. Reading
  * stops at the end of the file or at a read error, which <qf->status> keeps
- * for scan_check_queries() to report. Only the main thread calls this, so it
- * can run while the workers search. */
+ * for scan_check_read() to report. Only the main thread calls this, so it can
+ * run while the workers search. */
 static void
 batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
 {
@@ -1977,20 +1977,6 @@ scan_check_read(const QUERY_FILE *qf)
   p7_Fail("reading unaligned sequences from input file %s (%d)\n", qf->filename, qf->status);
 }
 
-/* Check a batch's queries <list> in order before the batch is searched:
- * each HMM read from an HMM file with scan_check_hmm() (HMMs the workers
- * build are checked when built). Then report a read error that ended the
- * batch. */
-static void
-scan_check_queries(const BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list, const QUERY_FILE *qf)
-{
-  int k;
-
-  for (k = 0; k < list->nquery; k++)
-    if (list->query_in[k].hmm != NULL) scan_check_hmm(bsearch, list->query_in[k].hmm);
-  scan_check_read(qf);
-}
-
 static int
 search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 {
@@ -2032,7 +2018,11 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   bsearch.nq = query_list.nquery;
   while (bsearch.nq > 0)
     {
-      scan_check_queries(&bsearch, &query_list, qf);
+      /* HMMs read from an HMM file are checked here (HMMs the workers build are
+       * checked when built), then a read error that ended the batch is reported. */
+      for (k = 0; k < bsearch.nq; k++)
+        if (query_list.query_in[k].hmm != NULL) scan_check_hmm(&bsearch, query_list.query_in[k].hmm);
+      scan_check_read(qf);
       bsearch.L  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
   bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
   bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */

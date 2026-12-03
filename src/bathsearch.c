@@ -766,8 +766,8 @@ typedef struct {
   P7_TOPHITS     **new_hits;    /* --splice: [ngraphs] new hits from splicing each graph */
   uint64_t         nreported_dec;  /* --splice: hits splicing made unreported, summed over graphs  */
   uint64_t         nincluded_dec;  /* --splice: hits splicing made not included, summed over graphs */
-  int              gleft;       /* --splice: graphs not yet spliced                     */
-  int              gavail;      /* --splice: graphs ready to splice whose splicing has not started */
+  int              graphs_left; /* --splice: graphs not yet spliced                     */
+  int              graphs_ready; /* --splice: graphs ready to splice whose splicing has not started */
 } BATCH_QUERY;
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
@@ -830,31 +830,31 @@ typedef struct {
   int              nq;          /* queries in the batch                                 */
   BATCH_QUERY     *bquery;      /* [nq]                                                 */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
-  int              D;           /* DNA kept on each side of the translated part, for --fs windows */
+  int              fs_margin;   /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */
   int              nbuilt;      /* queries whose profiles are built                     */
   unsigned char   *built;       /* [nq] the query's profiles and first lanes are ready  */
-  int64_t         *sdone;       /* [nq] blocks the query has been run on                */
-  unsigned char   *ready;       /* [nq] the query's search is finished                  */
-  int              nready;      /* queries whose search is finished                     */
+  int64_t         *blocks_done; /* [nq] blocks the query has been run on                */
+  unsigned char   *search_done; /* [nq] the query's search is finished                  */
+  int              nsearch_done; /* queries whose search is finished                    */
   unsigned char   *merging;     /* [nq] the query's merge has started                   */
   int              nmerge;      /* queries whose merge has started                      */
   unsigned char   *finished;    /* [nq] the workers are done with the query: merged, and with --splice spliced */
   int              nfinished;   /* queries finished                                     */
-  int              ngavail;     /* --splice: graphs ready to splice whose splicing has not started, over all queries */
+  int              ngraphs_ready; /* --splice: graphs ready to splice whose splicing has not started, over all queries */
 
   /* the queries' lanes */
-  int              L;           /* lanes a query starts with: states that can run it at the same time */
-  int              maxl;        /* most lanes a query can have; stride of lane[] and lane_busy[]      */
-  int             *nl;          /* [nq] lanes each query has                            */
-  QUERY_LANE      *lane;        /* [nq*maxl] one state per query lane                   */
-  unsigned char   *lane_busy;   /* [nq*maxl] a worker is using the lane                 */
+  int              start_lanes; /* lanes a query starts with: states that can run it at the same time */
+  int              max_lanes;   /* most lanes a query can have; stride of lane[] and lane_busy[]      */
+  int             *nlanes;      /* [nq] lanes each query has                            */
+  QUERY_LANE      *lane;        /* [nq*max_lanes] one state per query lane              */
+  unsigned char   *lane_busy;   /* [nq*max_lanes] a worker is using the lane            */
 
   /* the reader and its slots */
   int              nslots;      /* slots in the ring                                    */
   SCAN_SLOT       *slot;        /* [nslots] target blocks, each read and translated once */
   int64_t          nblocks;     /* blocks the reader has handed to the workers          */
-  int              eof;         /* the reader is done with the pass                     */
+  int              reader_done; /* the reader is done with the pass                     */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 } BATCH_SEARCH;
@@ -922,7 +922,7 @@ static void
 scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
 {
   BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *qi = bsearch->lane + k * bsearch->maxl + l;
+  QUERY_LANE *qi = bsearch->lane + k * bsearch->max_lanes + l;
 
   qi->bg        = p7_bg_Create(bsearch->globals->abcAA);
   qi->gcode     = bsearch->globals->gcode;
@@ -1091,7 +1091,7 @@ scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
 
 /* Build query <k>'s HMM first if it came as an alignment or sequence
  * (scan_build_hmm(), with worker <wk>'s builder), then its profiles and
- * score data, and its first bsearch->L lanes. Called by one worker per query, or
+ * score data, and its first bsearch->start_lanes lanes. Called by one worker per query, or
  * before the pass without workers. */
 static void
 scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
@@ -1126,7 +1126,7 @@ scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
   }
   q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
   p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
-  for (l = 0; l < bsearch->nl[k]; l++) scan_lane_create(bsearch, k, l);
+  for (l = 0; l < bsearch->nlanes[k]; l++) scan_lane_create(bsearch, k, l);
 }
 
 /* Keep only the ORFs <list[first..]> of a window that the window searches
@@ -1238,24 +1238,24 @@ static void
 scan_search_merge(BATCH_SEARCH *bsearch, int k)
 {
   BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *ql = bsearch->lane + k * bsearch->maxl;   /* this query's lanes */
+  QUERY_LANE *ql = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
   P7_TOPHITS  *th;
   P7_PIPELINE *pl;
   int64_t      searched = 0, resCnt;
   int          l;
 
   ql[0].pli->nseqs = bsearch->nseqs;   /* sequences are counted once, on the first lane */
-  for (l = 0; l < bsearch->nl[k]; l++) searched += ql[l].nres_searched;
+  for (l = 0; l < bsearch->nlanes[k]; l++) searched += ql[l].nres_searched;
   if      (bsearch->globals->fixed_nres)                 resCnt = bsearch->globals->fixed_nres;
   else if (esl_opt_IsUsed(bsearch->globals->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(bsearch->globals->go, "-Z"); if (bsearch->globals->strands == p7_STRAND_BOTH) resCnt *= 2; }
   else                                    resCnt = searched;
-  for (l = 0; l < bsearch->nl[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
+  for (l = 0; l < bsearch->nlanes[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
 
   th = p7_tophits_Create();
   pl = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 300, p7_SEARCH_SEQS);
   pl->nmodels = 1; pl->nnodes = q->hmm->M;
   q->hw = bsearch->globals->splice ? p7_hmmwindow_CreateList() : NULL;
-  for (l = 0; l < bsearch->nl[k]; l++) {
+  for (l = 0; l < bsearch->nlanes[k]; l++) {
     QUERY_LANE *qi = ql + l;
     p7_tophits_Merge(th, qi->th);
     p7_pipeline_Merge(pl, qi->pli);
@@ -1304,7 +1304,7 @@ scan_splice_prep(BATCH_SEARCH *bsearch, int k)
   if (p7_splice_BuildGraphs(th, q->seed_hits, q->pl->F3, max_intron, bsearch->id_length_list, &q->graphs, &q->ngraphs) != eslOK)
     p7_Fail("failed to build splice graphs");
   q->new_hits = calloc(ESL_MAX(1, q->ngraphs), sizeof(P7_TOPHITS *));
-  q->gleft    = q->ngraphs;
+  q->graphs_left = q->ngraphs;
 }
 
 /* SPLICE: splice graph <g> of query <k> with workspace <*p_sp>, which holds
@@ -1387,8 +1387,8 @@ scan_finish(BATCH_SEARCH *bsearch, int k)
 static void
 scan_block_done(BATCH_SEARCH *bsearch, int k)
 {
-  if (++bsearch->sdone[k] == bsearch->nblocks && bsearch->eof) {
-    bsearch->ready[k] = 1; bsearch->nready++;
+  if (++bsearch->blocks_done[k] == bsearch->nblocks && bsearch->reader_done) {
+    bsearch->search_done[k] = 1; bsearch->nsearch_done++;
     pthread_cond_signal(&bsearch->cv_wk);
   }
 }
@@ -1403,17 +1403,17 @@ scan_try_splice(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   BATCH_QUERY *q = NULL;
   int         j, k = -1, g, last;
 
-  if (bsearch->ngavail == 0) return FALSE;
-  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; q = bsearch->bquery + k; if (q->gavail > 0) break; }
-  g = q->ngraphs - q->gavail;
-  q->gavail--; bsearch->ngavail--;
+  if (bsearch->ngraphs_ready == 0) return FALSE;
+  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; q = bsearch->bquery + k; if (q->graphs_ready > 0) break; }
+  g = q->ngraphs - q->graphs_ready;
+  q->graphs_ready--; bsearch->ngraphs_ready--;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
   scan_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
   pthread_mutex_lock(&bsearch->lock);
   q->nreported_dec += wk->sp->nreported_dec;
   q->nincluded_dec += wk->sp->nincluded_dec;
-  last = (--q->gleft == 0);
+  last = (--q->graphs_left == 0);
   pthread_mutex_unlock(&bsearch->lock);
   if (last) scan_splice_merge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
@@ -1438,8 +1438,8 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
       if (sl->qdone[k] || !bsearch->built[k]) continue;
-      for (l = 0; l < bsearch->nl[k]; l++) if (!bsearch->lane_busy[k * bsearch->maxl + l]) break;
-      if (l < bsearch->nl[k]) { best = j; pick_k = k; li = k * bsearch->maxl + l; break; }
+      for (l = 0; l < bsearch->nlanes[k]; l++) if (!bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
+      if (l < bsearch->nlanes[k]) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
     }
   }
   if (best < 0) return FALSE;
@@ -1467,8 +1467,8 @@ scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   BATCH_QUERY *q;
   int         j, k = -1;
 
-  if (bsearch->nmerge == bsearch->nready) return FALSE;
-  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; if (bsearch->ready[k] && !bsearch->merging[k]) break; }
+  if (bsearch->nmerge == bsearch->nsearch_done) return FALSE;
+  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; if (bsearch->search_done[k] && !bsearch->merging[k]) break; }
   bsearch->merging[k] = 1; bsearch->nmerge++;
   q = bsearch->bquery + k;
   pthread_cond_signal(&bsearch->cv_wk);
@@ -1480,7 +1480,7 @@ scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   }
   pthread_mutex_lock(&bsearch->lock);
   if (bsearch->globals->splice && q->th->N && q->ngraphs > 0) {
-    q->gavail = q->ngraphs; bsearch->ngavail += q->ngraphs;
+    q->graphs_ready = q->ngraphs; bsearch->ngraphs_ready += q->ngraphs;
     pthread_cond_signal(&bsearch->cv_wk);
   }
   else scan_finish(bsearch, k);
@@ -1503,13 +1503,13 @@ scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
     if (best >= 0 && sl->seq > bsearch->slot[best].seq)    continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (!sl->qdone[k] && bsearch->built[k] && bsearch->nl[k] < bsearch->maxl) { best = j; pick_k = k; break; }
+      if (!sl->qdone[k] && bsearch->built[k] && bsearch->nlanes[k] < bsearch->max_lanes) { best = j; pick_k = k; break; }
     }
   }
   if (best < 0) return FALSE;
   sl = bsearch->slot + best;
-  l  = bsearch->nl[pick_k]++;
-  li = pick_k * bsearch->maxl + l;
+  l  = bsearch->nlanes[pick_k]++;
+  li = pick_k * bsearch->max_lanes + l;
   bsearch->lane_busy[li] = 1;
   sl->qdone[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
@@ -1571,7 +1571,7 @@ scan_worker(void *arg)
       if (scan_try_merge(bsearch, wk))  continue;
       if (scan_try_splice(bsearch, wk)) continue;
       /* 6. done when the reader is finished, every slot is free and every query is finished */
-      if (bsearch->eof && bsearch->nfinished == bsearch->nq) {
+      if (bsearch->reader_done && bsearch->nfinished == bsearch->nq) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state != SLOT_FREE) break;
         if (j == bsearch->nslots) { pthread_cond_broadcast(&bsearch->cv_wk); break; }
       }
@@ -1585,7 +1585,7 @@ scan_worker(void *arg)
 
 /* The reader calls this before it fills a slot. A slot gets its blocks the
  * first time it is used, so a small target doesn't pay for the whole ring. */
-/* Set bsearch->D, the DNA a --fs window keeps past the end of the part it is
+/* Set bsearch->fs_margin, the DNA a --fs window keeps past the end of the part it is
  * translated in: a --fs window reaches at most 1.1 * max_length residues past
  * its hit, for the longest of the batch's queries. 0 without --fs. Needs
  * every query's HMM. */
@@ -1594,10 +1594,10 @@ scan_set_margin(BATCH_SEARCH *bsearch)
 {
   int k;
 
-  bsearch->D = 0;
+  bsearch->fs_margin = 0;
   if (bsearch->globals->use_fs)
     for (k = 0; k < bsearch->nq; k++)
-      bsearch->D = ESL_MAX(bsearch->D, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
+      bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
 }
 
 static void
@@ -1613,12 +1613,12 @@ scan_slot_ready(BATCH_SEARCH *bsearch, SCAN_SLOT *sl)
 /* Read the next block of the target into slot <sl>, and fill in where each
  * of its windows is translated and which ORFs it searches (SCAN_WIN).
  *
- * A window that continues into the next one owns its sequence up to e, D
- * residues before its last base; the D residues past e are there for --fs
- * windows. The reader looks back from e for the closest stop codon (or long
- * run of N) in each of the six frames; the next window starts translating at
- * the leftmost of them, so every ORF that crosses e is whole in it, and keeps
- * D more residues before that. <cr> carries this to the next call, with the
+ * A window that continues into the next one owns its sequence up to e,
+ * fs_margin residues before its last base; the fs_margin residues past e are
+ * there for --fs windows. The reader looks back from e for the closest stop
+ * codon (or long run of N) in each of the six frames; the next window starts
+ * translating at the leftmost of them, so every ORF that crosses e is whole
+ * in it, and keeps fs_margin more residues before that. <cr> carries this to the next call, with the
  * window itself in <tmpsq>.
  *
  * Returns the read status. */
@@ -1635,7 +1635,7 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *
     esl_sq_Copy(tmpsq, b->list);
     b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
   }
-  sstatus = esl_sqio_ReadBlock(dbfp, b, bsearch->globals->block_length, -1, FALSE, TRUE, bsearch->D);
+  sstatus = esl_sqio_ReadBlock(dbfp, b, bsearch->globals->block_length, -1, FALSE, TRUE, bsearch->fs_margin);
 
   b->first_seqidx = *nseqs;
   seqid = *nseqs;
@@ -1665,10 +1665,10 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *
       wn->seqend = TRUE;
       for (f = 0; f < 3; f++) { wn->captop[f] = FALSE; wn->bhi[f] = w->end; }
     } else {
-      int64_t lo       = ESL_MAX(1, w->n - bsearch->D - BATH_RESTART_CAP + 1);
+      int64_t lo       = ESL_MAX(1, w->n - bsearch->fs_margin - BATH_RESTART_CAP + 1);
       int     seqstart = (w->start == 1 && lo == 1);   /* looked back to the start of the sequence */
 
-      e = w->n - bsearch->D;                   /* in window positions */
+      e = w->n - bsearch->fs_margin;                   /* in window positions */
       esl_gencode_FindRestart(bsearch->globals->gcode, w->dsq, lo, e, reset, &p);
       wn->e      = w->start + e - 1;
       wn->seqend = FALSE;
@@ -1680,7 +1680,7 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *
         else                      wn->bhi[ph] = wn->e;
       }
 
-      cr->C     = w->n - ESL_MAX(1, p - bsearch->D) + 1;
+      cr->C     = w->n - ESL_MAX(1, p - bsearch->fs_margin) + 1;
       cr->tbeg  = w->start + p - 1;
       cr->eprev = wn->e;
       for (f = 0; f < 3; f++) cr->blo[f] = wn->bhi[f];
@@ -1707,7 +1707,7 @@ scan_pass(BATCH_SEARCH *bsearch, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id
   int64_t       nseqs = 0, order = 0;
 
   for (j = 0; j < bsearch->nslots; j++) { bsearch->slot[j].state = SLOT_FREE; bsearch->slot[j].ndone = 0; }
-  bsearch->eof = FALSE;
+  bsearch->reader_done = FALSE;
   bsearch->tid = tid; bsearch->wk = wk; bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     wk[t].bsearch   = bsearch;
@@ -1759,9 +1759,9 @@ scan_pass(BATCH_SEARCH *bsearch, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id
    * become ready as their last runs finish. */
   pthread_mutex_lock(&bsearch->lock);
   bsearch->nseqs = nseqs;
-  bsearch->eof   = TRUE;
+  bsearch->reader_done   = TRUE;
   for (k = 0; k < bsearch->nq; k++)
-    if (bsearch->sdone[k] == bsearch->nblocks) { bsearch->ready[k] = 1; bsearch->nready++; }
+    if (bsearch->blocks_done[k] == bsearch->nblocks) { bsearch->search_done[k] = 1; bsearch->nsearch_done++; }
   pthread_cond_broadcast(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
 
@@ -1822,7 +1822,7 @@ scan_pass_serial(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_len
       sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, id_length_list, &nseqs);
       if (sstatus != eslOK || sl->block->count == 0) break;
       scan_translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->maxl);
+      for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
       }
 
   esl_gencode_WorkstateDestroy(wk.wrk);
@@ -2034,32 +2034,32 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       /* Set up the batch: the lanes each query starts with and may grow to, the
        * slot ring, the per-query state and progress counters, the --fs DNA
        * margin, and the order the queries' profiles are built in. */
-      bsearch.L  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
+      bsearch.start_lanes  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
   bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
+  bsearch.max_lanes   = ESL_MAX(bsearch.start_lanes, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
   bsearch.slot   = calloc(bsearch.nslots, sizeof(SCAN_SLOT));
       for (j = 0; j < bsearch.nslots; j++) bsearch.slot[j].qdone = calloc(bsearch.nq, 1);   /* its blocks come on first use: scan_slot_ready() */
       bquery       = calloc(bsearch.nq, sizeof(BATCH_QUERY));
   bsearch.bquery     = bquery;
-      bsearch.lane      = calloc(bsearch.nq * bsearch.maxl, sizeof(QUERY_LANE));
-      bsearch.lane_busy = calloc(bsearch.nq * bsearch.maxl, 1);
-      bsearch.nl    = calloc(bsearch.nq, sizeof(int));
+      bsearch.lane      = calloc(bsearch.nq * bsearch.max_lanes, sizeof(QUERY_LANE));
+      bsearch.lane_busy = calloc(bsearch.nq * bsearch.max_lanes, 1);
+      bsearch.nlanes    = calloc(bsearch.nq, sizeof(int));
       bsearch.order = malloc(bsearch.nq * sizeof(int));
       bsearch.built = calloc(bsearch.nq, 1);
       bsearch.nbuild = bsearch.nbuilt = 0;
-      bsearch.sdone  = calloc(bsearch.nq, sizeof(int64_t));
-      bsearch.ready  = calloc(bsearch.nq, 1);
+      bsearch.blocks_done  = calloc(bsearch.nq, sizeof(int64_t));
+      bsearch.search_done  = calloc(bsearch.nq, 1);
       bsearch.merging = calloc(bsearch.nq, 1);
       bsearch.finished = calloc(bsearch.nq, 1);
-      bsearch.nblocks = 0; bsearch.nready = bsearch.nmerge = bsearch.nfinished = 0;
-      bsearch.ngavail = 0;
+      bsearch.nblocks = 0; bsearch.nsearch_done = bsearch.nmerge = bsearch.nfinished = 0;
+      bsearch.ngraphs_ready = 0;
       for (k = 0; k < bsearch.nq; k++) {
         bquery[k].hmm = query_list.query_in[k].hmm;
         bquery[k].msa = query_list.query_in[k].msa;
         bquery[k].sq  = query_list.query_in[k].sq;
-        bsearch.nl[k]  = bsearch.L;
+        bsearch.nlanes[k]  = bsearch.start_lanes;
       }
-      bsearch.D = 0;
+      bsearch.fs_margin = 0;
       if (! globals->qbuild) scan_set_margin(&bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
       esl_quicksort(query_list.query_in, bsearch.nq, scan_order_cmp, bsearch.order);   /* the profiles are built longest query first */
       if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
@@ -2162,8 +2162,8 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
     for (k = 0; k < bsearch.slot[j].rc_alloc; k++) esl_sq_Destroy(bsearch.slot[j].rc[k]);
     free(bsearch.slot[j].rc); free(bsearch.slot[j].orf_start[0]); free(bsearch.slot[j].orf_start[1]); free(bsearch.slot[j].qdone);
   }
-      free(bsearch.slot); free(bquery); free(bsearch.lane); free(bsearch.lane_busy); free(bsearch.nl); free(bsearch.order); free(bsearch.built);
-      free(bsearch.sdone); free(bsearch.ready); free(bsearch.merging); free(bsearch.finished);
+      free(bsearch.slot); free(bquery); free(bsearch.lane); free(bsearch.lane_busy); free(bsearch.nlanes); free(bsearch.order); free(bsearch.built);
+      free(bsearch.blocks_done); free(bsearch.search_done); free(bsearch.merging); free(bsearch.finished);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
       ESL_SWAP(query_list, nxt_query_list, QUERY_INPUT_LIST);
       bsearch.nq = query_list.nquery;

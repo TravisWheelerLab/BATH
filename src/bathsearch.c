@@ -950,23 +950,23 @@ scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
  * statistics, and with --fs frameshift statistics from the codon table in
  * use. Without --fs, its frameshift fields are cleared. */
 static void
-scan_check_hmm(const BATCH_SEARCH *bsearch, P7_HMM *hmm)
+check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
 {
-  if (bsearch->globals->use_fs) {
+  if (globals->use_fs) {
     if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", bsearch->globals->queryfile, bsearch->globals->queryfile);
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
 
     if( !(hmm->fsprob && hmm->ct)                      ||
         hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
         hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
-      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", bsearch->globals->queryfile, bsearch->globals->queryfile);
+      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
 
     /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
      * requires the HMM's table to match the one bathsearch is using */
-    if( hmm->ct != bsearch->globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", bsearch->globals->gcode->transl_table, bsearch->globals->queryfile, hmm->ct, bsearch->globals->gcode->transl_table);
+    if( hmm->ct != globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", globals->gcode->transl_table, globals->queryfile, hmm->ct, globals->gcode->transl_table);
   } else {
     if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", bsearch->globals->queryfile, bsearch->globals->queryfile);
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
 
     hmm->fs = FALSE;
     hmm->fsprob = 0.;
@@ -1086,7 +1086,7 @@ scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
   esl_sq_Destroy(q->sq);   q->sq  = NULL;
 
   if (q->hmm->max_length == -1) p7_Builder_MaxLength(q->hmm, p7_DEFAULT_WINDOW_BETA);
-  scan_check_hmm(bsearch, q->hmm);
+  check_query_hmm(bsearch->globals, q->hmm);
 }
 
 /* Build query <k>'s HMM first if it came as an alignment or sequence
@@ -2021,7 +2021,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       /* HMMs read from an HMM file are checked here (HMMs the workers build are
        * checked when built), then a read error that ended the batch is reported. */
       for (k = 0; k < bsearch.nq; k++)
-        if (query_list.query_in[k].hmm != NULL) scan_check_hmm(&bsearch, query_list.query_in[k].hmm);
+        if (query_list.query_in[k].hmm != NULL) check_query_hmm(globals, query_list.query_in[k].hmm);
       scan_check_read(qf);
       bsearch.L  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
   bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */

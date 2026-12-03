@@ -165,7 +165,7 @@ struct cfg_s {
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
 static char banner[] = "search protein profile(s) against DNA sequence database";
 
-static int  search_master(ESL_GETOPTS *go, struct cfg_s *cfg);
+static int  search_main(ESL_GETOPTS *go, struct cfg_s *cfg);
 
 #define BLOCK_SIZE 1000
 
@@ -331,18 +331,7 @@ main(int argc, char **argv)
   cfg.qfmt         = eslSQFILE_UNKNOWN;
   process_commandline(argc, argv, &go, &cfg.queryfile, &cfg.dbfile);
 
-  if (esl_opt_IsOn(go, "--qformat")) { /* is this an msa or a single sequence file? */
-    cfg.qfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--qformat")); // try single sequence format
-    if (cfg.qfmt == eslSQFILE_UNKNOWN) {
-      p7_Fail("%s is not a recognized input file format\n", esl_opt_GetString(go, "--qformat"));
-    } else { /* disallow target-only formats */
-      if (cfg.qfmt == eslSQFILE_NCBI    || cfg.qfmt == eslSQFILE_DAEMON ||
-          cfg.qfmt == eslSQFILE_HMMPGMD || cfg.qfmt == eslSQFILE_FMINDEX )
-        p7_Fail("%s is not a valid query format\n", esl_opt_GetString(go, "--qformat"));
-    }
-  }
-
-  status = search_master(go, &cfg);
+  status = search_main(go, &cfg);
 
   esl_getopts_Destroy(go);
 
@@ -423,16 +412,16 @@ bath_open_seq_file (struct cfg_s *cfg, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) 
     return status;
 }
 
-/* search_master()
+/* search_main()
  * Open the query and target files and the output files, then search the
  * queries against the target, a batch at a time (search_batches()). Queries
  * given as alignments or sequences have their HMMs built during the search.
  *
- * A master can only return if it's successful. All errors are handled
- * immediately and fatally with p7_Fail().
+ * Returns only on success. All errors are handled immediately and fatally
+ * with p7_Fail().
  */
 static int
-search_master(ESL_GETOPTS *go, struct cfg_s *cfg)
+search_main(ESL_GETOPTS *go, struct cfg_s *cfg)
 {
 
   /* output files */
@@ -471,11 +460,23 @@ search_master(ESL_GETOPTS *go, struct cfg_s *cfg)
   int              status                   = eslOK;
   int              ssistatus                = eslOK;
 
-  if (esl_opt_GetBoolean(go, "--notextw")) textw = 0;
-  else                                     textw = esl_opt_GetInteger(go, "--textw");
+  /*****************************************************************
+   * Query
+   *
+   * bathsearch accepts query files that are either hmm(s), msa(s), or sequence(s). The following
+   * code will follow the mandate of --qformat, and otherwise figure what the file type is.
+   */
 
-  /* bathsearch accepts query files that are either hmm(s), msa(s), or sequence(s). The following
-   * code will follow the mandate of --qformat, and otherwise figure what the file type is. */
+  if (esl_opt_IsOn(go, "--qformat")) { /* is this an msa or a single sequence file? */
+    cfg->qfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--qformat")); // try single sequence format
+    if (cfg->qfmt == eslSQFILE_UNKNOWN) {
+      p7_Fail("%s is not a recognized input file format\n", esl_opt_GetString(go, "--qformat"));
+    } else { /* disallow target-only formats */
+      if (cfg->qfmt == eslSQFILE_NCBI    || cfg->qfmt == eslSQFILE_DAEMON ||
+          cfg->qfmt == eslSQFILE_HMMPGMD || cfg->qfmt == eslSQFILE_FMINDEX )
+        p7_Fail("%s is not a valid query format\n", esl_opt_GetString(go, "--qformat"));
+    }
+  }
 
   /* (1) If we were told a specific query file type, just do what we're told */
 
@@ -535,60 +536,6 @@ search_master(ESL_GETOPTS *go, struct cfg_s *cfg)
   if (abcAA->type != eslAMINO)
      p7_Fail("Invalid alphabet type in query for bathsearch. Expect Amino Acid.\n");
 
-  /* target format */
-  if (esl_opt_IsOn(go, "--tformat")) {
-    dbfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--tformat"));
-    if (dbfmt == eslSQFILE_UNKNOWN) p7_Fail("%s is not a recognized sequence database file format\n", esl_opt_GetString(go, "--tformat"));
-  }
-
-  /* Open the target sequence database */
-  status = esl_sqfile_Open(cfg->dbfile, dbfmt, p7_SEQDBENV, &dbfp);
-  if      (status == eslENOTFOUND) p7_Fail("Failed to open sequence file %s for reading\n",          cfg->dbfile);
-  else if (status == eslEFORMAT)   p7_Fail("Sequence file %s is empty or misformatted\n",            cfg->dbfile);
-  else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
-  else if (status != eslOK)        p7_Fail("Unexpected error %d opening sequence file %s\n", status, cfg->dbfile);
-
-  /* if splicing is enabled check for SSI index*/
-  if (esl_opt_IsUsed(go, "--splice")) {
-    ssistatus = esl_sqfile_OpenSSI(dbfp, NULL);
-    if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", cfg->dbfile);
-  }
-
-
-
-  /* Open the results output files */
-
-  if (esl_opt_IsOn(go, "-o"))           { if ((ofp       = fopen(esl_opt_GetString(go, "-o"),           "w")) == NULL)  p7_Fail("Failed to open output file %s for writing\n",    esl_opt_GetString(go, "-o")); }
-  if (esl_opt_IsOn(go, "--tblout"))     { if ((tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
-  if (esl_opt_IsOn(go, "--exontblout")) { if ((exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
-  if (esl_opt_IsOn(go, "--fstblout"))   { if ((fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
-
-
-#ifdef HMMER_THREADS
-   ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
-#endif
-
-   /*the query sequence will be DNA but will be translated to amino acids */
-   abcDNA = esl_alphabet_Create(eslDNA);
-
-  /* Get translation variables */
-  codon_table = esl_opt_GetInteger(go, "--ct");
-
-  if (status == eslOK)
-  {
-    /* One-time initializations after alphabet <abc> becomes known */
-    p7_banner(ofp, go->argv[0], banner);
-    output_header(ofp, go, cfg->queryfile, cfg->dbfile);
-    esl_sqfile_SetDigital(dbfp, abcDNA); //ReadBlock requires knowledge of the alphabet to decide how best to read blocks
-  }
-
-   /* Set up the genetic code. Default = NCBI 1, the standard code; allow ORFs to start at any aa   */
-  gcode = esl_gencode_Create(abcDNA, abcAA);
-  esl_gencode_Set(gcode, codon_table);  // default = 1, the standard genetic code
-
-  if      (esl_opt_GetBoolean(go, "-m"))   esl_gencode_SetInitiatorOnlyAUG(gcode);
-  else if (! esl_opt_GetBoolean(go, "-M")) esl_gencode_SetInitiatorAny(gcode);      // note this is the default, if neither -m nor -M are set
-
   /* If the query is alignments or sequences, the workers build their HMMs:
    * open the file again, from the start, for the search to read them. */
   if ( qfp_msa != NULL || qfp_sq != NULL ) {
@@ -607,22 +554,84 @@ search_master(ESL_GETOPTS *go, struct cfg_s *cfg)
       else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, cfg->queryfile);
       esl_sqfile_SetDigital(qsfp, abcAA);
     }
-    if (esl_opt_IsOn(go, "--hmmout") && (hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
-      p7_Fail("Failed to open HMM file %s for writing", esl_opt_GetString(go, "--hmmout"));
   }
 
+  /*****************************************************************
+   * Target
+   */
+
+  if (esl_opt_IsOn(go, "--tformat")) {
+    dbfmt = esl_sqio_EncodeFormat(esl_opt_GetString(go, "--tformat"));
+    if (dbfmt == eslSQFILE_UNKNOWN) p7_Fail("%s is not a recognized sequence database file format\n", esl_opt_GetString(go, "--tformat"));
+  }
+
+  status = esl_sqfile_Open(cfg->dbfile, dbfmt, p7_SEQDBENV, &dbfp);
+  if      (status == eslENOTFOUND) p7_Fail("Failed to open sequence file %s for reading\n",          cfg->dbfile);
+  else if (status == eslEFORMAT)   p7_Fail("Sequence file %s is empty or misformatted\n",            cfg->dbfile);
+  else if (status == eslEINVAL)    p7_Fail("Can't autodetect format of a stdin or .gz seqfile");
+  else if (status != eslOK)        p7_Fail("Unexpected error %d opening sequence file %s\n", status, cfg->dbfile);
+
+  /* if splicing is enabled check for SSI index*/
+  if (esl_opt_IsUsed(go, "--splice")) {
+    ssistatus = esl_sqfile_OpenSSI(dbfp, NULL);
+    if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", cfg->dbfile);
+  }
+
+  /* the target is DNA, translated to amino acids */
+  abcDNA = esl_alphabet_Create(eslDNA);
+  esl_sqfile_SetDigital(dbfp, abcDNA); //ReadBlock requires knowledge of the alphabet to decide how best to read blocks
+
+  /* Set up the genetic code. Default = NCBI 1, the standard code; allow ORFs to start at any aa   */
+  codon_table = esl_opt_GetInteger(go, "--ct");
+  gcode = esl_gencode_Create(abcDNA, abcAA);
+  esl_gencode_Set(gcode, codon_table);  // default = 1, the standard genetic code
+
+  if      (esl_opt_GetBoolean(go, "-m"))   esl_gencode_SetInitiatorOnlyAUG(gcode);
+  else if (! esl_opt_GetBoolean(go, "-M")) esl_gencode_SetInitiatorAny(gcode);      // note this is the default, if neither -m nor -M are set
+
+  /*****************************************************************
+   * Outputs
+   */
+
+  if (esl_opt_IsOn(go, "-o"))           { if ((ofp       = fopen(esl_opt_GetString(go, "-o"),           "w")) == NULL)  p7_Fail("Failed to open output file %s for writing\n",    esl_opt_GetString(go, "-o")); }
+  if (esl_opt_IsOn(go, "--tblout"))     { if ((tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
+  if (esl_opt_IsOn(go, "--exontblout")) { if ((exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
+  if (esl_opt_IsOn(go, "--fstblout"))   { if ((fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
+  if ((qafp != NULL || qsfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
+    p7_Fail("Failed to open HMM file %s for writing", esl_opt_GetString(go, "--hmmout"));
+
+  if (esl_opt_GetBoolean(go, "--notextw")) textw = 0;
+  else                                     textw = esl_opt_GetInteger(go, "--textw");
+
+  p7_banner(ofp, go->argv[0], banner);
+  output_header(ofp, go, cfg->queryfile, cfg->dbfile);
+
+  /*****************************************************************
+   * Setup
+   */
+
+#ifdef HMMER_THREADS
+  ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
+#endif
+
   watch = esl_stopwatch_Create();
+
+  /*****************************************************************
+   * Search
+   */
 
   /* search the queries a batch at a time, one pass over the target per batch */
   search_batches(go, cfg, hfp, hmm, qafp, qsfp, hmmoutfp, &abcAA, abcDNA, gcode, ncpus, dbfp, ofp, tblfp, exontblfp, fstblfp, textw, watch);
 
-    /* Terminate outputs... any last words? */
+  /*****************************************************************
+   * Finish
+   */
+
   if (tblfp)      p7_tophits_TabularTail(tblfp,      "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
   if (fstblfp)    p7_tophits_TabularTail(fstblfp,    "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
   if (exontblfp)  p7_tophits_TabularTail(exontblfp,  "bathsearch", p7_SEARCH_SEQS, cfg->queryfile, cfg->dbfile, go);
   if (ofp)      { if (fprintf(ofp, "[ok]\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed"); }
 
-  /* Cleanup - prepare for exit */
   if (hfp) p7_hmmfile_Close(hfp);
   esl_sqfile_Close(dbfp);
   esl_alphabet_Destroy(abcAA);

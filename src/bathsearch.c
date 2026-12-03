@@ -2115,16 +2115,16 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   bsearch.globals = globals;
   bsearch.t0      = tl_wall();
   bsearch.batch   = 0;
-  bsearch.tlog  = NULL;
+  bsearch.tlog    = NULL;
   if (esl_opt_IsOn(go, "--timelog") && (bsearch.tlog = fopen(esl_opt_GetString(go, "--timelog"), "w")) == NULL)
     p7_Fail("Failed to open --timelog file %s for writing\n", esl_opt_GetString(go, "--timelog"));
   if (bsearch.tlog) fprintf(bsearch.tlog, "# wall_s\tcpu_s\tevent\n");
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so
-   * the batch size bounds both. The main thread reads the next batch's queries
-   * while the workers finish the current one. Queries that come as alignments
-   * or sequences have their HMMs built by the workers. */
+   * the batch size bounds both. With worker threads, the main thread reads the
+   * next batch's queries while the workers finish the current one. Queries that
+   * come as alignments or sequences have their HMMs built during the search. */
   scan_read_queries(qf, &query_list, batch);
   bsearch.nq = query_list.nquery;
   while (bsearch.nq > 0)

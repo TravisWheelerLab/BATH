@@ -156,21 +156,35 @@ static ESL_OPTIONS options[] = {
  */
 typedef struct {
   ESL_GETOPTS     *go;                /* command-line options                            */
-  char            *dbfile;            /* target sequence database file                   */
+
+  /* query */
   char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
   int              qfmt;              /* query file format                               */
-  ESL_SQFILE      *dbfp;              /* open target file, read by the reader; --splice seeds fetch from their own handle on it */
   ESL_ALPHABET    *abcAA;             /* query (amino acid) alphabet                     */
+  int              qbuild;            /* the queries come as alignments or sequences, and the workers build their HMMs */
+  int              qseqs;             /* ... from single sequences                       */
+
+  /* target */
+  char            *dbfile;            /* target sequence database file                   */
+  ESL_SQFILE      *dbfp;              /* open target file, read by the reader; --splice seeds fetch from their own handle on it */
   ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                           */
   ESL_GENCODE     *gcode;             /* genetic code the target is translated with      */
   int              strands;           /* strands to translate (--strand)                 */
+  int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
+
+  /* outputs */
+  FILE            *ofp;               /* results output (-o, or stdout)                  */
+  FILE            *tblfp;             /* --tblout: per-sequence hits table, or NULL      */
+  FILE            *exontblfp;         /* --exontblout: per-exon hits table, or NULL      */
+  FILE            *fstblfp;           /* --fstblout: frameshift table, or NULL           */
+  FILE            *hmmoutfp;          /* --hmmout: file the built HMMs are written to, or NULL */
+  int              textw;             /* line width of the results output; 0 = unlimited */
+
+  /* the search */
+  int              ncpus;             /* worker threads; 0 = the main thread searches alone */
   int              block_length;      /* residues in each block read from the target     */
   int              use_fs;            /* --fs or --fsonly                                */
   int              splice;            /* --splice                                        */
-  int              qbuild;            /* the queries come as alignments or sequences, and the workers build their HMMs */
-  int              qseqs;             /* ... from single sequences                       */
-  FILE            *hmmoutfp;          /* --hmmout: file the built HMMs are written to, or NULL */
-  int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
 } SEARCH_GLOBALS;
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
@@ -205,8 +219,7 @@ static int  search_main(SEARCH_GLOBALS *globals);
 
 static int64_t ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands);
 
-static int  search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
-                           int ncpus, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch);
+static int  search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf);
 
 
 
@@ -363,20 +376,26 @@ main(int argc, char **argv)
   /* Initialize what we can in the globals (search_main() sets the rest) */
   globals.go           = NULL;
   globals.queryfile    = NULL;
-  globals.dbfile       = NULL;
   globals.qfmt         = eslSQFILE_UNKNOWN;
-  globals.dbfp         = NULL;
   globals.abcAA        = NULL;
+  globals.qbuild       = FALSE;
+  globals.qseqs        = FALSE;
+  globals.dbfile       = NULL;
+  globals.dbfp         = NULL;
   globals.abcDNA       = NULL;
   globals.gcode        = NULL;
   globals.strands      = p7_STRAND_BOTH;
+  globals.fixed_nres   = 0;
+  globals.ofp          = stdout;
+  globals.tblfp        = NULL;
+  globals.exontblfp    = NULL;
+  globals.fstblfp      = NULL;
+  globals.hmmoutfp     = NULL;
+  globals.textw        = 0;
+  globals.ncpus        = 0;
   globals.block_length = BATH_MAX_RESIDUE_COUNT;
   globals.use_fs       = FALSE;
   globals.splice       = FALSE;
-  globals.qbuild       = FALSE;
-  globals.qseqs        = FALSE;
-  globals.hmmoutfp     = NULL;
-  globals.fixed_nres   = 0;
   process_commandline(argc, argv, &go, &globals.queryfile, &globals.dbfile);
   globals.go = go;
 
@@ -474,13 +493,6 @@ search_main(SEARCH_GLOBALS *globals)
 {
   ESL_GETOPTS     *go                       = globals->go;
 
-  /* output files */
-  FILE            *ofp                      = stdout;            /* results output file (-o)                        */
-  FILE            *tblfp                    = NULL;              /* output stream for tabular per-seq (--tblout)    */
-  FILE            *exontblfp                = NULL;               /* output stream for tabular per-seq (--exontblout)    */
-  FILE            *fstblfp                  = NULL;              /* output stream for tabular per-ali (--fstblout)  */
-  int              textw                    = 0;
-
  /* input files */
   QUERY_FILE       qf;                                            /* the query file the search reads                 */
   ESL_MSAFILE     *qfp_msa                  = NULL;              /* open query alifile                              */
@@ -490,10 +502,6 @@ search_main(SEARCH_GLOBALS *globals)
   /* alphabets and translation */
   int              codon_table;
 
-  ESL_STOPWATCH   *watch;
-
-  /* multi threading */
-  int              ncpus                    = 0;
 
   /*error handling */
   char             errbuf[eslERRBUFSIZE];
@@ -651,60 +659,58 @@ search_main(SEARCH_GLOBALS *globals)
    * Outputs
    */
 
-  if (esl_opt_IsOn(go, "-o"))           { if ((ofp       = fopen(esl_opt_GetString(go, "-o"),           "w")) == NULL)  p7_Fail("Failed to open output file %s for writing\n",    esl_opt_GetString(go, "-o")); }
-  if (esl_opt_IsOn(go, "--tblout"))     { if ((tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
-  if (esl_opt_IsOn(go, "--exontblout")) { if ((exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
-  if (esl_opt_IsOn(go, "--fstblout"))   { if ((fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
+  if (esl_opt_IsOn(go, "-o"))           { if ((globals->ofp       = fopen(esl_opt_GetString(go, "-o"),           "w")) == NULL)  p7_Fail("Failed to open output file %s for writing\n",    esl_opt_GetString(go, "-o")); }
+  if (esl_opt_IsOn(go, "--tblout"))     { if ((globals->tblfp     = fopen(esl_opt_GetString(go, "--tblout"),     "w")) == NULL)  esl_fatal("Failed to open tabular per-seq output file %s for writing\n", esl_opt_GetString(go, "--tblout")); }
+  if (esl_opt_IsOn(go, "--exontblout")) { if ((globals->exontblfp = fopen(esl_opt_GetString(go, "--exontblout"), "w")) == NULL)  esl_fatal("Failed to open tabular per-seq exon output file %s for writing\n", esl_opt_GetString(go, "--exontblout")); }
+  if (esl_opt_IsOn(go, "--fstblout"))   { if ((globals->fstblfp   = fopen(esl_opt_GetString(go, "--fstblout"),   "w")) == NULL)  esl_fatal("Failed to open tabular per-ali frameshift file %s for writing\n", esl_opt_GetString(go, "--fstblout")); }
   if ((qf.afp != NULL || qf.sfp != NULL) && esl_opt_IsOn(go, "--hmmout") && (globals->hmmoutfp = fopen(esl_opt_GetString(go, "--hmmout"), "w")) == NULL)
     p7_Fail("Failed to open HMM file %s for writing", esl_opt_GetString(go, "--hmmout"));
 
-  if (esl_opt_GetBoolean(go, "--notextw")) textw = 0;
-  else                                     textw = esl_opt_GetInteger(go, "--textw");
+  if (esl_opt_GetBoolean(go, "--notextw")) globals->textw = 0;
+  else                                     globals->textw = esl_opt_GetInteger(go, "--textw");
 
-  p7_banner(ofp, go->argv[0], banner);
-  output_header(ofp, go, globals->queryfile, globals->dbfile);
+  p7_banner(globals->ofp, go->argv[0], banner);
+  output_header(globals->ofp, go, globals->queryfile, globals->dbfile);
 
   /*****************************************************************
    * Setup
    */
 
 #ifdef HMMER_THREADS
-  ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
+  globals->ncpus = ESL_MIN(esl_opt_GetInteger(go, "--cpu"), esl_threads_GetCPUCount());
 #endif
 
   if (esl_opt_IsUsed(go, "--block_length")) globals->block_length = esl_opt_GetInteger(go, "--block_length");
   globals->use_fs = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
   globals->splice = esl_opt_IsUsed(go, "--splice");
 
-  watch = esl_stopwatch_Create();
 
   /*****************************************************************
    * Search
    */
 
   /* search the queries a batch at a time, one pass over the target per batch */
-  search_batches(globals, &qf, ncpus, ofp, tblfp, exontblfp, fstblfp, textw, watch);
+  search_batches(globals, &qf);
 
   /*****************************************************************
    * Finish
    */
 
-  if (tblfp)      p7_tophits_TabularTail(tblfp,      "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
-  if (fstblfp)    p7_tophits_TabularTail(fstblfp,    "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
-  if (exontblfp)  p7_tophits_TabularTail(exontblfp,  "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
-  if (ofp)      { if (fprintf(ofp, "[ok]\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed"); }
+  if (globals->tblfp)      p7_tophits_TabularTail(globals->tblfp,      "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
+  if (globals->fstblfp)    p7_tophits_TabularTail(globals->fstblfp,    "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
+  if (globals->exontblfp)  p7_tophits_TabularTail(globals->exontblfp,  "bathsearch", p7_SEARCH_SEQS, globals->queryfile, globals->dbfile, go);
+  if (globals->ofp)      { if (fprintf(globals->ofp, "[ok]\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed"); }
 
   if (qf.hfp) p7_hmmfile_Close(qf.hfp);
   esl_sqfile_Close(globals->dbfp);
   esl_alphabet_Destroy(globals->abcAA);
   esl_alphabet_Destroy(globals->abcDNA);
   esl_gencode_Destroy(globals->gcode);
-  esl_stopwatch_Destroy(watch);
 
-  if (ofp != stdout) fclose(ofp);
-  if (tblfp)         fclose(tblfp);
-  if (exontblfp)     fclose(exontblfp);
-  if (fstblfp)       fclose(fstblfp);
+  if (globals->ofp != stdout) fclose(globals->ofp);
+  if (globals->tblfp)         fclose(globals->tblfp);
+  if (globals->exontblfp)     fclose(globals->exontblfp);
+  if (globals->fstblfp)       fclose(globals->fstblfp);
 
   if (qf.afp)        esl_msafile_Close(qf.afp);
   if (qf.sfp)        esl_sqfile_Close(qf.sfp);
@@ -2057,10 +2063,10 @@ scan_check_queries(const BATCH_SEARCH *bsearch, const QUERY_INPUT *in, int nb, c
 }
 
 static int
-search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
-               int ncpus, FILE *ofp, FILE *tblfp, FILE *exontblfp, FILE *fstblfp, int textw, ESL_STOPWATCH *watch)
+search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 {
   ESL_GETOPTS       *go      = globals->go;
+  ESL_STOPWATCH     *watch   = esl_stopwatch_Create();
   int                batch;
   int                nout = 0;
   int                nb, npass = 0, k, j, t, d, sstatus;
@@ -2107,9 +2113,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
       scan_check_queries(&bsearch, H, nb, qf);
       scan_tlog(&bsearch, "batch %d read done\tqueries %d", npass, nb);
       bsearch.nq = nb;
-      bsearch.L  = ESL_MAX(1, (ncpus + nb - 1) / nb);   /* rounded up, so every worker has a lane */
-  bsearch.nslots = (ncpus > 0) ? ESL_MAX(4, 2*ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
+      bsearch.L  = ESL_MAX(1, (globals->ncpus + nb - 1) / nb);   /* rounded up, so every worker has a lane */
+  bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
+  bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
   bsearch.slot   = calloc(bsearch.nslots, sizeof(SCAN_SLOT));
       for (j = 0; j < bsearch.nslots; j++) bsearch.slot[j].qdone = calloc(nb, 1);   /* its blocks come on first use: scan_slot_ready() */
       Q       = calloc(nb, sizeof(SCAN_QUERY));
@@ -2147,7 +2153,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
       bsearch.id_length_list = id_length_list;
       scan_tlog(&bsearch, "batch %d pass start", npass);
 #ifdef HMMER_THREADS
-      if (ncpus > 0) sstatus = scan_pass(&bsearch, ncpus, globals->dbfp, id_length_list);
+      if (globals->ncpus > 0) sstatus = scan_pass(&bsearch, globals->ncpus, globals->dbfp, id_length_list);
       else
 #endif
       {
@@ -2174,7 +2180,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
           P7_PIPELINE *pl;
 
 #ifdef HMMER_THREADS
-          if (ncpus > 0) scan_wait_finished(&bsearch, k);
+          if (globals->ncpus > 0) scan_wait_finished(&bsearch, k);
           else
 #endif
           {
@@ -2195,9 +2201,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
             free(q->hmmtext); q->hmmtext = NULL;
           }
           scan_tlog(&bsearch, "batch %d query %d output start\t%s\tM %d\tlanes %d", npass, k, qh->name, qh->M, bsearch.nl[k]);
-          if (fprintf(ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
-          if (qh->acc)  fprintf(ofp, "Accession:   %s\n", qh->acc);
-          if (qh->desc) fprintf(ofp, "Description: %s\n", qh->desc);
+          if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
+          if (qh->acc)  fprintf(globals->ofp, "Accession:   %s\n", qh->acc);
+          if (qh->desc) fprintf(globals->ofp, "Description: %s\n", qh->desc);
           if (k == 0 && npass == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != globals->fixed_nres)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
                     globals->dbfp->filename, globals->fixed_nres, q->searched);
@@ -2209,15 +2215,15 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
               for (d = 0; d < th->hit[t]->ndom; d++)
                 pl->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
             }
-          p7_tophits_Targets(ofp, th, pl, textw); fprintf(ofp, "\n\n");
-          p7_tophits_Domains(ofp, th, pl, textw); fprintf(ofp, "\n\n");
-          if (tblfp)     p7_tophits_TabularTargets    (tblfp,     qh->name, qh->acc, th, pl, (nout == 0));
-          if (exontblfp) p7_tophits_TabularExons      (exontblfp, qh->name, qh->acc, th, pl, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
-          if (fstblfp)   p7_tophits_TabularFrameshifts(fstblfp,   qh->name, qh->acc, th, pl, (nout == 0));
+          p7_tophits_Targets(globals->ofp, th, pl, globals->textw); fprintf(globals->ofp, "\n\n");
+          p7_tophits_Domains(globals->ofp, th, pl, globals->textw); fprintf(globals->ofp, "\n\n");
+          if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pl, (nout == 0));
+          if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pl, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
+          if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pl, (nout == 0));
           nout++;
           esl_stopwatch_Stop(watch);
-          p7_pli_Statistics(ofp, pl, watch);
-          fprintf(ofp, "//\n");
+          p7_pli_Statistics(globals->ofp, pl, watch);
+          fprintf(globals->ofp, "//\n");
           scan_tlog(&bsearch, "batch %d query %d output done", npass, k);
 
           p7_pipeline_Destroy_BATH(pl);
@@ -2234,7 +2240,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
           p7_hmm_Destroy(qh);
         }
 #ifdef HMMER_THREADS
-      if (ncpus > 0) scan_pass_join(&bsearch);
+      if (globals->ncpus > 0) scan_pass_join(&bsearch);
 #endif
       destroy_id_length(id_length_list);
 
@@ -2258,6 +2264,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf,
   free(H); free(Hn);
   scan_tlog(&bsearch, "search done");
   if (bsearch.tlog) fclose(bsearch.tlog);
+  esl_stopwatch_Destroy(watch);
 #ifdef HMMER_THREADS
   pthread_mutex_destroy(&bsearch.lock);
   pthread_cond_destroy(&bsearch.cv_wk);

@@ -763,7 +763,7 @@ typedef struct {
   uint64_t         nincluded_dec;  /* --splice: hits splicing made not included, summed over graphs */
   int              gleft;       /* --splice: graphs not yet spliced                     */
   int              gavail;      /* --splice: graphs ready to splice whose splicing has not started */
-} SCAN_QUERY;
+} BATCH_QUERY;
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
@@ -823,7 +823,7 @@ typedef struct {
 
   /* the batch's queries */
   int              nq;          /* queries in the batch                                 */
-  SCAN_QUERY      *Q;           /* [nq]                                                 */
+  BATCH_QUERY     *bquery;      /* [nq]                                                 */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
   int              D;           /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */
@@ -969,7 +969,7 @@ scan_free_scratch(P7_PIPELINE *pli)
 static void
 scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
 {
-  SCAN_QUERY  *q  = bsearch->Q + k;
+  BATCH_QUERY  *q  = bsearch->bquery + k;
   WORKER_INFO *qi = bsearch->q + k * bsearch->maxl + l;
 
   qi->bg        = p7_bg_Create(bsearch->globals->abcAA);
@@ -1103,7 +1103,7 @@ scan_fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
 static void
 scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
 {
-  SCAN_QUERY   *q    = bsearch->Q + k;
+  BATCH_QUERY   *q    = bsearch->bquery + k;
   P7_HMM       *hmm  = NULL;
   ESL_SQ       *sq   = NULL;
   ESL_ALPHABET *abc  = bsearch->globals->abcAA;
@@ -1147,7 +1147,7 @@ scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
 static void
 scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
 {
-  SCAN_QUERY    *q = bsearch->Q + k;
+  BATCH_QUERY    *q = bsearch->bquery + k;
   P7_HMM        *h;
   P7_CDN_PROFILE *gm_cdn3, *gm_cdn5;
   int            l;
@@ -1278,14 +1278,14 @@ scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
 
 /* Merge query <k>'s lanes once its search is finished: compute E-values,
  * merge hits, pipeline counts and exon seeds, remove duplicates and apply
- * the threshold. The lanes are freed. The results go in bsearch->Q[k] (th, pl, hw,
+ * the threshold. The lanes are freed. The results go in bsearch->bquery[k] (th, pl, hw,
  * searched, resCnt) for the splice step and the output. Run by a worker, or
  * by the main thread without workers, after the reader is done, so
  * bsearch->nseqs and bsearch->id_length_list are final. */
 static void
 scan_search_merge(BATCH_SEARCH *bsearch, int k)
 {
-  SCAN_QUERY  *q  = bsearch->Q + k;
+  BATCH_QUERY  *q  = bsearch->bquery + k;
   WORKER_INFO *ql = bsearch->q + k * bsearch->maxl;   /* this query's lanes */
   P7_TOPHITS  *th;
   P7_PIPELINE *pl;
@@ -1335,13 +1335,13 @@ scan_search_merge(BATCH_SEARCH *bsearch, int k)
 
 /* SPLICE_PREP (--splice) for query <k>, after scan_search_merge(): build
  * the one-codon profile, fetch the hits of the exon seeds, and build all
- * of the query's splice graphs. The results go in bsearch->Q[k] (gm_cdn1,
+ * of the query's splice graphs. The results go in bsearch->bquery[k] (gm_cdn1,
  * seed_hits, graphs, ngraphs). Run by the worker that merged the query,
  * or by the main thread without workers. Only for queries with hits. */
 static void
 scan_splice_prep(BATCH_SEARCH *bsearch, int k)
 {
-  SCAN_QUERY  *q  = bsearch->Q + k;
+  BATCH_QUERY  *q  = bsearch->bquery + k;
   P7_TOPHITS  *th = q->th;
   int          max_intron = esl_opt_GetInteger(bsearch->globals->go, "--max_intron");
 
@@ -1366,7 +1366,7 @@ scan_splice_prep(BATCH_SEARCH *bsearch, int k)
 static void
 scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
 {
-  SCAN_QUERY         *q  = bsearch->Q + k;
+  BATCH_QUERY         *q  = bsearch->bquery + k;
   SPLICE_WORKER_INFO *sp = *p_sp;
 
   if (sp == NULL) {
@@ -1394,7 +1394,7 @@ scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k,
 static void
 scan_splice_merge(BATCH_SEARCH *bsearch, int k)
 {
-  SCAN_QUERY *q  = bsearch->Q + k;
+  BATCH_QUERY *q  = bsearch->bquery + k;
   P7_TOPHITS *th = q->th;
   int         g, d;
 
@@ -1451,12 +1451,12 @@ scan_block_done(BATCH_SEARCH *bsearch, int k)
 static int
 scan_try_splice(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 {
-  SCAN_QUERY *q = NULL;
+  BATCH_QUERY *q = NULL;
   double      t;
   int         j, k = -1, g, last;
 
   if (bsearch->ngavail == 0) return FALSE;
-  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; q = bsearch->Q + k; if (q->gavail > 0) break; }
+  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; q = bsearch->bquery + k; if (q->gavail > 0) break; }
   g = q->ngraphs - q->gavail;
   q->gavail--; bsearch->ngavail--;
   pthread_cond_signal(&bsearch->cv_wk);
@@ -1522,14 +1522,14 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 static int
 scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 {
-  SCAN_QUERY *q;
+  BATCH_QUERY *q;
   double      t;
   int         j, k = -1;
 
   if (bsearch->nmerge == bsearch->nready) return FALSE;
   for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; if (bsearch->ready[k] && !bsearch->merging[k]) break; }
   bsearch->merging[k] = 1; bsearch->nmerge++;
-  q = bsearch->Q + k;
+  q = bsearch->bquery + k;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
   t = tl_wall();
@@ -1676,7 +1676,7 @@ scan_set_margin(BATCH_SEARCH *bsearch)
   bsearch->D = 0;
   if (bsearch->globals->use_fs)
     for (k = 0; k < bsearch->nq; k++)
-      bsearch->D = ESL_MAX(bsearch->D, 3 * ((11 * bsearch->Q[k].hmm->max_length + 9) / 10) + 6);
+      bsearch->D = ESL_MAX(bsearch->D, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
 }
 
 static void
@@ -2072,7 +2072,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                npass = 0, k, j, t, d, sstatus;
   int64_t            nseqs;
   BATCH_SEARCH       bsearch;
-  SCAN_QUERY        *Q;
+  BATCH_QUERY       *bquery;
   ID_LENGTH_LIST    *id_length_list;
   P7_HMM_WINDOWLIST *seed_accumulator;
   SPLICE_WORKER_INFO *sp   = NULL;   /* --splice without workers: the main thread's splicing workspace */
@@ -2117,8 +2117,8 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   bsearch.maxl   = ESL_MAX(bsearch.L, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
   bsearch.slot   = calloc(bsearch.nslots, sizeof(SCAN_SLOT));
       for (j = 0; j < bsearch.nslots; j++) bsearch.slot[j].qdone = calloc(bsearch.nq, 1);   /* its blocks come on first use: scan_slot_ready() */
-      Q       = calloc(bsearch.nq, sizeof(SCAN_QUERY));
-  bsearch.Q     = Q;
+      bquery       = calloc(bsearch.nq, sizeof(BATCH_QUERY));
+  bsearch.bquery     = bquery;
       bsearch.q     = calloc(bsearch.nq * bsearch.maxl, sizeof(WORKER_INFO));
       bsearch.qbusy = calloc(bsearch.nq * bsearch.maxl, 1);
       bsearch.nl    = calloc(bsearch.nq, sizeof(int));
@@ -2133,9 +2133,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       bsearch.nblocks = 0; bsearch.nready = bsearch.nmerge = bsearch.nfinished = 0;
       bsearch.ngavail = 0;
       for (k = 0; k < bsearch.nq; k++) {
-        Q[k].hmm = query_in[k].hmm;
-        Q[k].msa = query_in[k].msa;
-        Q[k].sq  = query_in[k].sq;
+        bquery[k].hmm = query_in[k].hmm;
+        bquery[k].msa = query_in[k].msa;
+        bquery[k].sq  = query_in[k].sq;
         bsearch.nl[k]  = bsearch.L;
         /* longest first; an HMM not built yet is ordered by its alignment's or sequence's length */
         ord[k].M = query_in[k].hmm ? query_in[k].hmm->M : (query_in[k].msa ? (int) query_in[k].msa->alen : (int) query_in[k].sq->n);
@@ -2173,7 +2173,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
        * order. Without workers, the main thread does it all. */
       for (k = 0; k < bsearch.nq; k++)
         {
-          SCAN_QUERY  *q  = Q + k;
+          BATCH_QUERY  *q  = bquery + k;
           P7_HMM      *qh;
           P7_TOPHITS  *th;
           P7_PIPELINE *pl;
@@ -2251,7 +2251,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
     for (k = 0; k < bsearch.slot[j].rc_alloc; k++) esl_sq_Destroy(bsearch.slot[j].rc[k]);
     free(bsearch.slot[j].rc); free(bsearch.slot[j].orf_start[0]); free(bsearch.slot[j].orf_start[1]); free(bsearch.slot[j].qdone);
   }
-      free(bsearch.slot); free(Q); free(bsearch.q); free(bsearch.qbusy); free(bsearch.nl); free(bsearch.order); free(bsearch.built);
+      free(bsearch.slot); free(bquery); free(bsearch.q); free(bsearch.qbusy); free(bsearch.nl); free(bsearch.order); free(bsearch.built);
       free(bsearch.sdone); free(bsearch.ready); free(bsearch.merging); free(bsearch.finished);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
       ESL_SWAP(query_in, nxt_query_in, QUERY_INPUT *);

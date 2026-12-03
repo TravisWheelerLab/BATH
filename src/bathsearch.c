@@ -142,14 +142,6 @@ static ESL_OPTIONS options[] = {
   { "--cpu",          eslARG_INT,     p7_NCPU,  "HMMER_NCPU","n>=0",     NULL,   NULL, CPUOPTS,        "number of parallel CPU workers to use for multithreads",                  10 },
 #endif
 
-  /* Restrict search to subset of database - hidden because these flags are
-   *   (a) currently for internal use
-   *   (b) probably going to change
-   */
-  { "--restrictdb_stkey", eslARG_STRING,"0",     NULL,        NULL,      NULL,   NULL, NULL,           "Search starts at the sequence with name <s> ",                             99 },
-  { "--restrictdb_n",     eslARG_INT,   "-1",    NULL,        NULL,      NULL,   NULL, NULL,           "Search <j> target sequences (starting at --restrictdb_stkey)",             99 },
-  { "--ssifile",          eslARG_STRING, NULL,   NULL,        NULL,      NULL,   NULL, NULL,           "restrictdb_x values require ssi file. Override default to <s>",            99 },
-
   /* Hidden frameshift options - for debugging/testing */
   { "--timelog",      eslARG_OUTFILE, NULL,      NULL,        NULL,      NULL,   NULL, NULL,           "write a log of when each search phase starts and ends to file <f>",        99 },
   { "--fsonly",       eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, "--splice",     "send all potential hits to the frameshift aware pipeline",                 99 },
@@ -168,9 +160,6 @@ struct cfg_s {
   char            *dbfile;            /* target sequence database file                   */
   char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
   int              qfmt;
-
-  char             *firstseq_key;     /* name of the first sequence in the restricted db range */
-  int              n_targetseq;       /* number of sequences in the restricted range */
 };
 
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
@@ -297,9 +286,6 @@ output_header(FILE *ofp, const ESL_GETOPTS *go, char *hmmfile, char *seqfile)
   if (esl_opt_IsUsed(go, "--nonull2")                       && fprintf(ofp, "# null2 bias corrections:                        off\n")                                                  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "--fs")                            && fprintf(ofp, "# Use the frameshift aware algorithms\n")                                                                < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "--fsonly")                        && fprintf(ofp, "# Use only the frameshift aware pipeline\n")                                                              < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
-  if (esl_opt_IsUsed(go, "--restrictdb_stkey")              && fprintf(ofp, "# Restrict db to start at seq key:               %s\n",      esl_opt_GetString(go, "--restrictdb_stkey")) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
-  if (esl_opt_IsUsed(go, "--restrictdb_n")                  && fprintf(ofp, "# Restrict db to # target seqs:                  %d\n",      esl_opt_GetInteger(go, "--restrictdb_n"))    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
-  if (esl_opt_IsUsed(go, "--ssifile")                       && fprintf(ofp, "# Override ssi file to:                          %s\n",      esl_opt_GetString(go, "--ssifile"))          < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
 
   if (esl_opt_IsUsed(go, "-Z")                              && fprintf(ofp, "# database size is set to:                       %.1f Mb\n", esl_opt_GetReal(go, "-Z"))                   < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "--seed"))  {
@@ -340,8 +326,6 @@ main(int argc, char **argv)
   cfg.queryfile    = NULL;
   cfg.dbfile       = NULL;
   cfg.qfmt         = eslSQFILE_UNKNOWN;
-  cfg.firstseq_key = NULL;
-  cfg.n_targetseq  = -1;
   process_commandline(argc, argv, &go, &cfg.queryfile, &cfg.dbfile);
 
   if (esl_opt_IsOn(go, "--qformat")) { /* is this an msa or a single sequence file? */
@@ -354,23 +338,6 @@ main(int argc, char **argv)
         p7_Fail("%s is not a valid query format\n", esl_opt_GetString(go, "--qformat"));
     }
   }
-
-
-  /* is the range restricted? */
-
-#ifndef eslAUGMENT_SSI
-  if (esl_opt_IsUsed(go, "--restrictdb_stkey") || esl_opt_IsUsed(go, "--restrictdb_n")  || esl_opt_IsUsed(go, "--ssifile")  )
-    p7_Fail("Unable to use range-control options unless an SSI index file is available. See 'esl_sfetch --index'\n");
-#else
-  if (esl_opt_IsUsed(go, "--restrictdb_stkey") )
-    if ((cfg.firstseq_key = esl_opt_GetString(go, "--restrictdb_stkey")) == NULL)  p7_Fail("Failure capturing --restrictdb_stkey\n");
-  if (esl_opt_IsUsed(go, "--restrictdb_n") )
-    cfg.n_targetseq = esl_opt_GetInteger(go, "--restrictdb_n");
-
-  if ( cfg.n_targetseq != -1 && cfg.n_targetseq < 1 )
-    p7_Fail("--restrictdb_n must be >= 1\n");
-
-#endif
 
   status = search_master(go, &cfg);
 
@@ -609,12 +576,6 @@ search_master(ESL_GETOPTS *go, struct cfg_s *cfg)
   }
 
 
-  if (esl_opt_IsUsed(go, "--restrictdb_stkey") || esl_opt_IsUsed(go, "--restrictdb_n")) {
-    if (esl_opt_IsUsed(go, "--ssifile"))
-      esl_sqfile_OpenSSI(dbfp, esl_opt_GetString(go, "--ssifile"));
-    else
-      esl_sqfile_OpenSSI(dbfp, NULL);
-  }
 
   /* Open the results output files */
 
@@ -1510,10 +1471,10 @@ scan_slot_ready(SCAN *s, SCAN_SLOT *sl)
  * D more residues before that. <cr> carries this to the next call, with the
  * window itself in <tmpsq>.
  *
- * Returns the read status; <*abort> is set once --restrictdb_n is reached. */
+ * Returns the read status. */
 static int
 scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CARRY *cr, ID_LENGTH_LIST *id_length_list,
-                int n_targetseqs, int64_t *nseqs, int *abort)
+                int64_t *nseqs)
 {
   ESL_SQ_BLOCK *b = sl->block;
   int64_t seqid, reset[6], p, e;
@@ -1524,7 +1485,7 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
     esl_sq_Copy(tmpsq, b->list);
     b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
   }
-  sstatus = esl_sqio_ReadBlock(dbfp, b, s->block_length, n_targetseqs, FALSE, TRUE, s->D);
+  sstatus = esl_sqio_ReadBlock(dbfp, b, s->block_length, -1, FALSE, TRUE, s->D);
 
   b->first_seqidx = *nseqs;
   seqid = *nseqs;
@@ -1532,9 +1493,8 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
     b->list[i].idx = seqid;
     add_id_length(id_length_list, seqid, b->list[i].L);
     seqid++;
-    if (seqid == n_targetseqs && (i < b->count-1 || b->complete)) { *abort = TRUE; b->count = i+1; break; }
   }
-  *nseqs += b->count - ((*abort || b->complete) ? 0 : 1);
+  *nseqs += b->count - (b->complete ? 0 : 1);
 
   for (i = 0; i < b->count; i++) {
     ESL_SQ   *w  = b->list + i;
@@ -1550,7 +1510,7 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
       for (f = 0; f < 3; f++) wn->blo[f] = 0;
     }
 
-    if (i < b->count-1 || b->complete || *abort) { /* reaches the end of its sequence */
+    if (i < b->count-1 || b->complete) { /* reaches the end of its sequence */
       wn->e      = w->end;
       wn->seqend = TRUE;
       for (f = 0; f < 3; f++) { wn->captop[f] = FALSE; wn->bhi[f] = w->end; }
@@ -1587,14 +1547,14 @@ scan_read_block(SCAN *s, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CA
  * and the reader runs here. Returns when the reader is done; the workers
  * go on searching and merging until scan_pass_join(). */
 static int
-scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs)
+scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list)
 {
   pthread_t    *tid = malloc(sizeof(pthread_t) * ncpus);
   SCAN_WORKER *wk  = calloc(ncpus, sizeof(SCAN_WORKER));
   ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   SCAN_CARRY    cr = { .complete = TRUE };
   double        tr, rd_read = 0., rd_wait = 0.;
-  int           abort = FALSE, sstatus = eslOK, j, k, t;
+  int           sstatus = eslOK, j, k, t;
   int64_t       nseqs = 0, order = 0;
 
   for (j = 0; j < s->nslots; j++) { s->slot[j].state = SLOT_FREE; s->slot[j].ndone = 0; }
@@ -1607,7 +1567,7 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
     pthread_create(&tid[t], NULL, scan_worker, &wk[t]);
     }
 
-  while (!abort)
+  for (;;)
       {
       SCAN_SLOT   *sl;
       pthread_mutex_lock(&s->lock);
@@ -1624,7 +1584,7 @@ scan_pass(SCAN *s, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, 
 
       scan_slot_ready(s, sl);
       tr = tl_wall();
-      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, n_targetseqs, &nseqs, &abort);
+      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, &nseqs);
       rd_read += tl_wall() - tr;
 
       pthread_mutex_lock(&s->lock);
@@ -1687,13 +1647,13 @@ scan_pass_join(SCAN *s)
 
 /* One pass over the target with no worker threads. */
 static int
-scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int n_targetseqs, int64_t *ret_nseqs)
+scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int64_t *ret_nseqs)
 {
   SCAN_WORKER  wk;
   SCAN_SLOT   *sl    = s->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   SCAN_CARRY   cr = { .complete = TRUE };
-  int          abort = FALSE, sstatus = eslOK, k;
+  int          sstatus = eslOK, k;
   int64_t      nseqs = 0;
 
   memset(&wk, 0, sizeof(wk));
@@ -1704,9 +1664,9 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
   scan_tlog(s, "batch %d profiles done", s->batch);
   scan_slot_ready(s, sl);
 
-  while (!abort)
+  for (;;)
   {
-      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, n_targetseqs, &nseqs, &abort);
+      sstatus = scan_read_block(s, dbfp, sl, tmpsq, &cr, id_length_list, &nseqs);
       if (sstatus != eslOK || sl->block->count == 0) break;
       scan_translate(s, &wk, sl);
       for (k = 0; k < s->nq; k++) scan_run_query(s, &wk, sl, k * s->maxl);
@@ -1720,52 +1680,27 @@ scan_pass_serial(SCAN *s, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int 
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
 }
 
-typedef struct { off_t roff; int64_t L; } SSI_SEQ;
-
-static int
-ssi_seq_cmp(const void *a, const void *b)
-{
-  off_t x = ((const SSI_SEQ *) a)->roff, y = ((const SSI_SEQ *) b)->roff;
-  return (x > y) - (x < y);
-}
-
 /* --splice: the number of residues the search will cover, from the target's
  * SSI index (which --splice requires), before anything is read: the summed
- * lengths of the sequences searched (from <firstseq_key> on, <n_targetseq> of
- * them, as --restrictdb_stkey/_n select them; NULL and -1 for all), times the
- * strands searched. Fails if the index can't give that count. */
+ * lengths of all its sequences, times the strands searched. Fails if the
+ * index can't give that count. */
 static int64_t
-ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, const char *firstseq_key, int n_targetseq, int strands)
+ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
 {
   ESL_SSI  *ssi = dbfp->data.ascii.ssi;
-  SSI_SEQ  *seq;
-  int64_t   n, first = 0, L, nres = 0;
+  int64_t   n, L, nres = 0;
   uint16_t  fh;
   off_t     roff, doff;
 
   if (ssi == NULL)      p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s'\n", dbfile);
   if (ssi->nfiles != 1) p7_Fail("The SSI index of %s covers %d files; splicing needs an index of that file alone. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, (int) ssi->nfiles, dbfile);
-  if ((seq = malloc(sizeof(SSI_SEQ) * ssi->nprimary)) == NULL) p7_Fail("allocation failure");
   for (n = 0; n < (int64_t) ssi->nprimary; n++) {
     if (esl_ssi_FindNumber(ssi, n, &fh, &roff, &doff, &L, NULL) != eslOK)
       p7_Fail("Failed to read entry %" PRId64 " of the SSI index of %s. Rebuild it with 'esl-sfetch --index %s'\n", n, dbfile, dbfile);
     if (L < 0)
       p7_Fail("The SSI index of %s has no sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
-    seq[n].roff = roff;
-    seq[n].L    = L;
+    nres += L;
   }
-  qsort(seq, ssi->nprimary, sizeof(SSI_SEQ), ssi_seq_cmp);   /* keys are stored by name; sequences are read in file order */
-
-  if (firstseq_key != NULL) {
-    if (esl_ssi_FindName(ssi, firstseq_key, &fh, &roff, &doff, &L) != eslOK)
-      p7_Fail("--restrictdb_stkey %s is not in the SSI index of %s\n", firstseq_key, dbfile);
-    for (first = 0; first < (int64_t) ssi->nprimary && seq[first].roff != roff; first++) ;
-    if (first == (int64_t) ssi->nprimary)
-      p7_Fail("--restrictdb_stkey %s is not a primary key in the SSI index of %s\n", firstseq_key, dbfile);
-  }
-  for (n = first; n < (int64_t) ssi->nprimary && (n_targetseq < 0 || n - first < n_targetseq); n++)
-    nres += seq[n].L;
-  free(seq);
 
   if (nres == 0)
     p7_Fail("The SSI index of %s gives no residues to search; it may lack sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
@@ -1895,7 +1830,7 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
   s.fixed_nres = 0;
   if (splice) {
     if (esl_opt_IsUsed(go, "-Z")) { s.fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (strands == p7_STRAND_BOTH) s.fixed_nres *= 2; }
-    else                            s.fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, cfg->firstseq_key, cfg->n_targetseq, strands);
+    else                            s.fixed_nres = ssi_target_residues(dbfp, cfg->dbfile, strands);
   }
 
   /* The queries are searched a batch at a time, each batch in one pass over the
@@ -1943,18 +1878,16 @@ scan_search(ESL_GETOPTS *go, struct cfg_s *cfg, P7_HMMFILE *hfp, P7_HMM *hmm, ES
       for (k = 0; k < nb; k++) s.order[k] = ord[k].k;
       free(ord);
       if (npass > 0 && esl_sqfile_Position(dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
-      if (cfg->firstseq_key != NULL && esl_sqfile_PositionByKey(dbfp, cfg->firstseq_key) != eslOK)
-        p7_Fail("Failure setting restrictdb_stkey to %s\n", cfg->firstseq_key);
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);
       s.id_length_list = id_length_list;
       scan_tlog(&s, "batch %d pass start", npass);
 #ifdef HMMER_THREADS
-      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list, cfg->n_targetseq);
+      if (ncpus > 0) sstatus = scan_pass(&s, ncpus, dbfp, id_length_list);
       else
 #endif
       {
-        sstatus = scan_pass_serial(&s, dbfp, id_length_list, cfg->n_targetseq, &nseqs);
+        sstatus = scan_pass_serial(&s, dbfp, id_length_list, &nseqs);
         s.nseqs = nseqs;
       }
       if (sstatus == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", dbfp->filename, esl_sqfile_GetErrorBuf(dbfp));

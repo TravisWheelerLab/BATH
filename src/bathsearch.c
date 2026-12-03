@@ -1984,6 +1984,152 @@ check_query_read(const QUERY_FILE *qf)
   else                          p7_Fail("Unexpected error %d reading sequences from %s\n", qf->status, qf->filename);
 }
 
+/* Create the batch search state for the run <globals>: the lock and
+ * condition variables, and the ring of target slots, whose blocks are
+ * created on first use (scan_slot_ready()). batch_search_SetBatch() sets
+ * up each batch. */
+static BATCH_SEARCH *
+batch_search_Create(const SEARCH_GLOBALS *globals)
+{
+  BATCH_SEARCH *bsearch = NULL;
+  int           status;
+
+  ESL_ALLOC(bsearch, sizeof(BATCH_SEARCH));
+  bsearch->globals = globals;
+
+#ifdef HMMER_THREADS
+  pthread_mutex_init(&bsearch->lock, NULL);
+  pthread_cond_init(&bsearch->cv_wk, NULL);
+  pthread_cond_init(&bsearch->cv_rd, NULL);
+  pthread_cond_init(&bsearch->cv_out, NULL);
+  bsearch->tid      = NULL;
+  bsearch->wk       = NULL;
+  bsearch->nworkers = 0;
+#endif
+
+  bsearch->nq             = 0;
+  bsearch->bquery         = NULL;
+  bsearch->order          = NULL;
+  bsearch->built          = NULL;
+  bsearch->blocks_done    = NULL;
+  bsearch->search_done    = NULL;
+  bsearch->merging        = NULL;
+  bsearch->finished       = NULL;
+  bsearch->nlanes         = NULL;
+  bsearch->lane           = NULL;
+  bsearch->lane_busy      = NULL;
+  bsearch->id_length_list = NULL;
+
+  bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
+  bsearch->slot   = calloc(bsearch->nslots, sizeof(SCAN_SLOT));
+  return bsearch;
+
+ ERROR:
+  p7_Fail("out of memory creating the batch search");
+  return NULL;
+}
+
+/* Set up <bsearch> for the batch of queries <list>: the lanes each query
+ * starts with and may grow to, each slot's record of the queries run on it,
+ * the per-query state and progress counters, the --fs DNA margin (once the
+ * HMMs are known), and the order the queries' profiles are built in. */
+static void
+batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
+{
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  int                   j, k;
+
+  bsearch->nq          = list->nquery;
+  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + bsearch->nq - 1) / bsearch->nq);              /* rounded up, so every worker has a lane */
+  bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
+  for (j = 0; j < bsearch->nslots; j++) bsearch->slot[j].qdone = calloc(bsearch->nq, 1);
+
+  bsearch->bquery      = calloc(bsearch->nq, sizeof(BATCH_QUERY));
+  bsearch->order       = malloc(bsearch->nq * sizeof(int));
+  bsearch->built       = calloc(bsearch->nq, 1);
+  bsearch->blocks_done = calloc(bsearch->nq, sizeof(int64_t));
+  bsearch->search_done = calloc(bsearch->nq, 1);
+  bsearch->merging     = calloc(bsearch->nq, 1);
+  bsearch->finished    = calloc(bsearch->nq, 1);
+  bsearch->nlanes      = calloc(bsearch->nq, sizeof(int));
+  bsearch->lane        = calloc(bsearch->nq * bsearch->max_lanes, sizeof(QUERY_LANE));
+  bsearch->lane_busy   = calloc(bsearch->nq * bsearch->max_lanes, 1);
+
+  bsearch->nbuild        = 0;
+  bsearch->nbuilt        = 0;
+  bsearch->nblocks       = 0;
+  bsearch->nsearch_done  = 0;
+  bsearch->nmerge        = 0;
+  bsearch->nfinished     = 0;
+  bsearch->ngraphs_ready = 0;
+
+  for (k = 0; k < bsearch->nq; k++) {
+    bsearch->bquery[k].hmm = list->query_in[k].hmm;
+    bsearch->bquery[k].msa = list->query_in[k].msa;
+    bsearch->bquery[k].sq  = list->query_in[k].sq;
+    bsearch->nlanes[k]     = bsearch->start_lanes;
+  }
+
+  bsearch->fs_margin = 0;
+  if (! globals->qbuild) scan_set_margin(bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
+
+  esl_quicksort(list->query_in, bsearch->nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
+}
+
+/* Free <bsearch>'s per-batch state once the batch's queries are written: the
+ * per-query arrays and each slot's record of the queries run on it. */
+static void
+batch_search_EndBatch(BATCH_SEARCH *bsearch)
+{
+  int j;
+
+  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].qdone); bsearch->slot[j].qdone = NULL; }
+
+  free(bsearch->bquery);      bsearch->bquery      = NULL;
+  free(bsearch->order);       bsearch->order       = NULL;
+  free(bsearch->built);       bsearch->built       = NULL;
+  free(bsearch->blocks_done); bsearch->blocks_done = NULL;
+  free(bsearch->search_done); bsearch->search_done = NULL;
+  free(bsearch->merging);     bsearch->merging     = NULL;
+  free(bsearch->finished);    bsearch->finished    = NULL;
+  free(bsearch->nlanes);      bsearch->nlanes      = NULL;
+  free(bsearch->lane);        bsearch->lane        = NULL;
+  free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
+  bsearch->nq = 0;
+}
+
+/* Free <bsearch>: its slots and their buffers, and the lock and condition
+ * variables. Its last batch must have ended (batch_search_EndBatch()). */
+static void
+batch_search_Destroy(BATCH_SEARCH *bsearch)
+{
+  SCAN_SLOT *sl;
+  int        j, k;
+
+  if (bsearch == NULL) return;
+
+  for (j = 0; j < bsearch->nslots; j++) {
+    sl = bsearch->slot + j;
+    if (sl->block != NULL) esl_sq_DestroyBlock(sl->block);
+    free(sl->win);
+    esl_gencode_OrfBlockDestroy(sl->orf[0]);
+    esl_gencode_OrfBlockDestroy(sl->orf[1]);
+    for (k = 0; k < sl->rc_alloc; k++) esl_sq_Destroy(sl->rc[k]);
+    free(sl->rc);
+    free(sl->orf_start[0]);
+    free(sl->orf_start[1]);
+  }
+  free(bsearch->slot);
+
+#ifdef HMMER_THREADS
+  pthread_mutex_destroy(&bsearch->lock);
+  pthread_cond_destroy(&bsearch->cv_wk);
+  pthread_cond_destroy(&bsearch->cv_rd);
+  pthread_cond_destroy(&bsearch->cv_out);
+#endif
+  free(bsearch);
+}
+
 static int
 search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 {
@@ -1995,8 +2141,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                status;            /* status of the pass's target reads                         */
   int                k, j, t, d;        /* query, slot or graph, hit, domain                         */
   int64_t            nseqs;
-  BATCH_SEARCH       bsearch;
-  BATCH_QUERY       *bquery;
+  BATCH_SEARCH      *bsearch = NULL;
   ID_LENGTH_LIST    *id_length_list;
   P7_HMM_WINDOWLIST *seed_accumulator;
   SPLICE_WORKER_INFO *sp   = NULL;   /* --splice with --cpu 0: the main thread splices the graphs itself, with this workspace */
@@ -2007,14 +2152,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   batch_size = esl_opt_GetInteger(go, "--qbatch");
   if (! esl_sqfile_IsRewindable(globals->dbfp)) batch_size = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
 
-#ifdef HMMER_THREADS
-  pthread_mutex_init(&bsearch.lock, NULL);
-  pthread_cond_init(&bsearch.cv_wk, NULL);
-  pthread_cond_init(&bsearch.cv_rd, NULL);
-  pthread_cond_init(&bsearch.cv_out, NULL);
-  bsearch.tid = NULL; bsearch.wk = NULL; bsearch.nworkers = 0;
-#endif
-  bsearch.globals = globals;
+  bsearch = batch_search_Create(globals);
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so
@@ -2022,57 +2160,28 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
    * next batch's queries while the workers finish the current one. Queries that
    * come as alignments or sequences have their HMMs built during the search. */
   batch_read_queries(qf, &query_list, batch_size);
-  bsearch.nq = query_list.nquery;
-  while (bsearch.nq > 0)
+
+  while (query_list.nquery > 0)
     {
       /* HMMs read from an HMM file are checked here (HMMs the workers build are
        * checked when built), then a read error that ended the batch is reported. */
-      for (k = 0; k < bsearch.nq; k++)
+      for (k = 0; k < query_list.nquery; k++)
         if (query_list.query_in[k].hmm != NULL) check_query_hmm(globals, query_list.query_in[k].hmm);
       check_query_read(qf);
 
-      /* Set up the batch: the lanes each query starts with and may grow to, the
-       * slot ring, the per-query state and progress counters, the --fs DNA
-       * margin, and the order the queries' profiles are built in. */
-      bsearch.start_lanes  = ESL_MAX(1, (globals->ncpus + bsearch.nq - 1) / bsearch.nq);   /* rounded up, so every worker has a lane */
-  bsearch.nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  bsearch.max_lanes   = ESL_MAX(bsearch.start_lanes, ESL_MIN(globals->ncpus, bsearch.nslots));   /* up to one lane per worker; a query can run on one slot per lane */
-  bsearch.slot   = calloc(bsearch.nslots, sizeof(SCAN_SLOT));
-      for (j = 0; j < bsearch.nslots; j++) bsearch.slot[j].qdone = calloc(bsearch.nq, 1);   /* its blocks come on first use: scan_slot_ready() */
-      bquery       = calloc(bsearch.nq, sizeof(BATCH_QUERY));
-  bsearch.bquery     = bquery;
-      bsearch.lane      = calloc(bsearch.nq * bsearch.max_lanes, sizeof(QUERY_LANE));
-      bsearch.lane_busy = calloc(bsearch.nq * bsearch.max_lanes, 1);
-      bsearch.nlanes    = calloc(bsearch.nq, sizeof(int));
-      bsearch.order = malloc(bsearch.nq * sizeof(int));
-      bsearch.built = calloc(bsearch.nq, 1);
-      bsearch.nbuild = bsearch.nbuilt = 0;
-      bsearch.blocks_done  = calloc(bsearch.nq, sizeof(int64_t));
-      bsearch.search_done  = calloc(bsearch.nq, 1);
-      bsearch.merging = calloc(bsearch.nq, 1);
-      bsearch.finished = calloc(bsearch.nq, 1);
-      bsearch.nblocks = 0; bsearch.nsearch_done = bsearch.nmerge = bsearch.nfinished = 0;
-      bsearch.ngraphs_ready = 0;
-      for (k = 0; k < bsearch.nq; k++) {
-        bquery[k].hmm = query_list.query_in[k].hmm;
-        bquery[k].msa = query_list.query_in[k].msa;
-        bquery[k].sq  = query_list.query_in[k].sq;
-        bsearch.nlanes[k]  = bsearch.start_lanes;
-      }
-      bsearch.fs_margin = 0;
-      if (! globals->qbuild) scan_set_margin(&bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
-      esl_quicksort(query_list.query_in, bsearch.nq, scan_order_cmp, bsearch.order);   /* the profiles are built longest query first */
+      batch_search_SetBatch(bsearch, &query_list);
+
       if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
       esl_stopwatch_Start(watch);
       id_length_list = init_id_length(1000);
-      bsearch.id_length_list = id_length_list;
+      bsearch->id_length_list = id_length_list;
 #ifdef HMMER_THREADS
-      if (globals->ncpus > 0) status = scan_pass(&bsearch, globals->ncpus, globals->dbfp, id_length_list);
+      if (globals->ncpus > 0) status = scan_pass(bsearch, globals->ncpus, globals->dbfp, id_length_list);
       else
 #endif
       {
-        status = scan_pass_serial(&bsearch, globals->dbfp, id_length_list, &nseqs);
-        bsearch.nseqs = nseqs;
+        status = scan_pass_serial(bsearch, globals->dbfp, id_length_list, &nseqs);
+        bsearch->nseqs = nseqs;
       }
       if (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
       else if (status != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", status, globals->dbfp->filename);
@@ -2084,27 +2193,27 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       /* The workers merge each query's lanes once its search is finished, and
        * with --splice splice its hits; the main thread writes the queries in
        * order. Without workers, the main thread does it all. */
-      for (k = 0; k < bsearch.nq; k++)
+      for (k = 0; k < bsearch->nq; k++)
         {
-          BATCH_QUERY  *q  = bquery + k;
+          BATCH_QUERY  *q  = bsearch->bquery + k;
           P7_HMM      *qh;
           P7_TOPHITS  *th;
           P7_PIPELINE *pl;
 
 #ifdef HMMER_THREADS
-          if (globals->ncpus > 0) scan_wait_finished(&bsearch, k);
+          if (globals->ncpus > 0) scan_wait_finished(bsearch, k);
           else
 #endif
           {
-            scan_search_merge(&bsearch, k);
+            scan_search_merge(bsearch, k);
             if (globals->splice && q->th->N) {
-              scan_splice_prep(&bsearch, k);
+              scan_splice_prep(bsearch, k);
               for (j = 0; j < q->ngraphs; j++) {
-                scan_splice_graph(&bsearch, &sp, &sp_k, k, j);
+                scan_splice_graph(bsearch, &sp, &sp_k, k, j);
                 q->nreported_dec += sp->nreported_dec;
                 q->nincluded_dec += sp->nincluded_dec;
               }
-              scan_splice_merge(&bsearch, k);
+              scan_splice_merge(bsearch, k);
             }
           }
           qh = q->hmm; th = q->th; pl = q->pl; seed_accumulator = q->hw;
@@ -2150,34 +2259,19 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           p7_hmm_Destroy(qh);
         }
 #ifdef HMMER_THREADS
-      if (globals->ncpus > 0) scan_pass_join(&bsearch);
+      if (globals->ncpus > 0) scan_pass_join(bsearch);
 #endif
       destroy_id_length(id_length_list);
 
-  for (j = 0; j < bsearch.nslots; j++) {
-    if (bsearch.slot[j].block != NULL) esl_sq_DestroyBlock(bsearch.slot[j].block);
-    free(bsearch.slot[j].win);
-    esl_gencode_OrfBlockDestroy(bsearch.slot[j].orf[0]);
-    esl_gencode_OrfBlockDestroy(bsearch.slot[j].orf[1]);
-    for (k = 0; k < bsearch.slot[j].rc_alloc; k++) esl_sq_Destroy(bsearch.slot[j].rc[k]);
-    free(bsearch.slot[j].rc); free(bsearch.slot[j].orf_start[0]); free(bsearch.slot[j].orf_start[1]); free(bsearch.slot[j].qdone);
-  }
-      free(bsearch.slot); free(bquery); free(bsearch.lane); free(bsearch.lane_busy); free(bsearch.nlanes); free(bsearch.order); free(bsearch.built);
-      free(bsearch.blocks_done); free(bsearch.search_done); free(bsearch.merging); free(bsearch.finished);
+      batch_search_EndBatch(bsearch);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
       ESL_SWAP(query_list, nxt_query_list, QUERY_INPUT_LIST);
-      bsearch.nq = query_list.nquery;
       batches_done++;
     }
   check_query_read(qf);
   free(query_list.query_in); free(nxt_query_list.query_in);
   esl_stopwatch_Destroy(watch);
-#ifdef HMMER_THREADS
-  pthread_mutex_destroy(&bsearch.lock);
-  pthread_cond_destroy(&bsearch.cv_wk);
-  pthread_cond_destroy(&bsearch.cv_rd);
-  pthread_cond_destroy(&bsearch.cv_out);
-#endif
+  batch_search_Destroy(bsearch);
   return eslOK;
 }
 

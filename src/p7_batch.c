@@ -1707,6 +1707,70 @@ batch_search_Destroy(P7_BATCH *bsearch)
   free(bsearch);
 }
 
+/* Write query <k>'s results once the workers are done with it: the HMM
+ * built for it (--hmmout), its header, the target and domain lists, the
+ * tables, and the pipeline statistics, timed by <watch>. <batches_done> and
+ * <nout> (queries written so far) mark the run's first query, which writes
+ * the tables' column headers and checks the SSI residue count. */
+static void
+query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int batches_done, int nout)
+{
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  ESL_GETOPTS            *go      = globals->go;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_HMM                 *qh      = bquery->hmm;
+  P7_TOPHITS             *th      = bquery->th;
+  P7_PIPELINE            *pli     = bquery->pli;
+  int                     t, d;
+
+  if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
+    if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
+    free(bquery->hmmtext); bquery->hmmtext = NULL;
+  }
+  if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
+  if (qh->acc)  fprintf(globals->ofp, "Accession:   %s\n", qh->acc);
+  if (qh->desc) fprintf(globals->ofp, "Description: %s\n", qh->desc);
+  if (k == 0 && batches_done == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
+    fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
+            globals->dbfp->filename, globals->fixed_nres, bquery->searched);
+
+  pli->n_output = pli->pos_output = 0;
+  for (t = 0; t < th->N; t++)
+    if ((th->hit[t]->flags & p7_IS_REPORTED) || th->hit[t]->flags & p7_IS_INCLUDED) {
+      pli->n_output++;
+      for (d = 0; d < th->hit[t]->ndom; d++)
+        pli->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
+    }
+  p7_tophits_Targets(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
+  p7_tophits_Domains(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
+  if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, (nout == 0));
+  if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
+  if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, (nout == 0));
+  esl_stopwatch_Stop(watch);
+  p7_pli_Statistics(globals->ofp, pli, watch);
+  fprintf(globals->ofp, "//\n");
+}
+
+/* Free query <k>'s results and profiles once they are written. */
+static void
+query_free(P7_BATCH *bsearch, int k)
+{
+  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+
+  p7_pipeline_Destroy_BATH(bquery->pli);
+  p7_tophits_Destroy(bquery->th);
+  p7_hmmwindow_DestroyList(bquery->hw);
+  p7_cdn_profile_Destroy(bquery->gm_cdn1);
+  p7_oprofile_Destroy(bquery->om);
+  p7_profile_Destroy(bquery->gm);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn3);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn5);
+  p7_cdn_alidata_Destroy(bquery->adata);
+  p7_hmm_ScoreDataDestroy(bquery->scoredata);
+  p7_bg_Destroy(bquery->bg);
+  p7_hmm_Destroy(bquery->hmm);
+}
+
 int
 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 {
@@ -1716,9 +1780,8 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   int                 batches_done = 0;  /* batches finished so far                                   */
   int                 nout = 0;
   int                 status;            /* status of the pass's target reads                         */
-  int                 k, t, d;           /* query, hit, domain                                        */
+  int                 k;                 /* query                                                     */
   P7_BATCH           *bsearch = NULL;
-  P7_HMM_WINDOWLIST  *seed_accumulator;
   P7_BATCH_INPUT_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
   P7_BATCH_INPUT_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
@@ -1770,55 +1833,12 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
        * its hits. */
       for (k = 0; k < bsearch->nq; k++)
         {
-          P7_BATCH_QUERY *bquery = bsearch->bquery + k;
-          P7_HMM      *qh;
-          P7_TOPHITS  *th;
-          P7_PIPELINE *pli;
-
 #ifdef HMMER_THREADS
           if (globals->ncpus > 0) query_wait_finished(bsearch, k);
 #endif
-          qh = bquery->hmm; th = bquery->th; pli = bquery->pli; seed_accumulator = bquery->hw;
-          if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
-            if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
-            free(bquery->hmmtext); bquery->hmmtext = NULL;
-          }
-          if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
-          if (qh->acc)  fprintf(globals->ofp, "Accession:   %s\n", qh->acc);
-          if (qh->desc) fprintf(globals->ofp, "Description: %s\n", qh->desc);
-          if (k == 0 && batches_done == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
-            fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
-                    globals->dbfp->filename, globals->fixed_nres, bquery->searched);
-
-          pli->n_output = pli->pos_output = 0;
-          for (t = 0; t < th->N; t++)
-            if ((th->hit[t]->flags & p7_IS_REPORTED) || th->hit[t]->flags & p7_IS_INCLUDED) {
-              pli->n_output++;
-              for (d = 0; d < th->hit[t]->ndom; d++)
-                pli->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
-            }
-          p7_tophits_Targets(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
-          p7_tophits_Domains(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
-          if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, (nout == 0));
-          if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
-          if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, (nout == 0));
+          query_write(bsearch, k, watch, batches_done, nout);
           nout++;
-          esl_stopwatch_Stop(watch);
-          p7_pli_Statistics(globals->ofp, pli, watch);
-          fprintf(globals->ofp, "//\n");
-
-          p7_pipeline_Destroy_BATH(pli);
-          p7_tophits_Destroy(th);
-          p7_hmmwindow_DestroyList(seed_accumulator);
-          p7_cdn_profile_Destroy(bquery->gm_cdn1);
-          p7_oprofile_Destroy(bquery->om);
-          p7_profile_Destroy(bquery->gm);
-          p7_cdn_oprofile_Destroy(bquery->om_cdn3);
-          p7_cdn_oprofile_Destroy(bquery->om_cdn5);
-          p7_cdn_alidata_Destroy(bquery->adata);
-          p7_hmm_ScoreDataDestroy(bquery->scoredata);
-          p7_bg_Destroy(bquery->bg);
-          p7_hmm_Destroy(qh);
+          query_free(bsearch, k);
         }
 #ifdef HMMER_THREADS
       if (globals->ncpus > 0) batch_pass_join(bsearch);

@@ -3,8 +3,7 @@
  * The queries are searched a batch at a time (--qbatch, default 250), and the
  * target is read and translated once per batch. With worker threads (--cpu),
  * the main thread reads the target and writes the results while the workers
- * build profiles, translate, search, merge and splice. "The search driver"
- * below describes how the work is divided.
+ * build profiles, translate, search, merge and splice.
  *
  * Terms used in this file:
  *
@@ -88,24 +87,6 @@ static void            destroy_id_length( ID_LENGTH_LIST *list );
 static int             add_id_length(ID_LENGTH_LIST *list, int id, int64_t L);
 static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list);
 
-
-/*****************************************************************
- * The search driver.
- * The workers first build each query's profiles, longest query first,
- * while the reader fills a small ring of block slots. A free worker
- * translates a whole slot once (both strands) into shared, read-only ORFs
- * and reverse-complemented DNA. A unit of work is one query over one
- * translated slot; a query's state (profiles, pipeline, hit list) is a
- * lane, used by one worker at a time, so nothing is copied per thread.
- * A query starts with enough lanes that every worker has one, and gets more
- * while workers would otherwise wait. A slot is freed when every query has
- * run on it. A query runs on slots
- * once its profiles are built.
- *
- * Without worker threads (--cpu 0) there is one slot and one lane per
- * query: the profiles are built first, then each block is read,
- * translated and searched with every query in turn.
- *****************************************************************/
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 

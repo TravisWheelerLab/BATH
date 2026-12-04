@@ -275,13 +275,26 @@ query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   check_query_hmm(bsearch->globals, bquery->hmm);
 }
 
-/* Prepare query <k> for the search: its HMM first if it came as an alignment
- * or sequence (query_build_hmm(), with worker <wk>'s builder), then its null
- * model, its profiles (with --fs, the codon profiles too), the score data
- * that turns ORF hits into DNA windows, and its first lanes. Called by one
- * worker per query, or before the pass without workers. */
+/* Function:  p7_batch_query_Prepare()
+ * Synopsis:  Prepare one query of the batch for searching.
+ *
+ * Purpose:   Prepare query <k> in <bsearch> for the search: its HMM
+ *            first if it came as an alignment or sequence
+ *            (<query_build_hmm()>, with worker <wk>'s builder), then its
+ *            null model, its profiles (with --fs, the codon profiles
+ *            too), the score data that turns ORF hits into DNA windows,
+ *            and its first lanes (<p7_batch_lane_Prepare()>).
+ *
+ *            Called by one worker per query, or before the pass when
+ *            there are no worker threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the HMM can't be built or an
+ *            allocation fails.
+ */
 static void
-query_prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
+p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
@@ -677,7 +690,7 @@ worker_try_build(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Prepare it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  query_prepare(bsearch, wk, k);
+  p7_batch_query_Prepare(bsearch, wk, k);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Mark it built; once every query is built, wake a reader waiting for
@@ -1201,7 +1214,7 @@ batch_pass_serial(P7_BATCH *bsearch)
 
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
-  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, &wk, bsearch->order[k]);
+  for (k = 0; k < bsearch->nq; k++) p7_batch_query_Prepare(bsearch, &wk, bsearch->order[k]);
   if (globals->qbuild) set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and

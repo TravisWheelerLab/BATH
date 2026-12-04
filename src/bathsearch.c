@@ -2039,6 +2039,8 @@ static BATCH_SEARCH *
 batch_search_Create(const SEARCH_GLOBALS *globals)
 {
   BATCH_SEARCH *bsearch = NULL;
+  SCAN_SLOT    *sl;
+  int           j;
   int           status;
 
   ESL_ALLOC(bsearch, sizeof(BATCH_SEARCH));
@@ -2068,7 +2070,23 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
   bsearch->id_length_list = NULL;
 
   bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  bsearch->slot   = calloc(bsearch->nslots, sizeof(SCAN_SLOT));
+  ESL_ALLOC(bsearch->slot, sizeof(SCAN_SLOT) * bsearch->nslots);
+  for (j = 0; j < bsearch->nslots; j++) {
+    sl = bsearch->slot + j;
+    sl->block        = NULL;   /* created on first use */
+    sl->win          = NULL;
+    sl->rc           = NULL;
+    sl->rc_alloc     = 0;
+    sl->orf[0]       = NULL;
+    sl->orf[1]       = NULL;
+    sl->orf_start[0] = NULL;
+    sl->orf_start[1] = NULL;
+    sl->st_alloc     = 0;
+    sl->state        = SLOT_FREE;
+    sl->ndone        = 0;
+    sl->qdone        = NULL;
+    sl->seq          = 0;
+  }
   return bsearch;
 
  ERROR:

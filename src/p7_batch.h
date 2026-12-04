@@ -25,38 +25,38 @@
  * before the search starts.
  */
 typedef struct {
-  ESL_GETOPTS     *go;                /* command-line options                            */
+  ESL_GETOPTS     *go;                /* command-line options                              */
 
   /* query */
-  char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
-  int              qfmt;              /* query file format                               */
-  ESL_ALPHABET    *abcAA;             /* query (amino acid) alphabet                     */
-  int              qbuild;            /* the queries come as alignments or sequences, and the workers build their HMMs */
-  int              qseqs;             /* ... from single sequences                       */
+  char            *queryfile;         /* query file (hmm, fasta, or some MSA)              */
+  int              qfmt;              /* query file format                                 */
+  ESL_ALPHABET    *abcAA;             /* query (amino acid) alphabet                       */
+  int              qbuild;            /* TRUE if the queries are not HMMs                  */
+  int              qseqs;             /* TRUE if they are single sequences                 */
 
   /* target */
-  char            *dbfile;            /* target sequence database file                   */
-  ESL_SQFILE      *dbfp;              /* open target file, read by the reader; --splice seeds fetch from their own handle on it */
-  ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                           */
-  ESL_GENCODE     *gcode;             /* genetic code the target is translated with      */
-  int              strands;           /* strands to translate (--strand)                 */
-  int64_t          z_nres;            /* -Z: the residue count E-values use, both strands counted; -1 without -Z */
-  int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
+  char            *dbfile;            /* target sequence database file                     */
+  ESL_SQFILE      *dbfp;              /* open target file                                  */
+  ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                             */
+  ESL_GENCODE     *gcode;             /* genetic code the target is translated with        */
+  int              strands;           /* strands to translate (--strand)                   */
+  int64_t          z_nres;            /* -Z in residues, doubled if both strands searched  */
+  int64_t          fixed_nres;        /* --splice: residue count from -Z or the SSI index  */
 
   /* outputs */
-  FILE            *ofp;               /* results output (-o, or stdout)                  */
-  FILE            *tblfp;             /* --tblout: per-sequence hits table, or NULL      */
-  FILE            *exontblfp;         /* --exontblout: per-exon hits table, or NULL      */
-  FILE            *fstblfp;           /* --fstblout: frameshift table, or NULL           */
-  FILE            *hmmoutfp;          /* --hmmout: file the built HMMs are written to, or NULL */
-  int              textw;             /* line width of the results output; 0 = unlimited */
+  FILE            *ofp;               /* results output (-o, or stdout)                    */
+  FILE            *tblfp;             /* --tblout: per-sequence hits table, or NULL        */
+  FILE            *exontblfp;         /* --exontblout: per-exon hits table, or NULL        */
+  FILE            *fstblfp;           /* --fstblout: frameshift table, or NULL             */
+  FILE            *hmmoutfp;          /* --hmmout: file built HMMs are written to, or NULL */
+  int              textw;             /* line width of the results output; 0 = unlimited   */
 
   /* the search */
-  int              ncpus;             /* worker threads; 0 = the main thread searches alone */
-  int              block_length;      /* residues in each block read from the target     */
-  int              use_fs;            /* --fs or --fsonly                                */
-  int              splice;            /* --splice                                        */
-  int              max_intron;        /* --splice: the longest intron splicing looks across (--max_intron) */
+  int              ncpus;             /* worker threads                                    */
+  int              block_length;      /* residues in each block read from the target       */
+  int              use_fs;            /* --fs or --fsonly                                  */
+  int              splice;            /* --splice                                          */
+  int              max_intron;        /* --splice: (--max_intron)                          */
 } P7_BATCH_GLOBALS;
 
 /* Where the queries come from: an HMM file, or an alignment or sequence

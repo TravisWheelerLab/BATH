@@ -1,0 +1,249 @@
+/* P7_BATCH and its parts: the state of a batch search, which searches
+ * many queries in one pass over the target.
+ */
+#ifndef P7_BATCH_INCLUDED
+#define P7_BATCH_INCLUDED
+
+#include "p7_config.h"
+
+#ifdef HMMER_THREADS
+#include <pthread.h>
+#endif
+
+#include "easel.h"
+#include "esl_gencode.h"
+#include "esl_getopts.h"
+#include "esl_msa.h"
+#include "esl_msafile.h"
+#include "esl_sq.h"
+#include "esl_sqio.h"
+
+#include "bath.h"
+#include "p7_splice.h"
+
+/* P7_BATCH_GLOBALS: the settings of one bathsearch run, set by search_main()
+ * before the search starts.
+ */
+typedef struct {
+  ESL_GETOPTS     *go;                /* command-line options                            */
+
+  /* query */
+  char            *queryfile;         /* query file (hmm, fasta, or some MSA)            */
+  int              qfmt;              /* query file format                               */
+  ESL_ALPHABET    *abcAA;             /* query (amino acid) alphabet                     */
+  int              qbuild;            /* the queries come as alignments or sequences, and the workers build their HMMs */
+  int              qseqs;             /* ... from single sequences                       */
+
+  /* target */
+  char            *dbfile;            /* target sequence database file                   */
+  ESL_SQFILE      *dbfp;              /* open target file, read by the reader; --splice seeds fetch from their own handle on it */
+  ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                           */
+  ESL_GENCODE     *gcode;             /* genetic code the target is translated with      */
+  int              strands;           /* strands to translate (--strand)                 */
+  int64_t          z_nres;            /* -Z: the residue count E-values use, both strands counted; -1 without -Z */
+  int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
+
+  /* outputs */
+  FILE            *ofp;               /* results output (-o, or stdout)                  */
+  FILE            *tblfp;             /* --tblout: per-sequence hits table, or NULL      */
+  FILE            *exontblfp;         /* --exontblout: per-exon hits table, or NULL      */
+  FILE            *fstblfp;           /* --fstblout: frameshift table, or NULL           */
+  FILE            *hmmoutfp;          /* --hmmout: file the built HMMs are written to, or NULL */
+  int              textw;             /* line width of the results output; 0 = unlimited */
+
+  /* the search */
+  int              ncpus;             /* worker threads; 0 = the main thread searches alone */
+  int              block_length;      /* residues in each block read from the target     */
+  int              use_fs;            /* --fs or --fsonly                                */
+  int              splice;            /* --splice                                        */
+  int              max_intron;        /* --splice: the longest intron splicing looks across (--max_intron) */
+} P7_BATCH_GLOBALS;
+
+/* Where the queries come from: an HMM file, or an alignment or sequence
+ * file the workers build HMMs from. */
+typedef struct {
+  P7_HMMFILE    *hfp;      /* HMM file, with <hmm> the next query, already read     */
+  P7_HMM        *hmm;
+  ESL_MSAFILE   *afp;      /* alignment file                                       */
+  ESL_SQFILE    *sfp;      /* sequence file                                        */
+  ESL_ALPHABET **p_abc;
+  const char    *filename;
+  int            status;   /* eslOK, eslEOF at the end, or the read error that ended reading */
+  int            nali;     /* alignments read                                      */
+  int            nnamed;   /* alignments read that have their own name             */
+  char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named; "" if it could */
+} P7_BATCH_QFILE;
+
+/* One query as read: an HMM, or the alignment or sequence a worker builds
+ * its HMM from. */
+typedef struct {
+  P7_HMM  *hmm;
+  ESL_MSA *msa;
+  ESL_SQ  *sq;
+  int      length;   /* the length the queries are ordered by: the HMM's M, the alignment's columns or the sequence's length */
+} P7_BATCH_INPUT;
+
+/* A batch's queries as read. */
+typedef struct {
+  P7_BATCH_INPUT *query_in;   /* [nalloc] the queries                    */
+  int             nalloc;     /* entries allocated                       */
+  int             nquery;     /* queries read into query_in[0..nquery-1] */
+} P7_BATCH_INPUT_LIST;
+
+typedef struct {
+  P7_HMM          *hmm;         /* the query's HMM; NULL until built from <msa> or <sq>  */
+  ESL_MSA         *msa;         /* alignment to build the HMM from, or NULL              */
+  ESL_SQ          *sq;          /* sequence to build the HMM from, or NULL               */
+  char            *hmmtext;     /* --hmmout: the built HMM as written to the file, or NULL */
+  P7_BG           *bg;
+  P7_PROFILE      *gm;
+  P7_OPROFILE     *om;
+  P7_CDN_ALIDATA   *adata;
+  P7_CDN_OPROFILE  *om_cdn3;
+  P7_CDN_OPROFILE  *om_cdn5;
+  P7_SCOREDATA    *scoredata;
+  const ESL_GENCODE *gcode;
+  P7_TOPHITS      *th;          /* merged hits, after the threshold: query_merge_lanes() */
+  P7_PIPELINE     *pli;         /* merged pipeline counts                               */
+  P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
+  int64_t          searched;    /* residues the lanes searched                          */
+  int64_t          resCnt;      /* residue count the E-values use                       */
+  P7_CDN_PROFILE  *gm_cdn1;     /* --splice: one-codon profile: query_splice_prepare() */
+  P7_TOPHITS      *seed_hits;   /* --splice: hits from the exon seeds                   */
+  SPLICE_GRAPH   **graphs;      /* --splice: [ngraphs] graphs to splice                 */
+  int              ngraphs;
+  P7_TOPHITS     **new_hits;    /* --splice: [ngraphs] new hits from splicing each graph */
+  uint64_t         nreported_dec;  /* --splice: hits splicing made unreported, summed over graphs  */
+  uint64_t         nincluded_dec;  /* --splice: hits splicing made not included, summed over graphs */
+  int              graphs_left; /* --splice: graphs not yet spliced                     */
+  int              graphs_ready; /* --splice: graphs ready to splice whose splicing has not started */
+
+  /* progress through the batch */
+  int              built;       /* the query's profiles and first lanes are ready       */
+  int              nlanes;      /* lanes the query has in bsearch->lane[]               */
+  int64_t          blocks_done; /* blocks the query has been run on                     */
+  int              search_done; /* the query's search is finished                       */
+  int              merging;     /* the query's merge has started                        */
+  int              finished;    /* the workers are done with the query: merged, and with --splice spliced */
+} P7_BATCH_QUERY;
+
+typedef struct {
+  P7_BG            *bg;         /* null model                                                        */
+  P7_PIPELINE      *pli;        /* work pipeline                                                     */
+  P7_TOPHITS       *th;         /* top hit results                                                   */
+  P7_OPROFILE      *om;         /* optimized query profile                                           */
+  P7_PROFILE       *gm;         /* non optimized query profile                                       */
+  P7_CDN_ALIDATA    *adata;      /* codon translations and indel positions for --fs alignments, shared by all lanes */
+  P7_CDN_OPROFILE   *om_cdn5;     /* optimized 5 codon length frameshift query profile             */
+  P7_CDN_OPROFILE   *om_cdn3;     /* optimized 3 codon length frameshift query profile             */
+  P7_SCOREDATA     *scoredata;  /* used to create DNA windows from ORFs                              */
+  ESL_GENCODE      *gcode;      /* used for translating ORFs                                         */
+  P7_HMM_WINDOWLIST     *hw;    /* exon seeds for splicing algorithms                                */
+  int64_t           nres_searched; /* residues this lane searched; pli->nres may hold a fixed count instead */
+
+} P7_BATCH_LANE;
+
+/* P7_BATCH_BOUNDS: which part of a window is translated, and which of its
+ * ORFs it owns, in positions on its sequence. A long sequence is read as
+ * overlapping windows, so an ORF near a cut appears in two of them; each
+ * ORF is searched in exactly one. A window owns a top-strand ORF if the last
+ * base of the codon after it lies in (prev_trans_end, trans_end], or past
+ * <trans_end> when the window reaches the sequence end or the ORF's frame is
+ * in <top_nostop>. It owns a bottom-strand ORF if the ORF's start lies in
+ * (bot_lo, bot_hi] for its frame. Frames are indexed by the position of a
+ * codon's first base mod 3: a top ORF's start, a bottom ORF's start-2. */
+typedef struct {
+  int64_t trans_start;          /* first position translated                    */
+  int64_t trans_end;            /* last position translated, and the end of the window's own part */
+  int64_t prev_trans_end;       /* the previous window's trans_end, or 0        */
+  int     at_seq_end;           /* the window reaches the end of its sequence   */
+  int8_t  top_nostop[3];        /* top frames with no stop codon within BATH_RESTART_CAP of the end: their ORFs past trans_end are searched here, in two pieces */
+  int64_t bot_lo[3], bot_hi[3]; /* per frame, the bottom-strand ORF starts the window owns */
+} P7_BATCH_BOUNDS;
+
+/* P7_BATCH_CARRY: what the reader carries from one block to the next: the
+ * sequences read so far and, when a window continues into the next block,
+ * that window, the residues of overlap, and the next window's translation
+ * start and ownership bounds (see P7_BATCH_BOUNDS). */
+typedef struct {
+  int64_t nseqs;                /* target sequences read so far in the pass     */
+  ESL_SQ *window;               /* the last window read, kept when it continues */
+  int     complete;             /* FALSE if the last window continues           */
+  int     C;                    /* residues of overlap                          */
+  int64_t trans_start;
+  int64_t prev_trans_end;
+  int64_t bot_lo[3];
+} P7_BATCH_CARRY;
+
+/* P7_BATCH_SLOT: one place in the ring of slots: a block of the target and
+ * its translations, read once, translated once, then searched by every
+ * query of the batch. */
+typedef struct {
+  ESL_SQ_BLOCK    *block;          /* DNA windows from the reader                  */
+  ESL_SQ_BLOCK    *revcomp;        /* the same windows reverse-complemented, for the bottom strand */
+  P7_BATCH_BOUNDS *bounds;         /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
+  ESL_ORF_BLOCK   *orf[2];         /* ORFs of all windows: [0] top, [1] bottom     */
+  int             *orf_start[2];   /* [count+1] first ORF of each window in orf[]  */
+  int              orf_start_alloc;
+  int              state;          /* SLOT_FREE, SLOT_READING, SLOT_READ, SLOT_TRANSLATING or SLOT_READY */
+  int              nquery_done;    /* queries that have finished on this slot; at nq it is freed */
+  unsigned char   *query_started;  /* [nq] a worker has taken the query for this slot */
+  int64_t          block_idx;      /* the block's number in the pass, in read order */
+} P7_BATCH_SLOT;
+
+/* P7_BATCH: the state of the search, shared by the main thread, the
+ * reader and the workers. */
+typedef struct {
+  const P7_BATCH_GLOBALS *globals;  /* the run's settings */
+
+  /* threads */
+#ifdef HMMER_THREADS
+  pthread_mutex_t  lock;
+  pthread_cond_t   cv_wk;       /* workers wait here for something to run or translate */
+  pthread_cond_t   cv_rd;       /* the reader waits here for a free slot               */
+  pthread_cond_t   cv_out;      /* the main thread waits here for a query to be finished */
+  pthread_t       *tid;         /* worker threads of the pass                           */
+  struct p7_batch_worker_s *wk;  /* [nworkers]                                           */
+  int              nworkers;    /* workers in the pass                                  */
+#endif
+
+  /* the batch's queries */
+  int              nq;          /* queries in the batch                                 */
+  P7_BATCH_QUERY  *bquery;      /* [nq]                                                 */
+  int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
+  int              fs_margin;   /* DNA kept on each side of the translated part, for --fs windows */
+  int              nbuild;      /* queries whose profile building has started           */
+  int              nbuilt;      /* queries whose profiles are built                     */
+  int              nsearch_done; /* queries whose search is finished                    */
+  int              nmerge;      /* queries whose merge has started                      */
+  int              nfinished;   /* queries finished                                     */
+  int              ngraphs_ready; /* --splice: graphs ready to splice whose splicing has not started, over all queries */
+
+  /* the queries' lanes */
+  int              start_lanes; /* lanes a query starts with: states that can run it at the same time */
+  int              max_lanes;   /* most lanes a query can have; stride of lane[] and lane_busy[]      */
+  P7_BATCH_LANE   *lane;        /* [nq*max_lanes] one state per query lane              */
+  unsigned char   *lane_busy;   /* [nq*max_lanes] a worker is using the lane            */
+
+  /* the reader and its slots */
+  int              nslots;      /* slots in the ring                                    */
+  P7_BATCH_SLOT   *slot;        /* [nslots] target blocks, each read and translated once */
+  int64_t          nblocks;     /* blocks the reader has handed to the workers          */
+  int              reader_done; /* the reader is done with the pass                     */
+  int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
+  ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
+} P7_BATCH;
+
+/* P7_BATCH_WORKER: a worker's own tools, which no query owns. The main thread
+ * uses one too when there are no worker threads (batch_pass_serial()). */
+typedef struct p7_batch_worker_s {
+  P7_BATCH              *bsearch;   /* the batch search it works for         */
+  ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
+  P7_PIPELINE           *ws;        /* DP workspace lent to the lane being run */
+  SPLICE_WORKER_INFO   *sp;         /* --splice: splicing workspace, created on first use */
+  P7_BUILDER           *bld;        /* builder for queries given as alignments or sequences, created on first use */
+  P7_BG                *bldbg;      /* its null model */
+  int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
+} P7_BATCH_WORKER;
+
+#endif /*P7_BATCH_INCLUDED*/

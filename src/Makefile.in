@@ -63,6 +63,7 @@ PROGOBJS = bathsearch.o\
            bathstat.o
 
 HDRS =  bath.h \
+	p7_batch.h \
 	p7_splice.h
 
 OBJS =  bath.o\

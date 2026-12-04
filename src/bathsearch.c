@@ -929,9 +929,8 @@ typedef struct {
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 } BATCH_SEARCH;
 
-/* BATCH_WORKER: a worker's own tools, which no query owns. With no worker
- * threads the main thread uses one for each batch: its pass, merges and
- * splicing (search_batches(), batch_pass_serial()). */
+/* BATCH_WORKER: a worker's own tools, which no query owns. The main thread
+ * uses one too when there are no worker threads (batch_pass_serial()). */
 typedef struct batch_worker_s {
   BATCH_SEARCH          *bsearch;   /* the batch search it works for         */
   ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
@@ -2138,25 +2137,29 @@ scan_pass_join(BATCH_SEARCH *bsearch)
 }
 #endif /*HMMER_THREADS*/
 
-/* One pass over the target with no worker threads: build every query's
- * profiles, then read each block, translate it and search it with every
- * query in turn. The main thread works as worker <wk>, which the caller sets
- * up and frees. */
+/* One pass over the target with no worker threads, doing what the workers
+ * do in a threaded pass: build every query's profiles; read each block,
+ * translate it and search it with every query in turn; then merge each
+ * query's results and, with --splice, splice its hits. The main thread works
+ * as one worker. */
 static int
-batch_pass_serial(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+batch_pass_serial(BATCH_SEARCH *bsearch)
 {
-  TARGET_SLOT  *sl = bsearch->slot;
-  WINDOW_CARRY  cr = { .nseqs = 0, .window = NULL, .complete = TRUE };
-  int           k;
-  int           status = eslOK;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  TARGET_SLOT          *sl      = bsearch->slot;
+  BATCH_QUERY          *bquery;
+  BATCH_WORKER          wk;
+  WINDOW_CARRY          cr      = { .nseqs = 0, .window = NULL, .complete = TRUE };
+  int                   k, g;
+  int                   status  = eslOK;
 
-  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL)
+  if ((cr.window = esl_sq_CreateDigital(globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
     p7_Fail("out of memory starting the pass");
 
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
-  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, wk, bsearch->order[k]);
-  if (bsearch->globals->qbuild) set_fs_margin(bsearch);
+  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, &wk, bsearch->order[k]);
+  if (globals->qbuild) set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and
    * search it with each query's one lane. */
@@ -2164,12 +2167,31 @@ batch_pass_serial(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
     {
       status = slot_prepare(bsearch, sl, &cr);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
-      slot_translate(bsearch, wk, sl);
-      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, wk, sl, k * bsearch->max_lanes);
+      slot_translate(bsearch, &wk, sl);
+      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 
   esl_sq_Destroy(cr.window);
-  bsearch->nseqs = cr.nseqs;
+  bsearch->nseqs = cr.nseqs;   /* final: the merge counts the target's sequences */
+
+  /* Merge each query's results and, with --splice, splice its hits. */
+  if (status == eslEOF || status == eslOK) {
+    for (k = 0; k < bsearch->nq; k++) {
+      bquery = bsearch->bquery + k;
+      query_merge_lanes(bsearch, k);
+      if (globals->splice && bquery->th->N) {
+        query_splice_prepare(bsearch, k);
+        for (g = 0; g < bquery->ngraphs; g++) {
+          query_splice_graph(bsearch, &wk, k, g);
+          bquery->nreported_dec += wk.sp->nreported_dec;
+          bquery->nincluded_dec += wk.sp->nincluded_dec;
+        }
+        scan_splice_merge(bsearch, k);
+      }
+    }
+  }
+
+  batch_worker_Free(&wk);
   return (status == eslEOF || status == eslOK) ? eslOK : status;
 }
 
@@ -2558,10 +2580,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                batches_done = 0;  /* batches finished so far                                   */
   int                nout = 0;
   int                status;            /* status of the pass's target reads                         */
-  int                k, j, t, d;        /* query, slot or graph, hit, domain                         */
+  int                k, t, d;           /* query, hit, domain                                        */
   BATCH_SEARCH      *bsearch = NULL;
   P7_HMM_WINDOWLIST *seed_accumulator;
-  BATCH_WORKER       serial_wk;     /* --cpu 0: the main thread's worker for the batch: the pass, merges and splicing */
   QUERY_INPUT_LIST   query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
   QUERY_INPUT_LIST   nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
@@ -2589,8 +2610,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 
       /* The pass over the target. With workers, batch_pass() returns when the
        * reader is done, and the workers go on searching, merging and splicing.
-       * Without, batch_pass_serial() builds the profiles, then reads,
-       * translates and searches the whole target before it returns. */
+       * Without, batch_pass_serial() builds the profiles, reads, translates
+       * and searches the whole target, and merges and splices every query
+       * before it returns. */
       if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK)
         p7_Fail("Failed to rewind target file %s for the next batch of queries\n", globals->dbfile);
       esl_stopwatch_Start(watch);
@@ -2598,21 +2620,18 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       if (globals->ncpus > 0) status = batch_pass(bsearch);
       else
 #endif
-      {
-        if (batch_worker_Init(&serial_wk, bsearch) != eslOK) p7_Fail("out of memory setting up the main thread's worker");
-        status = batch_pass_serial(bsearch, &serial_wk);
-      }
+        status = batch_pass_serial(bsearch);
       if (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
       else if (status != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", status, globals->dbfp->filename);
 
       /* The target is read. With workers, the main thread reads the next batch's
-       * queries while they finish this batch; without, it reads them before it
-       * merges and writes this one. */
+       * queries while they finish this batch; without, this batch is merged and
+       * spliced already. */
       batch_read_queries(qf, &nxt_query_list, batch_size);
 
-      /* The workers merge each query's lanes once its search is finished, and
-       * with --splice splice its hits; the main thread writes the queries in
-       * order. Without workers, the main thread does it all. */
+      /* Write the queries in order. With workers, wait for each one: the
+       * workers merge it once its search is finished, and with --splice splice
+       * its hits. */
       for (k = 0; k < bsearch->nq; k++)
         {
           BATCH_QUERY  *bquery = bsearch->bquery + k;
@@ -2622,20 +2641,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 
 #ifdef HMMER_THREADS
           if (globals->ncpus > 0) scan_wait_finished(bsearch, k);
-          else
 #endif
-          {
-            query_merge_lanes(bsearch, k);
-            if (globals->splice && bquery->th->N) {
-              query_splice_prepare(bsearch, k);
-              for (j = 0; j < bquery->ngraphs; j++) {
-                query_splice_graph(bsearch, &serial_wk, k, j);
-                bquery->nreported_dec += serial_wk.sp->nreported_dec;
-                bquery->nincluded_dec += serial_wk.sp->nincluded_dec;
-              }
-              scan_splice_merge(bsearch, k);
-            }
-          }
           qh = bquery->hmm; th = bquery->th; pli = bquery->pli; seed_accumulator = bquery->hw;
           if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
             if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
@@ -2683,7 +2689,6 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 #endif
 
       batch_search_EndBatch(bsearch);
-      if (globals->ncpus == 0) batch_worker_Free(&serial_wk);
       ESL_SWAP(query_list, nxt_query_list, QUERY_INPUT_LIST);
       batches_done++;
     }

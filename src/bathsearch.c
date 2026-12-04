@@ -929,8 +929,9 @@ typedef struct {
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 } BATCH_SEARCH;
 
-/* BATCH_WORKER: a worker's own tools, which no query owns. The main thread
- * uses one too when there are no worker threads (batch_pass_serial()). */
+/* BATCH_WORKER: a worker's own tools, which no query owns. With no worker
+ * threads the main thread uses one for each batch: its pass, merges and
+ * splicing (search_batches(), batch_pass_serial()). */
 typedef struct batch_worker_s {
   BATCH_SEARCH          *bsearch;   /* the batch search it works for         */
   ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
@@ -1463,30 +1464,30 @@ query_splice_prepare(BATCH_SEARCH *bsearch, int k)
   p7_Fail("Failed to prepare query %s for splicing (out of memory?)\n", bquery->hmm->name);
 }
 
-/* Splice graph <g> of query <k> with splicing workspace <*p_sp>, which holds
- * the profiles of query <*p_sp_k>. The workspace is created on first use and
- * given query <k> if it holds another. The graph's new hits go in
+/* Splice graph <g> of query <k> with worker <wk>'s splicing workspace, which
+ * holds the profiles of query <wk->sp_k>. The workspace is created on first
+ * use and given query <k> if it holds another. The graph's new hits go in
  * bquery->new_hits[g]; the counts of hits splicing made unreported or not
- * included are left in (*p_sp)->nreported_dec and nincluded_dec for the
+ * included are left in wk->sp->nreported_dec and nincluded_dec for the
  * caller to add to the query's. The graph is freed. */
 static void
-query_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
+query_splice_graph(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k, int g)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
   BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  SPLICE_WORKER_INFO   *sp      = *p_sp;
+  SPLICE_WORKER_INFO   *sp;
 
   /* The splicing workspace, the first time it is used. */
-  if (sp == NULL) {
-    if ((sp = p7_splice_CreateWorker(globals->go, globals->dbfp, globals->gcode)) == NULL) goto ERROR;
-    *p_sp   = sp;
-    *p_sp_k = -1;
+  if (wk->sp == NULL) {
+    if ((wk->sp = p7_splice_CreateWorker(globals->go, globals->dbfp, globals->gcode)) == NULL) goto ERROR;
+    wk->sp_k = -1;
   }
+  sp = wk->sp;
 
   /* Give it this query's profiles and hits if it holds another query's. */
-  if (*p_sp_k != k) {
+  if (wk->sp_k != k) {
     if (p7_splice_SetQuery(sp, bquery->th, bquery->seed_hits, bquery->gm, bquery->om, bquery->gm_cdn1, bquery->resCnt) != eslOK) goto ERROR;
-    *p_sp_k = k;
+    wk->sp_k = k;
   }
 
   /* Splice the graph into a new hit list, then free the graph. */
@@ -1795,7 +1796,7 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 
   /* Splice it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  query_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
+  query_splice_graph(bsearch, wk, k, g);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Add its counts to the query's. The worker that splices the query's last
@@ -2139,22 +2140,22 @@ scan_pass_join(BATCH_SEARCH *bsearch)
 
 /* One pass over the target with no worker threads: build every query's
  * profiles, then read each block, translate it and search it with every
- * query in turn. */
+ * query in turn. The main thread works as worker <wk>, which the caller sets
+ * up and frees. */
 static int
-batch_pass_serial(BATCH_SEARCH *bsearch)
+batch_pass_serial(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT  *sl = bsearch->slot;
-  BATCH_WORKER  wk;
   WINDOW_CARRY  cr = { .nseqs = 0, .window = NULL, .complete = TRUE };
   int           k;
   int           status = eslOK;
 
-  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
+  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL)
     p7_Fail("out of memory starting the pass");
 
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
-  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, &wk, bsearch->order[k]);
+  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, wk, bsearch->order[k]);
   if (bsearch->globals->qbuild) set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and
@@ -2163,11 +2164,10 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
     {
       status = slot_prepare(bsearch, sl, &cr);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
-      slot_translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
+      slot_translate(bsearch, wk, sl);
+      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, wk, sl, k * bsearch->max_lanes);
     }
 
-  batch_worker_Free(&wk);
   esl_sq_Destroy(cr.window);
   bsearch->nseqs = cr.nseqs;
   return (status == eslEOF || status == eslOK) ? eslOK : status;
@@ -2561,8 +2561,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                k, j, t, d;        /* query, slot or graph, hit, domain                         */
   BATCH_SEARCH      *bsearch = NULL;
   P7_HMM_WINDOWLIST *seed_accumulator;
-  SPLICE_WORKER_INFO *sp   = NULL;   /* --splice with --cpu 0: the main thread splices the graphs itself, with this workspace */
-  int                sp_k = -1;
+  BATCH_WORKER       serial_wk;     /* --cpu 0: the main thread's worker for the batch: the pass, merges and splicing */
   QUERY_INPUT_LIST   query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
   QUERY_INPUT_LIST   nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
@@ -2599,7 +2598,10 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
       if (globals->ncpus > 0) status = batch_pass(bsearch);
       else
 #endif
-        status = batch_pass_serial(bsearch);
+      {
+        if (batch_worker_Init(&serial_wk, bsearch) != eslOK) p7_Fail("out of memory setting up the main thread's worker");
+        status = batch_pass_serial(bsearch, &serial_wk);
+      }
       if (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
       else if (status != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", status, globals->dbfp->filename);
 
@@ -2627,9 +2629,9 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
             if (globals->splice && bquery->th->N) {
               query_splice_prepare(bsearch, k);
               for (j = 0; j < bquery->ngraphs; j++) {
-                query_splice_graph(bsearch, &sp, &sp_k, k, j);
-                bquery->nreported_dec += sp->nreported_dec;
-                bquery->nincluded_dec += sp->nincluded_dec;
+                query_splice_graph(bsearch, &serial_wk, k, j);
+                bquery->nreported_dec += serial_wk.sp->nreported_dec;
+                bquery->nincluded_dec += serial_wk.sp->nincluded_dec;
               }
               scan_splice_merge(bsearch, k);
             }
@@ -2681,7 +2683,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 #endif
 
       batch_search_EndBatch(bsearch);
-      p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;
+      if (globals->ncpus == 0) batch_worker_Free(&serial_wk);
       ESL_SWAP(query_list, nxt_query_list, QUERY_INPUT_LIST);
       batches_done++;
     }

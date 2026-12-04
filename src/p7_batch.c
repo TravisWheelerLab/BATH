@@ -159,13 +159,22 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
   p7_Fail("Failed to prepare lane %d of query %s (out of memory?)\n", l, bquery->hmm->name);
 }
 
-/* Free what lane <l> of query <k> owns once its results are merged: its
- * pipeline, hit list, seed list, null model and copy of the optimized
- * profile, and for lanes after the first the clones p7_batch_lane_Prepare()
- * made of the query's generic profile, --fs profiles and score data. Lane
- * 0's profiles are the query's own and stay. */
+/* Function:  p7_batch_lane_Free()
+ * Synopsis:  Free what one lane of a query owns.
+ *
+ * Purpose:   Free what lane <l> of query <k> in <bsearch> owns, once its
+ *            results are merged: its pipeline, hit list, seed list,
+ *            null model and copy of the optimized profile, and for
+ *            lanes after the first the clones <p7_batch_lane_Prepare()>
+ *            made of the query's generic profile, --fs profiles and
+ *            score data. Lane 0's profiles are the query's own and stay.
+ *            The lane's pointers are set to NULL; the lane itself stays
+ *            in <bsearch->lane[]>, which <batch_search_EndBatch()> frees.
+ *
+ * Returns:   (void)
+ */
 static void
-lane_free(P7_BATCH *bsearch, int k, int l)
+p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l)
 {
   P7_BATCH_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
 
@@ -473,7 +482,7 @@ query_merge_lanes(P7_BATCH *bsearch, int k)
     if (p7_tophits_Merge(th, lanes[l].th)   != eslOK) goto ERROR;
     if (p7_pipeline_Merge(pli, lanes[l].pli) != eslOK) goto ERROR;
     if (globals->splice && p7_hmmwindow_Merge(bquery->hw, lanes[l].hw) != eslOK) goto ERROR;
-    lane_free(bsearch, k, l);
+    p7_batch_lane_Free(bsearch, k, l);
   }
   pli->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 

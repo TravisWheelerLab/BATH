@@ -968,42 +968,58 @@ static void
 scan_free_scratch(P7_PIPELINE *pli)
 {
   P7_PIPELINE *tmp = calloc(1, sizeof(P7_PIPELINE));
+
+  if (tmp == NULL) p7_Fail("allocation failure");
   scan_swap_scratch(pli, tmp);
   p7_pipeline_Destroy_BATH(tmp);
 }
 
-/* Build lane <l> of query <k>: the state one search of the query needs.
- * The master profiles stay unchanged for the splice step, so om is a
- * copy; lanes after the first copy everything the search changes. With --fs,
- * lane 0 uses the query's frameshift profiles, which nothing reads after the
- * search, and later lanes get clones. The caller holds the lane, or runs
- * before the workers start. */
+/* Prepare lane <l> of query <k>: the state one run of the query on a slot
+ * needs. Every lane gets its own null model, seed list, hit list and
+ * pipeline, and its own copy of the optimized profile, which the search
+ * reconfigures for each ORF; the query's own profile stays as built. Lane 0
+ * uses the query's generic profile, --fs profiles and score data; later lanes
+ * get clones of them (a shallow one of the generic profile). The caller holds
+ * the lane, or runs before the workers start. */
 static void
-scan_lane_create(BATCH_SEARCH *bsearch, int k, int l)
+lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
 {
-  BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *qi = bsearch->lane + k * bsearch->max_lanes + l;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  BATCH_QUERY          *q       = bsearch->bquery + k;
+  QUERY_LANE           *qi      = bsearch->lane + k * bsearch->max_lanes + l;
+  int                   status;
 
-  qi->bg        = p7_bg_Create(bsearch->globals->abcAA);
-  qi->gcode     = bsearch->globals->gcode;
-  qi->hw        = p7_hmmwindow_CreateList();
-  qi->th        = p7_tophits_Create();
-  qi->om        = p7_oprofile_Clone(q->om);
-  qi->gm        = (l == 0) ? q->gm : p7_profile_Clone(q->gm);   /* read-only in the search */
-  qi->om_cdn5    = NULL;
-  qi->om_cdn3    = NULL;
-  qi->adata     = q->adata;
-  if (bsearch->globals->use_fs) {
+  /* What every lane has of its own. */
+  qi->gcode = globals->gcode;
+  if ((qi->bg = p7_bg_Create(globals->abcAA))  == NULL) goto ERROR;
+  if ((qi->hw = p7_hmmwindow_CreateList())      == NULL) goto ERROR;
+  if ((qi->th = p7_tophits_Create())            == NULL) goto ERROR;
+  if ((qi->om = p7_oprofile_Clone(q->om))       == NULL) goto ERROR;
+
+  /* The query's profiles and score data for lane 0, clones for later lanes. */
+  qi->gm    = (l == 0) ? q->gm : p7_profile_Clone(q->gm);
+  qi->adata = q->adata;
+  if (globals->use_fs) {
     qi->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
     qi->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
+    if (qi->om_cdn3 == NULL || qi->om_cdn5 == NULL) goto ERROR;
   }
   qi->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
-  qi->pli       = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);   /* small: its DP memory is freed just below */
-  if (p7_pli_NewModel(qi->pli, qi->om, qi->bg) == eslEINVAL) p7_Fail(qi->pli->errbuf);
+  if (qi->gm == NULL || qi->scoredata == NULL) goto ERROR;
+
+  /* The lane's pipeline. It borrows its worker's DP matrices for each run, so
+   * its own are freed once it has the model. */
+  if ((qi->pli = p7_pipeline_Create_BATH(globals->go, 100, 100, p7_SEARCH_SEQS)) == NULL) goto ERROR;
+  if ((status = p7_pli_NewModel(qi->pli, qi->om, qi->bg)) == eslEINVAL) p7_Fail(qi->pli->errbuf);
+  else if (status != eslOK) goto ERROR;
   scan_free_scratch(qi->pli);
-  qi->pli->strands      = bsearch->globals->strands;
-  qi->pli->block_length = bsearch->globals->block_length;
-  if (bsearch->globals->fixed_nres) qi->pli->nres = bsearch->globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
+  qi->pli->strands      = globals->strands;
+  qi->pli->block_length = globals->block_length;
+  if (globals->fixed_nres) qi->pli->nres = globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
+  return;
+
+ ERROR:
+  p7_Fail("Failed to prepare lane %d of query %s (out of memory?)\n", l, q->hmm->name);
 }
 
 /* Check that query HMM <hmm> can be searched as asked: it needs E-value
@@ -1137,7 +1153,7 @@ query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   if (p7_hmm_ScoreDataComputeRest(q->om, q->scoredata)    != eslOK) goto ERROR;
 
   /* The query's first lanes. */
-  for (l = 0; l < bsearch->nlanes[k]; l++) scan_lane_create(bsearch, k, l);
+  for (l = 0; l < bsearch->nlanes[k]; l++) lane_prepare(bsearch, k, l);
   return;
 
  ERROR:
@@ -1572,7 +1588,7 @@ worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
-  scan_lane_create(bsearch, pick_k, l);
+  lane_prepare(bsearch, pick_k, l);
   scan_run_query(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
   bsearch->lane_busy[li] = 0;
@@ -2239,7 +2255,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
     q->graphs_ready  = 0;
   }
 
-  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* scan_lane_create() fills a lane when the query gets it */
+  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
     qi = bsearch->lane + l;
     qi->bg            = NULL;
     qi->pli           = NULL;

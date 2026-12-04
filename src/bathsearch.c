@@ -52,6 +52,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1647,19 +1648,28 @@ worker_tasks(void *arg)
 
 #endif /*HMMER_THREADS*/
 
-/* Set bsearch->fs_margin, the DNA a --fs window keeps past the end of the part it is
- * translated in: a --fs window reaches at most 1.1 * max_length residues past
- * its hit, for the longest of the batch's queries. 0 without --fs. Needs
- * every query's HMM. */
+/* Set bsearch->fs_margin: the DNA a window keeps past the end of the part it
+ * is translated in, so a --fs alignment near that end can extend past it.
+ * 0 without --fs. Needs every query's HMM.
+ *
+ * The --fs pipeline extends a DNA window past its hit by at most
+ * 1.1 * max_length residues (p7_pli_BuildDNAWindows(): max_length times 0.1
+ * plus a suffix fraction of at most 1). The margin is that reach for the
+ * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
+ * (two codons) of slack. */
 static void
-scan_set_margin(BATCH_SEARCH *bsearch)
+set_fs_margin(BATCH_SEARCH *bsearch)
 {
+  int maxl;
   int k;
 
   bsearch->fs_margin = 0;
-  if (bsearch->globals->use_fs)
-    for (k = 0; k < bsearch->nq; k++)
-      bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
+  if (! bsearch->globals->use_fs) return;
+
+  for (k = 0; k < bsearch->nq; k++) {
+    maxl = bsearch->bquery[k].hmm->max_length;   /* MAXL, in residues */
+    bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
+  }
 }
 
 /* Prepare slot <sl> for the workers: read the next block of the target into
@@ -1841,7 +1851,7 @@ batch_pass(BATCH_SEARCH *bsearch)
     pthread_mutex_lock(&bsearch->lock);
     while (bsearch->nbuilt < bsearch->nq) pthread_cond_wait(&bsearch->cv_rd, &bsearch->lock);
     pthread_mutex_unlock(&bsearch->lock);
-    scan_set_margin(bsearch);
+    set_fs_margin(bsearch);
   }
 
   /* Read the target a block at a time: wait for a free slot, read the next
@@ -1942,7 +1952,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
   for (k = 0; k < bsearch->nq; k++) scan_build_query(bsearch, &wk, bsearch->order[k]);
-  if (bsearch->globals->qbuild) scan_set_margin(bsearch);
+  if (bsearch->globals->qbuild) set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and
    * search it with each query's one lane. */
@@ -2272,7 +2282,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   }
 
   bsearch->fs_margin = 0;
-  if (! globals->qbuild) scan_set_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
+  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
 
   esl_quicksort(list->query_in, nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
   return;

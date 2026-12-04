@@ -151,45 +151,13 @@ typedef struct {
 
 } P7_BATCH_LANE;
 
-/* P7_BATCH_BOUNDS: which part of a window is translated, and which of its
- * ORFs it owns, in positions on its sequence. A long sequence is read as
- * overlapping windows, so an ORF near a cut appears in two of them; each
- * ORF is searched in exactly one. A window owns a top-strand ORF if the last
- * base of the codon after it lies in (prev_trans_end, trans_end], or past
- * <trans_end> when the window reaches the sequence end or the ORF's frame is
- * in <top_nostop>. It owns a bottom-strand ORF if the ORF's start lies in
- * (bot_lo, bot_hi] for its frame. Frames are indexed by the position of a
- * codon's first base mod 3: a top ORF's start, a bottom ORF's start-2. */
-typedef struct {
-  int64_t trans_start;          /* first position translated                    */
-  int64_t trans_end;            /* last position translated, and the end of the window's own part */
-  int64_t prev_trans_end;       /* the previous window's trans_end, or 0        */
-  int     at_seq_end;           /* the window reaches the end of its sequence   */
-  int8_t  top_nostop[3];        /* top frames with no stop codon within BATH_RESTART_CAP of the end: their ORFs past trans_end are searched here, in two pieces */
-  int64_t bot_lo[3], bot_hi[3]; /* per frame, the bottom-strand ORF starts the window owns */
-} P7_BATCH_BOUNDS;
-
-/* P7_BATCH_CARRY: what the reader carries from one block to the next: the
- * sequences read so far and, when a window continues into the next block,
- * that window, the residues of overlap, and the next window's translation
- * start and ownership bounds (see P7_BATCH_BOUNDS). */
-typedef struct {
-  int64_t nseqs;                /* target sequences read so far in the pass     */
-  ESL_SQ *window;               /* the last window read, kept when it continues */
-  int     complete;             /* FALSE if the last window continues           */
-  int     C;                    /* residues of overlap                          */
-  int64_t trans_start;
-  int64_t prev_trans_end;
-  int64_t bot_lo[3];
-} P7_BATCH_CARRY;
-
 /* P7_BATCH_SLOT: one place in the ring of slots: a block of the target and
  * its translations, read once, translated once, then searched by every
  * query of the batch. */
 typedef struct {
   ESL_SQ_BLOCK    *block;          /* DNA windows from the reader                  */
   ESL_SQ_BLOCK    *revcomp;        /* the same windows reverse-complemented, for the bottom strand */
-  P7_BATCH_BOUNDS *bounds;         /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
+  ESL_GENCODE_BOUNDS *bounds;      /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
   ESL_ORF_BLOCK   *orf[2];         /* ORFs of all windows: [0] top, [1] bottom     */
   int             *orf_start[2];   /* [count+1] first ORF of each window in orf[]  */
   int              orf_start_alloc;

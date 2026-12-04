@@ -67,11 +67,6 @@
 
 #define BLOCK_SIZE 1000
 
-/* How far back from a window's end the reader looks for a stop codon in
- * each frame. An ORF longer than this that crosses a window end is
- * searched in two pieces. */
-#define BATH_RESTART_CAP 120000
-
 static ID_LENGTH_LIST* init_id_length( int size );
 static void            destroy_id_length( ID_LENGTH_LIST *list );
 static int             add_id_length(ID_LENGTH_LIST *list, int id, int64_t L);
@@ -357,46 +352,9 @@ query_prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   p7_Fail("Failed to prepare the profiles of query %s (out of memory?)\n", hmm->name);
 }
 
-/* Keep only the ORFs <ob>->list[first..] that their window owns (see
- * P7_BATCH_BOUNDS, the window's bounds <wn>); <wstart> is the window's first
- * position on its sequence, and <bottom> says which strand the ORFs are on.
- * The kept ORFs move down over the dropped ones and the list shrinks; their
- * residues stay where they are. */
-static void
-window_keep_owned(ESL_ORF_BLOCK *ob, int first, const P7_BATCH_BOUNDS *wn, int64_t wstart, int bottom)
-{
-  const ESL_ORF *o;
-  int64_t        start, anchor;
-  int            i, ph, keep;
-  int            n = first;
-
-  for (i = first; i < ob->count; i++) {
-    o     = ob->list + i;
-    start = wstart + o->start - 1;
-
-    /* Top strand: owned if the last base of the codon after the ORF lies in
-     * (prev_trans_end, trans_end], or past trans_end when the window reaches
-     * its sequence's end or the ORF's frame has no stop within the cap. */
-    if (! bottom) {
-      anchor = wstart + o->end - 1 + 3;
-      keep   = (anchor > wn->prev_trans_end && (anchor <= wn->trans_end || wn->at_seq_end || wn->top_nostop[start % 3]));
-    }
-
-    /* Bottom strand: owned if the ORF's start lies in (bot_lo, bot_hi] for
-     * its frame, (start - 2) mod 3. */
-    else {
-      ph   = (start + 1) % 3;
-      keep = (start > wn->bot_lo[ph] && start <= wn->bot_hi[ph]);
-    }
-
-    if (keep) ob->list[n++] = *o;
-  }
-  ob->count = n;
-}
-
 /* Translate every window of slot <sl>'s block once, on the strands searched,
  * into the slot's two ORF lists (orf[0] top, orf[1] bottom), keeping only the
- * ORFs each window owns (P7_BATCH_BOUNDS). Every query of the batch then
+ * ORFs each window owns (esl_gencode_ProcessWindow()). Every query of the batch then
  * searches these lists. Window i's ORFs on strand s are
  * orf[s]->list[orf_start[s][i] .. orf_start[s][i+1]-1]. Worker <wk> lends its
  * translation workstate. */
@@ -406,8 +364,6 @@ slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_SQ_BLOCK           *b       = sl->block;
   ESL_SQ                 *dna, *rc;
-  P7_BATCH_BOUNDS        *wn;
-  int64_t                 tbeg, tend;
   int                     i;
   int                     status;
 
@@ -423,11 +379,8 @@ slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
   esl_gencode_OrfBlockReuse(sl->orf[1]);
 
   for (i = 0; i < b->count; i++) {
-    dna  = b->list + i;
-    rc   = sl->revcomp->list + i;
-    wn   = sl->bounds + i;
-    tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
-    tend = wn->trans_end   - dna->start + 1;
+    dna = b->list + i;
+    rc  = sl->revcomp->list + i;
 
     /* The pipeline records L in each hit's alignment display; the window's
      * length stands in until the merge sets the sequence's full length
@@ -436,23 +389,19 @@ slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
 
-    /* Top strand: translate the translated part, then drop the ORFs this
-     * window doesn't own. A part shorter than a codon has no ORFs. */
+    /* Top strand: translate the window's part and keep the ORFs it owns. */
     if (globals->strands != p7_STRAND_BOTTOMONLY) {
       wk->wrk->orf_block = sl->orf[0];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, dna, tbeg, tend);
-      window_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
+      if (esl_gencode_ProcessWindow(globals->gcode, wk->wrk, dna, sl->bounds + i) != eslOK) goto ERROR;
     }
 
-    /* Bottom strand: the same on the reverse-complemented window, over the
-     * mirrored part. */
+    /* Bottom strand: the same on the reverse-complemented window. */
     if (globals->strands != p7_STRAND_TOPONLY) {
       esl_sq_Reuse(rc);
       esl_sq_Copy(dna, rc);
       esl_sq_ReverseComplement(rc);
       wk->wrk->orf_block = sl->orf[1];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, rc, dna->n - tend + 1, dna->n - tbeg + 1);
-      window_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
+      if (esl_gencode_ProcessWindow(globals->gcode, wk->wrk, rc, sl->bounds + i) != eslOK) goto ERROR;
     }
   }
 
@@ -1048,108 +997,39 @@ set_fs_margin(P7_BATCH *bsearch)
 }
 
 /* Prepare slot <sl> for the workers: read the next block of the target into
- * it, and fill in where each of its windows is translated and which ORFs it
- * searches (P7_BATCH_BOUNDS). The slot gets its buffers the first time it is
- * used, so a small target doesn't pay for the whole ring.
- *
- * A window that continues into the next one owns its sequence up to
- * trans_end, fs_margin residues before its last base; the fs_margin residues
- * past trans_end are there for --fs windows. The reader looks back from
- * trans_end for the closest stop codon (or long run of N) in each of the six
- * frames; the next window starts translating at the leftmost of them, so
- * every ORF that crosses trans_end is whole in it, and keeps fs_margin more
- * residues before that. <cr> carries this to the next call.
+ * it, with each window's bounds (esl_gencode_ReadBlock(): where the window
+ * is translated and which ORFs it owns, with fs_margin residues past its own
+ * part for --fs windows), and record each sequence's length. The slot gets
+ * its buffers the first time it is used, so a small target doesn't pay for
+ * the whole ring. <carry> carries the reader's state to the next call.
  *
  * Returns the read status. */
 static int
-slot_prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, P7_BATCH_CARRY *cr)
+slot_prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry)
 {
-  ESL_SQ_BLOCK  *b;
-  int64_t        seqid, reset[6], restart, own_end;
-  int            i, f;
-  int            status;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  ESL_SQ_BLOCK           *b;
+  int                     i;
+  int                     status;
 
   /* The slot's buffers, the first time it is used. */
   if (sl->block == NULL) {
-    if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
-    if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
-    ESL_ALLOC(sl->bounds, sizeof(P7_BATCH_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
+    if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
+    if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
+    ESL_ALLOC(sl->bounds, sizeof(ESL_GENCODE_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
     if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
     if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
   }
   b = sl->block;
 
-  /* Read the block. A sequence the last block cut continues from the
-   * carried window, keeping its overlap. */
-  b->complete = cr->complete;
-  if (! cr->complete) {
-    esl_sq_Copy(cr->window, b->list);
-    b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
-  }
-  status = esl_sqio_ReadBlock(bsearch->globals->dbfp, b, bsearch->globals->block_length, -1, FALSE, TRUE, bsearch->fs_margin);
+  /* Read the block and each window's bounds. */
+  status = esl_gencode_ReadBlock(globals->gcode, globals->dbfp, carry, b, sl->bounds, globals->block_length, bsearch->fs_margin);
 
-  /* Number the windows and record their lengths. A window that continues a
-   * sequence keeps that sequence's number, and the last update records the
-   * sequence's full length. */
-  b->first_seqidx = cr->nseqs;
-  seqid = cr->nseqs;
-  for (i = 0; i < b->count; i++) {
-    b->list[i].idx = seqid;
-    if (add_id_length(bsearch->id_length_list, seqid, b->list[i].L) != eslOK) goto ERROR;
-    seqid++;
-  }
-  cr->nseqs += b->count - (b->complete ? 0 : 1);
-
-  /* Each window's bounds. */
-  for (i = 0; i < b->count; i++) {
-    ESL_SQ          *w  = b->list + i;
-    P7_BATCH_BOUNDS *wn = sl->bounds + i;
-
-    /* Where it starts: from the carry if it continues the last window of
-     * the previous block, else from the start of its sequence. */
-    if (i == 0 && w->C > 0) {
-      wn->trans_start    = cr->trans_start;
-      wn->prev_trans_end = cr->prev_trans_end;
-      for (f = 0; f < 3; f++) wn->bot_lo[f] = cr->bot_lo[f];
-    } else {
-      wn->trans_start    = w->start;
-      wn->prev_trans_end = 0;
-      for (f = 0; f < 3; f++) wn->bot_lo[f] = 0;
-    }
-
-    /* Where it ends: at the end of its sequence, or, if it continues into
-     * the next block, fs_margin residues before its last base, with the
-     * carry set from the closest restart in each frame. */
-    if (i < b->count-1 || b->complete) {
-      wn->trans_end  = w->end;
-      wn->at_seq_end = TRUE;
-      for (f = 0; f < 3; f++) { wn->top_nostop[f] = FALSE; wn->bot_hi[f] = w->end; }
-    } else {
-      int64_t lookback = ESL_MAX(1, w->n - bsearch->fs_margin - BATH_RESTART_CAP + 1);
-      int     seqstart = (w->start == 1 && lookback == 1);   /* looked back to the start of the sequence */
-
-      own_end = w->n - bsearch->fs_margin;                    /* in window positions */
-      esl_gencode_FindRestart(bsearch->globals->gcode, w->dsq, lookback, own_end, reset, &restart);
-      wn->trans_end  = w->start + own_end - 1;
-      wn->at_seq_end = FALSE;
-      for (f = 0; f < 3; f++) {
-        int ph = (w->start + f - 1) % 3;
-        wn->top_nostop[ph] = (reset[f] < 0 && ! seqstart);
-        if      (reset[3+f] >= 0) wn->bot_hi[ph] = w->start + reset[3+f] - 1;
-        else if (seqstart)        wn->bot_hi[ph] = 0;
-        else                      wn->bot_hi[ph] = wn->trans_end;
-      }
-
-      cr->C              = w->n - ESL_MAX(1, restart - bsearch->fs_margin) + 1;
-      cr->trans_start    = w->start + restart - 1;
-      cr->prev_trans_end = wn->trans_end;
-      for (f = 0; f < 3; f++) cr->bot_lo[f] = wn->bot_hi[f];
-    }
-  }
-
-  /* Keep the last window for the next block if it continues. */
-  cr->complete = b->complete;
-  if (!b->complete && b->count > 0) esl_sq_Copy(b->list + (b->count - 1), cr->window);
+  /* Record each window's length. A window that continues a sequence keeps
+   * that sequence's number, and the last update records the sequence's full
+   * length. */
+  for (i = 0; i < b->count; i++)
+    if (add_id_length(bsearch->id_length_list, b->list[i].idx, b->list[i].L) != eslOK) goto ERROR;
   return status;
 
  ERROR:
@@ -1195,14 +1075,14 @@ batch_pass(P7_BATCH *bsearch)
   pthread_t       *tid       = NULL;
   P7_BATCH_WORKER *wk        = NULL;
   P7_BATCH_SLOT   *sl;
-  P7_BATCH_CARRY   cr        = { .nseqs = 0, .window = NULL, .complete = TRUE };
+  ESL_GENCODE_CARRY *carry   = NULL;
   int64_t          block_idx = 0;   /* blocks read so far: the next block's number */
   int              j, k, t;
   int              status    = eslOK;
 
   ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
   ESL_ALLOC(wk,  sizeof(P7_BATCH_WORKER) * ncpus);
-  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL) goto ERROR;
+  if ((carry = esl_gencode_CarryCreate(bsearch->globals->abcDNA)) == NULL) goto ERROR;
 
   /* Reset the slots and the reader for this pass. */
   for (j = 0; j < bsearch->nslots; j++) {
@@ -1245,7 +1125,7 @@ batch_pass(P7_BATCH *bsearch)
       sl->state = SLOT_READING;
       pthread_mutex_unlock(&bsearch->lock);
 
-      status = slot_prepare(bsearch, sl, &cr);
+      status = slot_prepare(bsearch, sl, carry);
 
       pthread_mutex_lock(&bsearch->lock);
 
@@ -1271,7 +1151,7 @@ batch_pass(P7_BATCH *bsearch)
   /* The reader is done. Queries that have already run on every block are
    * ready to merge; the rest become ready as their last runs finish. */
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->nseqs       = cr.nseqs;
+  bsearch->nseqs       = carry->nseqs;
   bsearch->reader_done = TRUE;
   for (k = 0; k < bsearch->nq; k++)
     if (bsearch->bquery[k]->blocks_done == bsearch->nblocks) {
@@ -1281,7 +1161,7 @@ batch_pass(P7_BATCH *bsearch)
   pthread_cond_broadcast(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
 
-  esl_sq_Destroy(cr.window);
+  esl_gencode_CarryDestroy(carry);
   return (status == eslEOF || status == eslOK) ? eslOK : status;
 
  ERROR:
@@ -1334,11 +1214,11 @@ batch_pass_serial(P7_BATCH *bsearch)
   P7_BATCH_SLOT          *sl      = bsearch->slot;
   P7_BATCH_QUERY         *bquery;
   P7_BATCH_WORKER         wk;
-  P7_BATCH_CARRY          cr      = { .nseqs = 0, .window = NULL, .complete = TRUE };
+  ESL_GENCODE_CARRY      *carry   = NULL;
   int                     k, g;
   int                     status  = eslOK;
 
-  if ((cr.window = esl_sq_CreateDigital(globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
+  if ((carry = esl_gencode_CarryCreate(globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
     p7_Fail("out of memory starting the pass");
 
   /* Build every query's profiles, longest first. The --fs margin needs every
@@ -1350,14 +1230,14 @@ batch_pass_serial(P7_BATCH *bsearch)
    * search it with each query's one lane. */
   while (1)
     {
-      status = slot_prepare(bsearch, sl, &cr);
+      status = slot_prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       slot_translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 
-  esl_sq_Destroy(cr.window);
-  bsearch->nseqs = cr.nseqs;   /* final: the merge counts the target's sequences */
+  bsearch->nseqs = carry->nseqs;   /* final: the merge counts the target's sequences */
+  esl_gencode_CarryDestroy(carry);
 
   /* Merge each query's results and, with --splice, splice its hits. */
   if (status == eslEOF || status == eslOK) {

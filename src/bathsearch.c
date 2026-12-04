@@ -837,10 +837,13 @@ typedef struct {
   int64_t bot_lo[3], bot_hi[3]; /* per frame, the bottom-strand ORF starts the window owns */
 } WINDOW_BOUNDS;
 
-/* WINDOW_CARRY: what the reader carries from a window that continues into
- * the next one: the residues of overlap, and the next window's translation
+/* WINDOW_CARRY: what the reader carries from one block to the next: the
+ * sequences read so far and, when a window continues into the next block,
+ * that window, the residues of overlap, and the next window's translation
  * start and ownership bounds (see WINDOW_BOUNDS). */
 typedef struct {
+  int64_t nseqs;                /* target sequences read so far in the pass     */
+  ESL_SQ *window;               /* the last window read, kept when it continues */
   int     complete;             /* FALSE if the last window continues           */
   int     C;                    /* residues of overlap                          */
   int64_t trans_start;
@@ -1651,28 +1654,10 @@ scan_set_margin(BATCH_SEARCH *bsearch)
       bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
 }
 
-/* Give slot <sl> its buffers the first time it is used, so a small target
- * doesn't pay for the whole ring; later calls do nothing. The reader calls
- * this before it fills a slot. */
-static void
-slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl)
-{
-  int status;
-
-  if (sl->block != NULL) return;
-  if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
-  if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
-  ESL_ALLOC(sl->bounds, sizeof(WINDOW_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
-  if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
-  if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
-  return;
-
- ERROR:
-  p7_Fail("out of memory preparing a target slot");
-}
-
-/* Read the next block of the target into slot <sl>, and fill in where each
- * of its windows is translated and which ORFs it searches (WINDOW_BOUNDS).
+/* Prepare slot <sl> for the workers: read the next block of the target into
+ * it, and fill in where each of its windows is translated and which ORFs it
+ * searches (WINDOW_BOUNDS). The slot gets its buffers the first time it is
+ * used, so a small target doesn't pay for the whole ring.
  *
  * A window that continues into the next one owns its sequence up to
  * trans_end, fs_margin residues before its last base; the fs_margin residues
@@ -1680,59 +1665,79 @@ slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl)
  * trans_end for the closest stop codon (or long run of N) in each of the six
  * frames; the next window starts translating at the leftmost of them, so
  * every ORF that crosses trans_end is whole in it, and keeps fs_margin more
- * residues before that. <cr> carries this to the next call, with the window
- * itself in <tmpsq>.
+ * residues before that. <cr> carries this to the next call.
  *
  * Returns the read status. */
 static int
-scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, TARGET_SLOT *sl, ESL_SQ *tmpsq, WINDOW_CARRY *cr, ID_LENGTH_LIST *id_length_list,
-                int64_t *nseqs)
+slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
 {
-  ESL_SQ_BLOCK *b = sl->block;
-  int64_t seqid, reset[6], p, e;
-  int     i, f, sstatus;
+  ESL_SQ_BLOCK  *b;
+  int64_t        seqid, reset[6], restart, own_end;
+  int            i, f;
+  int            status;
 
+  /* The slot's buffers, the first time it is used. */
+  if (sl->block == NULL) {
+    if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
+    if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
+    ESL_ALLOC(sl->bounds, sizeof(WINDOW_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
+    if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+    if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+  }
+  b = sl->block;
+
+  /* Read the block. A sequence the last block cut continues from the
+   * carried window, keeping its overlap. */
   b->complete = cr->complete;
   if (! cr->complete) {
-    esl_sq_Copy(tmpsq, b->list);
+    esl_sq_Copy(cr->window, b->list);
     b->list->C = (b->list->n < cr->C) ? b->list->n : cr->C;
   }
-  sstatus = esl_sqio_ReadBlock(dbfp, b, bsearch->globals->block_length, -1, FALSE, TRUE, bsearch->fs_margin);
+  status = esl_sqio_ReadBlock(bsearch->globals->dbfp, b, bsearch->globals->block_length, -1, FALSE, TRUE, bsearch->fs_margin);
 
-  b->first_seqidx = *nseqs;
-  seqid = *nseqs;
+  /* Number the windows and record their lengths. A window that continues a
+   * sequence keeps that sequence's number, and the last update records the
+   * sequence's full length. */
+  b->first_seqidx = cr->nseqs;
+  seqid = cr->nseqs;
   for (i = 0; i < b->count; i++) {
     b->list[i].idx = seqid;
-    add_id_length(id_length_list, seqid, b->list[i].L);
+    if (add_id_length(bsearch->id_length_list, seqid, b->list[i].L) != eslOK) goto ERROR;
     seqid++;
   }
-  *nseqs += b->count - (b->complete ? 0 : 1);
+  cr->nseqs += b->count - (b->complete ? 0 : 1);
 
+  /* Each window's bounds. */
   for (i = 0; i < b->count; i++) {
-    ESL_SQ   *w  = b->list + i;
+    ESL_SQ        *w  = b->list + i;
     WINDOW_BOUNDS *wn = sl->bounds + i;
 
-    if (i == 0 && w->C > 0) {            /* continues the last window of the previous block */
-      wn->trans_start  = cr->trans_start;
+    /* Where it starts: from the carry if it continues the last window of
+     * the previous block, else from the start of its sequence. */
+    if (i == 0 && w->C > 0) {
+      wn->trans_start    = cr->trans_start;
       wn->prev_trans_end = cr->prev_trans_end;
       for (f = 0; f < 3; f++) wn->bot_lo[f] = cr->bot_lo[f];
     } else {
-      wn->trans_start  = w->start;
+      wn->trans_start    = w->start;
       wn->prev_trans_end = 0;
       for (f = 0; f < 3; f++) wn->bot_lo[f] = 0;
     }
 
-    if (i < b->count-1 || b->complete) { /* reaches the end of its sequence */
-      wn->trans_end      = w->end;
+    /* Where it ends: at the end of its sequence, or, if it continues into
+     * the next block, fs_margin residues before its last base, with the
+     * carry set from the closest restart in each frame. */
+    if (i < b->count-1 || b->complete) {
+      wn->trans_end  = w->end;
       wn->at_seq_end = TRUE;
       for (f = 0; f < 3; f++) { wn->top_nostop[f] = FALSE; wn->bot_hi[f] = w->end; }
     } else {
-      int64_t lo       = ESL_MAX(1, w->n - bsearch->fs_margin - BATH_RESTART_CAP + 1);
-      int     seqstart = (w->start == 1 && lo == 1);   /* looked back to the start of the sequence */
+      int64_t lookback = ESL_MAX(1, w->n - bsearch->fs_margin - BATH_RESTART_CAP + 1);
+      int     seqstart = (w->start == 1 && lookback == 1);   /* looked back to the start of the sequence */
 
-      e = w->n - bsearch->fs_margin;                   /* in window positions */
-      esl_gencode_FindRestart(bsearch->globals->gcode, w->dsq, lo, e, reset, &p);
-      wn->trans_end      = w->start + e - 1;
+      own_end = w->n - bsearch->fs_margin;                    /* in window positions */
+      esl_gencode_FindRestart(bsearch->globals->gcode, w->dsq, lookback, own_end, reset, &restart);
+      wn->trans_end  = w->start + own_end - 1;
       wn->at_seq_end = FALSE;
       for (f = 0; f < 3; f++) {
         int ph = (w->start + f - 1) % 3;
@@ -1742,16 +1747,21 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, TARGET_SLOT *sl, ESL_SQ
         else                      wn->bot_hi[ph] = wn->trans_end;
       }
 
-      cr->C     = w->n - ESL_MAX(1, p - bsearch->fs_margin) + 1;
-      cr->trans_start  = w->start + p - 1;
+      cr->C              = w->n - ESL_MAX(1, restart - bsearch->fs_margin) + 1;
+      cr->trans_start    = w->start + restart - 1;
       cr->prev_trans_end = wn->trans_end;
       for (f = 0; f < 3; f++) cr->bot_lo[f] = wn->bot_hi[f];
     }
   }
 
+  /* Keep the last window for the next block if it continues. */
   cr->complete = b->complete;
-  if (!b->complete && b->count > 0) esl_sq_Copy(b->list + (b->count - 1), tmpsq);
-  return sstatus;
+  if (!b->complete && b->count > 0) esl_sq_Copy(b->list + (b->count - 1), cr->window);
+  return status;
+
+ ERROR:
+  p7_Fail("out of memory preparing a target slot");
+  return eslEMEM;
 }
 
 /* Set up worker <wk> for <bsearch>: its translation workstate and scratch
@@ -1789,20 +1799,17 @@ static int
 batch_pass(BATCH_SEARCH *bsearch)
 {
   int           ncpus     = bsearch->globals->ncpus;
-  ESL_SQFILE   *dbfp      = bsearch->globals->dbfp;
   pthread_t    *tid       = NULL;
   BATCH_WORKER *wk        = NULL;
   TARGET_SLOT  *sl;
-  ESL_SQ       *tmpsq     = NULL;
-  WINDOW_CARRY  cr        = { .complete = TRUE };
-  int64_t       nseqs     = 0;
+  WINDOW_CARRY  cr        = { .nseqs = 0, .window = NULL, .complete = TRUE };
   int64_t       block_idx = 0;   /* blocks read so far: the next block's number */
   int           j, k, t;
   int           status    = eslOK;
 
   ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
   ESL_ALLOC(wk,  sizeof(BATCH_WORKER) * ncpus);
-  if ((tmpsq = esl_sq_CreateDigital(dbfp->abc)) == NULL) goto ERROR;
+  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL) goto ERROR;
 
   /* Reset the slots and the reader for this pass. */
   for (j = 0; j < bsearch->nslots; j++) {
@@ -1845,8 +1852,7 @@ batch_pass(BATCH_SEARCH *bsearch)
       sl->state = SLOT_READING;
       pthread_mutex_unlock(&bsearch->lock);
 
-      slot_prepare(bsearch, sl);
-      status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
+      status = slot_prepare(bsearch, sl, &cr);
 
       pthread_mutex_lock(&bsearch->lock);
       if (status != eslOK || sl->block->count == 0) {   /* end of the target, or a read error */
@@ -1866,14 +1872,14 @@ batch_pass(BATCH_SEARCH *bsearch)
   /* The reader is done. Queries that have already run on every block are
    * ready to merge; the rest become ready as their last runs finish. */
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->nseqs       = nseqs;
+  bsearch->nseqs       = cr.nseqs;
   bsearch->reader_done = TRUE;
   for (k = 0; k < bsearch->nq; k++)
     if (bsearch->blocks_done[k] == bsearch->nblocks) { bsearch->search_done[k] = 1; bsearch->nsearch_done++; }
   pthread_cond_broadcast(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
 
-  esl_sq_Destroy(tmpsq);
+  esl_sq_Destroy(cr.window);
   return (status == eslEOF || status == eslOK) ? eslOK : status;
 
  ERROR:
@@ -1910,16 +1916,14 @@ scan_pass_join(BATCH_SEARCH *bsearch)
 static int
 batch_pass_serial(BATCH_SEARCH *bsearch)
 {
-  ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
-  TARGET_SLOT  *sl    = bsearch->slot;
-  ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
+  TARGET_SLOT  *sl = bsearch->slot;
   BATCH_WORKER  wk;
-  WINDOW_CARRY  cr    = { .complete = TRUE };
-  int64_t       nseqs = 0;
+  WINDOW_CARRY  cr = { .nseqs = 0, .window = NULL, .complete = TRUE };
   int           k;
   int           status = eslOK;
 
-  if (tmpsq == NULL || batch_worker_Init(&wk, bsearch) != eslOK) p7_Fail("out of memory starting the pass");
+  if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
+    p7_Fail("out of memory starting the pass");
 
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
@@ -1928,18 +1932,17 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
 
   /* Read the target a block at a time into the one slot, translate it, and
    * search it with each query's one lane. */
-  slot_prepare(bsearch, sl);
   while (1)
     {
-      status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
+      status = slot_prepare(bsearch, sl, &cr);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       scan_translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 
   batch_worker_Free(&wk);
-  esl_sq_Destroy(tmpsq);
-  bsearch->nseqs = nseqs;
+  esl_sq_Destroy(cr.window);
+  bsearch->nseqs = cr.nseqs;
   return (status == eslEOF || status == eslOK) ? eslOK : status;
 }
 

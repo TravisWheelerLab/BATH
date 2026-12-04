@@ -1777,19 +1777,20 @@ batch_worker_Free(BATCH_WORKER *wk)
 #ifdef HMMER_THREADS
 /* One pass over the target for the batch's queries. The workers start here
  * and the reader runs here. Returns when the reader is done; the workers
- * go on searching and merging until scan_pass_join(). */
+ * go on searching, merging and splicing until scan_pass_join(). */
 static int
 batch_pass(BATCH_SEARCH *bsearch)
 {
-  int           ncpus = bsearch->globals->ncpus;
-  ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
-  pthread_t    *tid   = NULL;
-  BATCH_WORKER  *wk    = NULL;
-  ESL_SQ       *tmpsq = NULL;
-  WINDOW_CARRY    cr = { .complete = TRUE };
-  int           sstatus = eslOK, j, k, t;
-  int64_t       nseqs = 0, order = 0;
-  int           status;
+  int           ncpus     = bsearch->globals->ncpus;
+  ESL_SQFILE   *dbfp      = bsearch->globals->dbfp;
+  pthread_t    *tid       = NULL;
+  BATCH_WORKER *wk        = NULL;
+  ESL_SQ       *tmpsq     = NULL;
+  WINDOW_CARRY  cr        = { .complete = TRUE };
+  int64_t       nseqs     = 0;
+  int64_t       block_idx = 0;   /* blocks read so far: the next block's number */
+  int           j, k, t;
+  int           status    = eslOK;
 
   ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
   ESL_ALLOC(wk,  sizeof(BATCH_WORKER) * ncpus);
@@ -1837,17 +1838,17 @@ batch_pass(BATCH_SEARCH *bsearch)
       pthread_mutex_unlock(&bsearch->lock);
 
       scan_slot_ready(bsearch, sl);
-      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
+      status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
 
       pthread_mutex_lock(&bsearch->lock);
-      if (sstatus != eslOK || sl->block->count == 0) {   /* end of the target, or a read error */
+      if (status != eslOK || sl->block->count == 0) {   /* end of the target, or a read error */
         sl->state = SLOT_FREE;
         pthread_mutex_unlock(&bsearch->lock);
         break;
       }
       memset(sl->query_started, 0, bsearch->nq);
       sl->nquery_done = 0;
-      sl->block_idx   = order++;
+      sl->block_idx   = block_idx++;
       sl->state = SLOT_READ;
       bsearch->nblocks++;
       pthread_cond_signal(&bsearch->cv_wk);
@@ -1865,7 +1866,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   pthread_mutex_unlock(&bsearch->lock);
 
   esl_sq_Destroy(tmpsq);
-  return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
+  return (status == eslEOF || status == eslOK) ? eslOK : status;
 
  ERROR:
   p7_Fail("out of memory starting the pass's %d workers", ncpus);
@@ -1895,35 +1896,43 @@ scan_pass_join(BATCH_SEARCH *bsearch)
 }
 #endif /*HMMER_THREADS*/
 
-/* One pass over the target with no worker threads. */
+/* One pass over the target with no worker threads: build every query's
+ * profiles, then read each block, translate it and search it with every
+ * query in turn. */
 static int
 batch_pass_serial(BATCH_SEARCH *bsearch)
 {
-  ESL_SQFILE  *dbfp  = bsearch->globals->dbfp;
+  ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
+  TARGET_SLOT  *sl    = bsearch->slot;
+  ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   BATCH_WORKER  wk;
-  TARGET_SLOT   *sl    = bsearch->slot;
-  ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
-  WINDOW_CARRY   cr = { .complete = TRUE };
-  int          sstatus = eslOK, k;
-  int64_t      nseqs = 0;
+  WINDOW_CARRY  cr    = { .complete = TRUE };
+  int64_t       nseqs = 0;
+  int           k;
+  int           status = eslOK;
 
   if (tmpsq == NULL || batch_worker_Init(&wk, bsearch) != eslOK) p7_Fail("out of memory starting the pass");
+
+  /* Build every query's profiles, longest first. The --fs margin needs every
+   * HMM, so it is set once they are built. */
   for (k = 0; k < bsearch->nq; k++) scan_build_query(bsearch, &wk, bsearch->order[k]);
   if (bsearch->globals->qbuild) scan_set_margin(bsearch);
-  scan_slot_ready(bsearch, sl);
 
+  /* Read the target a block at a time into the one slot, translate it, and
+   * search it with each query's one lane. */
+  scan_slot_ready(bsearch, sl);
   while (1)
-  {
-      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
-      if (sstatus != eslOK || sl->block->count == 0) break;
+    {
+      status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
+      if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       scan_translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
-      }
+    }
 
   batch_worker_Free(&wk);
   esl_sq_Destroy(tmpsq);
   bsearch->nseqs = nseqs;
-  return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
+  return (status == eslEOF || status == eslOK) ? eslOK : status;
 }
 
 /* --splice: the number of residues the search will cover, from the target's

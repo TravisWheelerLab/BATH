@@ -69,6 +69,7 @@
 #include "esl_sqio.h"
 #include "esl_ssi.h"
 #include "esl_stopwatch.h"
+#include "esl_vectorops.h"
 #include "esl_gencode.h"
 
 #ifdef HMMER_THREADS
@@ -89,7 +90,6 @@
 
 typedef struct {
   P7_BG            *bg;         /* null model                                                        */
-  ESL_SQ           *ntsq;       /* DNA target sequence                                               */
   P7_PIPELINE      *pli;        /* work pipeline                                                     */
   P7_TOPHITS       *th;         /* top hit results                                                   */
   P7_OPROFILE      *om;         /* optimized query profile                                           */
@@ -99,7 +99,6 @@ typedef struct {
   P7_CDN_OPROFILE   *om_cdn3;     /* optimized 3 codon length frameshift query profile             */
   P7_SCOREDATA     *scoredata;  /* used to create DNA windows from ORFs                              */
   ESL_GENCODE      *gcode;      /* used for translating ORFs                                         */
-  ESL_GENCODE_WORKSTATE *wrk;   /* used for translation of target DNA to ORFs                        */
   P7_HMM_WINDOWLIST     *hw;    /* exon seeds for splicing algorithms                                */
   int64_t           nres_searched; /* residues this lane searched; pli->nres may hold a fixed count instead */
 
@@ -2085,23 +2084,39 @@ static void
 batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
-  int                   j, k;
+  BATCH_QUERY          *q;
+  QUERY_LANE           *qi;
+  int                   nq;
+  int                   j, k, l;
+  int                   status;
 
-  bsearch->nq          = list->nquery;
-  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + bsearch->nq - 1) / bsearch->nq);              /* rounded up, so every worker has a lane */
+  nq = bsearch->nq     = list->nquery;
+  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
   bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
-  for (j = 0; j < bsearch->nslots; j++) bsearch->slot[j].qdone = calloc(bsearch->nq, 1);
 
-  bsearch->bquery      = calloc(bsearch->nq, sizeof(BATCH_QUERY));
-  bsearch->order       = malloc(bsearch->nq * sizeof(int));
-  bsearch->built       = calloc(bsearch->nq, 1);
-  bsearch->blocks_done = calloc(bsearch->nq, sizeof(int64_t));
-  bsearch->search_done = calloc(bsearch->nq, 1);
-  bsearch->merging     = calloc(bsearch->nq, 1);
-  bsearch->finished    = calloc(bsearch->nq, 1);
-  bsearch->nlanes      = calloc(bsearch->nq, sizeof(int));
-  bsearch->lane        = calloc(bsearch->nq * bsearch->max_lanes, sizeof(QUERY_LANE));
-  bsearch->lane_busy   = calloc(bsearch->nq * bsearch->max_lanes, 1);
+  for (j = 0; j < bsearch->nslots; j++) {
+    ESL_ALLOC(bsearch->slot[j].qdone, sizeof(unsigned char) * nq);
+    memset(bsearch->slot[j].qdone, 0, nq);
+  }
+
+  ESL_ALLOC(bsearch->bquery,      sizeof(BATCH_QUERY)   * nq);
+  ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
+  ESL_ALLOC(bsearch->built,       sizeof(unsigned char) * nq);
+  ESL_ALLOC(bsearch->blocks_done, sizeof(int64_t)       * nq);
+  ESL_ALLOC(bsearch->search_done, sizeof(unsigned char) * nq);
+  ESL_ALLOC(bsearch->merging,     sizeof(unsigned char) * nq);
+  ESL_ALLOC(bsearch->finished,    sizeof(unsigned char) * nq);
+  ESL_ALLOC(bsearch->nlanes,      sizeof(int)           * nq);
+  ESL_ALLOC(bsearch->lane,        sizeof(QUERY_LANE)    * nq * bsearch->max_lanes);
+  ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
+
+  memset(bsearch->built,       0, nq);
+  esl_vec_LSet(bsearch->blocks_done, nq, 0);
+  memset(bsearch->search_done, 0, nq);
+  memset(bsearch->merging,     0, nq);
+  memset(bsearch->finished,    0, nq);
+  esl_vec_ISet(bsearch->nlanes, nq, bsearch->start_lanes);
+  memset(bsearch->lane_busy,   0, nq * bsearch->max_lanes);
 
   bsearch->nbuild        = 0;
   bsearch->nbuilt        = 0;
@@ -2111,17 +2126,60 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   bsearch->nfinished     = 0;
   bsearch->ngraphs_ready = 0;
 
-  for (k = 0; k < bsearch->nq; k++) {
-    bsearch->bquery[k].hmm = list->query_in[k].hmm;
-    bsearch->bquery[k].msa = list->query_in[k].msa;
-    bsearch->bquery[k].sq  = list->query_in[k].sq;
-    bsearch->nlanes[k]     = bsearch->start_lanes;
+  for (k = 0; k < nq; k++) {
+    q = bsearch->bquery + k;
+    q->hmm           = list->query_in[k].hmm;
+    q->msa           = list->query_in[k].msa;
+    q->sq            = list->query_in[k].sq;
+    q->hmmtext       = NULL;
+    q->bg            = NULL;
+    q->gm            = NULL;
+    q->om            = NULL;
+    q->adata         = NULL;
+    q->om_cdn3       = NULL;
+    q->om_cdn5       = NULL;
+    q->scoredata     = NULL;
+    q->gcode         = NULL;
+    q->th            = NULL;
+    q->pl            = NULL;
+    q->hw            = NULL;
+    q->searched      = 0;
+    q->resCnt        = 0;
+    q->gm_cdn1       = NULL;
+    q->seed_hits     = NULL;
+    q->graphs        = NULL;
+    q->ngraphs       = 0;
+    q->new_hits      = NULL;
+    q->nreported_dec = 0;
+    q->nincluded_dec = 0;
+    q->graphs_left   = 0;
+    q->graphs_ready  = 0;
+  }
+
+  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* scan_lane_create() fills a lane when the query gets it */
+    qi = bsearch->lane + l;
+    qi->bg            = NULL;
+    qi->pli           = NULL;
+    qi->th            = NULL;
+    qi->om            = NULL;
+    qi->gm            = NULL;
+    qi->adata         = NULL;
+    qi->om_cdn5       = NULL;
+    qi->om_cdn3       = NULL;
+    qi->scoredata     = NULL;
+    qi->gcode         = NULL;
+    qi->hw            = NULL;
+    qi->nres_searched = 0;
   }
 
   bsearch->fs_margin = 0;
   if (! globals->qbuild) scan_set_margin(bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
 
-  esl_quicksort(list->query_in, bsearch->nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
+  esl_quicksort(list->query_in, nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
+  return;
+
+ ERROR:
+  p7_Fail("out of memory setting up a batch of %d queries", nq);
 }
 
 /* Free <bsearch>'s per-batch state once the batch's queries are written: the

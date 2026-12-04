@@ -132,19 +132,22 @@ typedef struct {
   int              nq;       /* queries read into bquery[0..nq-1]   */
 } P7_BATCH_QUERY_LIST;
 
+/* P7_BATCH_LANE: one of a query's search states: its pipeline, hit list and
+ * exon seeds, and profiles. One worker uses a lane at a time. A query's
+ * lanes are in bsearch->lane[], and are merged once its search is finished. */
 typedef struct {
-  P7_BG            *bg;         /* null model                                                        */
-  P7_PIPELINE      *pli;        /* work pipeline                                                     */
-  P7_TOPHITS       *th;         /* top hit results                                                   */
-  P7_OPROFILE      *om;         /* optimized query profile                                           */
-  P7_PROFILE       *gm;         /* non optimized query profile                                       */
-  P7_CDN_ALIDATA    *adata;      /* codon translations and indel positions for --fs alignments, shared by all lanes */
-  P7_CDN_OPROFILE   *om_cdn5;     /* optimized 5 codon length frameshift query profile             */
-  P7_CDN_OPROFILE   *om_cdn3;     /* optimized 3 codon length frameshift query profile             */
-  P7_SCOREDATA     *scoredata;  /* used to create DNA windows from ORFs                              */
-  ESL_GENCODE      *gcode;      /* used for translating ORFs                                         */
-  P7_HMM_WINDOWLIST     *hw;    /* exon seeds for splicing algorithms                                */
-  int64_t           nres_searched; /* residues this lane searched; pli->nres may hold a fixed count instead */
+  P7_BG             *bg;            /* null model                                                 */
+  P7_PIPELINE       *pli;           /* work pipeline                                              */
+  P7_TOPHITS        *th;            /* top hit results                                            */
+  P7_OPROFILE       *om;            /* optimized query profile                                    */
+  P7_PROFILE        *gm;            /* non optimized query profile                                */
+  P7_CDN_ALIDATA    *adata;         /* codon translations and indel positions for --fs alignments */
+  P7_CDN_OPROFILE   *om_cdn5;       /* optimized 5 codon length frameshift query profile          */
+  P7_CDN_OPROFILE   *om_cdn3;       /* optimized 3 codon length frameshift query profile          */
+  P7_SCOREDATA      *scoredata;     /* used to create DNA windows from ORFs                       */
+  ESL_GENCODE       *gcode;         /* used for translating ORFs                                  */
+  P7_HMM_WINDOWLIST *hw;            /* exon seeds for splicing algorithms                         */
+  int64_t            nres_searched; /* residues this lane searched                                */
 
 } P7_BATCH_LANE;
 

@@ -62,8 +62,8 @@ typedef struct {
 /* Where the queries come from: an HMM file, or an alignment or sequence
  * file the workers build HMMs from. */
 typedef struct {
-  P7_HMMFILE    *hfp;      /* HMM file, with <hmm> the next query, already read     */
-  P7_HMM        *hmm;
+  P7_HMMFILE    *hfp;      /* HMM file                                             */
+  P7_HMM        *hmm;      /* the first HMM, read ahead when the file is opened    */
   ESL_MSAFILE   *afp;      /* alignment file                                       */
   ESL_SQFILE    *sfp;      /* sequence file                                        */
   ESL_ALPHABET **p_abc;

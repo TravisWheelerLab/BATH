@@ -1450,12 +1450,14 @@ batch_read_queries(P7_BATCH_QFILE *qf, P7_BATCH_INPUT_LIST *list, int batch_size
     in->hmm = NULL; in->msa = NULL; in->sq = NULL; in->length = 0;
 
     if (qf->hfp != NULL) {
-      if (qf->hmm->max_length == -1) p7_Builder_MaxLength(qf->hmm, p7_DEFAULT_WINDOW_BETA);
-      in->hmm    = qf->hmm;
+      if (qf->hmm != NULL) {   /* the first HMM, read when the file was opened */
+        in->hmm = qf->hmm;
+        qf->hmm = NULL;
+      }
+      else if ((qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &in->hmm)) != eslOK) break;
+      if (in->hmm->max_length == -1) p7_Builder_MaxLength(in->hmm, p7_DEFAULT_WINDOW_BETA);
       in->length = in->hmm->M;
-      qf->hmm    = NULL;
       nq++;
-      qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &qf->hmm);
     }
     else if (qf->afp != NULL) {
       msa = NULL;

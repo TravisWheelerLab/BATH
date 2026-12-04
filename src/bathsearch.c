@@ -1562,14 +1562,19 @@ query_finish(BATCH_SEARCH *bsearch, int k)
   if (bsearch->nfinished == bsearch->nq) pthread_cond_broadcast(&bsearch->cv_wk);
 }
 
-/* A run of query <k> on a block is done. Once the reader is done and the
- * query has run on every block, its search is finished and it is ready to
- * merge. Called with the lock held. */
+/* Count a finished run of query <k> on a block. Once the reader is done and
+ * the query has run on every block, its search is finished: wake a worker
+ * to merge it. Queries whose last run finished before the reader was done
+ * are marked by the reader (batch_pass()). Called with the lock held. */
 static void
-scan_block_done(BATCH_SEARCH *bsearch, int k)
+query_block_done(BATCH_SEARCH *bsearch, int k)
 {
-  if (++bsearch->bquery[k].blocks_done == bsearch->nblocks && bsearch->reader_done) {
-    bsearch->bquery[k].search_done = TRUE; bsearch->nsearch_done++;
+  BATCH_QUERY *bquery = bsearch->bquery + k;
+
+  bquery->blocks_done++;
+  if (bquery->blocks_done == bsearch->nblocks && bsearch->reader_done) {
+    bquery->search_done = TRUE;
+    bsearch->nsearch_done++;
     pthread_cond_signal(&bsearch->cv_wk);
   }
 }
@@ -1680,7 +1685,7 @@ worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
     sl->state = SLOT_FREE;
     pthread_cond_signal(&bsearch->cv_rd);
   }
-  scan_block_done(bsearch, pick_k);
+  query_block_done(bsearch, pick_k);
   return TRUE;
 }
 
@@ -1732,7 +1737,7 @@ worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
     sl->state = SLOT_FREE;
     pthread_cond_signal(&bsearch->cv_rd);
   }
-  scan_block_done(bsearch, pick_k);
+  query_block_done(bsearch, pick_k);
   return TRUE;
 }
 
@@ -2114,7 +2119,10 @@ batch_pass(BATCH_SEARCH *bsearch)
   bsearch->nseqs       = cr.nseqs;
   bsearch->reader_done = TRUE;
   for (k = 0; k < bsearch->nq; k++)
-    if (bsearch->bquery[k].blocks_done == bsearch->nblocks) { bsearch->bquery[k].search_done = TRUE; bsearch->nsearch_done++; }
+    if (bsearch->bquery[k].blocks_done == bsearch->nblocks) {
+      bsearch->bquery[k].search_done = TRUE;
+      bsearch->nsearch_done++;
+    }
   pthread_cond_broadcast(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
 

@@ -1459,15 +1459,21 @@ worker_try_build(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   int k;
 
+  /* Take the next query in build order. */
   if (bsearch->nbuild == bsearch->nq) return FALSE;
   k = bsearch->order[bsearch->nbuild++];
   pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Prepare it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
   query_prepare(bsearch, wk, k);
   pthread_mutex_lock(&bsearch->lock);
+
+  /* Mark it built; once every query is built, wake a reader waiting for
+   * every HMM (batch_pass()). */
   bsearch->built[k] = 1;
   if (++bsearch->nbuilt == bsearch->nq)
-    pthread_cond_signal(&bsearch->cv_rd);   /* a reader waiting for every HMM (batch_pass()) */
+    pthread_cond_signal(&bsearch->cv_rd);
   pthread_cond_signal(&bsearch->cv_wk);
   return TRUE;
 }
@@ -1479,47 +1485,27 @@ static int
 worker_try_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
-  int          j, best = -1;
+  int          j;
+  int          best = -1;
 
+  /* Find the oldest slot the reader has filled. */
   for (j = 0; j < bsearch->nslots; j++)
-    if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx)) best = j;
+    if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx))
+      best = j;
   if (best < 0) return FALSE;
 
+  /* Claim it, and wake another worker. */
   sl = bsearch->slot + best;
   sl->state = SLOT_TRANSLATING;
   pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Translate it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
   slot_translate(bsearch, wk, sl);
   pthread_mutex_lock(&bsearch->lock);
+
+  /* The queries can now search it. */
   sl->state = SLOT_READY;
-  return TRUE;
-}
-
-/* Worker task 5, splice: splice the next graph of the longest query with
- * graphs ready to splice; the worker that splices a query's last graph
- * merges the query's spliced hits. Called with the lock held, and returns
- * with it held. Returns TRUE if there was a graph to splice. */
-static int
-worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
-{
-  BATCH_QUERY *q = NULL;
-  int         j, k = -1, g, last;
-
-  if (bsearch->ngraphs_ready == 0) return FALSE;
-  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; q = bsearch->bquery + k; if (q->graphs_ready > 0) break; }
-  g = q->ngraphs - q->graphs_ready;
-  q->graphs_ready--; bsearch->ngraphs_ready--;
-  pthread_cond_signal(&bsearch->cv_wk);
-  pthread_mutex_unlock(&bsearch->lock);
-  scan_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
-  pthread_mutex_lock(&bsearch->lock);
-  q->nreported_dec += wk->sp->nreported_dec;
-  q->nincluded_dec += wk->sp->nincluded_dec;
-  last = (--q->graphs_left == 0);
-  pthread_mutex_unlock(&bsearch->lock);
-  if (last) scan_splice_merge(bsearch, k);
-  pthread_mutex_lock(&bsearch->lock);
-  if (last) scan_finish(bsearch, k);
   return TRUE;
 }
 
@@ -1531,29 +1517,97 @@ static int
 worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
-  int          i, j, k, l, best = -1, pick_k = -1, li = -1;
+  int          i, j, k, l;
+  int          best   = -1;
+  int          pick_k = -1;
+  int          li     = -1;
 
+  /* Find the oldest translated slot that some query still has to run on and
+   * has a free lane for, taking the longest such query. */
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
     if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
-    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx)    continue;
+    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (sl->query_started[k] || !bsearch->built[k]) continue;
-      for (l = 0; l < bsearch->nlanes[k]; l++) if (!bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
+      if (sl->query_started[k] || ! bsearch->built[k]) continue;
+      for (l = 0; l < bsearch->nlanes[k]; l++)
+        if (! bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
       if (l < bsearch->nlanes[k]) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
     }
   }
   if (best < 0) return FALSE;
+
+  /* Claim the lane and the slot for the query, and wake another worker. */
   sl = bsearch->slot + best;
-  bsearch->lane_busy[li] = 1;
+  bsearch->lane_busy[li]    = 1;
   sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
   scan_run_query(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
+
+  /* Free the lane; free the slot once every query has run on it; count the
+   * block for the query. */
   bsearch->lane_busy[li] = 0;
-  if (++sl->nquery_done == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
+  if (++sl->nquery_done == bsearch->nq) {
+    sl->state = SLOT_FREE;
+    pthread_cond_signal(&bsearch->cv_rd);
+  }
+  scan_block_done(bsearch, pick_k);
+  return TRUE;
+}
+
+/* Worker task 3, add a lane: the longest query that still has to run on the
+ * oldest translated slot but has all its lanes busy gets another lane, which
+ * runs it there. Called with the lock held, and returns with it held.
+ * Returns TRUE if a query got a lane. */
+static int
+worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+{
+  TARGET_SLOT *sl;
+  int          i, j, k, l, li;
+  int          best   = -1;
+  int          pick_k = -1;
+
+  /* Find the oldest translated slot that some query still has to run on but
+   * has no free lane for, and room for another lane, taking the longest such
+   * query. */
+  for (j = 0; j < bsearch->nslots; j++) {
+    sl = bsearch->slot + j;
+    if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
+    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
+    for (i = 0; i < bsearch->nq; i++) {
+      k = bsearch->order[i];
+      if (! sl->query_started[k] && bsearch->built[k] && bsearch->nlanes[k] < bsearch->max_lanes) { best = j; pick_k = k; break; }
+    }
+  }
+  if (best < 0) return FALSE;
+
+  /* Give the query a new lane, claim it and the slot, and wake another
+   * worker. */
+  sl = bsearch->slot + best;
+  l  = bsearch->nlanes[pick_k]++;
+  li = pick_k * bsearch->max_lanes + l;
+  bsearch->lane_busy[li]    = 1;
+  sl->query_started[pick_k] = 1;
+  pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Prepare the lane and run the query on the slot, outside the lock. */
+  pthread_mutex_unlock(&bsearch->lock);
+  lane_prepare(bsearch, pick_k, l);
+  scan_run_query(bsearch, wk, sl, li);
+  pthread_mutex_lock(&bsearch->lock);
+
+  /* Free the lane; free the slot once every query has run on it; count the
+   * block for the query. */
+  bsearch->lane_busy[li] = 0;
+  if (++sl->nquery_done == bsearch->nq) {
+    sl->state = SLOT_FREE;
+    pthread_cond_signal(&bsearch->cv_rd);
+  }
   scan_block_done(bsearch, pick_k);
   return TRUE;
 }
@@ -1568,13 +1622,23 @@ static int
 worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   BATCH_QUERY *q;
-  int         j, k = -1;
+  int          j;
+  int          k = -1;
 
+  /* Take the longest query whose search is finished and whose merge hasn't
+   * started, and wake another worker. */
   if (bsearch->nmerge == bsearch->nsearch_done) return FALSE;
-  for (j = 0; j < bsearch->nq; j++) { k = bsearch->order[j]; if (bsearch->search_done[k] && !bsearch->merging[k]) break; }
-  bsearch->merging[k] = 1; bsearch->nmerge++;
+  for (j = 0; j < bsearch->nq; j++) {
+    k = bsearch->order[j];
+    if (bsearch->search_done[k] && ! bsearch->merging[k]) break;
+  }
+  bsearch->merging[k] = 1;
+  bsearch->nmerge++;
   q = bsearch->bquery + k;
   pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Merge it, and with --splice prepare it for splicing, outside the lock. A
+   * query with no graphs to splice is merged at once. */
   pthread_mutex_unlock(&bsearch->lock);
   scan_search_merge(bsearch, k);
   if (bsearch->globals->splice && q->th->N) {
@@ -1582,47 +1646,55 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
     if (q->ngraphs == 0) scan_splice_merge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
+
+  /* Make its graphs ready to splice, or finish it. */
   if (bsearch->globals->splice && q->th->N && q->ngraphs > 0) {
-    q->graphs_ready = q->ngraphs; bsearch->ngraphs_ready += q->ngraphs;
+    q->graphs_ready         = q->ngraphs;
+    bsearch->ngraphs_ready += q->ngraphs;
     pthread_cond_signal(&bsearch->cv_wk);
   }
   else scan_finish(bsearch, k);
   return TRUE;
 }
 
-/* Worker task 3, add a lane: the longest query that still has to run on the
- * oldest translated slot but has all its lanes busy gets another lane, which
- * runs it there. Called with the lock held, and returns with it held.
- * Returns TRUE if a query got a lane. */
+/* Worker task 5, splice: splice the next graph of the longest query with
+ * graphs ready to splice; the worker that splices a query's last graph
+ * merges the query's spliced hits. Called with the lock held, and returns
+ * with it held. Returns TRUE if there was a graph to splice. */
 static int
-worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
-  TARGET_SLOT *sl;
-  int          i, j, k, l, li, best = -1, pick_k = -1;
+  BATCH_QUERY *q = NULL;
+  int          j, g, last;
+  int          k = -1;
 
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
-    if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
-    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx)    continue;
-    for (i = 0; i < bsearch->nq; i++) {
-      k = bsearch->order[i];
-      if (!sl->query_started[k] && bsearch->built[k] && bsearch->nlanes[k] < bsearch->max_lanes) { best = j; pick_k = k; break; }
-    }
+  /* Take the next graph of the longest query with graphs ready to splice, and
+   * wake another worker. */
+  if (bsearch->ngraphs_ready == 0) return FALSE;
+  for (j = 0; j < bsearch->nq; j++) {
+    k = bsearch->order[j];
+    q = bsearch->bquery + k;
+    if (q->graphs_ready > 0) break;
   }
-  if (best < 0) return FALSE;
-  sl = bsearch->slot + best;
-  l  = bsearch->nlanes[pick_k]++;
-  li = pick_k * bsearch->max_lanes + l;
-  bsearch->lane_busy[li] = 1;
-  sl->query_started[pick_k] = 1;
+  g = q->ngraphs - q->graphs_ready;
+  q->graphs_ready--;
+  bsearch->ngraphs_ready--;
   pthread_cond_signal(&bsearch->cv_wk);
+
+  /* Splice it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  lane_prepare(bsearch, pick_k, l);
-  scan_run_query(bsearch, wk, sl, li);
+  scan_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->lane_busy[li] = 0;
-  if (++sl->nquery_done == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
-  scan_block_done(bsearch, pick_k);
+
+  /* Add its counts to the query's. The worker that splices the query's last
+   * graph merges the spliced hits, outside the lock, then finishes the query. */
+  q->nreported_dec += wk->sp->nreported_dec;
+  q->nincluded_dec += wk->sp->nincluded_dec;
+  last = (--q->graphs_left == 0);
+  pthread_mutex_unlock(&bsearch->lock);
+  if (last) scan_splice_merge(bsearch, k);
+  pthread_mutex_lock(&bsearch->lock);
+  if (last) scan_finish(bsearch, k);
   return TRUE;
 }
 

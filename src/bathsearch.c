@@ -1504,39 +1504,54 @@ query_splice_graph(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k, int g)
   p7_Fail("Failed to set up splicing for query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* SPLICE_MERGE: once all of query <k>'s graphs are spliced, add their new
- * hits in graph order, take off the hits splicing made unreported or not
- * included, free the seed hits, set target lengths, remove duplicates and
- * sort the hits for output. Run by the worker that spliced the query's last
- * graph (or prepared a query with none), or by the main thread without
- * workers. */
+/* Once all of query <k>'s graphs are spliced, add their new hits in graph
+ * order, take off the hits splicing made unreported or not included, free
+ * the seed hits, set target lengths, remove duplicates and sort the hits for
+ * output. Run by the worker that spliced the query's last graph (or prepared
+ * a query with none), or by the main thread without workers. */
 static void
-scan_splice_merge(BATCH_SEARCH *bsearch, int k)
+query_splice_merge(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY *bquery = bsearch->bquery + k;
-  P7_TOPHITS *th = bquery->th;
-  int         g, d;
+  BATCH_QUERY *bquery    = bsearch->bquery + k;
+  P7_TOPHITS  *th        = bquery->th;
+  P7_TOPHITS  *seed_hits = bquery->seed_hits;
+  int          g, h;
 
+  /* Add each graph's new hits, in graph order, and take off the hits
+   * splicing made unreported or not included. */
   for (g = 0; g < bquery->ngraphs; g++) {
-    p7_tophits_Merge(th, bquery->new_hits[g]);
+    if (p7_tophits_Merge(th, bquery->new_hits[g]) != eslOK) goto ERROR;
     p7_tophits_Destroy(bquery->new_hits[g]);
   }
-  free(bquery->new_hits); free(bquery->graphs);
-  bquery->new_hits = NULL; bquery->graphs = NULL;
   th->nreported -= bquery->nreported_dec;
   th->nincluded -= bquery->nincluded_dec;
-  p7_tophits_SortBySeqidxAndAlipos(th);
 
-  for (d = 0; d < bquery->seed_hits->N; d++) {
-    p7_trace_fs_Destroy(bquery->seed_hits->unsrt[d].dcl->tr);
-    free(bquery->seed_hits->unsrt[d].dcl->scores_per_pos);
-    free(bquery->seed_hits->unsrt[d].dcl->k_per_pos);
+  /* Free the graph array and the seed hits. Seed hits have ndom = 0, so
+   * p7_tophits_Destroy() leaves their domain's trace and score arrays. */
+  free(bquery->new_hits);
+  free(bquery->graphs);
+
+  for (h = 0; h < seed_hits->N; h++) {
+    p7_trace_fs_Destroy(seed_hits->unsrt[h].dcl->tr);
+    free(seed_hits->unsrt[h].dcl->scores_per_pos);
+    free(seed_hits->unsrt[h].dcl->k_per_pos);
   }
-  p7_tophits_Destroy(bquery->seed_hits);
+  p7_tophits_Destroy(seed_hits);
+
+  bquery->new_hits  = NULL;
+  bquery->graphs    = NULL;
   bquery->seed_hits = NULL;
+
+  /* Sort, give the hits their sequences' full lengths, remove duplicates,
+   * and sort for output. */
+  p7_tophits_SortBySeqidxAndAlipos(th);
   assign_Lengths(th, bsearch->id_length_list);
   p7_tophits_RemoveDuplicates(th, bquery->pli->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
+  return;
+
+ ERROR:
+  p7_Fail("Failed to merge the spliced hits of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
 #ifdef HMMER_THREADS
@@ -1755,7 +1770,7 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   query_merge_lanes(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
     query_splice_prepare(bsearch, k);
-    if (bquery->ngraphs == 0) scan_splice_merge(bsearch, k);
+    if (bquery->ngraphs == 0) query_splice_merge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
 
@@ -1804,7 +1819,7 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   bquery->nincluded_dec += wk->sp->nincluded_dec;
   last = (--bquery->graphs_left == 0);
   pthread_mutex_unlock(&bsearch->lock);
-  if (last) scan_splice_merge(bsearch, k);
+  if (last) query_splice_merge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
   if (last) scan_finish(bsearch, k);
   return TRUE;
@@ -2186,7 +2201,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
           bquery->nreported_dec += wk.sp->nreported_dec;
           bquery->nincluded_dec += wk.sp->nincluded_dec;
         }
-        scan_splice_merge(bsearch, k);
+        query_splice_merge(bsearch, k);
       }
     }
   }

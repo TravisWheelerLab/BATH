@@ -240,6 +240,7 @@ typedef struct {
   P7_HMM  *hmm;
   ESL_MSA *msa;
   ESL_SQ  *sq;
+  int      length;   /* the length the queries are ordered by: the HMM's M, the alignment's columns or the sequence's length */
 } QUERY_INPUT;
 
 /* A batch's queries as read. */
@@ -2252,24 +2253,14 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
   return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
 }
 
-/* The length query <in> is ordered by: its HMM's length, or, for an HMM
- * not built yet, its alignment's or sequence's length. */
-static int
-scan_input_length(const QUERY_INPUT *in)
-{
-  return in->hmm ? in->hmm->M : (in->msa ? (int) in->msa->alen : (int) in->sq->n);
-}
-
 /* esl_quicksort() comparison for the order the queries' profiles are built
  * in: longest first, then file order. <data> is the batch's QUERY_INPUT array. */
 static int
 scan_order_cmp(const void *data, int o1, int o2)
 {
   const QUERY_INPUT *in = data;
-  int M1 = scan_input_length(in + o1);
-  int M2 = scan_input_length(in + o2);
 
-  if (M1 != M2) return (M2 > M1) ? 1 : -1;
+  if (in[o1].length != in[o2].length) return (in[o2].length > in[o1].length) ? 1 : -1;
   return (o1 > o2) - (o1 < o2);
 }
 
@@ -2326,11 +2317,12 @@ batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
       ESL_REALLOC(list->query_in, sizeof(QUERY_INPUT) * list->nalloc);
     }
     in = list->query_in + nq;
-    in->hmm = NULL; in->msa = NULL; in->sq = NULL;
+    in->hmm = NULL; in->msa = NULL; in->sq = NULL; in->length = 0;
 
     if (qf->hfp != NULL) {
       if (qf->hmm->max_length == -1) p7_Builder_MaxLength(qf->hmm, p7_DEFAULT_WINDOW_BETA);
       in->hmm    = qf->hmm;
+      in->length = in->hmm->M;
       qf->hmm    = NULL;
       nq++;
       qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &qf->hmm);
@@ -2340,13 +2332,15 @@ batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
       if ((qf->status = esl_msafile_Read(qf->afp, &msa)) != eslOK) break;
       qf->nali++;
       if ((qf->status = scan_name_msa(qf, msa)) != eslOK) { esl_msa_Destroy(msa); break; }
-      in->msa = msa;
+      in->msa    = msa;
+      in->length = (int) msa->alen;
       nq++;
     }
     else {
       sq = esl_sq_CreateDigital(*qf->p_abc);
       if ((qf->status = esl_sqio_Read(qf->sfp, sq)) != eslOK) { esl_sq_Destroy(sq); break; }
-      in->sq = sq;
+      in->sq     = sq;
+      in->length = (int) sq->n;
       nq++;
     }
   }

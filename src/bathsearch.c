@@ -1450,6 +1450,51 @@ scan_block_done(BATCH_SEARCH *bsearch, int k)
   }
 }
 
+/* Worker task 0, build: build the next query's profiles, longest query
+ * first (and first its HMM, if it came as an alignment or sequence); its
+ * search waits on them. Called with the lock held, and returns with it held.
+ * Returns TRUE if there was a query to build. */
+static int
+worker_try_build(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+{
+  int k;
+
+  if (bsearch->nbuild == bsearch->nq) return FALSE;
+  k = bsearch->order[bsearch->nbuild++];
+  pthread_cond_signal(&bsearch->cv_wk);
+  pthread_mutex_unlock(&bsearch->lock);
+  scan_build_query(bsearch, wk, k);
+  pthread_mutex_lock(&bsearch->lock);
+  bsearch->built[k] = 1;
+  if (++bsearch->nbuilt == bsearch->nq)
+    pthread_cond_signal(&bsearch->cv_rd);   /* a reader waiting for every HMM (batch_pass()) */
+  pthread_cond_signal(&bsearch->cv_wk);
+  return TRUE;
+}
+
+/* Worker task 1, translate: translate the oldest slot the reader has filled;
+ * the queries search its translation. Called with the lock held, and returns
+ * with it held. Returns TRUE if there was a slot to translate. */
+static int
+worker_try_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+{
+  TARGET_SLOT *sl;
+  int          j, best = -1;
+
+  for (j = 0; j < bsearch->nslots; j++)
+    if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx)) best = j;
+  if (best < 0) return FALSE;
+
+  sl = bsearch->slot + best;
+  sl->state = SLOT_TRANSLATING;
+  pthread_cond_signal(&bsearch->cv_wk);
+  pthread_mutex_unlock(&bsearch->lock);
+  scan_translate(bsearch, wk, sl);
+  pthread_mutex_lock(&bsearch->lock);
+  sl->state = SLOT_READY;
+  return TRUE;
+}
+
 /* Worker task 5, splice: splice the next graph of the longest query with
  * graphs ready to splice; the worker that splices a query's last graph
  * merges the query's spliced hits. Called with the lock held, and returns
@@ -1592,8 +1637,7 @@ worker_tasks(void *arg)
 {
   BATCH_WORKER *wk      = (BATCH_WORKER *) arg;
   BATCH_SEARCH *bsearch = wk->bsearch;
-  TARGET_SLOT  *sl;
-  int           j, k, best;
+  int           j;
 
   impl_Init();
   pthread_mutex_lock(&bsearch->lock);
@@ -1602,40 +1646,15 @@ worker_tasks(void *arg)
    * another, and the idle ones don't all queue for the lock at every change. */
   while (1)
     {
-      /* 0. the next query's profiles (and first its HMM, if it came as an alignment or
-       *    sequence): its search waits on them */
-      if (bsearch->nbuild < bsearch->nq) {
-        k = bsearch->order[bsearch->nbuild++];
-        pthread_cond_signal(&bsearch->cv_wk);
-        pthread_mutex_unlock(&bsearch->lock);
-        scan_build_query(bsearch, wk, k);
-        pthread_mutex_lock(&bsearch->lock);
-        bsearch->built[k] = 1;
-        if (++bsearch->nbuilt == bsearch->nq)
-          pthread_cond_signal(&bsearch->cv_rd);   /* a reader waiting for every HMM (batch_pass()) */
-        pthread_cond_signal(&bsearch->cv_wk);
-        continue;
-      }
-      /* 1. a slot to translate: its blocks are what the queries search */
-      best = -1;
-      for (j = 0; j < bsearch->nslots; j++)
-        if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx)) best = j;
-      if (best >= 0) {
-        sl = bsearch->slot + best;
-        sl->state = SLOT_TRANSLATING;
-        pthread_cond_signal(&bsearch->cv_wk);
-        pthread_mutex_unlock(&bsearch->lock);
-        scan_translate(bsearch, wk, sl);
-        pthread_mutex_lock(&bsearch->lock);
-        sl->state = SLOT_READY;
-        continue;
-      }
-      /* 2. search, 3. add a lane, 4. merge and prepare, 5. splice */
-      if (worker_try_search(bsearch, wk)) continue;
-      if (worker_try_lane(bsearch, wk))   continue;
-      if (worker_try_merge(bsearch, wk))  continue;
-      if (worker_try_splice(bsearch, wk)) continue;
-      /* 6. done when the reader is finished, every slot is free and every query is finished */
+      if (worker_try_build(bsearch, wk))     continue;
+      if (worker_try_translate(bsearch, wk)) continue;
+      if (worker_try_search(bsearch, wk))    continue;
+      if (worker_try_lane(bsearch, wk))      continue;
+      if (worker_try_merge(bsearch, wk))     continue;
+      if (worker_try_splice(bsearch, wk))    continue;
+
+      /* Nothing to do. Stop when the reader is done, every query is finished
+       * and every slot is free; otherwise wait for work. */
       if (bsearch->reader_done && bsearch->nfinished == bsearch->nq) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state != SLOT_FREE) break;
         if (j == bsearch->nslots) { pthread_cond_broadcast(&bsearch->cv_wk); break; }

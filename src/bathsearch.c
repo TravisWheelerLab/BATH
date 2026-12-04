@@ -1185,47 +1185,76 @@ scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t w
   ob->count = n;
 }
 
+/* Translate every window of slot <sl>'s block once, on the strands searched,
+ * into the slot's two ORF lists (orf[0] top, orf[1] bottom), keeping only the
+ * ORFs each window owns (WINDOW_BOUNDS). Every query of the batch then
+ * searches these lists. Window i's ORFs on strand s are
+ * orf[s]->list[orf_start[s][i] .. orf_start[s][i+1]-1]. Worker <wk> lends its
+ * translation workstate. */
 static void
-scan_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
+slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
 {
-  ESL_SQ_BLOCK *b = sl->block;
-  int i;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  ESL_SQ_BLOCK         *b       = sl->block;
+  ESL_SQ               *dna, *rc;
+  WINDOW_BOUNDS        *wn;
+  int64_t               tbeg, tend;
+  int                   i;
+  int                   status;
 
+  /* Room for every window's ORF start plus the end marker, and empty ORF
+   * lists. */
   if (b->count + 1 > sl->orf_start_alloc) {
     sl->orf_start_alloc = b->count + 1;
-    sl->orf_start[0] = realloc(sl->orf_start[0], sizeof(int) * sl->orf_start_alloc);
-    sl->orf_start[1] = realloc(sl->orf_start[1], sizeof(int) * sl->orf_start_alloc);
+    ESL_REALLOC(sl->orf_start[0], sizeof(int) * sl->orf_start_alloc);
+    ESL_REALLOC(sl->orf_start[1], sizeof(int) * sl->orf_start_alloc);
   }
   sl->revcomp->count = b->count;
   esl_gencode_OrfBlockReuse(sl->orf[0]);
   esl_gencode_OrfBlockReuse(sl->orf[1]);
 
   for (i = 0; i < b->count; i++) {
-    ESL_SQ        *dna  = b->list + i;
-    ESL_SQ        *rc   = sl->revcomp->list + i;
-    WINDOW_BOUNDS *wn   = sl->bounds + i;
-    int64_t        tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
-    int64_t        tend = wn->trans_end   - dna->start + 1;
+    dna  = b->list + i;
+    rc   = sl->revcomp->list + i;
+    wn   = sl->bounds + i;
+    tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
+    tend = wn->trans_end   - dna->start + 1;
+
+    /* The pipeline records L in each hit's alignment display; the window's
+     * length stands in until the merge sets the sequence's full length
+     * (assign_Lengths()). */
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
-    if (bsearch->globals->strands != p7_STRAND_BOTTOMONLY) {
+
+    /* Top strand: translate the translated part, then drop the ORFs this
+     * window doesn't own. A part shorter than a codon has no ORFs. */
+    if (globals->strands != p7_STRAND_BOTTOMONLY) {
       wk->wrk->orf_block = sl->orf[0];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(bsearch->globals->gcode, wk->wrk, dna, tbeg, tend);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, dna, tbeg, tend);
       scan_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
     }
-    if (bsearch->globals->strands != p7_STRAND_TOPONLY) {
+
+    /* Bottom strand: the same on the reverse-complemented window, over the
+     * mirrored part. */
+    if (globals->strands != p7_STRAND_TOPONLY) {
       esl_sq_Reuse(rc);
       esl_sq_Copy(dna, rc);
       esl_sq_ReverseComplement(rc);
       wk->wrk->orf_block = sl->orf[1];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(bsearch->globals->gcode, wk->wrk, rc, dna->n - tend + 1, dna->n - tbeg + 1);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, rc, dna->n - tend + 1, dna->n - tbeg + 1);
       scan_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
     }
   }
+
+  /* The end marker after the last window's ORFs. */
   sl->orf_start[0][b->count] = sl->orf[0]->count;
   sl->orf_start[1][b->count] = sl->orf[1]->count;
   wk->wrk->orf_block = NULL;
+  return;
+
+ ERROR:
+  p7_Fail("out of memory translating a target block");
 }
 
 static void
@@ -1460,7 +1489,7 @@ worker_try_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   sl->state = SLOT_TRANSLATING;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
-  scan_translate(bsearch, wk, sl);
+  slot_translate(bsearch, wk, sl);
   pthread_mutex_lock(&bsearch->lock);
   sl->state = SLOT_READY;
   return TRUE;
@@ -1950,7 +1979,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
     {
       status = slot_prepare(bsearch, sl, &cr);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
-      scan_translate(bsearch, &wk, sl);
+      slot_translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 

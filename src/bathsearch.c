@@ -931,9 +931,11 @@ typedef struct batch_worker_s {
 
 /* A pipeline's DP matrices, domain definition and RNG are scratch, only live
  * during one p7_Pipeline_BATH() call (the RNG is reseeded per region), so
- * queries hold none and borrow their worker's for each unit of work. */
+ * lanes hold none and borrow their worker's for each unit of work. This swaps
+ * every scratch field of P7_PIPELINE: a scratch field added there must be
+ * added here, or lanes would share it. */
 static void
-scan_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
+pipeline_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
 {
   ESL_SWAP(a->oxf,    b->oxf,    P7_OMX *);
   ESL_SWAP(a->oxb,    b->oxb,    P7_OMX *);
@@ -970,7 +972,7 @@ scan_free_scratch(P7_PIPELINE *pli)
   P7_PIPELINE *tmp = calloc(1, sizeof(P7_PIPELINE));
 
   if (tmp == NULL) p7_Fail("allocation failure");
-  scan_swap_scratch(pli, tmp);
+  pipeline_swap_scratch(pli, tmp);
   p7_pipeline_Destroy_BATH(tmp);
 }
 
@@ -1271,7 +1273,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
   ESL_SQ               *dna;
   int                   i, st, n, strand;
 
-  scan_swap_scratch(lane->pli, wk->ws);   /* borrow the worker's scratch */
+  pipeline_swap_scratch(lane->pli, wk->ws);   /* borrow the worker's scratch */
 
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
@@ -1297,7 +1299,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
       p7_pipeline_Reuse_BATH(lane->pli);
     }
 
-  scan_swap_scratch(lane->pli, wk->ws);   /* give it back */
+  pipeline_swap_scratch(lane->pli, wk->ws);   /* give it back */
   scan_reset_scratch(wk->ws);
 }
 

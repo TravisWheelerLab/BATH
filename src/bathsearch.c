@@ -985,7 +985,7 @@ static void
 lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *q       = bsearch->bquery + k;
+  BATCH_QUERY          *bquery  = bsearch->bquery + k;
   QUERY_LANE           *lane    = bsearch->lane + k * bsearch->max_lanes + l;
   int                   status;
 
@@ -994,17 +994,17 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
   if ((lane->bg = p7_bg_Create(globals->abcAA))  == NULL) goto ERROR;
   if ((lane->hw = p7_hmmwindow_CreateList())      == NULL) goto ERROR;
   if ((lane->th = p7_tophits_Create())            == NULL) goto ERROR;
-  if ((lane->om = p7_oprofile_Clone(q->om))       == NULL) goto ERROR;
+  if ((lane->om = p7_oprofile_Clone(bquery->om))       == NULL) goto ERROR;
 
   /* The query's profiles and score data for lane 0, clones for later lanes. */
-  lane->gm    = (l == 0) ? q->gm : p7_profile_Clone(q->gm);
-  lane->adata = q->adata;
+  lane->gm    = (l == 0) ? bquery->gm : p7_profile_Clone(bquery->gm);
+  lane->adata = bquery->adata;
   if (globals->use_fs) {
-    lane->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
-    lane->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
+    lane->om_cdn3 = (l == 0) ? bquery->om_cdn3 : p7_cdn_oprofile_Clone(bquery->om_cdn3);
+    lane->om_cdn5 = (l == 0) ? bquery->om_cdn5 : p7_cdn_oprofile_Clone(bquery->om_cdn5);
     if (lane->om_cdn3 == NULL || lane->om_cdn5 == NULL) goto ERROR;
   }
-  lane->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
+  lane->scoredata = (l == 0) ? bquery->scoredata : p7_hmm_ScoreDataClone(bquery->scoredata, bquery->om->abc->Kp);
   if (lane->gm == NULL || lane->scoredata == NULL) goto ERROR;
 
   /* The lane's pipeline. It borrows its worker's DP matrices for each run, so
@@ -1019,7 +1019,7 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
   return;
 
  ERROR:
-  p7_Fail("Failed to prepare lane %d of query %s (out of memory?)\n", l, q->hmm->name);
+  p7_Fail("Failed to prepare lane %d of query %s (out of memory?)\n", l, bquery->hmm->name);
 }
 
 /* Check that query HMM <hmm> can be searched as asked: it needs E-value
@@ -1057,14 +1057,14 @@ check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
 static void
 query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
-  ESL_GETOPTS  *go   = bsearch->globals->go;
-  BATCH_QUERY  *q    = bsearch->bquery + k;
-  const char   *name = (q->msa != NULL) ? q->msa->name : q->sq->name;   /* for messages */
-  P7_HMM       *hmm  = NULL;
-  ESL_ALPHABET *abc  = bsearch->globals->abcAA;
-  P7_HMMFILE   *hfp  = NULL;
-  char         *text = NULL;
-  size_t        n    = 0;
+  ESL_GETOPTS  *go     = bsearch->globals->go;
+  BATCH_QUERY  *bquery = bsearch->bquery + k;
+  const char   *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
+  P7_HMM       *hmm    = NULL;
+  ESL_ALPHABET *abc    = bsearch->globals->abcAA;
+  P7_HMMFILE   *hfp    = NULL;
+  char         *text   = NULL;
+  size_t        n      = 0;
   FILE         *fp;
 
   /* The worker's builder and its null model, the first time it builds an
@@ -1083,7 +1083,7 @@ query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   }
 
   /* Build it. */
-  if (p7_builder_BuildOne(wk->bld, wk->bldbg, q->msa, q->sq, esl_opt_IsUsed(go, "--singlemx"), &hmm, NULL) != eslOK)
+  if (p7_builder_BuildOne(wk->bld, wk->bldbg, bquery->msa, bquery->sq, esl_opt_IsUsed(go, "--singlemx"), &hmm, NULL) != eslOK)
     p7_Fail("Failed to build an HMM for query %s:\n%s\n", name, wk->bld->errbuf);
 
   /* Round-trip it through the HMM file format. */
@@ -1091,18 +1091,18 @@ query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   if (p7_hmmfile_WriteASCII(fp, p7_BATH_3f, hmm) != eslOK) p7_Fail("Failed to write query %s's built HMM to memory\n", name);
   fclose(fp);
   if (p7_hmmfile_OpenBuffer(text, (int) n, &hfp)  != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
-  if (p7_hmmfile_Read(hfp, &abc, &q->hmm)         != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
+  if (p7_hmmfile_Read(hfp, &abc, &bquery->hmm)         != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
   p7_hmmfile_Close(hfp);
   p7_hmm_Destroy(hmm);
 
   /* Keep the text for --hmmout, free the alignment or sequence, then set the
    * HMM's maximum hit length if it has none and check it against the options. */
-  if (bsearch->globals->hmmoutfp != NULL) q->hmmtext = text; else free(text);
-  esl_msa_Destroy(q->msa); q->msa = NULL;
-  esl_sq_Destroy(q->sq);   q->sq  = NULL;
+  if (bsearch->globals->hmmoutfp != NULL) bquery->hmmtext = text; else free(text);
+  esl_msa_Destroy(bquery->msa); bquery->msa = NULL;
+  esl_sq_Destroy(bquery->sq);   bquery->sq  = NULL;
 
-  if (q->hmm->max_length == -1) p7_Builder_MaxLength(q->hmm, p7_DEFAULT_WINDOW_BETA);
-  check_query_hmm(bsearch->globals, q->hmm);
+  if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
+  check_query_hmm(bsearch->globals, bquery->hmm);
 }
 
 /* Prepare query <k> for the search: its HMM first if it came as an alignment
@@ -1114,43 +1114,43 @@ static void
 query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *q       = bsearch->bquery + k;
+  BATCH_QUERY          *bquery  = bsearch->bquery + k;
   P7_HMM               *hmm;
   P7_CDN_PROFILE       *gm_cdn3 = NULL;
   P7_CDN_PROFILE       *gm_cdn5 = NULL;
   int                   l;
 
   /* The HMM, if the query came as an alignment or sequence. */
-  if (q->hmm == NULL) query_build_hmm(bsearch, wk, k);
-  hmm = q->hmm;
+  if (bquery->hmm == NULL) query_build_hmm(bsearch, wk, k);
+  hmm = bquery->hmm;
 
   /* Null model and standard profiles, configured for local alignment. */
-  q->gcode = globals->gcode;
-  if ((q->bg = p7_bg_Create(globals->abcAA))              == NULL)  goto ERROR;
-  if ((q->gm = p7_profile_Create(hmm->M, globals->abcAA))  == NULL)  goto ERROR;
-  if ((q->om = p7_oprofile_Create(hmm->M, globals->abcAA)) == NULL)  goto ERROR;
-  if (p7_ProfileConfig(hmm, q->bg, q->gm, 100, p7_LOCAL)  != eslOK) goto ERROR;
-  if (p7_oprofile_Convert(q->gm, q->om)                    != eslOK) goto ERROR;
+  bquery->gcode = globals->gcode;
+  if ((bquery->bg = p7_bg_Create(globals->abcAA))              == NULL)  goto ERROR;
+  if ((bquery->gm = p7_profile_Create(hmm->M, globals->abcAA))  == NULL)  goto ERROR;
+  if ((bquery->om = p7_oprofile_Create(hmm->M, globals->abcAA)) == NULL)  goto ERROR;
+  if (p7_ProfileConfig(hmm, bquery->bg, bquery->gm, 100, p7_LOCAL)  != eslOK) goto ERROR;
+  if (p7_oprofile_Convert(bquery->gm, bquery->om)                    != eslOK) goto ERROR;
 
   /* With --fs, the 3- and 5-codon profiles. Only the optimized ones are kept;
    * the generic ones are needed only to make them. */
   if (globals->use_fs) {
     if ((gm_cdn3    = p7_cdn_profile_Create (hmm->M, globals->abcAA, p7P_3CODONS)) == NULL) goto ERROR;
     if ((gm_cdn5    = p7_cdn_profile_Create (hmm->M, globals->abcAA, p7P_5CODONS)) == NULL) goto ERROR;
-    if ((q->om_cdn3 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_3CODONS)) == NULL) goto ERROR;
-    if ((q->om_cdn5 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_5CODONS)) == NULL) goto ERROR;
-    if ((q->adata   = p7_cdn_alidata_Create (hmm->M, p7P_5CODONS))                 == NULL) goto ERROR;
-    if (p7_ProfileConfig_cdn(hmm, q->bg, globals->gcode, gm_cdn3, NULL,     100, p7_LOCAL) != eslOK) goto ERROR;
-    if (p7_ProfileConfig_cdn(hmm, q->bg, globals->gcode, gm_cdn5, q->adata, 100, p7_LOCAL) != eslOK) goto ERROR;
-    if (p7_cdn_oprofile_Convert(gm_cdn3, q->om_cdn3) != eslOK) goto ERROR;
-    if (p7_cdn_oprofile_Convert(gm_cdn5, q->om_cdn5) != eslOK) goto ERROR;
+    if ((bquery->om_cdn3 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_3CODONS)) == NULL) goto ERROR;
+    if ((bquery->om_cdn5 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_5CODONS)) == NULL) goto ERROR;
+    if ((bquery->adata   = p7_cdn_alidata_Create (hmm->M, p7P_5CODONS))                 == NULL) goto ERROR;
+    if (p7_ProfileConfig_cdn(hmm, bquery->bg, globals->gcode, gm_cdn3, NULL,     100, p7_LOCAL) != eslOK) goto ERROR;
+    if (p7_ProfileConfig_cdn(hmm, bquery->bg, globals->gcode, gm_cdn5, bquery->adata, 100, p7_LOCAL) != eslOK) goto ERROR;
+    if (p7_cdn_oprofile_Convert(gm_cdn3, bquery->om_cdn3) != eslOK) goto ERROR;
+    if (p7_cdn_oprofile_Convert(gm_cdn5, bquery->om_cdn5) != eslOK) goto ERROR;
     p7_cdn_profile_Destroy(gm_cdn3);
     p7_cdn_profile_Destroy(gm_cdn5);
   }
 
   /* Score data, for turning ORF hits into DNA windows. */
-  if ((q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL)) == NULL)  goto ERROR;
-  if (p7_hmm_ScoreDataComputeRest(q->om, q->scoredata)    != eslOK) goto ERROR;
+  if ((bquery->scoredata = p7_hmm_ScoreDataCreate(bquery->om, NULL)) == NULL)  goto ERROR;
+  if (p7_hmm_ScoreDataComputeRest(bquery->om, bquery->scoredata)    != eslOK) goto ERROR;
 
   /* The query's first lanes. */
   for (l = 0; l < bsearch->nlanes[k]; l++) lane_prepare(bsearch, k, l);
@@ -1310,7 +1310,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 static void
 scan_search_merge(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY  *q  = bsearch->bquery + k;
+  BATCH_QUERY  *bquery = bsearch->bquery + k;
   QUERY_LANE *lanes = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
   P7_TOPHITS  *th;
   P7_PIPELINE *pl;
@@ -1326,18 +1326,18 @@ scan_search_merge(BATCH_SEARCH *bsearch, int k)
 
   th = p7_tophits_Create();
   pl = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 300, p7_SEARCH_SEQS);
-  pl->nmodels = 1; pl->nnodes = q->hmm->M;
-  q->hw = bsearch->globals->splice ? p7_hmmwindow_CreateList() : NULL;
+  pl->nmodels = 1; pl->nnodes = bquery->hmm->M;
+  bquery->hw = bsearch->globals->splice ? p7_hmmwindow_CreateList() : NULL;
   for (l = 0; l < bsearch->nlanes[k]; l++) {
     QUERY_LANE *lane = lanes + l;
     p7_tophits_Merge(th, lane->th);
     p7_pipeline_Merge(pl, lane->pli);
-    if (bsearch->globals->splice) p7_hmmwindow_Merge(q->hw, lane->hw);
+    if (bsearch->globals->splice) p7_hmmwindow_Merge(bquery->hw, lane->hw);
     p7_pipeline_Destroy_BATH(lane->pli);
     p7_tophits_Destroy(lane->th);
     p7_hmmwindow_DestroyList(lane->hw);
     p7_oprofile_Destroy(lane->om);
-    if (lane->gm != q->gm) p7_profile_Destroy(lane->gm);
+    if (lane->gm != bquery->gm) p7_profile_Destroy(lane->gm);
     if (l > 0) {
       p7_cdn_oprofile_Destroy(lane->om_cdn3);
       p7_cdn_oprofile_Destroy(lane->om_cdn5);
@@ -1354,7 +1354,7 @@ scan_search_merge(BATCH_SEARCH *bsearch, int k)
   pl->Z = 1;
   p7_tophits_Threshold(th, pl);
 
-  q->th = th; q->pl = pl; q->searched = searched; q->resCnt = resCnt;
+  bquery->th = th; bquery->pl = pl; bquery->searched = searched; bquery->resCnt = resCnt;
 }
 
 /* SPLICE_PREP (--splice) for query <k>, after scan_search_merge(): build
@@ -1365,31 +1365,31 @@ scan_search_merge(BATCH_SEARCH *bsearch, int k)
 static void
 scan_splice_prep(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY  *q  = bsearch->bquery + k;
-  P7_TOPHITS  *th = q->th;
+  BATCH_QUERY  *bquery = bsearch->bquery + k;
+  P7_TOPHITS  *th = bquery->th;
   int          max_intron = esl_opt_GetInteger(bsearch->globals->go, "--max_intron");
 
-  q->gm_cdn1 = p7_cdn_profile_Create(q->hmm->M, bsearch->globals->abcAA, 1);
-  p7_ProfileConfig_cdn(q->hmm, q->bg, bsearch->globals->gcode, q->gm_cdn1, NULL, 100, p7_UNILOCAL);
+  bquery->gm_cdn1 = p7_cdn_profile_Create(bquery->hmm->M, bsearch->globals->abcAA, 1);
+  p7_ProfileConfig_cdn(bquery->hmm, bquery->bg, bsearch->globals->gcode, bquery->gm_cdn1, NULL, 100, p7_UNILOCAL);
   p7_tophits_SortBySeqidxAndAlipos(th);
-  p7_hmmwindow_RemoveDuplicates(q->hw, th, q->pl->F3);
-  q->seed_hits = p7_hmmwindow_GetSeedHits(q->hw, th, q->hmm, q->gm, bsearch->globals->dbfp, bsearch->globals->gcode, q->pl->F3, max_intron);
-  if (p7_splice_BuildGraphs(th, q->seed_hits, q->pl->F3, max_intron, bsearch->id_length_list, &q->graphs, &q->ngraphs) != eslOK)
+  p7_hmmwindow_RemoveDuplicates(bquery->hw, th, bquery->pl->F3);
+  bquery->seed_hits = p7_hmmwindow_GetSeedHits(bquery->hw, th, bquery->hmm, bquery->gm, bsearch->globals->dbfp, bsearch->globals->gcode, bquery->pl->F3, max_intron);
+  if (p7_splice_BuildGraphs(th, bquery->seed_hits, bquery->pl->F3, max_intron, bsearch->id_length_list, &bquery->graphs, &bquery->ngraphs) != eslOK)
     p7_Fail("failed to build splice graphs");
-  q->new_hits = calloc(ESL_MAX(1, q->ngraphs), sizeof(P7_TOPHITS *));
-  q->graphs_left = q->ngraphs;
+  bquery->new_hits = calloc(ESL_MAX(1, bquery->ngraphs), sizeof(P7_TOPHITS *));
+  bquery->graphs_left = bquery->ngraphs;
 }
 
 /* SPLICE: splice graph <g> of query <k> with workspace <*p_sp>, which holds
  * the profiles of query <*p_sp_k>. The workspace is created on first use and
  * given query <k> if it holds another. The graph's new hits go in
- * q->new_hits[g]; the counts of hits splicing made unreported or not
+ * bquery->new_hits[g]; the counts of hits splicing made unreported or not
  * included are left in (*p_sp)->nreported_dec and nincluded_dec for the
  * caller to add to the query's. The graph is freed. */
 static void
 scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
 {
-  BATCH_QUERY         *q  = bsearch->bquery + k;
+  BATCH_QUERY  *bquery = bsearch->bquery + k;
   SPLICE_WORKER_INFO *sp = *p_sp;
 
   if (sp == NULL) {
@@ -1397,15 +1397,15 @@ scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k,
     *p_sp = sp; *p_sp_k = -1;
   }
   if (*p_sp_k != k) {
-    if (p7_splice_SetQuery(sp, q->th, q->seed_hits, q->gm, q->om, q->gm_cdn1, q->resCnt) != eslOK) p7_Fail("failed to set up splicing");
+    if (p7_splice_SetQuery(sp, bquery->th, bquery->seed_hits, bquery->gm, bquery->om, bquery->gm_cdn1, bquery->resCnt) != eslOK) p7_Fail("failed to set up splicing");
     *p_sp_k = k;
   }
-  sp->graph         = q->graphs[g];
-  sp->new_hits      = q->new_hits[g] = p7_tophits_Create();
+  sp->graph         = bquery->graphs[g];
+  sp->new_hits      = bquery->new_hits[g] = p7_tophits_Create();
   sp->nreported_dec = sp->nincluded_dec = 0;
   p7_splice_SpliceGraph(sp);
-  p7_splicegraph_Destroy(q->graphs[g]);
-  q->graphs[g] = NULL;
+  p7_splicegraph_Destroy(bquery->graphs[g]);
+  bquery->graphs[g] = NULL;
 }
 
 /* SPLICE_MERGE: once all of query <k>'s graphs are spliced, add their new
@@ -1417,29 +1417,29 @@ scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k,
 static void
 scan_splice_merge(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY *q  = bsearch->bquery + k;
-  P7_TOPHITS *th = q->th;
+  BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_TOPHITS *th = bquery->th;
   int         g, d;
 
-  for (g = 0; g < q->ngraphs; g++) {
-    p7_tophits_Merge(th, q->new_hits[g]);
-    p7_tophits_Destroy(q->new_hits[g]);
+  for (g = 0; g < bquery->ngraphs; g++) {
+    p7_tophits_Merge(th, bquery->new_hits[g]);
+    p7_tophits_Destroy(bquery->new_hits[g]);
   }
-  free(q->new_hits); free(q->graphs);
-  q->new_hits = NULL; q->graphs = NULL;
-  th->nreported -= q->nreported_dec;
-  th->nincluded -= q->nincluded_dec;
+  free(bquery->new_hits); free(bquery->graphs);
+  bquery->new_hits = NULL; bquery->graphs = NULL;
+  th->nreported -= bquery->nreported_dec;
+  th->nincluded -= bquery->nincluded_dec;
   p7_tophits_SortBySeqidxAndAlipos(th);
 
-  for (d = 0; d < q->seed_hits->N; d++) {
-    p7_trace_fs_Destroy(q->seed_hits->unsrt[d].dcl->tr);
-    free(q->seed_hits->unsrt[d].dcl->scores_per_pos);
-    free(q->seed_hits->unsrt[d].dcl->k_per_pos);
+  for (d = 0; d < bquery->seed_hits->N; d++) {
+    p7_trace_fs_Destroy(bquery->seed_hits->unsrt[d].dcl->tr);
+    free(bquery->seed_hits->unsrt[d].dcl->scores_per_pos);
+    free(bquery->seed_hits->unsrt[d].dcl->k_per_pos);
   }
-  p7_tophits_Destroy(q->seed_hits);
-  q->seed_hits = NULL;
+  p7_tophits_Destroy(bquery->seed_hits);
+  bquery->seed_hits = NULL;
   assign_Lengths(th, bsearch->id_length_list);
-  p7_tophits_RemoveDuplicates(th, q->pl->use_bit_cutoffs);
+  p7_tophits_RemoveDuplicates(th, bquery->pl->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
 }
 
@@ -1637,7 +1637,7 @@ worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 static int
 worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
-  BATCH_QUERY *q;
+  BATCH_QUERY *bquery;
   int          j;
   int          k = -1;
 
@@ -1650,23 +1650,23 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   }
   bsearch->merging[k] = 1;
   bsearch->nmerge++;
-  q = bsearch->bquery + k;
+  bquery = bsearch->bquery + k;
   pthread_cond_signal(&bsearch->cv_wk);
 
   /* Merge it, and with --splice prepare it for splicing, outside the lock. A
    * query with no graphs to splice is merged at once. */
   pthread_mutex_unlock(&bsearch->lock);
   scan_search_merge(bsearch, k);
-  if (bsearch->globals->splice && q->th->N) {
+  if (bsearch->globals->splice && bquery->th->N) {
     scan_splice_prep(bsearch, k);
-    if (q->ngraphs == 0) scan_splice_merge(bsearch, k);
+    if (bquery->ngraphs == 0) scan_splice_merge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
 
   /* Make its graphs ready to splice, or finish it. */
-  if (bsearch->globals->splice && q->th->N && q->ngraphs > 0) {
-    q->graphs_ready         = q->ngraphs;
-    bsearch->ngraphs_ready += q->ngraphs;
+  if (bsearch->globals->splice && bquery->th->N && bquery->ngraphs > 0) {
+    bquery->graphs_ready         = bquery->ngraphs;
+    bsearch->ngraphs_ready += bquery->ngraphs;
     pthread_cond_signal(&bsearch->cv_wk);
   }
   else scan_finish(bsearch, k);
@@ -1680,7 +1680,7 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 static int
 worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
-  BATCH_QUERY *q = NULL;
+  BATCH_QUERY *bquery = NULL;
   int          j, g, last;
   int          k = -1;
 
@@ -1689,11 +1689,11 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   if (bsearch->ngraphs_ready == 0) return FALSE;
   for (j = 0; j < bsearch->nq; j++) {
     k = bsearch->order[j];
-    q = bsearch->bquery + k;
-    if (q->graphs_ready > 0) break;
+    bquery = bsearch->bquery + k;
+    if (bquery->graphs_ready > 0) break;
   }
-  g = q->ngraphs - q->graphs_ready;
-  q->graphs_ready--;
+  g = bquery->ngraphs - bquery->graphs_ready;
+  bquery->graphs_ready--;
   bsearch->ngraphs_ready--;
   pthread_cond_signal(&bsearch->cv_wk);
 
@@ -1704,9 +1704,9 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 
   /* Add its counts to the query's. The worker that splices the query's last
    * graph merges the spliced hits, outside the lock, then finishes the query. */
-  q->nreported_dec += wk->sp->nreported_dec;
-  q->nincluded_dec += wk->sp->nincluded_dec;
-  last = (--q->graphs_left == 0);
+  bquery->nreported_dec += wk->sp->nreported_dec;
+  bquery->nincluded_dec += wk->sp->nincluded_dec;
+  last = (--bquery->graphs_left == 0);
   pthread_mutex_unlock(&bsearch->lock);
   if (last) scan_splice_merge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
@@ -2298,7 +2298,7 @@ static void
 batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *q;
+  BATCH_QUERY          *bquery;
   QUERY_LANE           *lane;
   int                   nq;
   int                   j, k, l;
@@ -2343,33 +2343,33 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   bsearch->id_length_list = init_id_length(1000);
 
   for (k = 0; k < nq; k++) {
-    q = bsearch->bquery + k;
-    q->hmm           = list->query_in[k].hmm;
-    q->msa           = list->query_in[k].msa;
-    q->sq            = list->query_in[k].sq;
-    q->hmmtext       = NULL;
-    q->bg            = NULL;
-    q->gm            = NULL;
-    q->om            = NULL;
-    q->adata         = NULL;
-    q->om_cdn3       = NULL;
-    q->om_cdn5       = NULL;
-    q->scoredata     = NULL;
-    q->gcode         = NULL;
-    q->th            = NULL;
-    q->pl            = NULL;
-    q->hw            = NULL;
-    q->searched      = 0;
-    q->resCnt        = 0;
-    q->gm_cdn1       = NULL;
-    q->seed_hits     = NULL;
-    q->graphs        = NULL;
-    q->ngraphs       = 0;
-    q->new_hits      = NULL;
-    q->nreported_dec = 0;
-    q->nincluded_dec = 0;
-    q->graphs_left   = 0;
-    q->graphs_ready  = 0;
+    bquery = bsearch->bquery + k;
+    bquery->hmm           = list->query_in[k].hmm;
+    bquery->msa           = list->query_in[k].msa;
+    bquery->sq            = list->query_in[k].sq;
+    bquery->hmmtext       = NULL;
+    bquery->bg            = NULL;
+    bquery->gm            = NULL;
+    bquery->om            = NULL;
+    bquery->adata         = NULL;
+    bquery->om_cdn3       = NULL;
+    bquery->om_cdn5       = NULL;
+    bquery->scoredata     = NULL;
+    bquery->gcode         = NULL;
+    bquery->th            = NULL;
+    bquery->pl            = NULL;
+    bquery->hw            = NULL;
+    bquery->searched      = 0;
+    bquery->resCnt        = 0;
+    bquery->gm_cdn1       = NULL;
+    bquery->seed_hits     = NULL;
+    bquery->graphs        = NULL;
+    bquery->ngraphs       = 0;
+    bquery->new_hits      = NULL;
+    bquery->nreported_dec = 0;
+    bquery->nincluded_dec = 0;
+    bquery->graphs_left   = 0;
+    bquery->graphs_ready  = 0;
   }
 
   for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
@@ -2517,7 +2517,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
        * order. Without workers, the main thread does it all. */
       for (k = 0; k < bsearch->nq; k++)
         {
-          BATCH_QUERY  *q  = bsearch->bquery + k;
+          BATCH_QUERY  *bquery = bsearch->bquery + k;
           P7_HMM      *qh;
           P7_TOPHITS  *th;
           P7_PIPELINE *pl;
@@ -2528,27 +2528,27 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 #endif
           {
             scan_search_merge(bsearch, k);
-            if (globals->splice && q->th->N) {
+            if (globals->splice && bquery->th->N) {
               scan_splice_prep(bsearch, k);
-              for (j = 0; j < q->ngraphs; j++) {
+              for (j = 0; j < bquery->ngraphs; j++) {
                 scan_splice_graph(bsearch, &sp, &sp_k, k, j);
-                q->nreported_dec += sp->nreported_dec;
-                q->nincluded_dec += sp->nincluded_dec;
+                bquery->nreported_dec += sp->nreported_dec;
+                bquery->nincluded_dec += sp->nincluded_dec;
               }
               scan_splice_merge(bsearch, k);
             }
           }
-          qh = q->hmm; th = q->th; pl = q->pl; seed_accumulator = q->hw;
-          if (q->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
-            if (fputs(q->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
-            free(q->hmmtext); q->hmmtext = NULL;
+          qh = bquery->hmm; th = bquery->th; pl = bquery->pl; seed_accumulator = bquery->hw;
+          if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
+            if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
+            free(bquery->hmmtext); bquery->hmmtext = NULL;
           }
           if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
           if (qh->acc)  fprintf(globals->ofp, "Accession:   %s\n", qh->acc);
           if (qh->desc) fprintf(globals->ofp, "Description: %s\n", qh->desc);
-          if (k == 0 && batches_done == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && q->searched != globals->fixed_nres)
+          if (k == 0 && batches_done == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
-                    globals->dbfp->filename, globals->fixed_nres, q->searched);
+                    globals->dbfp->filename, globals->fixed_nres, bquery->searched);
 
           pl->n_output = pl->pos_output = 0;
           for (t = 0; t < th->N; t++)
@@ -2570,14 +2570,14 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           p7_pipeline_Destroy_BATH(pl);
           p7_tophits_Destroy(th);
           p7_hmmwindow_DestroyList(seed_accumulator);
-          p7_cdn_profile_Destroy(q->gm_cdn1);
-          p7_oprofile_Destroy(q->om);
-          p7_profile_Destroy(q->gm);
-          p7_cdn_oprofile_Destroy(q->om_cdn3);
-          p7_cdn_oprofile_Destroy(q->om_cdn5);
-          p7_cdn_alidata_Destroy(q->adata);
-          p7_hmm_ScoreDataDestroy(q->scoredata);
-          p7_bg_Destroy(q->bg);
+          p7_cdn_profile_Destroy(bquery->gm_cdn1);
+          p7_oprofile_Destroy(bquery->om);
+          p7_profile_Destroy(bquery->gm);
+          p7_cdn_oprofile_Destroy(bquery->om_cdn3);
+          p7_cdn_oprofile_Destroy(bquery->om_cdn5);
+          p7_cdn_alidata_Destroy(bquery->adata);
+          p7_hmm_ScoreDataDestroy(bquery->scoredata);
+          p7_bg_Destroy(bquery->bg);
           p7_hmm_Destroy(qh);
         }
 #ifdef HMMER_THREADS

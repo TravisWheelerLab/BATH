@@ -1257,31 +1257,47 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
   p7_Fail("out of memory translating a target block");
 }
 
+/* Search slot <sl> with query lane <li>: one unit of work. The lane borrows
+ * worker <wk>'s scratch (DP matrices, domain definition, RNG) for the slot.
+ * For each window and strand searched, the pipeline gets a view of that
+ * window's ORFs in the slot's shared lists, not a copy. Afterwards the
+ * worker's DP matrices go back to their starting size (scan_reset_scratch()). */
 static void
-scan_run_query(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
+lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 {
-  QUERY_LANE  *qi = bsearch->lane + li;
-  ESL_ORF_BLOCK v = { 0 };
-  int           i, st, n, strand;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  QUERY_LANE           *qi      = bsearch->lane + li;
+  ESL_ORF_BLOCK         v       = { 0 };
+  ESL_SQ               *dna;
+  int                   i, st, n, strand;
+
+  scan_swap_scratch(qi->pli, wk->ws);   /* borrow the worker's scratch */
 
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
-      ESL_SQ *dna;
-      if (strand == 0 && bsearch->globals->strands == p7_STRAND_BOTTOMONLY) continue;
-      if (strand == 1 && bsearch->globals->strands == p7_STRAND_TOPONLY)    continue;
+      if (strand == 0 && globals->strands == p7_STRAND_BOTTOMONLY) continue;
+      if (strand == 1 && globals->strands == p7_STRAND_TOPONLY)    continue;
+
+      /* The window's DNA on this strand, and a view of its ORFs. */
       dna = (strand == 0) ? sl->block->list + i : sl->revcomp->list + i;
       st  = sl->orf_start[strand][i];
       n   = sl->orf_start[strand][i+1] - st;
       v.count = v.listSize = n;
-      v.list = sl->orf[strand]->list + st;   /* shared, read-only: the pipeline writes nothing into ORFs */
+      v.list  = sl->orf[strand]->list + st;   /* shared, read-only: the pipeline writes nothing into ORFs */
 
+      /* Count the window's own residues, W: not the overlap it repeats from
+       * the previous window. With --splice the pipeline's count is fixed in
+       * advance. */
       qi->nres_searched += dna->W;
-      if (! bsearch->globals->fixed_nres) qi->pli->nres += dna->W;
-      scan_swap_scratch(qi->pli, wk->ws);
-      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th, sl->block->first_seqidx + i, dna, &v, bsearch->globals->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
+      if (! globals->fixed_nres) qi->pli->nres += dna->W;
+
+      /* Search it. */
+      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th,
+                       sl->block->first_seqidx + i, dna, &v, globals->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
       p7_pipeline_Reuse_BATH(qi->pli);
-      scan_swap_scratch(qi->pli, wk->ws);
     }
+
+  scan_swap_scratch(qi->pli, wk->ws);   /* give it back */
   scan_reset_scratch(wk->ws);
 }
 
@@ -1546,7 +1562,7 @@ worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 
   /* Run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  scan_run_query(bsearch, wk, sl, li);
+  lane_search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Free the lane; free the slot once every query has run on it; count the
@@ -1598,7 +1614,7 @@ worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   /* Prepare the lane and run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
   lane_prepare(bsearch, pick_k, l);
-  scan_run_query(bsearch, wk, sl, li);
+  lane_search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Free the lane; free the slot once every query has run on it; count the
@@ -2052,7 +2068,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
       status = slot_prepare(bsearch, sl, &cr);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       slot_translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
+      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 
   batch_worker_Free(&wk);

@@ -18,6 +18,7 @@
 #include "esl_msacluster.h"
 #include "esl_msaweight.h"
 #include "esl_random.h"
+#include "esl_sq.h"
 #include "esl_vectorops.h"
 
 #include "bath.h"
@@ -340,6 +341,61 @@ p7_builder_SetScoreSystem(P7_BUILDER *bld, const char *mxfile, const char *env, 
 }
 
 
+/* Function:  p7_builder_SetSharedOptions()
+ * Synopsis:  Set a builder from the options bathbuild and bathsearch share.
+ *
+ * Purpose:   Set builder <bld> and null model <bg> from the build
+ *            options in <go> that bathbuild and bathsearch both have.
+ *
+ *            With <single> (single sequences, or --singlemx), set the
+ *            substitution score system: --mxfile, or else --mx (DNA1 by
+ *            default for a nucleotide alphabet), with --popen and
+ *            --pextend or the alphabet's default gap probabilities
+ *            (protein 0.02 and 0.4, nucleotide 0.03125 and 0.75).
+ *            Otherwise record --popen and --pextend, if given, to
+ *            replace the gap parameters p7_builder_BuildOne() builds.
+ *
+ *            Also set the window length from --w_length and --w_beta.
+ *
+ *            The caller sets what differs between the programs, such
+ *            as <bld->fs>, <bld->nostats> and <bld->ct>.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ *            <eslENOTFOUND> or <eslEINVAL> if the score system can't be
+ *            set (see p7_builder_SetScoreSystem()), or <eslEINVAL> if
+ *            --w_beta is outside 0..1; <bld->errbuf> says why.
+ */
+int
+p7_builder_SetSharedOptions(P7_BUILDER *bld, P7_BG *bg, const ESL_GETOPTS *go, int single)
+{
+  int     is_nt = (bld->abc->type == eslDNA || bld->abc->type == eslRNA);
+  double  popen, pextend;
+  char   *mx;
+  int     status;
+
+  popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : (is_nt ? 0.03125 : 0.02);
+  pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : (is_nt ? 0.75    : 0.4);
+
+  /* The default matrix is stored in the --mx option, so it's always IsOn().
+   * Check --mxfile first; then go to the --mx option and the default. */
+  if (single) {
+    mx = (is_nt && ! esl_opt_IsUsed(go, "--mx")) ? "DNA1" : esl_opt_GetString(go, "--mx");
+    if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, bg);
+    else                              status = p7_builder_LoadScoreSystem(bld, mx,                                      popen, pextend, bg);
+    if (status != eslOK) return status;
+  } else {
+    if (esl_opt_IsUsed(go, "--popen"))   bld->popen   = popen;
+    if (esl_opt_IsUsed(go, "--pextend")) bld->pextend = pextend;
+  }
+
+  bld->w_len  = esl_opt_IsOn(go, "--w_length") ? esl_opt_GetInteger(go, "--w_length") : -1;
+  bld->w_beta = esl_opt_IsOn(go, "--w_beta")   ? esl_opt_GetReal   (go, "--w_beta")   : p7_DEFAULT_WINDOW_BETA;
+  if (bld->w_beta < 0 || bld->w_beta > 1) ESL_FAIL(eslEINVAL, bld->errbuf, "Invalid window-length beta value");
+  return eslOK;
+}
+
+
 
 
 /* Function:  p7_builder_Destroy()
@@ -370,6 +426,7 @@ p7_builder_Destroy(P7_BUILDER *bld)
  *****************************************************************/
 
 static int    validate_msa         (P7_BUILDER *bld, ESL_MSA *msa);
+static void   fixed_gap_params     (P7_HMM *hmm, double popen, double pextend);
 static int    relative_weights     (P7_BUILDER *bld, ESL_MSA *msa);
 static int    build_model          (P7_BUILDER *bld, ESL_MSA *msa, P7_HMM **ret_hmm, P7_TRACE ***opt_tr);
 static int    effective_seqnumber  (P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm, const P7_BG *bg);
@@ -567,6 +624,49 @@ p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
   if (opt_om    != NULL) p7_oprofile_Destroy(*opt_om);
   if(sq_cp      != NULL) esl_sq_Destroy(sq_cp);
   return status;
+}
+
+/* Function:  p7_builder_BuildOne()
+ * Synopsis:  Build one HMM from an alignment or a sequence.
+ *
+ * Purpose:   Build an HMM from sequence <sq>, or from alignment <msa>
+ *            (pass the other as NULL), as bathbuild and bathsearch do.
+ *
+ *            A sequence, or with <singlemx> an alignment of one
+ *            sequence, is built with p7_SingleBuilder() and the score
+ *            system set in <bld>, and its effective sequence number is
+ *            1. Any other alignment is built with p7_Builder(); if
+ *            --popen or --pextend were recorded in <bld>
+ *            (p7_builder_SetSharedOptions()), they then replace the
+ *            built gap parameters.
+ *
+ *            <opt_postmsa> is as for p7_Builder(); it is set to NULL
+ *            when the HMM is built from a single sequence.
+ *
+ * Returns:   <eslOK> on success, with the new HMM in <*ret_hmm>.
+ *            Otherwise the status of the failed step, with a message
+ *            in <bld->errbuf>.
+ */
+int
+p7_builder_BuildOne(P7_BUILDER *bld, P7_BG *bg, ESL_MSA *msa, ESL_SQ *sq, int singlemx, P7_HMM **ret_hmm, ESL_MSA **opt_postmsa)
+{
+  ESL_SQ *msasq = NULL;
+  int     status;
+
+  *ret_hmm = NULL;
+  if (sq != NULL || (msa->nseq == 1 && singlemx)) {
+    if (opt_postmsa) *opt_postmsa = NULL;
+    if (sq == NULL && (status = esl_sq_FetchFromMSA(msa, 0, &msasq)) != eslOK)
+      ESL_FAIL(status, bld->errbuf, "failed to take the sequence from one-sequence alignment %s", msa->name ? msa->name : "");
+    status = p7_SingleBuilder(bld, sq ? sq : msasq, bg, ret_hmm, NULL, NULL, NULL);
+    esl_sq_Destroy(msasq);
+    if (status != eslOK) return status;
+    (*ret_hmm)->eff_nseq = 1;
+  } else {
+    if ((status = p7_Builder(bld, msa, bg, ret_hmm, NULL, NULL, NULL, NULL, NULL, opt_postmsa)) != eslOK) return status;
+    if (bld->popen != -1 || bld->pextend != -1) fixed_gap_params(*ret_hmm, bld->popen, bld->pextend);
+  }
+  return eslOK;
 }
 
 
@@ -798,6 +898,33 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
 /*****************************************************************
  * 3. Internal functions
  *****************************************************************/
+
+/* Replace the gap parameters of HMM <hmm> with <popen> and <pextend>
+ * (-1 for one not given). Node M has no next node, so its transitions are
+ * then set apart. */
+static void
+fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
+{
+  int k;
+
+  for (k = 0; k <= hmm->M; k++) {
+    if (popen != -1) {
+      hmm->t[k][p7H_MM] = 1.0 - 2 * popen;
+      hmm->t[k][p7H_MI] = popen;
+      hmm->t[k][p7H_MD] = popen;
+    }
+    if (pextend != -1) {
+      hmm->t[k][p7H_IM] = 1.0 - pextend;
+      hmm->t[k][p7H_II] = pextend;
+      hmm->t[k][p7H_DM] = 1.0 - pextend;
+      hmm->t[k][p7H_DD] = pextend;
+    }
+  }
+  if (popen != -1) hmm->t[hmm->M][p7H_MM] = 1.0 - popen;
+  hmm->t[hmm->M][p7H_MD] = 0.;
+  hmm->t[hmm->M][p7H_DM] = 1.0;
+  hmm->t[hmm->M][p7H_DD] = 0.;
+}
 
 
 /* validate_msa:

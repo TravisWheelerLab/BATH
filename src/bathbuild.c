@@ -319,36 +319,6 @@ output_header(const ESL_GETOPTS *go, const struct cfg_s *cfg)
   return eslOK;
 }
 
-void
-apply_fixed_gap_params(P7_HMM *hmm, double popen, double pextend){
-  int k;
-  for (k = 0; k <= hmm->M; k++)
-  {
-     if (popen != -1) {
-        hmm->t[k][p7H_MM] = 1.0 - 2 * popen;
-        hmm->t[k][p7H_MI] = popen;
-        hmm->t[k][p7H_MD] = popen;
-     }
-     if (pextend != -1) {
-        hmm->t[k][p7H_IM] = 1.0 - pextend;
-        hmm->t[k][p7H_II] = pextend;
-        hmm->t[k][p7H_DM] = 1.0 - pextend;
-        hmm->t[k][p7H_DD] = pextend;
-     }
-  }
-
-  /* Deal w/ special stuff at node M, overwriting a little of what we
-   * just did.
-   */
-  if (popen != -1) {
-    hmm->t[hmm->M][p7H_MM] = 1.0 - popen;
-  }
-  hmm->t[hmm->M][p7H_MD] = 0.;
-  hmm->t[hmm->M][p7H_DM] = 1.0;
-  hmm->t[hmm->M][p7H_DD] = 0.;
-
-}
-
 int
 main(int argc, char **argv)
 {
@@ -438,8 +408,6 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
   ESL_THREADS     *threadObj= NULL;
   ESL_WORK_QUEUE  *queue    = NULL;
 #endif
-  double           popen;
-  double           pextend;
   int              a_type;
   int              i;
   int              status;
@@ -582,42 +550,15 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
       if ( esl_opt_IsOn(go, "--maxinsertlen") )
         info[i].bld->max_insert_len    = esl_opt_GetInteger(go, "--maxinsertlen");
 
-      if ( cfg->abc->type == eslDNA || cfg->abc->type == eslRNA ) {
-        //If user hasn't overridden defaults, assign the nucleotide defaults
-        popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : 0.03125;
-        pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : 0.75;
-      } else {
-        //protein defaults
-        popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : 0.02;
-        pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : 0.4;
-      }
-
-      /* Default matrix is stored in the --mx option, so it's always IsOn().
-       * Check --mxfile first; then go to the --mx option and the default.
-       */
-      if ( esl_opt_IsUsed(go, "--singlemx") || cfg->sfp != NULL) {
-        char  *mx      = esl_opt_GetString(go, "--mx");
-
-        if ( cfg->abc->type == eslDNA || cfg->abc->type == eslRNA ) {
-          //If user hasn't overridden defaults, assign the nucleotide defaults
-          if ( !esl_opt_IsUsed(go, "--mx") )       mx      = "DNA1";
-        }
-        if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (info[i].bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, info[i].bg);
-        else                              status = p7_builder_LoadScoreSystem(info[i].bld, mx,                                      popen, pextend, info[i].bg);
-        if (status != eslOK) p7_Fail("Failed to set single query seq score system:\n%s\n", info[i].bld->errbuf);
-      } else {
-        if (esl_opt_IsUsed(go, "--popen") )  info[i].bld->popen   = popen;
-        if (esl_opt_IsUsed(go, "--pextend")) info[i].bld->pextend = pextend;
-      }
+      /* the options bathsearch shares, with the score system for sequence input or --singlemx */
+      if (p7_builder_SetSharedOptions(info[i].bld, info[i].bg, go, esl_opt_IsUsed(go, "--singlemx") || cfg->sfp != NULL) != eslOK)
+        p7_Fail("Failed to set up the HMM builder:\n%s\n", info[i].bld->errbuf);
 
       /* special arguments for hmmbuild */
-          info[i].bld->fsprob = p7P_FSPROB;
+      info[i].bld->fsprob  = p7P_FSPROB;
       //frameshift stats are opt-in, as in bathsearch; bathconvert adds them later if needed
-      info[i].bld->nostats    = esl_opt_GetBoolean(go, "--nostats");
-      info[i].bld->fs         = esl_opt_GetBoolean(go, "--fs");
-      info[i].bld->w_len      = (go != NULL && esl_opt_IsOn (go, "--w_length")) ?  esl_opt_GetInteger(go, "--w_length"): -1;
-      info[i].bld->w_beta     = (go != NULL && esl_opt_IsOn (go, "--w_beta"))   ?  esl_opt_GetReal   (go, "--w_beta")    : p7_DEFAULT_WINDOW_BETA;
-      if ( info[i].bld->w_beta < 0 || info[i].bld->w_beta > 1  ) esl_fatal("Invalid window-length beta value\n");
+      info[i].bld->nostats = esl_opt_GetBoolean(go, "--nostats");
+      info[i].bld->fs      = esl_opt_GetBoolean(go, "--fs");
 
 #ifdef HMMER_THREADS
       info[i].queue = queue;
@@ -680,7 +621,6 @@ usual_master(const ESL_GETOPTS *go, struct cfg_s *cfg)
 static void
 serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
 {
-  P7_BUILDER *bld         = NULL;
   ESL_MSA    *msa         = NULL;
   ESL_SQ     *sq          = NULL;
   ESL_MSA    *postmsa     = NULL;
@@ -701,21 +641,7 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
         if ((status = set_msa_name(cfg, errmsg, msa)) != eslOK) p7_Fail("%s\n", errmsg); /* cfg->nnamed gets incremented in this call */
 
 
-        /*         bg   new-HMM trarr gm   om  */
-        if ( msa->nseq == 1 && esl_opt_IsUsed(go, "--singlemx")) {
-          if ((status = esl_sq_FetchFromMSA(msa, 0, &sq)) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-          if ((status = p7_SingleBuilder(info->bld, sq, info->bg, &hmm, NULL, NULL, NULL)) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-          esl_sq_Destroy(sq);
-          sq = NULL;
-          hmm->eff_nseq = 1;
-        } else {
-          if ((status = p7_Builder(info->bld, msa, info->bg, &hmm, NULL, NULL, NULL, NULL, NULL,  postmsa_ptr )) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-
-          //if not --singlemx, but the user set the popen/pextend flags, override the computed gap params now:
-          if (info->bld->popen != -1 || info->bld->pextend != -1) {
-            apply_fixed_gap_params(hmm, info->bld->popen, info->bld->pextend);
-          }
-        }
+        if ((status = p7_builder_BuildOne(info->bld, info->bg, msa, NULL, esl_opt_IsUsed(go, "--singlemx"), &hmm, postmsa_ptr)) != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
         entropy = p7_MeanMatchRelativeEntropy(hmm, info->bg);
         if ((status = output_result(cfg, errmsg, cfg->nali, msa, NULL, hmm, postmsa, entropy))         != eslOK) p7_Fail(errmsg);
 
@@ -730,9 +656,7 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
       {
          cfg->nali++;
          if (status != eslOK) p7_Fail("reading unaligned sequences from input file %s (%d)\n", cfg->infile, status);
-         if ((status = p7_SingleBuilder(info->bld, sq, info->bg, &hmm, NULL, NULL, NULL)) != eslOK) p7_Fail("build failed: %s", bld->errbuf);
-
-         hmm->eff_nseq = 1;
+         if ((status = p7_builder_BuildOne(info->bld, info->bg, NULL, sq, FALSE, &hmm, NULL)) != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
          entropy = p7_MeanMatchRelativeEntropy(hmm, info->bg);
          if ((status = output_result(cfg, errmsg, cfg->nali, NULL, sq, hmm, postmsa, entropy))         != eslOK) p7_Fail(errmsg);
 
@@ -994,7 +918,6 @@ pipeline_thread(void *arg)
 
   WORKER_INFO  *info;
   ESL_THREADS  *obj;
-  ESL_SQ     *sq          = NULL;
 
   obj = (ESL_THREADS *) arg;
   esl_threads_Started(obj, &workeridx);
@@ -1009,26 +932,8 @@ pipeline_thread(void *arg)
 
   while (item->msa != NULL)
     {
-      if ( item->msa->nseq == 1 && item->force_single) {
-
-        status = esl_sq_FetchFromMSA(item->msa, 0, &sq);
-        if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
-
-        status = p7_SingleBuilder(info->bld, sq, info->bg, &item->hmm, NULL, NULL, NULL);
-        if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
-
-        esl_sq_Destroy(sq);
-        sq = NULL;
-        item->hmm->eff_nseq = 1;
-      } else {
-
-        status = p7_Builder(info->bld, item->msa, info->bg, &item->hmm, NULL, NULL, NULL, NULL, NULL, &item->postmsa);
-        if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
-        //if not --singlemx, but the user set the popen/pextend flags, override the computed gap params now:
-        if (info->bld->popen != -1 || info->bld->pextend != -1) {
-          apply_fixed_gap_params(item->hmm, info->bld->popen, info->bld->pextend);
-        }
-      }
+      status = p7_builder_BuildOne(info->bld, info->bg, item->msa, NULL, item->force_single, &item->hmm, &item->postmsa);
+      if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
       item->entropy   = p7_MeanMatchRelativeEntropy(item->hmm, info->bg);
       item->processed = TRUE;
 
@@ -1040,10 +945,8 @@ pipeline_thread(void *arg)
     }
     while (item->sq != NULL)
     {
-        status = p7_SingleBuilder(info->bld, item->sq, info->bg, &item->hmm, NULL, NULL, NULL);
+        status = p7_builder_BuildOne(info->bld, info->bg, NULL, item->sq, FALSE, &item->hmm, NULL);
         if (status != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
-
-        item->hmm->eff_nseq = 1;
         item->entropy   = p7_MeanMatchRelativeEntropy(item->hmm, info->bg);
         item->processed = TRUE;
 

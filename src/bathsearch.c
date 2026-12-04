@@ -1760,9 +1760,17 @@ batch_pass(BATCH_SEARCH *bsearch)
   ESL_ALLOC(wk,  sizeof(SCAN_WORKER) * ncpus);
   if ((tmpsq = esl_sq_CreateDigital(dbfp->abc)) == NULL) goto ERROR;
 
-  for (j = 0; j < bsearch->nslots; j++) { bsearch->slot[j].state = SLOT_FREE; bsearch->slot[j].ndone = 0; }
+  /* Reset the slots and the reader for this pass. */
+  for (j = 0; j < bsearch->nslots; j++) {
+    bsearch->slot[j].state = SLOT_FREE;
+    bsearch->slot[j].ndone = 0;
+  }
   bsearch->reader_done = FALSE;
-  bsearch->tid = tid; bsearch->wk = wk; bsearch->nworkers = ncpus;
+
+  /* Start the workers. */
+  bsearch->tid      = tid;
+  bsearch->wk       = wk;
+  bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     wk[t].bsearch = bsearch;
     wk[t].wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
@@ -1784,9 +1792,12 @@ batch_pass(BATCH_SEARCH *bsearch)
     scan_set_margin(bsearch);
   }
 
+  /* Read the target a block at a time: wait for a free slot, read the next
+   * block into it outside the lock, then hand it to the workers. */
   for (;;)
-      {
-      SCAN_SLOT   *sl;
+    {
+      SCAN_SLOT *sl;
+
       pthread_mutex_lock(&bsearch->lock);
       for (;;) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state == SLOT_FREE) break;
@@ -1801,7 +1812,7 @@ batch_pass(BATCH_SEARCH *bsearch)
       sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
 
       pthread_mutex_lock(&bsearch->lock);
-      if (sstatus != eslOK || sl->block->count == 0) {
+      if (sstatus != eslOK || sl->block->count == 0) {   /* end of the target, or a read error */
         sl->state = SLOT_FREE;
         pthread_mutex_unlock(&bsearch->lock);
         break;
@@ -1814,11 +1825,12 @@ batch_pass(BATCH_SEARCH *bsearch)
       pthread_cond_signal(&bsearch->cv_wk);
       pthread_mutex_unlock(&bsearch->lock);
     }
-  /* Queries that have already run on every block are ready to merge; the rest
-   * become ready as their last runs finish. */
+
+  /* The reader is done. Queries that have already run on every block are
+   * ready to merge; the rest become ready as their last runs finish. */
   pthread_mutex_lock(&bsearch->lock);
-  bsearch->nseqs = nseqs;
-  bsearch->reader_done   = TRUE;
+  bsearch->nseqs       = nseqs;
+  bsearch->reader_done = TRUE;
   for (k = 0; k < bsearch->nq; k++)
     if (bsearch->blocks_done[k] == bsearch->nblocks) { bsearch->search_done[k] = 1; bsearch->nsearch_done++; }
   pthread_cond_broadcast(&bsearch->cv_wk);

@@ -1039,10 +1039,11 @@ check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
  * HMM file, as if it had been built with bathbuild and read from the file;
  * with --hmmout that text is kept for the main thread to write. */
 static void
-scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
+query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
   ESL_GETOPTS  *go   = bsearch->globals->go;
   BATCH_QUERY  *q    = bsearch->bquery + k;
+  const char   *name = (q->msa != NULL) ? q->msa->name : q->sq->name;   /* for messages */
   P7_HMM       *hmm  = NULL;
   ESL_ALPHABET *abc  = bsearch->globals->abcAA;
   P7_HMMFILE   *hfp  = NULL;
@@ -1067,17 +1068,19 @@ scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 
   /* Build it. */
   if (p7_builder_BuildOne(wk->bld, wk->bldbg, q->msa, q->sq, esl_opt_IsUsed(go, "--singlemx"), &hmm, NULL) != eslOK)
-    p7_Fail("build failed: %s", wk->bld->errbuf);
+    p7_Fail("Failed to build an HMM for query %s:\n%s\n", name, wk->bld->errbuf);
 
   /* Round-trip it through the HMM file format. */
-  if ((fp = open_memstream(&text, &n))                == NULL)  p7_Fail("failed to open a memory stream for the built HMM");
-  if (p7_hmmfile_WriteASCII(fp, p7_BATH_3f, hmm)      != eslOK) p7_Fail("HMM save failed");
+  if ((fp = open_memstream(&text, &n))           == NULL)  p7_Fail("Failed to open a memory stream for query %s's HMM\n", name);
+  if (p7_hmmfile_WriteASCII(fp, p7_BATH_3f, hmm) != eslOK) p7_Fail("Failed to write query %s's built HMM to memory\n", name);
   fclose(fp);
-  if (p7_hmmfile_OpenBuffer(text, (int) n, &hfp)       != eslOK) p7_Fail("failed to read back the built HMM");
-  if (p7_hmmfile_Read(hfp, &abc, &q->hmm)              != eslOK) p7_Fail("failed to read back the built HMM");
+  if (p7_hmmfile_OpenBuffer(text, (int) n, &hfp)  != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
+  if (p7_hmmfile_Read(hfp, &abc, &q->hmm)         != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
   p7_hmmfile_Close(hfp);
   p7_hmm_Destroy(hmm);
 
+  /* Keep the text for --hmmout, free the alignment or sequence, then set the
+   * HMM's maximum hit length if it has none and check it against the options. */
   if (bsearch->globals->hmmoutfp != NULL) q->hmmtext = text; else free(text);
   esl_msa_Destroy(q->msa); q->msa = NULL;
   esl_sq_Destroy(q->sq);   q->sq  = NULL;
@@ -1087,7 +1090,7 @@ scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 }
 
 /* Prepare query <k> for the search: its HMM first if it came as an alignment
- * or sequence (scan_build_hmm(), with worker <wk>'s builder), then its null
+ * or sequence (query_build_hmm(), with worker <wk>'s builder), then its null
  * model, its profiles (with --fs, the codon profiles too), the score data
  * that turns ORF hits into DNA windows, and its first lanes. Called by one
  * worker per query, or before the pass without workers. */
@@ -1102,7 +1105,7 @@ query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   int                   l;
 
   /* The HMM, if the query came as an alignment or sequence. */
-  if (q->hmm == NULL) scan_build_hmm(bsearch, wk, k);
+  if (q->hmm == NULL) query_build_hmm(bsearch, wk, k);
   hmm = q->hmm;
 
   /* Null model and standard profiles, configured for local alignment. */

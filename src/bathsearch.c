@@ -802,7 +802,7 @@ typedef struct {
   P7_CDN_OPROFILE  *om_cdn5;
   P7_SCOREDATA    *scoredata;
   const ESL_GENCODE *gcode;
-  P7_TOPHITS      *th;          /* merged hits, after the threshold: scan_search_merge() */
+  P7_TOPHITS      *th;          /* merged hits, after the threshold: query_merge_lanes() */
   P7_PIPELINE     *pl;          /* merged pipeline counts                               */
   P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
   int64_t          searched;    /* residues the lanes searched                          */
@@ -1024,6 +1024,30 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
 
  ERROR:
   p7_Fail("Failed to prepare lane %d of query %s (out of memory?)\n", l, bquery->hmm->name);
+}
+
+/* Free what lane <l> of query <k> owns once its results are merged: its
+ * pipeline, hit list, seed list, null model and copy of the optimized
+ * profile, and for lanes after the first the clones lane_prepare() made of
+ * the query's generic profile, --fs profiles and score data. Lane 0's
+ * profiles are the query's own and stay. */
+static void
+lane_free(BATCH_SEARCH *bsearch, int k, int l)
+{
+  QUERY_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
+
+  p7_pipeline_Destroy_BATH(lane->pli); lane->pli = NULL;
+  p7_tophits_Destroy(lane->th);        lane->th  = NULL;
+  p7_hmmwindow_DestroyList(lane->hw);  lane->hw  = NULL;
+  p7_bg_Destroy(lane->bg);             lane->bg  = NULL;
+  p7_oprofile_Destroy(lane->om);       lane->om  = NULL;
+  if (l > 0) {
+    p7_profile_Destroy(lane->gm);
+    p7_cdn_oprofile_Destroy(lane->om_cdn3);
+    p7_cdn_oprofile_Destroy(lane->om_cdn5);
+    p7_hmm_ScoreDataDestroy(lane->scoredata);
+  }
+  lane->gm = NULL; lane->om_cdn3 = NULL; lane->om_cdn5 = NULL; lane->scoredata = NULL; lane->adata = NULL;
 }
 
 /* Check that query HMM <hmm> can be searched as asked: it needs E-value
@@ -1320,61 +1344,77 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 
 /* Merge query <k>'s lanes once its search is finished: compute E-values,
  * merge hits, pipeline counts and exon seeds, remove duplicates and apply
- * the threshold. The lanes are freed. The results go in bsearch->bquery[k] (th, pl, hw,
- * searched, resCnt) for the splice step and the output. Run by a worker, or
- * by the main thread without workers, after the reader is done, so
- * bsearch->nseqs and bsearch->id_length_list are final. */
+ * the thresholds. The lanes are freed. The results go in bsearch->bquery[k]
+ * (th, pl, hw, searched, resCnt) for the splice step and the output. Run by
+ * a worker, or by the main thread without workers, after the reader is
+ * done, so bsearch->nseqs and bsearch->id_length_list are final. */
 static void
-scan_search_merge(BATCH_SEARCH *bsearch, int k)
+query_merge_lanes(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY  *bquery = bsearch->bquery + k;
-  QUERY_LANE *lanes = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
-  P7_TOPHITS  *th;
-  P7_PIPELINE *pl;
-  int64_t      searched = 0, resCnt;
-  int          l;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  BATCH_QUERY          *bquery  = bsearch->bquery + k;
+  QUERY_LANE           *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
+  P7_TOPHITS           *th      = NULL;
+  P7_PIPELINE          *pl      = NULL;
+  int64_t               searched = 0;
+  int64_t               resCnt;
+  int                   l;
 
-  lanes[0].pli->nseqs = bsearch->nseqs;   /* sequences are counted once, on the first lane */
+  /* The counts: target sequences once, on the first lane; the residues the
+   * lanes searched; and the residue count the E-values use: --splice's fixed
+   * count, else -Z, else what was searched. */
+  lanes[0].pli->nseqs = bsearch->nseqs;
   for (l = 0; l < bsearch->nlanes[k]; l++) searched += lanes[l].nres_searched;
-  if      (bsearch->globals->fixed_nres)                 resCnt = bsearch->globals->fixed_nres;
-  else if (esl_opt_IsUsed(bsearch->globals->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(bsearch->globals->go, "-Z"); if (bsearch->globals->strands == p7_STRAND_BOTH) resCnt *= 2; }
-  else                                    resCnt = searched;
-  for (l = 0; l < bsearch->nlanes[k]; l++) p7_tophits_ComputeEvalues_BATH(lanes[l].th, resCnt, lanes[l].om->max_length*3);
+  if (globals->fixed_nres)
+    resCnt = globals->fixed_nres;
+  else if (esl_opt_IsUsed(globals->go, "-Z")) {
+    resCnt = 1000000 * esl_opt_GetReal(globals->go, "-Z");
+    if (globals->strands == p7_STRAND_BOTH) resCnt *= 2;
+  }
+  else
+    resCnt = searched;
 
-  th = p7_tophits_Create();
-  pl = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 300, p7_SEARCH_SEQS);
-  pl->nmodels = 1; pl->nnodes = bquery->hmm->M;
-  bquery->hw = bsearch->globals->splice ? p7_hmmwindow_CreateList() : NULL;
+  /* Each lane's E-values. */
+  for (l = 0; l < bsearch->nlanes[k]; l++)
+    if (p7_tophits_ComputeEvalues_BATH(lanes[l].th, resCnt, lanes[l].om->max_length*3) != eslOK) goto ERROR;
+
+  /* Merge the lanes into the query's hit list, pipeline and seed list, freeing
+   * each lane. The merged pipeline only holds counts, so its size hints only
+   * size DP matrices it never uses. A pipeline searching sequences doesn't
+   * merge model counts, so the query's are set here, for the statistics. */
+  if ((th = p7_tophits_Create())                                              == NULL) goto ERROR;
+  if ((pl = p7_pipeline_Create_BATH(globals->go, 100, 300, p7_SEARCH_SEQS))  == NULL) goto ERROR;
+  if (globals->splice && (bquery->hw = p7_hmmwindow_CreateList())            == NULL) goto ERROR;
+  pl->nmodels = 1;
+  pl->nnodes  = bquery->hmm->M;
   for (l = 0; l < bsearch->nlanes[k]; l++) {
-    QUERY_LANE *lane = lanes + l;
-    p7_tophits_Merge(th, lane->th);
-    p7_pipeline_Merge(pl, lane->pli);
-    if (bsearch->globals->splice) p7_hmmwindow_Merge(bquery->hw, lane->hw);
-    p7_pipeline_Destroy_BATH(lane->pli);
-    p7_tophits_Destroy(lane->th);
-    p7_hmmwindow_DestroyList(lane->hw);
-    p7_oprofile_Destroy(lane->om);
-    if (lane->gm != bquery->gm) p7_profile_Destroy(lane->gm);
-    if (l > 0) {
-      p7_cdn_oprofile_Destroy(lane->om_cdn3);
-      p7_cdn_oprofile_Destroy(lane->om_cdn5);
-      p7_hmm_ScoreDataDestroy(lane->scoredata);
-    }
-    p7_bg_Destroy(lane->bg);
+    if (p7_tophits_Merge(th, lanes[l].th)   != eslOK) goto ERROR;
+    if (p7_pipeline_Merge(pl, lanes[l].pli) != eslOK) goto ERROR;
+    if (globals->splice && p7_hmmwindow_Merge(bquery->hw, lanes[l].hw) != eslOK) goto ERROR;
+    lane_free(bsearch, k, l);
   }
   pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 
+  /* Sort, give the hits their sequences' full lengths (--splice does that
+   * after splicing), remove duplicates, and apply the thresholds. */
   p7_tophits_SortBySeqidxAndAlipos(th);
-  if (!bsearch->globals->splice) assign_Lengths(th, bsearch->id_length_list);
+  if (! globals->splice) assign_Lengths(th, bsearch->id_length_list);
   p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
   pl->Z = 1;
   p7_tophits_Threshold(th, pl);
 
-  bquery->th = th; bquery->pl = pl; bquery->searched = searched; bquery->resCnt = resCnt;
+  bquery->th       = th;
+  bquery->pl       = pl;
+  bquery->searched = searched;
+  bquery->resCnt   = resCnt;
+  return;
+
+ ERROR:
+  p7_Fail("Failed to merge the results of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* SPLICE_PREP (--splice) for query <k>, after scan_search_merge(): build
+/* SPLICE_PREP (--splice) for query <k>, after query_merge_lanes(): build
  * the one-codon profile, fetch the hits of the exon seeds, and build all
  * of the query's splice graphs. The results go in bsearch->bquery[k] (gm_cdn1,
  * seed_hits, graphs, ngraphs). Run by the worker that merged the query,
@@ -1673,7 +1713,7 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   /* Merge it, and with --splice prepare it for splicing, outside the lock. A
    * query with no graphs to splice is merged at once. */
   pthread_mutex_unlock(&bsearch->lock);
-  scan_search_merge(bsearch, k);
+  query_merge_lanes(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
     scan_splice_prep(bsearch, k);
     if (bquery->ngraphs == 0) scan_splice_merge(bsearch, k);
@@ -2544,7 +2584,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           else
 #endif
           {
-            scan_search_merge(bsearch, k);
+            query_merge_lanes(bsearch, k);
             if (globals->splice && bquery->th->N) {
               scan_splice_prep(bsearch, k);
               for (j = 0; j < bquery->ngraphs; j++) {

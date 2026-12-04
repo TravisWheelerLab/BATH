@@ -6,7 +6,14 @@
  * default pipeline followed by splicing (--splice).
  *
  * The batch search itself is in p7_batch.c.
+ *
+ * Contents:
+ *   1. Options, Input and Output
+ *   2. Query Open Functions
+ *   3. Target Functions
+ *   4. Start Search
  */
+
 #include "p7_config.h"
 
 #include <stdio.h>
@@ -35,8 +42,8 @@
 #include "bath.h"
 #include "p7_batch.h"
 
-/* set the max residue count to 1/4 meg when reading a block */
-#define BATH_MAX_RESIDUE_COUNT (1024 * 256)  /* 1/4 Mb */
+/* default --block_length: residues in each block read from the target */
+#define BATH_BLOCK_LENGTH (1024 * 256)
 
 
 #define REPOPTS     "-E,-T"
@@ -126,11 +133,10 @@ static ESL_OPTIONS options[] = {
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
 static char banner[] = "search protein profile(s) against DNA sequence database";
 
-static int  search_main(P7_BATCH_GLOBALS *globals);
 
-
-static int64_t ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands);
-
+/*****************************************************************
+ * 1. Options, Input and Output
+ *****************************************************************/
 
 static int
 process_commandline(int argc, char **argv, ESL_GETOPTS **ret_go, char **ret_hmmfile, char **ret_seqfile)
@@ -271,53 +277,19 @@ output_header(FILE *ofp, const ESL_GETOPTS *go, char *hmmfile, char *seqfile)
   return eslOK;
 }
 
-int
-main(int argc, char **argv)
-{
-  ESL_GETOPTS     *go       = NULL;
-  P7_BATCH_GLOBALS globals;
-  int              status   = eslOK;
 
-  impl_Init();                  /* processor specific initialization */
-  p7_FLogsumInit();             /* we're going to use table-driven Logsum() approximations at times */
-  tzset();                      /* load the time zone now, before any worker stamps a built HMM with its date */
+/*****************************************************************
+ * 2. Query Open Functions
+ *****************************************************************/
 
-  /* Initialize what we can in the globals (search_main() sets the rest) */
-  globals.go           = NULL;
-  globals.queryfile    = NULL;
-  globals.qfmt         = eslSQFILE_UNKNOWN;
-  globals.abcAA        = NULL;
-  globals.qbuild       = FALSE;
-  globals.qseqs        = FALSE;
-  globals.dbfile       = NULL;
-  globals.dbfp         = NULL;
-  globals.abcDNA       = NULL;
-  globals.gcode        = NULL;
-  globals.strands      = p7_STRAND_BOTH;
-  globals.z_nres       = -1;
-  globals.fixed_nres   = 0;
-  globals.ofp          = stdout;
-  globals.tblfp        = NULL;
-  globals.exontblfp    = NULL;
-  globals.fstblfp      = NULL;
-  globals.hmmoutfp     = NULL;
-  globals.textw        = 0;
-  globals.ncpus        = 0;
-  globals.block_length = BATH_MAX_RESIDUE_COUNT;
-  globals.use_fs       = FALSE;
-  globals.splice       = FALSE;
-  globals.max_intron   = 0;
-  process_commandline(argc, argv, &go, &globals.queryfile, &globals.dbfile);
-  globals.go = go;
-
-  status = search_main(&globals);
-
-  esl_getopts_Destroy(go);
-
-  return status;
-}
-
-/* query file open functions */
+/* bath_open_hmm_file()
+ * Open the query file as an HMM file and read its first HMM into <*hmm>,
+ * creating <*abc> if it is NULL. Fails if the file is missing or the first
+ * HMM can't be read.
+ *
+ * Returns the status of the open: eslOK for an HMM file, or the error from
+ * p7_hmmfile_OpenE(), with <errbuf> saying why.
+ */
 static int
 bath_open_hmm_file(P7_BATCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, ESL_ALPHABET **abc, P7_HMM **hmm   ) {
 
@@ -333,6 +305,18 @@ bath_open_hmm_file(P7_BATCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, E
     return status;
 }
 
+/* bath_open_msa_file()
+ * Open the query file as an alignment file, in format <globals->qfmt> or
+ * guessed, and read its first alignment to check it. On success
+ * <globals->qfmt> is set to the alignment format, except for a guessed
+ * aligned FASTA file with one sequence: <globals->qfmt> stays unknown so the
+ * caller tries the file as a sequence file. A guessed aligned FASTA file with
+ * more than one sequence fails, asking for --qformat. If the file can't be
+ * read as an alignment, it is closed and <*qfp_msa> is NULL. Fails if the
+ * file is missing.
+ *
+ * Returns the status of the open or the read.
+ */
 static int
 bath_open_msa_file(P7_BATCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc) {
 
@@ -364,6 +348,14 @@ bath_open_msa_file(P7_BATCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHAB
   return status;
 }
 
+/* bath_open_seq_file()
+ * Open the query file as a sequence file, in format <globals->qfmt> or
+ * guessed, and read its first sequence to check it. Guesses <*abc> if it is
+ * NULL. Fails if the file is missing, the alphabet can't be guessed or isn't
+ * amino acid, or the first sequence can't be read.
+ *
+ * Returns the status of the open.
+ */
 static int
 bath_open_seq_file (P7_BATCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) {
 
@@ -390,6 +382,43 @@ bath_open_seq_file (P7_BATCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET
     if (qsq!=NULL) esl_sq_Destroy(qsq);
     return status;
 }
+
+
+/*****************************************************************
+ * 3. Target Functions
+ *****************************************************************/
+
+/* --splice: the number of residues the search will cover, from the target's
+ * SSI index (which --splice requires), before anything is read: the summed
+ * lengths of all its sequences, times the strands searched. Fails if the
+ * index can't give that count. */
+static int64_t
+ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
+{
+  ESL_SSI  *ssi = dbfp->data.ascii.ssi;
+  int64_t   n, L, nres = 0;
+  uint16_t  fh;
+  off_t     roff, doff;
+
+  if (ssi == NULL)      p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s'\n", dbfile);
+  if (ssi->nfiles != 1) p7_Fail("The SSI index of %s covers %d files; splicing needs an index of that file alone. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, (int) ssi->nfiles, dbfile);
+  for (n = 0; n < (int64_t) ssi->nprimary; n++) {
+    if (esl_ssi_FindNumber(ssi, n, &fh, &roff, &doff, &L, NULL) != eslOK)
+      p7_Fail("Failed to read entry %" PRId64 " of the SSI index of %s. Rebuild it with 'esl-sfetch --index %s'\n", n, dbfile, dbfile);
+    if (L < 0)
+      p7_Fail("The SSI index of %s has no sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
+    nres += L;
+  }
+
+  if (nres == 0)
+    p7_Fail("The SSI index of %s gives no residues to search; it may lack sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
+  return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
+}
+
+
+/*****************************************************************
+ * 4. Start Search
+ *****************************************************************/
 
 /* search_main()
  * Open the query and target files and the output files, then search the
@@ -638,29 +667,48 @@ search_main(P7_BATCH_GLOBALS *globals)
   return eslOK;
 }
 
-/* --splice: the number of residues the search will cover, from the target's
- * SSI index (which --splice requires), before anything is read: the summed
- * lengths of all its sequences, times the strands searched. Fails if the
- * index can't give that count. */
-static int64_t
-ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
+int
+main(int argc, char **argv)
 {
-  ESL_SSI  *ssi = dbfp->data.ascii.ssi;
-  int64_t   n, L, nres = 0;
-  uint16_t  fh;
-  off_t     roff, doff;
+  ESL_GETOPTS     *go       = NULL;
+  P7_BATCH_GLOBALS globals;
+  int              status   = eslOK;
 
-  if (ssi == NULL)      p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s'\n", dbfile);
-  if (ssi->nfiles != 1) p7_Fail("The SSI index of %s covers %d files; splicing needs an index of that file alone. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, (int) ssi->nfiles, dbfile);
-  for (n = 0; n < (int64_t) ssi->nprimary; n++) {
-    if (esl_ssi_FindNumber(ssi, n, &fh, &roff, &doff, &L, NULL) != eslOK)
-      p7_Fail("Failed to read entry %" PRId64 " of the SSI index of %s. Rebuild it with 'esl-sfetch --index %s'\n", n, dbfile, dbfile);
-    if (L < 0)
-      p7_Fail("The SSI index of %s has no sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
-    nres += L;
-  }
+  impl_Init();                  /* processor specific initialization */
+  p7_FLogsumInit();             /* we're going to use table-driven Logsum() approximations at times */
+  tzset();                      /* load the time zone now, before any worker stamps a built HMM with its date */
 
-  if (nres == 0)
-    p7_Fail("The SSI index of %s gives no residues to search; it may lack sequence lengths. Rebuild it with 'esl-sfetch --index %s'\n", dbfile, dbfile);
-  return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
+  /* Initialize what we can in the globals (search_main() sets the rest) */
+  globals.go           = NULL;
+  globals.queryfile    = NULL;
+  globals.qfmt         = eslSQFILE_UNKNOWN;
+  globals.abcAA        = NULL;
+  globals.qbuild       = FALSE;
+  globals.qseqs        = FALSE;
+  globals.dbfile       = NULL;
+  globals.dbfp         = NULL;
+  globals.abcDNA       = NULL;
+  globals.gcode        = NULL;
+  globals.strands      = p7_STRAND_BOTH;
+  globals.z_nres       = -1;
+  globals.fixed_nres   = 0;
+  globals.ofp          = stdout;
+  globals.tblfp        = NULL;
+  globals.exontblfp    = NULL;
+  globals.fstblfp      = NULL;
+  globals.hmmoutfp     = NULL;
+  globals.textw        = 0;
+  globals.ncpus        = 0;
+  globals.block_length = BATH_BLOCK_LENGTH;
+  globals.use_fs       = FALSE;
+  globals.splice       = FALSE;
+  globals.max_intron   = 0;
+  process_commandline(argc, argv, &go, &globals.queryfile, &globals.dbfile);
+  globals.go = go;
+
+  status = search_main(&globals);
+
+  esl_getopts_Destroy(go);
+
+  return status;
 }

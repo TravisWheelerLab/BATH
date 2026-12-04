@@ -848,19 +848,21 @@ typedef struct {
   int64_t bot_lo[3];
 } WINDOW_CARRY;
 
+/* TARGET_SLOT: one place in the ring of slots: a block of the target and
+ * its translations, read once, translated once, then searched by every
+ * query of the batch. */
 typedef struct {
-  ESL_SQ_BLOCK   *block;        /* DNA windows from the reader                  */
-  WINDOW_BOUNDS  *bounds;       /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
-  ESL_SQ        **rc;           /* [block->count] reverse-complemented windows  */
-  int             rc_alloc;
-  ESL_ORF_BLOCK  *orf[2];       /* ORFs of all windows: [0] top, [1] bottom     */
-  int            *orf_start[2]; /* [count+1] first ORF of each window           */
-  int             st_alloc;
-  int             state;
-  int             ndone;
-  unsigned char  *qdone;        /* [nq] query has run on this slot              */
-  int64_t         seq;
-} SCAN_SLOT;
+  ESL_SQ_BLOCK   *block;          /* DNA windows from the reader                  */
+  ESL_SQ_BLOCK   *revcomp;        /* the same windows reverse-complemented, for the bottom strand */
+  WINDOW_BOUNDS  *bounds;         /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
+  ESL_ORF_BLOCK  *orf[2];         /* ORFs of all windows: [0] top, [1] bottom     */
+  int            *orf_start[2];   /* [count+1] first ORF of each window in orf[]  */
+  int             orf_start_alloc;
+  int             state;          /* SLOT_FREE, SLOT_READING, SLOT_READ, SLOT_TRANSLATING or SLOT_READY */
+  int             nquery_done;    /* queries that have finished on this slot; at nq it is freed */
+  unsigned char  *query_started;  /* [nq] a worker has taken the query for this slot */
+  int64_t         block_idx;      /* the block's number in the pass, in read order */
+} TARGET_SLOT;
 
 /* BATCH_SEARCH: the state of the search, shared by the main thread, the
  * reader and the workers. */
@@ -904,7 +906,7 @@ typedef struct {
 
   /* the reader and its slots */
   int              nslots;      /* slots in the ring                                    */
-  SCAN_SLOT       *slot;        /* [nslots] target blocks, each read and translated once */
+  TARGET_SLOT       *slot;        /* [nslots] target blocks, each read and translated once */
   int64_t          nblocks;     /* blocks the reader has handed to the workers          */
   int              reader_done; /* the reader is done with the pass                     */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
@@ -1207,29 +1209,26 @@ scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t w
 }
 
 static void
-scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl)
+scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, TARGET_SLOT *sl)
 {
   ESL_SQ_BLOCK *b = sl->block;
   int i;
 
-  if (b->count + 1 > sl->st_alloc) {
-    sl->st_alloc = b->count + 1;
-    sl->orf_start[0] = realloc(sl->orf_start[0], sizeof(int) * sl->st_alloc);
-    sl->orf_start[1] = realloc(sl->orf_start[1], sizeof(int) * sl->st_alloc);
+  if (b->count + 1 > sl->orf_start_alloc) {
+    sl->orf_start_alloc = b->count + 1;
+    sl->orf_start[0] = realloc(sl->orf_start[0], sizeof(int) * sl->orf_start_alloc);
+    sl->orf_start[1] = realloc(sl->orf_start[1], sizeof(int) * sl->orf_start_alloc);
   }
-  if (b->count > sl->rc_alloc) {
-    sl->rc = realloc(sl->rc, sizeof(ESL_SQ *) * b->count);
-    for (i = sl->rc_alloc; i < b->count; i++) sl->rc[i] = esl_sq_CreateDigital(bsearch->globals->abcDNA);
-    sl->rc_alloc = b->count;
-  }
+  sl->revcomp->count = b->count;
   esl_gencode_OrfBlockReuse(sl->orf[0]);
   esl_gencode_OrfBlockReuse(sl->orf[1]);
 
   for (i = 0; i < b->count; i++) {
-    ESL_SQ   *dna  = b->list + i;
+    ESL_SQ        *dna  = b->list + i;
+    ESL_SQ        *rc   = sl->revcomp->list + i;
     WINDOW_BOUNDS *wn   = sl->bounds + i;
-    int64_t   tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
-    int64_t   tend = wn->trans_end    - dna->start + 1;
+    int64_t        tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
+    int64_t        tend = wn->trans_end   - dna->start + 1;
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
@@ -1239,11 +1238,11 @@ scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl)
       scan_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
     }
     if (bsearch->globals->strands != p7_STRAND_TOPONLY) {
-      esl_sq_Reuse(sl->rc[i]);
-      esl_sq_Copy(dna, sl->rc[i]);
-      esl_sq_ReverseComplement(sl->rc[i]);
+      esl_sq_Reuse(rc);
+      esl_sq_Copy(dna, rc);
+      esl_sq_ReverseComplement(rc);
       wk->wrk->orf_block = sl->orf[1];
-      if (tend - tbeg >= 2) esl_gencode_ProcessRange(bsearch->globals->gcode, wk->wrk, sl->rc[i], dna->n - tend + 1, dna->n - tbeg + 1);
+      if (tend - tbeg >= 2) esl_gencode_ProcessRange(bsearch->globals->gcode, wk->wrk, rc, dna->n - tend + 1, dna->n - tbeg + 1);
       scan_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
     }
   }
@@ -1253,7 +1252,7 @@ scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl)
 }
 
 static void
-scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
+scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, TARGET_SLOT *sl, int li)
 {
   QUERY_LANE  *qi = bsearch->lane + li;
   ESL_ORF_BLOCK v = { 0 };
@@ -1264,7 +1263,7 @@ scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl, int li)
       ESL_SQ *dna;
       if (strand == 0 && bsearch->globals->strands == p7_STRAND_BOTTOMONLY) continue;
       if (strand == 1 && bsearch->globals->strands == p7_STRAND_TOPONLY)    continue;
-      dna = (strand == 0) ? sl->block->list + i : sl->rc[i];
+      dna = (strand == 0) ? sl->block->list + i : sl->revcomp->list + i;
       st  = sl->orf_start[strand][i];
       n   = sl->orf_start[strand][i+1] - st;
       v.count = v.listSize = n;
@@ -1480,16 +1479,16 @@ scan_try_splice(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 static int
 scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 {
-  SCAN_SLOT *sl;
-  int        i, j, k, l, best = -1, pick_k = -1, li = -1;
+  TARGET_SLOT *sl;
+  int          i, j, k, l, best = -1, pick_k = -1, li = -1;
 
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    if (sl->state != SLOT_READY || sl->ndone == bsearch->nq) continue;
-    if (best >= 0 && sl->seq > bsearch->slot[best].seq)    continue;
+    if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
+    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx)    continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (sl->qdone[k] || !bsearch->built[k]) continue;
+      if (sl->query_started[k] || !bsearch->built[k]) continue;
       for (l = 0; l < bsearch->nlanes[k]; l++) if (!bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
       if (l < bsearch->nlanes[k]) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
     }
@@ -1497,13 +1496,13 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   if (best < 0) return FALSE;
   sl = bsearch->slot + best;
   bsearch->lane_busy[li] = 1;
-  sl->qdone[pick_k] = 1;
+  sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
   scan_run_query(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
   bsearch->lane_busy[li] = 0;
-  if (++sl->ndone == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
+  if (++sl->nquery_done == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
   scan_block_done(bsearch, pick_k);
   return TRUE;
 }
@@ -1546,16 +1545,16 @@ scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 static int
 scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 {
-  SCAN_SLOT *sl;
-  int        i, j, k, l, li, best = -1, pick_k = -1;
+  TARGET_SLOT *sl;
+  int          i, j, k, l, li, best = -1, pick_k = -1;
 
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    if (sl->state != SLOT_READY || sl->ndone == bsearch->nq) continue;
-    if (best >= 0 && sl->seq > bsearch->slot[best].seq)    continue;
+    if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
+    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx)    continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (!sl->qdone[k] && bsearch->built[k] && bsearch->nlanes[k] < bsearch->max_lanes) { best = j; pick_k = k; break; }
+      if (!sl->query_started[k] && bsearch->built[k] && bsearch->nlanes[k] < bsearch->max_lanes) { best = j; pick_k = k; break; }
     }
   }
   if (best < 0) return FALSE;
@@ -1563,14 +1562,14 @@ scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
   l  = bsearch->nlanes[pick_k]++;
   li = pick_k * bsearch->max_lanes + l;
   bsearch->lane_busy[li] = 1;
-  sl->qdone[pick_k] = 1;
+  sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
   scan_lane_create(bsearch, pick_k, l);
   scan_run_query(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
   bsearch->lane_busy[li] = 0;
-  if (++sl->ndone == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
+  if (++sl->nquery_done == bsearch->nq) { sl->state = SLOT_FREE; pthread_cond_signal(&bsearch->cv_rd); }
   scan_block_done(bsearch, pick_k);
   return TRUE;
 }
@@ -1606,9 +1605,9 @@ scan_worker(void *arg)
       /* 1. a slot to translate: its blocks are what the queries search */
       best = -1;
       for (j = 0; j < bsearch->nslots; j++)
-        if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].seq < bsearch->slot[best].seq)) best = j;
+        if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx)) best = j;
       if (best >= 0) {
-        SCAN_SLOT *sl = bsearch->slot + best;
+        TARGET_SLOT *sl = bsearch->slot + best;
         sl->state = SLOT_TRANSLATING;
         pthread_cond_signal(&bsearch->cv_wk);
         pthread_mutex_unlock(&bsearch->lock);
@@ -1653,13 +1652,14 @@ scan_set_margin(BATCH_SEARCH *bsearch)
 }
 
 static void
-scan_slot_ready(BATCH_SEARCH *bsearch, SCAN_SLOT *sl)
+scan_slot_ready(BATCH_SEARCH *bsearch, TARGET_SLOT *sl)
 {
   if (sl->block != NULL) return;
-  sl->block  = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
-  sl->bounds    = calloc(BLOCK_SIZE, sizeof(WINDOW_BOUNDS));
-  sl->orf[0] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
-  sl->orf[1] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
+  sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
+  sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
+  sl->bounds  = calloc(BLOCK_SIZE, sizeof(WINDOW_BOUNDS));
+  sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
+  sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
 }
 
 /* Read the next block of the target into slot <sl>, and fill in where each
@@ -1676,7 +1676,7 @@ scan_slot_ready(BATCH_SEARCH *bsearch, SCAN_SLOT *sl)
  *
  * Returns the read status. */
 static int
-scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, WINDOW_CARRY *cr, ID_LENGTH_LIST *id_length_list,
+scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, TARGET_SLOT *sl, ESL_SQ *tmpsq, WINDOW_CARRY *cr, ID_LENGTH_LIST *id_length_list,
                 int64_t *nseqs)
 {
   ESL_SQ_BLOCK *b = sl->block;
@@ -1769,7 +1769,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   /* Reset the slots and the reader for this pass. */
   for (j = 0; j < bsearch->nslots; j++) {
     bsearch->slot[j].state = SLOT_FREE;
-    bsearch->slot[j].ndone = 0;
+    bsearch->slot[j].nquery_done = 0;
   }
   bsearch->reader_done = FALSE;
 
@@ -1802,7 +1802,7 @@ batch_pass(BATCH_SEARCH *bsearch)
    * block into it outside the lock, then hand it to the workers. */
   while (1)
     {
-      SCAN_SLOT *sl;
+      TARGET_SLOT *sl;
 
       pthread_mutex_lock(&bsearch->lock);
       while (1) {
@@ -1823,9 +1823,9 @@ batch_pass(BATCH_SEARCH *bsearch)
         pthread_mutex_unlock(&bsearch->lock);
         break;
       }
-      memset(sl->qdone, 0, bsearch->nq);
-      sl->ndone = 0;
-      sl->seq   = order++;
+      memset(sl->query_started, 0, bsearch->nq);
+      sl->nquery_done = 0;
+      sl->block_idx   = order++;
       sl->state = SLOT_READ;
       bsearch->nblocks++;
       pthread_cond_signal(&bsearch->cv_wk);
@@ -1885,7 +1885,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
 {
   ESL_SQFILE  *dbfp  = bsearch->globals->dbfp;
   SCAN_WORKER  wk;
-  SCAN_SLOT   *sl    = bsearch->slot;
+  TARGET_SLOT   *sl    = bsearch->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   WINDOW_CARRY   cr = { .complete = TRUE };
   int          sstatus = eslOK, k;
@@ -2075,7 +2075,7 @@ static BATCH_SEARCH *
 batch_search_Create(const SEARCH_GLOBALS *globals)
 {
   BATCH_SEARCH *bsearch = NULL;
-  SCAN_SLOT    *sl;
+  TARGET_SLOT  *sl;
   int           j;
   int           status;
 
@@ -2106,22 +2106,21 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
   bsearch->id_length_list = NULL;
 
   bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  ESL_ALLOC(bsearch->slot, sizeof(SCAN_SLOT) * bsearch->nslots);
+  ESL_ALLOC(bsearch->slot, sizeof(TARGET_SLOT) * bsearch->nslots);
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    sl->block        = NULL;   /* created on first use */
+    sl->block           = NULL;   /* created on first use: scan_slot_ready() */
+    sl->revcomp         = NULL;
     sl->bounds          = NULL;
-    sl->rc           = NULL;
-    sl->rc_alloc     = 0;
-    sl->orf[0]       = NULL;
-    sl->orf[1]       = NULL;
-    sl->orf_start[0] = NULL;
-    sl->orf_start[1] = NULL;
-    sl->st_alloc     = 0;
-    sl->state        = SLOT_FREE;
-    sl->ndone        = 0;
-    sl->qdone        = NULL;
-    sl->seq          = 0;
+    sl->orf[0]          = NULL;
+    sl->orf[1]          = NULL;
+    sl->orf_start[0]    = NULL;
+    sl->orf_start[1]    = NULL;
+    sl->orf_start_alloc = 0;
+    sl->state           = SLOT_FREE;
+    sl->nquery_done     = 0;
+    sl->query_started   = NULL;
+    sl->block_idx       = 0;
   }
   return bsearch;
 
@@ -2150,8 +2149,8 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
 
   for (j = 0; j < bsearch->nslots; j++) {
-    ESL_ALLOC(bsearch->slot[j].qdone, sizeof(unsigned char) * nq);
-    memset(bsearch->slot[j].qdone, 0, nq);
+    ESL_ALLOC(bsearch->slot[j].query_started, sizeof(unsigned char) * nq);
+    memset(bsearch->slot[j].query_started, 0, nq);
   }
 
   ESL_ALLOC(bsearch->bquery,      sizeof(BATCH_QUERY)   * nq);
@@ -2247,7 +2246,7 @@ batch_search_EndBatch(BATCH_SEARCH *bsearch)
 {
   int j;
 
-  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].qdone); bsearch->slot[j].qdone = NULL; }
+  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
 
   free(bsearch->bquery);      bsearch->bquery      = NULL;
   free(bsearch->order);       bsearch->order       = NULL;
@@ -2268,19 +2267,18 @@ batch_search_EndBatch(BATCH_SEARCH *bsearch)
 static void
 batch_search_Destroy(BATCH_SEARCH *bsearch)
 {
-  SCAN_SLOT *sl;
-  int        j, k;
+  TARGET_SLOT *sl;
+  int          j;
 
   if (bsearch == NULL) return;
 
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    if (sl->block != NULL) esl_sq_DestroyBlock(sl->block);
+    esl_sq_DestroyBlock(sl->block);
+    esl_sq_DestroyBlock(sl->revcomp);
     free(sl->bounds);
     esl_gencode_OrfBlockDestroy(sl->orf[0]);
     esl_gencode_OrfBlockDestroy(sl->orf[1]);
-    for (k = 0; k < sl->rc_alloc; k++) esl_sq_Destroy(sl->rc[k]);
-    free(sl->rc);
     free(sl->orf_start[0]);
     free(sl->orf_start[1]);
   }

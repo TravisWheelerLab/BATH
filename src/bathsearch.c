@@ -876,7 +876,7 @@ typedef struct {
   pthread_cond_t   cv_rd;       /* the reader waits here for a free slot               */
   pthread_cond_t   cv_out;      /* the main thread waits here for a query to be finished */
   pthread_t       *tid;         /* worker threads of the pass                           */
-  struct scan_worker_s *wk;     /* [nworkers]                                           */
+  struct batch_worker_s *wk;     /* [nworkers]                                           */
   int              nworkers;    /* workers in the pass                                  */
 #endif
 
@@ -913,15 +913,17 @@ typedef struct {
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
 } BATCH_SEARCH;
 
-typedef struct scan_worker_s {
-  BATCH_SEARCH         *bsearch;
-  ESL_GENCODE_WORKSTATE *wrk;
+/* BATCH_WORKER: a worker's own tools, which no query owns. The main thread
+ * uses one too when there are no worker threads (batch_pass_serial()). */
+typedef struct batch_worker_s {
+  BATCH_SEARCH          *bsearch;   /* the batch search it works for         */
+  ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
   P7_PIPELINE           *ws;        /* scratch lent to the query being run   */
   SPLICE_WORKER_INFO   *sp;         /* --splice: splicing workspace, created on first use */
   P7_BUILDER           *bld;        /* builder for queries given as alignments or sequences, created on first use */
   P7_BG                *bldbg;      /* its null model */
   int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
-} SCAN_WORKER;
+} BATCH_WORKER;
 
 /* A pipeline's DP matrices, domain definition and RNG are scratch, only live
  * during one p7_Pipeline_BATH() call (the RNG is reseeded per region), so
@@ -1104,7 +1106,7 @@ scan_fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
  * bathbuild and read from the file; with --hmmout that text is kept for the
  * main thread to write. */
 static void
-scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
+scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
   BATCH_QUERY   *q    = bsearch->bquery + k;
   P7_HMM       *hmm  = NULL;
@@ -1148,7 +1150,7 @@ scan_build_hmm(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
  * score data, and its first bsearch->start_lanes lanes. Called by one worker per query, or
  * before the pass without workers. */
 static void
-scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
+scan_build_query(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
   BATCH_QUERY    *q = bsearch->bquery + k;
   P7_HMM        *h;
@@ -1209,7 +1211,7 @@ scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t w
 }
 
 static void
-scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, TARGET_SLOT *sl)
+scan_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
 {
   ESL_SQ_BLOCK *b = sl->block;
   int i;
@@ -1252,7 +1254,7 @@ scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, TARGET_SLOT *sl)
 }
 
 static void
-scan_run_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, TARGET_SLOT *sl, int li)
+scan_run_query(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 {
   QUERY_LANE  *qi = bsearch->lane + li;
   ESL_ORF_BLOCK v = { 0 };
@@ -1449,7 +1451,7 @@ scan_block_done(BATCH_SEARCH *bsearch, int k)
  * (SPLICE_MERGE). Called with the lock held, and returns with it held.
  * Returns TRUE if there was a graph to splice. */
 static int
-scan_try_splice(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
+scan_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   BATCH_QUERY *q = NULL;
   int         j, k = -1, g, last;
@@ -1477,7 +1479,7 @@ scan_try_splice(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
  * slots in. Called with the lock held, and returns with it held. Returns TRUE
  * if there was a query to run. */
 static int
-scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
+scan_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
   int          i, j, k, l, best = -1, pick_k = -1, li = -1;
@@ -1513,7 +1515,7 @@ scan_try_search(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
  * writes the queries in order as they are finished. Called with the lock
  * held, and returns with it held. Returns TRUE if there was a query to merge. */
 static int
-scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
+scan_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   BATCH_QUERY *q;
   int         j, k = -1;
@@ -1543,7 +1545,7 @@ scan_try_merge(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
  * with the lock held, and returns with it held. Returns TRUE if a query got a
  * lane. */
 static int
-scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
+scan_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
   int          i, j, k, l, li, best = -1, pick_k = -1;
@@ -1577,7 +1579,7 @@ scan_try_lane(BATCH_SEARCH *bsearch, SCAN_WORKER *wk)
 static void *
 scan_worker(void *arg)
 {
-  SCAN_WORKER *wk = (SCAN_WORKER *) arg;
+  BATCH_WORKER *wk = (BATCH_WORKER *) arg;
   BATCH_SEARCH *bsearch = wk->bsearch;
   int           j, k, best;
 
@@ -1745,6 +1747,33 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, TARGET_SLOT *sl, ESL_SQ
   return sstatus;
 }
 
+/* Set up worker <wk> for <bsearch>: its translation workstate and scratch
+ * pipeline. Its splicing workspace and HMM builder are created on first use.
+ * Returns eslOK, or eslEMEM if an allocation fails. */
+static int
+batch_worker_Init(BATCH_WORKER *wk, BATCH_SEARCH *bsearch)
+{
+  wk->bsearch = bsearch;
+  wk->wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
+  wk->ws      = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
+  wk->sp      = NULL;
+  wk->sp_k    = -1;
+  wk->bld     = NULL;
+  wk->bldbg   = NULL;
+  return (wk->wrk == NULL || wk->ws == NULL) ? eslEMEM : eslOK;
+}
+
+/* Free what worker <wk> created. */
+static void
+batch_worker_Free(BATCH_WORKER *wk)
+{
+  esl_gencode_WorkstateDestroy(wk->wrk);
+  p7_pipeline_Destroy_BATH(wk->ws);
+  p7_splice_DestroyWorker(wk->sp);
+  p7_builder_Destroy(wk->bld);
+  p7_bg_Destroy(wk->bldbg);
+}
+
 #ifdef HMMER_THREADS
 /* One pass over the target for the batch's queries. The workers start here
  * and the reader runs here. Returns when the reader is done; the workers
@@ -1755,7 +1784,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   int           ncpus = bsearch->globals->ncpus;
   ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
   pthread_t    *tid   = NULL;
-  SCAN_WORKER  *wk    = NULL;
+  BATCH_WORKER  *wk    = NULL;
   ESL_SQ       *tmpsq = NULL;
   WINDOW_CARRY    cr = { .complete = TRUE };
   int           sstatus = eslOK, j, k, t;
@@ -1763,7 +1792,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   int           status;
 
   ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
-  ESL_ALLOC(wk,  sizeof(SCAN_WORKER) * ncpus);
+  ESL_ALLOC(wk,  sizeof(BATCH_WORKER) * ncpus);
   if ((tmpsq = esl_sq_CreateDigital(dbfp->abc)) == NULL) goto ERROR;
 
   /* Reset the slots and the reader for this pass. */
@@ -1778,14 +1807,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   bsearch->wk       = wk;
   bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
-    wk[t].bsearch = bsearch;
-    wk[t].wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
-    wk[t].ws      = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
-    wk[t].sp      = NULL;   /* created on first use */
-    wk[t].sp_k    = -1;
-    wk[t].bld     = NULL;   /* created on first use */
-    wk[t].bldbg   = NULL;
-    if (wk[t].wrk == NULL || wk[t].ws == NULL) goto ERROR;
+    if (batch_worker_Init(&wk[t], bsearch) != eslOK) goto ERROR;
     if (pthread_create(&tid[t], NULL, scan_worker, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
   }
 
@@ -1863,17 +1885,11 @@ scan_wait_finished(BATCH_SEARCH *bsearch, int k)
 static void
 scan_pass_join(BATCH_SEARCH *bsearch)
 {
-  SCAN_WORKER *wk = bsearch->wk;
+  BATCH_WORKER *wk = bsearch->wk;
   int          t;
 
   for (t = 0; t < bsearch->nworkers; t++) pthread_join(bsearch->tid[t], NULL);
-  for (t = 0; t < bsearch->nworkers; t++) {
-    esl_gencode_WorkstateDestroy(wk[t].wrk);
-    p7_pipeline_Destroy_BATH(wk[t].ws);
-    p7_splice_DestroyWorker(wk[t].sp);
-    p7_builder_Destroy(wk[t].bld);
-    p7_bg_Destroy(wk[t].bldbg);
-  }
+  for (t = 0; t < bsearch->nworkers; t++) batch_worker_Free(&wk[t]);
   free(bsearch->tid); free(bsearch->wk);
   bsearch->tid = NULL; bsearch->wk = NULL; bsearch->nworkers = 0;
 }
@@ -1884,18 +1900,14 @@ static int
 batch_pass_serial(BATCH_SEARCH *bsearch)
 {
   ESL_SQFILE  *dbfp  = bsearch->globals->dbfp;
-  SCAN_WORKER  wk;
+  BATCH_WORKER  wk;
   TARGET_SLOT   *sl    = bsearch->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
   WINDOW_CARRY   cr = { .complete = TRUE };
   int          sstatus = eslOK, k;
   int64_t      nseqs = 0;
 
-  if (tmpsq == NULL) p7_Fail("out of memory starting the pass");
-  memset(&wk, 0, sizeof(wk));
-  wk.bsearch   = bsearch;
-  wk.wrk = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
-  wk.ws  = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
+  if (tmpsq == NULL || batch_worker_Init(&wk, bsearch) != eslOK) p7_Fail("out of memory starting the pass");
   for (k = 0; k < bsearch->nq; k++) scan_build_query(bsearch, &wk, bsearch->order[k]);
   if (bsearch->globals->qbuild) scan_set_margin(bsearch);
   scan_slot_ready(bsearch, sl);
@@ -1908,10 +1920,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
       for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
       }
 
-  esl_gencode_WorkstateDestroy(wk.wrk);
-  p7_pipeline_Destroy_BATH(wk.ws);
-  p7_builder_Destroy(wk.bld);
-  p7_bg_Destroy(wk.bldbg);
+  batch_worker_Free(&wk);
   esl_sq_Destroy(tmpsq);
   bsearch->nseqs = nseqs;
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;

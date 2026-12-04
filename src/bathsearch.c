@@ -1748,22 +1748,32 @@ batch_pass(BATCH_SEARCH *bsearch)
 {
   int           ncpus = bsearch->globals->ncpus;
   ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
-  pthread_t    *tid = malloc(sizeof(pthread_t) * ncpus);
-  SCAN_WORKER *wk  = calloc(ncpus, sizeof(SCAN_WORKER));
-  ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
+  pthread_t    *tid   = NULL;
+  SCAN_WORKER  *wk    = NULL;
+  ESL_SQ       *tmpsq = NULL;
   SCAN_CARRY    cr = { .complete = TRUE };
   int           sstatus = eslOK, j, k, t;
   int64_t       nseqs = 0, order = 0;
+  int           status;
+
+  ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
+  ESL_ALLOC(wk,  sizeof(SCAN_WORKER) * ncpus);
+  if ((tmpsq = esl_sq_CreateDigital(dbfp->abc)) == NULL) goto ERROR;
 
   for (j = 0; j < bsearch->nslots; j++) { bsearch->slot[j].state = SLOT_FREE; bsearch->slot[j].ndone = 0; }
   bsearch->reader_done = FALSE;
   bsearch->tid = tid; bsearch->wk = wk; bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
-    wk[t].bsearch   = bsearch;
-    wk[t].wrk = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
-    wk[t].ws  = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
-    pthread_create(&tid[t], NULL, scan_worker, &wk[t]);
-    }
+    wk[t].bsearch = bsearch;
+    wk[t].wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
+    wk[t].ws      = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
+    wk[t].sp      = NULL;   /* created on first use */
+    wk[t].sp_k    = -1;
+    wk[t].bld     = NULL;   /* created on first use */
+    wk[t].bldbg   = NULL;
+    if (wk[t].wrk == NULL || wk[t].ws == NULL) goto ERROR;
+    if (pthread_create(&tid[t], NULL, scan_worker, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
+  }
 
   /* With --fs, the windows' DNA margin depends on every query's HMM, so when
    * the workers build the HMMs, the reader waits for them all. */
@@ -1816,6 +1826,10 @@ batch_pass(BATCH_SEARCH *bsearch)
 
   esl_sq_Destroy(tmpsq);
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
+
+ ERROR:
+  p7_Fail("out of memory starting the pass's %d workers", ncpus);
+  return eslEMEM;
 }
 
 /* Wait until the workers are done with query <k>. */
@@ -1859,6 +1873,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
   int          sstatus = eslOK, k;
   int64_t      nseqs = 0;
 
+  if (tmpsq == NULL) p7_Fail("out of memory starting the pass");
   memset(&wk, 0, sizeof(wk));
   wk.bsearch   = bsearch;
   wk.wrk = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);

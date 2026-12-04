@@ -74,46 +74,58 @@ typedef struct {
   char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named     */
 } P7_BATCH_QFILE;
 
+/* P7_BATCH_QUERY: one query of the batch: the query, the profiles its lanes
+ * search with, its merged results, its --splice state, and its progress
+ * through the batch. The reader creates it (p7_batch_query_Create()), the
+ * search fills it in stage by stage, and it is destroyed when its batch ends. */
 typedef struct {
-  P7_HMM          *hmm;         /* the query's HMM; NULL until built from <msa> or <sq>  */
-  ESL_MSA         *msa;         /* alignment to build the HMM from, or NULL              */
-  ESL_SQ          *sq;          /* sequence to build the HMM from, or NULL               */
-  int              length;      /* the query length (positions, columns, residues)       */
-  char            *hmmtext;     /* --hmmout: the built HMM as written to the file, or NULL */
-  P7_BG           *bg;
-  P7_PROFILE      *gm;
-  P7_OPROFILE     *om;
-  P7_CDN_ALIDATA   *adata;
-  P7_CDN_OPROFILE  *om_cdn3;
-  P7_CDN_OPROFILE  *om_cdn5;
-  P7_SCOREDATA    *scoredata;
-  const ESL_GENCODE *gcode;
-  P7_TOPHITS      *th;          /* merged hits, after the threshold: query_merge_lanes() */
-  P7_PIPELINE     *pli;         /* merged pipeline counts                               */
-  P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
-  int64_t          searched;    /* residues the lanes searched                          */
-  int64_t          resCnt;      /* residue count the E-values use                       */
-  P7_CDN_PROFILE  *gm_cdn1;     /* --splice: one-codon profile: query_splice_prepare() */
-  P7_TOPHITS      *seed_hits;   /* --splice: hits from the exon seeds                   */
-  SPLICE_GRAPH   **graphs;      /* --splice: [ngraphs] graphs to splice                 */
+  /* the query */
+  P7_HMM          *hmm;           /* the query's HMM; NULL until built from <msa> or <sq> */
+  ESL_MSA         *msa;           /* alignment to build the HMM from, or NULL             */
+  ESL_SQ          *sq;            /* sequence to build the HMM from, or NULL              */
+  int              length;        /* the query length (positions, columns, residues)      */
+  char            *hmmtext;       /* --hmmout: stored HMM for writing to file, or NULL    */
+
+  /* the profiles its lanes search with */
+  P7_BG           *bg;            /* null model                                           */
+  P7_PROFILE      *gm;            /* generic profile; lane 0 uses it, others get copies   */
+  P7_OPROFILE     *om;            /* optimized profile; every lane gets a copy            */
+  P7_CDN_ALIDATA  *adata;         /* --fs: codon alignment data, shared by all lanes      */
+  P7_CDN_OPROFILE *om_cdn3;       /* --fs: optimized 3-codon frameshift profile           */
+  P7_CDN_OPROFILE *om_cdn5;       /* --fs: optimized 5-codon frameshift profile           */
+  P7_SCOREDATA    *scoredata;     /* turns ORF hits into DNA windows                      */
+  const ESL_GENCODE *gcode;       /* the run's genetic code; not owned                    */
+
+  /* the merged results */
+  P7_TOPHITS      *th;            /* merged hits                                          */
+  P7_PIPELINE     *pli;           /* merged pipeline counts                               */
+  P7_HMM_WINDOWLIST *hw;          /* --splice: merged exon seeds                          */
+  int64_t          searched;      /* residues the lanes searched                          */
+  int64_t          resCnt;        /* residue count the E-values use                       */
+
+  /* --splice */
+  P7_CDN_PROFILE  *gm_cdn1;       /* one-codon profile                                    */
+  P7_TOPHITS      *seed_hits;     /* hits from the exon seeds                             */
+  SPLICE_GRAPH   **graphs;        /* [ngraphs] graphs to splice                           */
   int              ngraphs;
-  P7_TOPHITS     **new_hits;    /* --splice: [ngraphs] new hits from splicing each graph */
-  uint64_t         nreported_dec;  /* --splice: hits splicing made unreported, summed over graphs  */
-  uint64_t         nincluded_dec;  /* --splice: hits splicing made not included, summed over graphs */
-  int              graphs_left; /* --splice: graphs not yet spliced                     */
-  int              graphs_ready; /* --splice: graphs ready to splice whose splicing has not started */
+  P7_TOPHITS     **new_hits;      /* [ngraphs] new hits from splicing each graph          */
+  uint64_t         nreported_dec; /* hits splicing made unreported, summed over graphs    */
+  uint64_t         nincluded_dec; /* hits splicing made not included, summed over graphs  */
+  int              graphs_left;   /* graphs not yet spliced                               */
+  int              graphs_ready;  /* graphs ready to splice whose splicing has not started */
 
   /* progress through the batch */
-  int              built;       /* the query's profiles and first lanes are ready       */
-  int              nlanes;      /* lanes the query has in bsearch->lane[]               */
-  int64_t          blocks_done; /* blocks the query has been run on                     */
-  int              search_done; /* the query's search is finished                       */
-  int              merging;     /* the query's merge has started                        */
-  int              finished;    /* the workers are done with the query: merged, and with --splice spliced */
+  int              built;         /* the query's profiles and first lanes are ready       */
+  int              nlanes;        /* lanes the query has in bsearch->lane[]               */
+  int64_t          blocks_done;   /* blocks the query has been run on                     */
+  int              search_done;   /* the query's search is finished                       */
+  int              merging;       /* the query's merge has started                        */
+  int              finished;      /* the workers are done with the query: merged, and with --splice spliced */
 } P7_BATCH_QUERY;
 
-/* A batch's queries, as read. The list owns its array; P7_BATCH borrows it
- * for one batch, and the queries are destroyed when the batch ends. */
+/* A batch's queries, as read. The list owns its array; SetBatch() points
+ * bsearch->bquery at it for one batch, and the queries are destroyed when
+ * the batch ends. */
 typedef struct {
   P7_BATCH_QUERY **bquery;   /* [nalloc] the queries                */
   int              nalloc;   /* entries allocated                   */

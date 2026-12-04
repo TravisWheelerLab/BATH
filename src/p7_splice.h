@@ -1,5 +1,8 @@
 /* Structs and MACROs for building a splice graph */
 
+#ifndef P7_SPLICE_INCLUDED
+#define P7_SPLICE_INCLUDED
+
 #include "p7_config.h"
 
 #include <string.h>
@@ -297,5 +300,4 @@ extern int p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH 
 extern int p7_splice_ScoreExons(SPLICE_PIPELINE *pli, P7_TRACE *tr, P7_ALIDISPLAY *ad, float bwd_CL, const float *evparam);
 extern ESL_SQ* p7_splice_GetSubSequence(const ESL_SQFILE *seq_file, char* seqname, int64_t seq_min, int64_t seq_max, int revcomp, SPLICE_WORKER_INFO *info);
 
-
-
+#endif /*P7_SPLICE_INCLUDED*/

@@ -603,6 +603,29 @@ p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hm
 }
 
 
+/* Function:  p7_hmmwindow_DestroySeedHits()
+ * Synopsis:  Free the hits made by p7_hmmwindow_GetSeedHits().
+ *
+ * Purpose:   Free <seed_hits>, including each hit's domain trace and
+ *            score arrays, which p7_tophits_Destroy() leaves because
+ *            seed hits have <ndom> = 0.
+ */
+void
+p7_hmmwindow_DestroySeedHits(P7_TOPHITS *seed_hits)
+{
+  int h;
+
+  if (seed_hits == NULL) return;
+
+  for (h = 0; h < seed_hits->N; h++) {
+    p7_trace_Destroy(seed_hits->unsrt[h].dcl->tr);
+    free(seed_hits->unsrt[h].dcl->scores_per_pos);
+    free(seed_hits->unsrt[h].dcl->k_per_pos);
+  }
+  p7_tophits_Destroy(seed_hits);
+}
+
+
 /*****************************************************************
  * 3. Debugging tools.
  *****************************************************************/

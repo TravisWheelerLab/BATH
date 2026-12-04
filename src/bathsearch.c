@@ -1512,10 +1512,9 @@ query_splice_graph(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k, int g)
 static void
 query_splice_merge(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY *bquery    = bsearch->bquery + k;
-  P7_TOPHITS  *th        = bquery->th;
-  P7_TOPHITS  *seed_hits = bquery->seed_hits;
-  int          g, h;
+  BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_TOPHITS  *th     = bquery->th;
+  int          g;
 
   /* Add each graph's new hits, in graph order, and take off the hits
    * splicing made unreported or not included. */
@@ -1526,17 +1525,10 @@ query_splice_merge(BATCH_SEARCH *bsearch, int k)
   th->nreported -= bquery->nreported_dec;
   th->nincluded -= bquery->nincluded_dec;
 
-  /* Free the graph array and the seed hits. Seed hits have ndom = 0, so
-   * p7_tophits_Destroy() leaves their domain's trace and score arrays. */
+  /* Free the graph array and the seed hits. */
   free(bquery->new_hits);
   free(bquery->graphs);
-
-  for (h = 0; h < seed_hits->N; h++) {
-    p7_trace_fs_Destroy(seed_hits->unsrt[h].dcl->tr);
-    free(seed_hits->unsrt[h].dcl->scores_per_pos);
-    free(seed_hits->unsrt[h].dcl->k_per_pos);
-  }
-  p7_tophits_Destroy(seed_hits);
+  p7_hmmwindow_DestroySeedHits(bquery->seed_hits);
 
   bquery->new_hits  = NULL;
   bquery->graphs    = NULL;

@@ -2253,10 +2253,11 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
   return (strands == p7_STRAND_BOTH) ? 2 * nres : nres;
 }
 
-/* esl_quicksort() comparison for the order the queries' profiles are built
- * in: longest first, then file order. <data> is the batch's QUERY_INPUT array. */
+/* esl_quicksort() comparison for bsearch->order, the order workers take
+ * every task of a query in: longest query first, then file order. <data>
+ * is the batch's QUERY_INPUT array. */
 static int
-scan_order_cmp(const void *data, int o1, int o2)
+query_order_cmp(const void *data, int o1, int o2)
 {
   const QUERY_INPUT *in = data;
 
@@ -2429,7 +2430,7 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
  * starts with and may grow to, each slot's record of the queries run on it,
  * the per-query state and progress counters, the list of target sequence
  * lengths the reader fills, the --fs DNA margin (once the HMMs are known),
- * and the order the queries' profiles are built in. */
+ * and the order the workers take the queries in. */
 static void
 batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 {
@@ -2521,7 +2522,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   bsearch->fs_margin = 0;
   if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
 
-  esl_quicksort(list->query_in, nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
+  esl_quicksort(list->query_in, nq, query_order_cmp, bsearch->order);   /* longest query first */
   return;
 
  ERROR:

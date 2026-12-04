@@ -973,16 +973,6 @@ pipeline_reset_scratch(P7_PIPELINE *ws)
   }
 }
 
-static void
-scan_free_scratch(P7_PIPELINE *pli)
-{
-  P7_PIPELINE *tmp = calloc(1, sizeof(P7_PIPELINE));
-
-  if (tmp == NULL) p7_Fail("allocation failure");
-  pipeline_swap_scratch(pli, tmp);
-  p7_pipeline_Destroy_BATH(tmp);
-}
-
 /* Prepare lane <l> of query <k>: the state one run of the query on a slot
  * needs. Every lane gets its own null model, seed list, hit list and
  * pipeline, and its own copy of the optimized profile, which the search
@@ -996,6 +986,7 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
   const SEARCH_GLOBALS *globals = bsearch->globals;
   BATCH_QUERY          *bquery  = bsearch->bquery + k;
   QUERY_LANE           *lane    = bsearch->lane + k * bsearch->max_lanes + l;
+  P7_PIPELINE          *tmp;
   int                   status;
 
   /* What every lane has of its own. */
@@ -1016,12 +1007,16 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
   lane->scoredata = (l == 0) ? bquery->scoredata : p7_hmm_ScoreDataClone(bquery->scoredata, bquery->om->abc->Kp);
   if (lane->gm == NULL || lane->scoredata == NULL) goto ERROR;
 
-  /* The lane's pipeline. It borrows its worker's DP matrices for each run, so
-   * its own are freed once it has the model. */
+  /* The lane's pipeline. It borrows its worker's scratch for each run, so the
+   * scratch it is created with is freed once it has the model: swapped into
+   * an empty pipeline, which is then destroyed. */
   if ((lane->pli = p7_pipeline_Create_BATH(globals->go, 100, 100, p7_SEARCH_SEQS)) == NULL) goto ERROR;
   if ((status = p7_pli_NewModel(lane->pli, lane->om, lane->bg)) == eslEINVAL) p7_Fail(lane->pli->errbuf);
   else if (status != eslOK) goto ERROR;
-  scan_free_scratch(lane->pli);
+  ESL_ALLOC(tmp, sizeof(P7_PIPELINE));
+  memset(tmp, 0, sizeof(P7_PIPELINE));   /* an empty pipeline: no scratch */
+  pipeline_swap_scratch(lane->pli, tmp);
+  p7_pipeline_Destroy_BATH(tmp);
   lane->pli->strands      = globals->strands;
   lane->pli->block_length = globals->block_length;
   if (globals->fixed_nres) lane->pli->nres = globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */

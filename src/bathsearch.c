@@ -1449,12 +1449,12 @@ scan_block_done(BATCH_SEARCH *bsearch, int k)
   }
 }
 
-/* SPLICE: splice the next graph of the longest query with graphs ready to
- * splice; the worker that splices a query's last graph merges its hits
- * (SPLICE_MERGE). Called with the lock held, and returns with it held.
- * Returns TRUE if there was a graph to splice. */
+/* Worker task 5, splice: splice the next graph of the longest query with
+ * graphs ready to splice; the worker that splices a query's last graph
+ * merges the query's spliced hits. Called with the lock held, and returns
+ * with it held. Returns TRUE if there was a graph to splice. */
 static int
-scan_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   BATCH_QUERY *q = NULL;
   int         j, k = -1, g, last;
@@ -1477,12 +1477,12 @@ scan_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Search: run the longest query that still has to run on the oldest translated
- * slot and has a free lane. Results don't depend on the order a query sees
- * slots in. Called with the lock held, and returns with it held. Returns TRUE
- * if there was a query to run. */
+/* Worker task 2, search: run the longest query that still has to run on the
+ * oldest translated slot and has a free lane. Results don't depend on the
+ * order a query sees slots in. Called with the lock held, and returns with
+ * it held. Returns TRUE if there was a query to run. */
 static int
-scan_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
   int          i, j, k, l, best = -1, pick_k = -1, li = -1;
@@ -1512,13 +1512,14 @@ scan_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* SEARCH_MERGE, then with --splice SPLICE_PREP: merge the longest query whose
- * search is finished, then prepare it for splicing, which makes its graphs
- * ready to splice. The merge frees the query's lanes, and the main thread
- * writes the queries in order as they are finished. Called with the lock
- * held, and returns with it held. Returns TRUE if there was a query to merge. */
+/* Worker task 4, merge and prepare: merge the longest query whose search is
+ * finished, then with --splice prepare it for splicing, which makes its
+ * graphs ready to splice. The merge frees the query's lanes, and the main
+ * thread writes the queries in order as they are finished. Called with the
+ * lock held, and returns with it held. Returns TRUE if there was a query to
+ * merge. */
 static int
-scan_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   BATCH_QUERY *q;
   int         j, k = -1;
@@ -1543,12 +1544,12 @@ scan_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Add a lane: the longest query that still has to run on the oldest translated
- * slot but has all its lanes busy gets another lane, which runs it there. Called
- * with the lock held, and returns with it held. Returns TRUE if a query got a
- * lane. */
+/* Worker task 3, add a lane: the longest query that still has to run on the
+ * oldest translated slot but has all its lanes busy gets another lane, which
+ * runs it there. Called with the lock held, and returns with it held.
+ * Returns TRUE if a query got a lane. */
 static int
-scan_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 {
   TARGET_SLOT *sl;
   int          i, j, k, l, li, best = -1, pick_k = -1;
@@ -1579,11 +1580,18 @@ scan_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   return TRUE;
 }
 
+/* A worker thread. In each round it takes the highest-priority task there is,
+ * in this order: 0 build the next query's profiles, 1 translate the oldest
+ * read slot, 2 search, 3 add a lane, 4 merge and prepare, 5 splice
+ * (worker_try_*()). It holds the lock while it chooses and lets go while it
+ * works, and waits on cv_wk when there is nothing to do. It returns when the
+ * reader is done, every query is finished and every slot is free. */
 static void *
-scan_worker(void *arg)
+worker_tasks(void *arg)
 {
-  BATCH_WORKER *wk = (BATCH_WORKER *) arg;
+  BATCH_WORKER *wk      = (BATCH_WORKER *) arg;
   BATCH_SEARCH *bsearch = wk->bsearch;
+  TARGET_SLOT  *sl;
   int           j, k, best;
 
   impl_Init();
@@ -1612,7 +1620,7 @@ scan_worker(void *arg)
       for (j = 0; j < bsearch->nslots; j++)
         if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx)) best = j;
       if (best >= 0) {
-        TARGET_SLOT *sl = bsearch->slot + best;
+        sl = bsearch->slot + best;
         sl->state = SLOT_TRANSLATING;
         pthread_cond_signal(&bsearch->cv_wk);
         pthread_mutex_unlock(&bsearch->lock);
@@ -1622,10 +1630,10 @@ scan_worker(void *arg)
         continue;
       }
       /* 2. search, 3. add a lane, 4. merge and prepare, 5. splice */
-      if (scan_try_search(bsearch, wk)) continue;
-      if (scan_try_lane(bsearch, wk))   continue;
-      if (scan_try_merge(bsearch, wk))  continue;
-      if (scan_try_splice(bsearch, wk)) continue;
+      if (worker_try_search(bsearch, wk)) continue;
+      if (worker_try_lane(bsearch, wk))   continue;
+      if (worker_try_merge(bsearch, wk))  continue;
+      if (worker_try_splice(bsearch, wk)) continue;
       /* 6. done when the reader is finished, every slot is free and every query is finished */
       if (bsearch->reader_done && bsearch->nfinished == bsearch->nq) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state != SLOT_FREE) break;
@@ -1824,7 +1832,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     if (batch_worker_Init(&wk[t], bsearch) != eslOK) goto ERROR;
-    if (pthread_create(&tid[t], NULL, scan_worker, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
+    if (pthread_create(&tid[t], NULL, worker_tasks, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
   }
 
   /* With --fs, the windows' DNA margin depends on every query's HMM, so when
@@ -1855,15 +1863,21 @@ batch_pass(BATCH_SEARCH *bsearch)
       status = slot_prepare(bsearch, sl, &cr);
 
       pthread_mutex_lock(&bsearch->lock);
-      if (status != eslOK || sl->block->count == 0) {   /* end of the target, or a read error */
+
+      /* Nothing read: the end of the target, or a read error. Give the slot
+       * back and stop reading. */
+      if (status != eslOK || sl->block->count == 0) {
         sl->state = SLOT_FREE;
         pthread_mutex_unlock(&bsearch->lock);
         break;
       }
+
+      /* A block was read: clear the slot's records from its last block,
+       * number the block, and hand the slot to the workers to translate. */
       memset(sl->query_started, 0, bsearch->nq);
       sl->nquery_done = 0;
       sl->block_idx   = block_idx++;
-      sl->state = SLOT_READ;
+      sl->state       = SLOT_READ;
       bsearch->nblocks++;
       pthread_cond_signal(&bsearch->cv_wk);
       pthread_mutex_unlock(&bsearch->lock);

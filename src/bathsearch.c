@@ -1594,7 +1594,7 @@ scan_worker(void *arg)
         pthread_mutex_lock(&bsearch->lock);
         bsearch->built[k] = 1;
         if (++bsearch->nbuilt == bsearch->nq)
-          pthread_cond_signal(&bsearch->cv_rd);   /* a reader waiting for every HMM (scan_pass()) */
+          pthread_cond_signal(&bsearch->cv_rd);   /* a reader waiting for every HMM (batch_pass()) */
         pthread_cond_signal(&bsearch->cv_wk);
         continue;
       }
@@ -1740,12 +1740,14 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *
 }
 
 #ifdef HMMER_THREADS
-/* One pass over the target for queries q[0..nq-1]. The workers start here
+/* One pass over the target for the batch's queries. The workers start here
  * and the reader runs here. Returns when the reader is done; the workers
  * go on searching and merging until scan_pass_join(). */
 static int
-scan_pass(BATCH_SEARCH *bsearch, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list)
+batch_pass(BATCH_SEARCH *bsearch)
 {
+  int           ncpus = bsearch->globals->ncpus;
+  ESL_SQFILE   *dbfp  = bsearch->globals->dbfp;
   pthread_t    *tid = malloc(sizeof(pthread_t) * ncpus);
   SCAN_WORKER *wk  = calloc(ncpus, sizeof(SCAN_WORKER));
   ESL_SQ       *tmpsq = esl_sq_CreateDigital(dbfp->abc);
@@ -1786,7 +1788,7 @@ scan_pass(BATCH_SEARCH *bsearch, int ncpus, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id
       pthread_mutex_unlock(&bsearch->lock);
 
       scan_slot_ready(bsearch, sl);
-      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, id_length_list, &nseqs);
+      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
 
       pthread_mutex_lock(&bsearch->lock);
       if (sstatus != eslOK || sl->block->count == 0) {
@@ -1847,8 +1849,9 @@ scan_pass_join(BATCH_SEARCH *bsearch)
 
 /* One pass over the target with no worker threads. */
 static int
-scan_pass_serial(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_length_list, int64_t *ret_nseqs)
+batch_pass_serial(BATCH_SEARCH *bsearch)
 {
+  ESL_SQFILE  *dbfp  = bsearch->globals->dbfp;
   SCAN_WORKER  wk;
   SCAN_SLOT   *sl    = bsearch->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
@@ -1866,7 +1869,7 @@ scan_pass_serial(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_len
 
   for (;;)
   {
-      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, id_length_list, &nseqs);
+      sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
       if (sstatus != eslOK || sl->block->count == 0) break;
       scan_translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) scan_run_query(bsearch, &wk, sl, k * bsearch->max_lanes);
@@ -1877,7 +1880,7 @@ scan_pass_serial(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, ID_LENGTH_LIST *id_len
   p7_builder_Destroy(wk.bld);
   p7_bg_Destroy(wk.bldbg);
   esl_sq_Destroy(tmpsq);
-  *ret_nseqs = nseqs;
+  bsearch->nseqs = nseqs;
   return (sstatus == eslEOF || sstatus == eslOK) ? eslOK : sstatus;
 }
 
@@ -2096,8 +2099,9 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
 
 /* Set up <bsearch> for the batch of queries <list>: the lanes each query
  * starts with and may grow to, each slot's record of the queries run on it,
- * the per-query state and progress counters, the --fs DNA margin (once the
- * HMMs are known), and the order the queries' profiles are built in. */
+ * the per-query state and progress counters, the list of target sequence
+ * lengths the reader fills, the --fs DNA margin (once the HMMs are known),
+ * and the order the queries' profiles are built in. */
 static void
 batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 {
@@ -2143,6 +2147,8 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   bsearch->nmerge        = 0;
   bsearch->nfinished     = 0;
   bsearch->ngraphs_ready = 0;
+
+  bsearch->id_length_list = init_id_length(1000);
 
   for (k = 0; k < nq; k++) {
     q = bsearch->bquery + k;
@@ -2191,7 +2197,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   }
 
   bsearch->fs_margin = 0;
-  if (! globals->qbuild) scan_set_margin(bsearch);   /* otherwise set once the HMMs are built: scan_pass(), scan_pass_serial() */
+  if (! globals->qbuild) scan_set_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
 
   esl_quicksort(list->query_in, nq, scan_order_cmp, bsearch->order);   /* the profiles are built longest query first */
   return;
@@ -2201,7 +2207,8 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 }
 
 /* Free <bsearch>'s per-batch state once the batch's queries are written: the
- * per-query arrays and each slot's record of the queries run on it. */
+ * per-query arrays, each slot's record of the queries run on it, and the
+ * target sequence lengths. */
 static void
 batch_search_EndBatch(BATCH_SEARCH *bsearch)
 {
@@ -2219,6 +2226,7 @@ batch_search_EndBatch(BATCH_SEARCH *bsearch)
   free(bsearch->nlanes);      bsearch->nlanes      = NULL;
   free(bsearch->lane);        bsearch->lane        = NULL;
   free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
+  destroy_id_length(bsearch->id_length_list); bsearch->id_length_list = NULL;
   bsearch->nq = 0;
 }
 
@@ -2264,9 +2272,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
   int                nout = 0;
   int                status;            /* status of the pass's target reads                         */
   int                k, j, t, d;        /* query, slot or graph, hit, domain                         */
-  int64_t            nseqs;
   BATCH_SEARCH      *bsearch = NULL;
-  ID_LENGTH_LIST    *id_length_list;
   P7_HMM_WINDOWLIST *seed_accumulator;
   SPLICE_WORKER_INFO *sp   = NULL;   /* --splice with --cpu 0: the main thread splices the graphs itself, with this workspace */
   int                sp_k = -1;
@@ -2295,23 +2301,24 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 
       batch_search_SetBatch(bsearch, &query_list);
 
-      if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK) p7_Fail("can't rewind target file");
+      /* The pass over the target. With workers, batch_pass() returns when the
+       * reader is done, and the workers go on searching, merging and splicing.
+       * Without, batch_pass_serial() builds the profiles, then reads,
+       * translates and searches the whole target before it returns. */
+      if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK)
+        p7_Fail("Failed to rewind target file %s for the next batch of queries\n", globals->dbfile);
       esl_stopwatch_Start(watch);
-      id_length_list = init_id_length(1000);
-      bsearch->id_length_list = id_length_list;
 #ifdef HMMER_THREADS
-      if (globals->ncpus > 0) status = scan_pass(bsearch, globals->ncpus, globals->dbfp, id_length_list);
+      if (globals->ncpus > 0) status = batch_pass(bsearch);
       else
 #endif
-      {
-        status = scan_pass_serial(bsearch, globals->dbfp, id_length_list, &nseqs);
-        bsearch->nseqs = nseqs;
-      }
+        status = batch_pass_serial(bsearch);
       if (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
       else if (status != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", status, globals->dbfp->filename);
 
-      /* The reader is done; the main thread has nothing to do until the workers
-       * finish a query, so it reads the next batch's queries now. */
+      /* The target is read. With workers, the main thread reads the next batch's
+       * queries while they finish this batch; without, it reads them before it
+       * merges and writes this one. */
       batch_read_queries(qf, &nxt_query_list, batch_size);
 
       /* The workers merge each query's lanes once its search is finished, and
@@ -2385,7 +2392,6 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 #ifdef HMMER_THREADS
       if (globals->ncpus > 0) scan_pass_join(bsearch);
 #endif
-      destroy_id_length(id_length_list);
 
       batch_search_EndBatch(bsearch);
       p7_splice_DestroyWorker(sp); sp = NULL; sp_k = -1;

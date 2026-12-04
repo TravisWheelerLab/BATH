@@ -1086,7 +1086,7 @@ set_msa_name(struct cfg_s *cfg, char *errbuf, ESL_MSA *msa)
 
   if(cfg->nali == 1) {
     if  (cfg->hmmName != NULL) { // -n flag used to name hmm
-      if ((status = esl_msa_SetName(msa, cfg->hmmName, -1)) != eslOK) return status;
+      if ((status = esl_msa_SetName(msa, cfg->hmmName, -1)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from -n (out of memory?)");
       cfg->nnamed++;
     }
     else if (msa->name != NULL) { // MSA file has annotation
@@ -1094,22 +1094,25 @@ set_msa_name(struct cfg_s *cfg, char *errbuf, ESL_MSA *msa)
     }
     else if (cfg->afp->bf->filename) // Use filename
     {
-      if ((status = esl_FileTail(cfg->afp->bf->filename, TRUE, &name)) != eslOK) return status; /* TRUE=nosuffix */
-      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) return status;
+      if ((status = esl_FileTail(cfg->afp->bf->filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from its file name (out of memory?)"); /* TRUE=nosuffix */
+      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from its file name (out of memory?)");
       free(name);
-      cfg->nnamed++;
     }
     else ESL_FAIL(eslEINVAL, errbuf, "Failed to set model name: msa has no name, no msa filename, and no -n");
   }
   else {
     if      (cfg->hmmName   != NULL) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. You can't use -n with multiple alignments");
     else if (msa->name != NULL)      cfg->nnamed++;
-    else                             ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", cfg->nali+1);
+    else                             ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", cfg->nali);
+
+    /* special kind of failure: the *first* alignment didn't have a name, and we used the filename to
+     * construct one; now that we see a second alignment, we realize this was a boo-boo */
+    if (cfg->nnamed != cfg->nali) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
   }
 
-  /* special kind of failure: the *first* alignment didn't have a name, and we used the filename to
-  * construct one; now that we see a second alignment, we realize this was a boo-boo*/
-  if (cfg->nnamed != cfg->nali)            ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
-
   return eslOK;
+
+ ERROR:
+  free(name);
+  return status;
 }

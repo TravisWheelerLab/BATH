@@ -986,36 +986,36 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
   BATCH_QUERY          *q       = bsearch->bquery + k;
-  QUERY_LANE           *qi      = bsearch->lane + k * bsearch->max_lanes + l;
+  QUERY_LANE           *lane    = bsearch->lane + k * bsearch->max_lanes + l;
   int                   status;
 
   /* What every lane has of its own. */
-  qi->gcode = globals->gcode;
-  if ((qi->bg = p7_bg_Create(globals->abcAA))  == NULL) goto ERROR;
-  if ((qi->hw = p7_hmmwindow_CreateList())      == NULL) goto ERROR;
-  if ((qi->th = p7_tophits_Create())            == NULL) goto ERROR;
-  if ((qi->om = p7_oprofile_Clone(q->om))       == NULL) goto ERROR;
+  lane->gcode = globals->gcode;
+  if ((lane->bg = p7_bg_Create(globals->abcAA))  == NULL) goto ERROR;
+  if ((lane->hw = p7_hmmwindow_CreateList())      == NULL) goto ERROR;
+  if ((lane->th = p7_tophits_Create())            == NULL) goto ERROR;
+  if ((lane->om = p7_oprofile_Clone(q->om))       == NULL) goto ERROR;
 
   /* The query's profiles and score data for lane 0, clones for later lanes. */
-  qi->gm    = (l == 0) ? q->gm : p7_profile_Clone(q->gm);
-  qi->adata = q->adata;
+  lane->gm    = (l == 0) ? q->gm : p7_profile_Clone(q->gm);
+  lane->adata = q->adata;
   if (globals->use_fs) {
-    qi->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
-    qi->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
-    if (qi->om_cdn3 == NULL || qi->om_cdn5 == NULL) goto ERROR;
+    lane->om_cdn3 = (l == 0) ? q->om_cdn3 : p7_cdn_oprofile_Clone(q->om_cdn3);
+    lane->om_cdn5 = (l == 0) ? q->om_cdn5 : p7_cdn_oprofile_Clone(q->om_cdn5);
+    if (lane->om_cdn3 == NULL || lane->om_cdn5 == NULL) goto ERROR;
   }
-  qi->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
-  if (qi->gm == NULL || qi->scoredata == NULL) goto ERROR;
+  lane->scoredata = (l == 0) ? q->scoredata : p7_hmm_ScoreDataClone(q->scoredata, q->om->abc->Kp);
+  if (lane->gm == NULL || lane->scoredata == NULL) goto ERROR;
 
   /* The lane's pipeline. It borrows its worker's DP matrices for each run, so
    * its own are freed once it has the model. */
-  if ((qi->pli = p7_pipeline_Create_BATH(globals->go, 100, 100, p7_SEARCH_SEQS)) == NULL) goto ERROR;
-  if ((status = p7_pli_NewModel(qi->pli, qi->om, qi->bg)) == eslEINVAL) p7_Fail(qi->pli->errbuf);
+  if ((lane->pli = p7_pipeline_Create_BATH(globals->go, 100, 100, p7_SEARCH_SEQS)) == NULL) goto ERROR;
+  if ((status = p7_pli_NewModel(lane->pli, lane->om, lane->bg)) == eslEINVAL) p7_Fail(lane->pli->errbuf);
   else if (status != eslOK) goto ERROR;
-  scan_free_scratch(qi->pli);
-  qi->pli->strands      = globals->strands;
-  qi->pli->block_length = globals->block_length;
-  if (globals->fixed_nres) qi->pli->nres = globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
+  scan_free_scratch(lane->pli);
+  lane->pli->strands      = globals->strands;
+  lane->pli->block_length = globals->block_length;
+  if (globals->fixed_nres) lane->pli->nres = globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
   return;
 
  ERROR:
@@ -1266,12 +1266,12 @@ static void
 lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
-  QUERY_LANE           *qi      = bsearch->lane + li;
+  QUERY_LANE           *lane    = bsearch->lane + li;
   ESL_ORF_BLOCK         v       = { 0 };
   ESL_SQ               *dna;
   int                   i, st, n, strand;
 
-  scan_swap_scratch(qi->pli, wk->ws);   /* borrow the worker's scratch */
+  scan_swap_scratch(lane->pli, wk->ws);   /* borrow the worker's scratch */
 
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
@@ -1288,16 +1288,16 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
       /* Count the window's own residues, W: not the overlap it repeats from
        * the previous window. With --splice the pipeline's count is fixed in
        * advance. */
-      qi->nres_searched += dna->W;
-      if (! globals->fixed_nres) qi->pli->nres += dna->W;
+      lane->nres_searched += dna->W;
+      if (! globals->fixed_nres) lane->pli->nres += dna->W;
 
       /* Search it. */
-      p7_Pipeline_BATH(qi->pli, qi->om, qi->gm, qi->om_cdn3, qi->om_cdn5, qi->adata, qi->scoredata, qi->bg, qi->th,
-                       sl->block->first_seqidx + i, dna, &v, globals->gcode, qi->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
-      p7_pipeline_Reuse_BATH(qi->pli);
+      p7_Pipeline_BATH(lane->pli, lane->om, lane->gm, lane->om_cdn3, lane->om_cdn5, lane->adata, lane->scoredata, lane->bg, lane->th,
+                       sl->block->first_seqidx + i, dna, &v, globals->gcode, lane->hw, strand ? p7_COMPLEMENT : p7_NOCOMPLEMENT);
+      p7_pipeline_Reuse_BATH(lane->pli);
     }
 
-  scan_swap_scratch(qi->pli, wk->ws);   /* give it back */
+  scan_swap_scratch(lane->pli, wk->ws);   /* give it back */
   scan_reset_scratch(wk->ws);
 }
 
@@ -1311,39 +1311,39 @@ static void
 scan_search_merge(BATCH_SEARCH *bsearch, int k)
 {
   BATCH_QUERY  *q  = bsearch->bquery + k;
-  QUERY_LANE *ql = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
+  QUERY_LANE *lanes = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
   P7_TOPHITS  *th;
   P7_PIPELINE *pl;
   int64_t      searched = 0, resCnt;
   int          l;
 
-  ql[0].pli->nseqs = bsearch->nseqs;   /* sequences are counted once, on the first lane */
-  for (l = 0; l < bsearch->nlanes[k]; l++) searched += ql[l].nres_searched;
+  lanes[0].pli->nseqs = bsearch->nseqs;   /* sequences are counted once, on the first lane */
+  for (l = 0; l < bsearch->nlanes[k]; l++) searched += lanes[l].nres_searched;
   if      (bsearch->globals->fixed_nres)                 resCnt = bsearch->globals->fixed_nres;
   else if (esl_opt_IsUsed(bsearch->globals->go, "-Z")) { resCnt = 1000000*esl_opt_GetReal(bsearch->globals->go, "-Z"); if (bsearch->globals->strands == p7_STRAND_BOTH) resCnt *= 2; }
   else                                    resCnt = searched;
-  for (l = 0; l < bsearch->nlanes[k]; l++) p7_tophits_ComputeEvalues_BATH(ql[l].th, resCnt, ql[l].om->max_length*3);
+  for (l = 0; l < bsearch->nlanes[k]; l++) p7_tophits_ComputeEvalues_BATH(lanes[l].th, resCnt, lanes[l].om->max_length*3);
 
   th = p7_tophits_Create();
   pl = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 300, p7_SEARCH_SEQS);
   pl->nmodels = 1; pl->nnodes = q->hmm->M;
   q->hw = bsearch->globals->splice ? p7_hmmwindow_CreateList() : NULL;
   for (l = 0; l < bsearch->nlanes[k]; l++) {
-    QUERY_LANE *qi = ql + l;
-    p7_tophits_Merge(th, qi->th);
-    p7_pipeline_Merge(pl, qi->pli);
-    if (bsearch->globals->splice) p7_hmmwindow_Merge(q->hw, qi->hw);
-    p7_pipeline_Destroy_BATH(qi->pli);
-    p7_tophits_Destroy(qi->th);
-    p7_hmmwindow_DestroyList(qi->hw);
-    p7_oprofile_Destroy(qi->om);
-    if (qi->gm != q->gm) p7_profile_Destroy(qi->gm);
+    QUERY_LANE *lane = lanes + l;
+    p7_tophits_Merge(th, lane->th);
+    p7_pipeline_Merge(pl, lane->pli);
+    if (bsearch->globals->splice) p7_hmmwindow_Merge(q->hw, lane->hw);
+    p7_pipeline_Destroy_BATH(lane->pli);
+    p7_tophits_Destroy(lane->th);
+    p7_hmmwindow_DestroyList(lane->hw);
+    p7_oprofile_Destroy(lane->om);
+    if (lane->gm != q->gm) p7_profile_Destroy(lane->gm);
     if (l > 0) {
-      p7_cdn_oprofile_Destroy(qi->om_cdn3);
-      p7_cdn_oprofile_Destroy(qi->om_cdn5);
-      p7_hmm_ScoreDataDestroy(qi->scoredata);
+      p7_cdn_oprofile_Destroy(lane->om_cdn3);
+      p7_cdn_oprofile_Destroy(lane->om_cdn5);
+      p7_hmm_ScoreDataDestroy(lane->scoredata);
     }
-    p7_bg_Destroy(qi->bg);
+    p7_bg_Destroy(lane->bg);
   }
   pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 
@@ -2299,7 +2299,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
 {
   const SEARCH_GLOBALS *globals = bsearch->globals;
   BATCH_QUERY          *q;
-  QUERY_LANE           *qi;
+  QUERY_LANE           *lane;
   int                   nq;
   int                   j, k, l;
   int                   status;
@@ -2373,19 +2373,19 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
   }
 
   for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
-    qi = bsearch->lane + l;
-    qi->bg            = NULL;
-    qi->pli           = NULL;
-    qi->th            = NULL;
-    qi->om            = NULL;
-    qi->gm            = NULL;
-    qi->adata         = NULL;
-    qi->om_cdn5       = NULL;
-    qi->om_cdn3       = NULL;
-    qi->scoredata     = NULL;
-    qi->gcode         = NULL;
-    qi->hw            = NULL;
-    qi->nres_searched = 0;
+    lane = bsearch->lane + l;
+    lane->bg            = NULL;
+    lane->pli           = NULL;
+    lane->th            = NULL;
+    lane->om            = NULL;
+    lane->gm            = NULL;
+    lane->adata         = NULL;
+    lane->om_cdn5       = NULL;
+    lane->om_cdn3       = NULL;
+    lane->scoredata     = NULL;
+    lane->gcode         = NULL;
+    lane->hw            = NULL;
+    lane->nres_searched = 0;
   }
 
   bsearch->fs_margin = 0;

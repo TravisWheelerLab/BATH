@@ -45,7 +45,7 @@
  *                 are merged when all its graphs are done.
  *   fs margin     --fs: DNA a window keeps past the part it is translated in,
  *                 so a frameshift alignment can extend past that part.
- *   globals       the run's settings (SEARCH_GLOBALS), fixed during the search.
+ *   globals       the run's settings (P7_BATCH_GLOBALS), fixed during the search.
  */
 #include "p7_config.h"
 
@@ -103,7 +103,7 @@ typedef struct {
   P7_HMM_WINDOWLIST     *hw;    /* exon seeds for splicing algorithms                                */
   int64_t           nres_searched; /* residues this lane searched; pli->nres may hold a fixed count instead */
 
-} QUERY_LANE;
+} P7_BATCH_LANE;
 
 
 
@@ -196,7 +196,7 @@ static ESL_OPTIONS options[] = {
   {  0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
-/* SEARCH_GLOBALS: the settings of one bathsearch run, set by search_main()
+/* P7_BATCH_GLOBALS: the settings of one bathsearch run, set by search_main()
  * before the search starts.
  */
 typedef struct {
@@ -232,7 +232,7 @@ typedef struct {
   int              use_fs;            /* --fs or --fsonly                                */
   int              splice;            /* --splice                                        */
   int              max_intron;        /* --splice: the longest intron splicing looks across (--max_intron) */
-} SEARCH_GLOBALS;
+} P7_BATCH_GLOBALS;
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
  * its HMM from. */
@@ -241,14 +241,14 @@ typedef struct {
   ESL_MSA *msa;
   ESL_SQ  *sq;
   int      length;   /* the length the queries are ordered by: the HMM's M, the alignment's columns or the sequence's length */
-} QUERY_INPUT;
+} P7_BATCH_INPUT;
 
 /* A batch's queries as read. */
 typedef struct {
-  QUERY_INPUT *query_in;   /* [nalloc] the queries                    */
-  int          nalloc;     /* entries allocated                       */
-  int          nquery;     /* queries read into query_in[0..nquery-1] */
-} QUERY_INPUT_LIST;
+  P7_BATCH_INPUT *query_in;   /* [nalloc] the queries                    */
+  int             nalloc;     /* entries allocated                       */
+  int             nquery;     /* queries read into query_in[0..nquery-1] */
+} P7_BATCH_INPUT_LIST;
 
 /* Where the queries come from: an HMM file, or an alignment or sequence
  * file the workers build HMMs from. */
@@ -263,18 +263,18 @@ typedef struct {
   int            nali;     /* alignments read                                      */
   int            nnamed;   /* alignments read that have their own name             */
   char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named; "" if it could */
-} QUERY_FILE;
+} P7_BATCH_QFILE;
 
 static char usage[]  = "[options] <hmm, msa, or seq file> <seqdb>";
 static char banner[] = "search protein profile(s) against DNA sequence database";
 
-static int  search_main(SEARCH_GLOBALS *globals);
+static int  search_main(P7_BATCH_GLOBALS *globals);
 
 #define BLOCK_SIZE 1000
 
 static int64_t ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands);
 
-static int  search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf);
+static int  search_batches(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
 
 
 
@@ -421,7 +421,7 @@ int
 main(int argc, char **argv)
 {
   ESL_GETOPTS     *go       = NULL;
-  SEARCH_GLOBALS   globals;
+  P7_BATCH_GLOBALS globals;
   int              status   = eslOK;
 
   impl_Init();                  /* processor specific initialization */
@@ -465,7 +465,7 @@ main(int argc, char **argv)
 
 /* query file open functions */
 static int
-bath_open_hmm_file(SEARCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, ESL_ALPHABET **abc, P7_HMM **hmm   ) {
+bath_open_hmm_file(P7_BATCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, ESL_ALPHABET **abc, P7_HMM **hmm   ) {
 
   int status = p7_hmmfile_OpenE(globals->queryfile, NULL, hfp, errbuf);
 
@@ -480,7 +480,7 @@ bath_open_hmm_file(SEARCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, ESL
 }
 
 static int
-bath_open_msa_file(SEARCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc) {
+bath_open_msa_file(P7_BATCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET **abc) {
 
 
   ESL_MSA *msa = NULL;
@@ -511,7 +511,7 @@ bath_open_msa_file(SEARCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHABET
 }
 
 static int
-bath_open_seq_file (SEARCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) {
+bath_open_seq_file (P7_BATCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET **abc) {
 
   ESL_SQ *qsq = NULL;
   int status = esl_sqfile_Open(globals->queryfile, globals->qfmt, NULL, qfp_sq);
@@ -546,12 +546,12 @@ bath_open_seq_file (SEARCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET *
  * with p7_Fail().
  */
 static int
-search_main(SEARCH_GLOBALS *globals)
+search_main(P7_BATCH_GLOBALS *globals)
 {
   ESL_GETOPTS     *go                       = globals->go;
 
  /* input files */
-  QUERY_FILE       qf;                                            /* the query file the search reads                 */
+  P7_BATCH_QFILE   qf;                                            /* the query file the search reads                 */
   ESL_MSAFILE     *qfp_msa                  = NULL;              /* open query alifile                              */
   ESL_SQFILE      *qfp_sq                   = NULL;              /* open query seqfile                              */
   int              dbfmt                    = eslSQFILE_UNKNOWN; /* format code for sequence database file          */
@@ -837,11 +837,11 @@ typedef struct {
   int              search_done; /* the query's search is finished                       */
   int              merging;     /* the query's merge has started                        */
   int              finished;    /* the workers are done with the query: merged, and with --splice spliced */
-} BATCH_QUERY;
+} P7_BATCH_QUERY;
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
-/* WINDOW_BOUNDS: which part of a window is translated, and which of its
+/* P7_BATCH_BOUNDS: which part of a window is translated, and which of its
  * ORFs it owns, in positions on its sequence. A long sequence is read as
  * overlapping windows, so an ORF near a cut appears in two of them; each
  * ORF is searched in exactly one. A window owns a top-strand ORF if the last
@@ -857,12 +857,12 @@ typedef struct {
   int     at_seq_end;           /* the window reaches the end of its sequence   */
   int8_t  top_nostop[3];        /* top frames with no stop codon within BATH_RESTART_CAP of the end: their ORFs past trans_end are searched here, in two pieces */
   int64_t bot_lo[3], bot_hi[3]; /* per frame, the bottom-strand ORF starts the window owns */
-} WINDOW_BOUNDS;
+} P7_BATCH_BOUNDS;
 
-/* WINDOW_CARRY: what the reader carries from one block to the next: the
+/* P7_BATCH_CARRY: what the reader carries from one block to the next: the
  * sequences read so far and, when a window continues into the next block,
  * that window, the residues of overlap, and the next window's translation
- * start and ownership bounds (see WINDOW_BOUNDS). */
+ * start and ownership bounds (see P7_BATCH_BOUNDS). */
 typedef struct {
   int64_t nseqs;                /* target sequences read so far in the pass     */
   ESL_SQ *window;               /* the last window read, kept when it continues */
@@ -871,28 +871,28 @@ typedef struct {
   int64_t trans_start;
   int64_t prev_trans_end;
   int64_t bot_lo[3];
-} WINDOW_CARRY;
+} P7_BATCH_CARRY;
 
-/* TARGET_SLOT: one place in the ring of slots: a block of the target and
+/* P7_BATCH_SLOT: one place in the ring of slots: a block of the target and
  * its translations, read once, translated once, then searched by every
  * query of the batch. */
 typedef struct {
-  ESL_SQ_BLOCK   *block;          /* DNA windows from the reader                  */
-  ESL_SQ_BLOCK   *revcomp;        /* the same windows reverse-complemented, for the bottom strand */
-  WINDOW_BOUNDS  *bounds;         /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
-  ESL_ORF_BLOCK  *orf[2];         /* ORFs of all windows: [0] top, [1] bottom     */
-  int            *orf_start[2];   /* [count+1] first ORF of each window in orf[]  */
-  int             orf_start_alloc;
-  int             state;          /* SLOT_FREE, SLOT_READING, SLOT_READ, SLOT_TRANSLATING or SLOT_READY */
-  int             nquery_done;    /* queries that have finished on this slot; at nq it is freed */
-  unsigned char  *query_started;  /* [nq] a worker has taken the query for this slot */
-  int64_t         block_idx;      /* the block's number in the pass, in read order */
-} TARGET_SLOT;
+  ESL_SQ_BLOCK    *block;          /* DNA windows from the reader                  */
+  ESL_SQ_BLOCK    *revcomp;        /* the same windows reverse-complemented, for the bottom strand */
+  P7_BATCH_BOUNDS *bounds;         /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
+  ESL_ORF_BLOCK   *orf[2];         /* ORFs of all windows: [0] top, [1] bottom     */
+  int             *orf_start[2];   /* [count+1] first ORF of each window in orf[]  */
+  int              orf_start_alloc;
+  int              state;          /* SLOT_FREE, SLOT_READING, SLOT_READ, SLOT_TRANSLATING or SLOT_READY */
+  int              nquery_done;    /* queries that have finished on this slot; at nq it is freed */
+  unsigned char   *query_started;  /* [nq] a worker has taken the query for this slot */
+  int64_t          block_idx;      /* the block's number in the pass, in read order */
+} P7_BATCH_SLOT;
 
-/* BATCH_SEARCH: the state of the search, shared by the main thread, the
+/* P7_BATCH: the state of the search, shared by the main thread, the
  * reader and the workers. */
 typedef struct {
-  const SEARCH_GLOBALS *globals;  /* the run's settings */
+  const P7_BATCH_GLOBALS *globals;  /* the run's settings */
 
   /* threads */
 #ifdef HMMER_THREADS
@@ -901,13 +901,13 @@ typedef struct {
   pthread_cond_t   cv_rd;       /* the reader waits here for a free slot               */
   pthread_cond_t   cv_out;      /* the main thread waits here for a query to be finished */
   pthread_t       *tid;         /* worker threads of the pass                           */
-  struct batch_worker_s *wk;     /* [nworkers]                                           */
+  struct p7_batch_worker_s *wk;  /* [nworkers]                                           */
   int              nworkers;    /* workers in the pass                                  */
 #endif
 
   /* the batch's queries */
   int              nq;          /* queries in the batch                                 */
-  BATCH_QUERY     *bquery;      /* [nq]                                                 */
+  P7_BATCH_QUERY  *bquery;      /* [nq]                                                 */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
   int              fs_margin;   /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */
@@ -920,29 +920,29 @@ typedef struct {
   /* the queries' lanes */
   int              start_lanes; /* lanes a query starts with: states that can run it at the same time */
   int              max_lanes;   /* most lanes a query can have; stride of lane[] and lane_busy[]      */
-  QUERY_LANE      *lane;        /* [nq*max_lanes] one state per query lane              */
+  P7_BATCH_LANE   *lane;        /* [nq*max_lanes] one state per query lane              */
   unsigned char   *lane_busy;   /* [nq*max_lanes] a worker is using the lane            */
 
   /* the reader and its slots */
   int              nslots;      /* slots in the ring                                    */
-  TARGET_SLOT       *slot;        /* [nslots] target blocks, each read and translated once */
+  P7_BATCH_SLOT   *slot;        /* [nslots] target blocks, each read and translated once */
   int64_t          nblocks;     /* blocks the reader has handed to the workers          */
   int              reader_done; /* the reader is done with the pass                     */
   int64_t          nseqs;       /* target sequences in the pass, set when the reader is done */
   ID_LENGTH_LIST  *id_length_list;  /* target sequence lengths, complete when the reader is done */
-} BATCH_SEARCH;
+} P7_BATCH;
 
-/* BATCH_WORKER: a worker's own tools, which no query owns. The main thread
+/* P7_BATCH_WORKER: a worker's own tools, which no query owns. The main thread
  * uses one too when there are no worker threads (batch_pass_serial()). */
-typedef struct batch_worker_s {
-  BATCH_SEARCH          *bsearch;   /* the batch search it works for         */
+typedef struct p7_batch_worker_s {
+  P7_BATCH              *bsearch;   /* the batch search it works for         */
   ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
   P7_PIPELINE           *ws;        /* DP workspace lent to the lane being run */
   SPLICE_WORKER_INFO   *sp;         /* --splice: splicing workspace, created on first use */
   P7_BUILDER           *bld;        /* builder for queries given as alignments or sequences, created on first use */
   P7_BG                *bldbg;      /* its null model */
   int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
-} BATCH_WORKER;
+} P7_BATCH_WORKER;
 
 /* A pipeline's DP workspace (its DP matrices, domain definition and RNG) is
  * only live during one p7_Pipeline_BATH() call (the RNG is reseeded per
@@ -996,13 +996,13 @@ pipeline_reset_workspace(P7_PIPELINE *ws)
  * get clones of them (a shallow one of the generic profile). The caller holds
  * the lane, or runs before the workers start. */
 static void
-lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
+lane_prepare(P7_BATCH *bsearch, int k, int l)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  QUERY_LANE           *lane    = bsearch->lane + k * bsearch->max_lanes + l;
-  P7_PIPELINE          *tmp;
-  int                   status;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_LANE          *lane    = bsearch->lane + k * bsearch->max_lanes + l;
+  P7_PIPELINE            *tmp;
+  int                     status;
 
   /* What every lane has of its own. */
   lane->gcode = globals->gcode;
@@ -1047,9 +1047,9 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
  * the query's generic profile, --fs profiles and score data. Lane 0's
  * profiles are the query's own and stay. */
 static void
-lane_free(BATCH_SEARCH *bsearch, int k, int l)
+lane_free(P7_BATCH *bsearch, int k, int l)
 {
-  QUERY_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
+  P7_BATCH_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
 
   p7_pipeline_Destroy_BATH(lane->pli); lane->pli = NULL;
   p7_tophits_Destroy(lane->th);        lane->th  = NULL;
@@ -1069,7 +1069,7 @@ lane_free(BATCH_SEARCH *bsearch, int k, int l)
  * statistics, and with --fs frameshift statistics from the codon table in
  * use. Without --fs, its frameshift fields are cleared. */
 static void
-check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
+check_query_hmm(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
 {
   if (globals->use_fs) {
     if( !(hmm->flags & p7H_STATS) )
@@ -1098,17 +1098,17 @@ check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
  * HMM file, as if it had been built with bathbuild and read from the file;
  * with --hmmout that text is kept for the main thread to write. */
 static void
-query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
+query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
-  ESL_GETOPTS  *go     = bsearch->globals->go;
-  BATCH_QUERY  *bquery = bsearch->bquery + k;
-  const char   *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
-  P7_HMM       *hmm    = NULL;
-  ESL_ALPHABET *abc    = bsearch->globals->abcAA;
-  P7_HMMFILE   *hfp    = NULL;
-  char         *text   = NULL;
-  size_t        n      = 0;
-  FILE         *fp;
+  ESL_GETOPTS    *go     = bsearch->globals->go;
+  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+  const char     *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
+  P7_HMM         *hmm    = NULL;
+  ESL_ALPHABET   *abc    = bsearch->globals->abcAA;
+  P7_HMMFILE     *hfp    = NULL;
+  char           *text   = NULL;
+  size_t          n      = 0;
+  FILE           *fp;
 
   /* The worker's builder and its null model, the first time it builds an
    * HMM: the options bathbuild shares (p7_builder_SetSharedOptions()), with
@@ -1154,14 +1154,14 @@ query_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
  * that turns ORF hits into DNA windows, and its first lanes. Called by one
  * worker per query, or before the pass without workers. */
 static void
-query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
+query_prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  P7_HMM               *hmm;
-  P7_CDN_PROFILE       *gm_cdn3 = NULL;
-  P7_CDN_PROFILE       *gm_cdn5 = NULL;
-  int                   l;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_HMM                 *hmm;
+  P7_CDN_PROFILE         *gm_cdn3 = NULL;
+  P7_CDN_PROFILE         *gm_cdn5 = NULL;
+  int                     l;
 
   /* The HMM, if the query came as an alignment or sequence. */
   if (bquery->hmm == NULL) query_build_hmm(bsearch, wk, k);
@@ -1204,12 +1204,12 @@ query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 }
 
 /* Keep only the ORFs <ob>->list[first..] that their window owns (see
- * WINDOW_BOUNDS, the window's bounds <wn>); <wstart> is the window's first
+ * P7_BATCH_BOUNDS, the window's bounds <wn>); <wstart> is the window's first
  * position on its sequence, and <bottom> says which strand the ORFs are on.
  * The kept ORFs move down over the dropped ones and the list shrinks; their
  * residues stay where they are. */
 static void
-window_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t wstart, int bottom)
+window_keep_owned(ESL_ORF_BLOCK *ob, int first, const P7_BATCH_BOUNDS *wn, int64_t wstart, int bottom)
 {
   const ESL_ORF *o;
   int64_t        start, anchor;
@@ -1242,20 +1242,20 @@ window_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t
 
 /* Translate every window of slot <sl>'s block once, on the strands searched,
  * into the slot's two ORF lists (orf[0] top, orf[1] bottom), keeping only the
- * ORFs each window owns (WINDOW_BOUNDS). Every query of the batch then
+ * ORFs each window owns (P7_BATCH_BOUNDS). Every query of the batch then
  * searches these lists. Window i's ORFs on strand s are
  * orf[s]->list[orf_start[s][i] .. orf_start[s][i+1]-1]. Worker <wk> lends its
  * translation workstate. */
 static void
-slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
+slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  ESL_SQ_BLOCK         *b       = sl->block;
-  ESL_SQ               *dna, *rc;
-  WINDOW_BOUNDS        *wn;
-  int64_t               tbeg, tend;
-  int                   i;
-  int                   status;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  ESL_SQ_BLOCK           *b       = sl->block;
+  ESL_SQ                 *dna, *rc;
+  P7_BATCH_BOUNDS        *wn;
+  int64_t                 tbeg, tend;
+  int                     i;
+  int                     status;
 
   /* Room for every window's ORF start plus the end marker, and empty ORF
    * lists. */
@@ -1319,13 +1319,13 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
  * worker's DP matrices go back to their starting size
  * (pipeline_reset_workspace()). */
 static void
-lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
+lane_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  QUERY_LANE           *lane    = bsearch->lane + li;
-  ESL_ORF_BLOCK         v       = { 0 };
-  ESL_SQ               *dna;
-  int                   i, st, n, strand;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_LANE          *lane    = bsearch->lane + li;
+  ESL_ORF_BLOCK           v       = { 0 };
+  ESL_SQ                 *dna;
+  int                     i, st, n, strand;
 
   pipeline_swap_workspace(lane->pli, wk->ws);   /* borrow the worker's DP workspace */
 
@@ -1364,16 +1364,16 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
  * a worker, or by the main thread without workers, after the reader is
  * done, so bsearch->nseqs and bsearch->id_length_list are final. */
 static void
-query_merge_lanes(BATCH_SEARCH *bsearch, int k)
+query_merge_lanes(P7_BATCH *bsearch, int k)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  QUERY_LANE           *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
-  P7_TOPHITS           *th      = NULL;
-  P7_PIPELINE          *pli     = NULL;
-  int64_t               searched = 0;
-  int64_t               resCnt;
-  int                   l;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_LANE          *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
+  P7_TOPHITS             *th      = NULL;
+  P7_PIPELINE            *pli     = NULL;
+  int64_t                 searched = 0;
+  int64_t                 resCnt;
+  int                     l;
 
   /* The counts: target sequences once, on the first lane; the residues the
    * lanes searched; and the residue count the E-values use: --splice's fixed
@@ -1430,13 +1430,13 @@ query_merge_lanes(BATCH_SEARCH *bsearch, int k)
  * worker that merged the query, or by the main thread without workers. Only
  * for queries with hits. */
 static void
-query_splice_prepare(BATCH_SEARCH *bsearch, int k)
+query_splice_prepare(P7_BATCH *bsearch, int k)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  P7_TOPHITS           *th      = bquery->th;
-  int                   g;
-  int                   status;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_TOPHITS             *th      = bquery->th;
+  int                     g;
+  int                     status;
 
   /* The one-codon profile: a translated profile that maps each
    * three-nucleotide codon to an amino acid emission, which splicing aligns
@@ -1473,11 +1473,11 @@ query_splice_prepare(BATCH_SEARCH *bsearch, int k)
  * included are left in wk->sp->nreported_dec and nincluded_dec for the
  * caller to add to the query's. The graph is freed. */
 static void
-query_splice_graph(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k, int g)
+query_splice_graph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery  = bsearch->bquery + k;
-  SPLICE_WORKER_INFO   *sp;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  SPLICE_WORKER_INFO     *sp;
 
   /* The splicing workspace, the first time it is used. */
   if (wk->sp == NULL) {
@@ -1513,11 +1513,11 @@ query_splice_graph(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k, int g)
  * output. Run by the worker that spliced the query's last graph (or prepared
  * a query with none), or by the main thread without workers. */
 static void
-query_splice_merge(BATCH_SEARCH *bsearch, int k)
+query_splice_merge(P7_BATCH *bsearch, int k)
 {
-  BATCH_QUERY *bquery = bsearch->bquery + k;
-  P7_TOPHITS  *th     = bquery->th;
-  int          g;
+  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_TOPHITS     *th     = bquery->th;
+  int             g;
 
   /* Add each graph's new hits, in graph order, and take off the hits
    * splicing made unreported or not included. */
@@ -1554,7 +1554,7 @@ query_splice_merge(BATCH_SEARCH *bsearch, int k)
  * thread to write it. After the batch's last query, wake every worker so
  * the idle ones see that the pass is over. Called with the lock held. */
 static void
-query_finish(BATCH_SEARCH *bsearch, int k)
+query_finish(P7_BATCH *bsearch, int k)
 {
   bsearch->bquery[k].finished = TRUE;
   bsearch->nfinished++;
@@ -1568,9 +1568,9 @@ query_finish(BATCH_SEARCH *bsearch, int k)
  * to merge it. Queries whose last run finished before the reader was done
  * are marked by the reader (batch_pass()). Called with the lock held. */
 static void
-query_block_done(BATCH_SEARCH *bsearch, int k)
+query_block_done(P7_BATCH *bsearch, int k)
 {
-  BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
 
   bquery->blocks_done++;
   if (bquery->blocks_done == bsearch->nblocks && bsearch->reader_done) {
@@ -1585,7 +1585,7 @@ query_block_done(BATCH_SEARCH *bsearch, int k)
  * search waits on them. Called with the lock held, and returns with it held.
  * Returns TRUE if there was a query to build. */
 static int
-worker_try_build(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_build(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   int k;
 
@@ -1612,11 +1612,11 @@ worker_try_build(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
  * the queries search its translation. Called with the lock held, and returns
  * with it held. Returns TRUE if there was a slot to translate. */
 static int
-worker_try_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  TARGET_SLOT *sl;
-  int          j;
-  int          best = -1;
+  P7_BATCH_SLOT *sl;
+  int            j;
+  int            best = -1;
 
   /* Find the oldest slot the reader has filled. */
   for (j = 0; j < bsearch->nslots; j++)
@@ -1644,13 +1644,13 @@ worker_try_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
  * order a query sees slots in. Called with the lock held, and returns with
  * it held. Returns TRUE if there was a query to run. */
 static int
-worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  TARGET_SLOT *sl;
-  int          i, j, k, l;
-  int          best   = -1;
-  int          pick_k = -1;
-  int          li     = -1;
+  P7_BATCH_SLOT *sl;
+  int            i, j, k, l;
+  int            best   = -1;
+  int            pick_k = -1;
+  int            li     = -1;
 
   /* Find the oldest translated slot that some query still has to run on and
    * has a free lane for, taking the longest such query. */
@@ -1695,12 +1695,12 @@ worker_try_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
  * runs it there. Called with the lock held, and returns with it held.
  * Returns TRUE if a query got a lane. */
 static int
-worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  TARGET_SLOT *sl;
-  int          i, j, k, l, li;
-  int          best   = -1;
-  int          pick_k = -1;
+  P7_BATCH_SLOT *sl;
+  int            i, j, k, l, li;
+  int            best   = -1;
+  int            pick_k = -1;
 
   /* Find the oldest translated slot that some query still has to run on but
    * has no free lane for, and room for another lane, taking the longest such
@@ -1749,11 +1749,11 @@ worker_try_lane(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
  * lock held, and returns with it held. Returns TRUE if there was a query to
  * merge. */
 static int
-worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  BATCH_QUERY *bquery;
-  int          j;
-  int          k = -1;
+  P7_BATCH_QUERY *bquery;
+  int             j;
+  int             k = -1;
 
   /* Take the longest query whose search is finished and whose merge hasn't
    * started, and wake another worker. */
@@ -1792,11 +1792,11 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
  * merges the query's spliced hits. Called with the lock held, and returns
  * with it held. Returns TRUE if there was a graph to splice. */
 static int
-worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
+worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  BATCH_QUERY *bquery = NULL;
-  int          j, g, last;
-  int          k = -1;
+  P7_BATCH_QUERY *bquery = NULL;
+  int             j, g, last;
+  int             k = -1;
 
   /* Take the next graph of the longest query with graphs ready to splice, and
    * wake another worker. */
@@ -1837,9 +1837,9 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 static void *
 worker_tasks(void *arg)
 {
-  BATCH_WORKER *wk      = (BATCH_WORKER *) arg;
-  BATCH_SEARCH *bsearch = wk->bsearch;
-  int           j;
+  P7_BATCH_WORKER *wk      = (P7_BATCH_WORKER *) arg;
+  P7_BATCH        *bsearch = wk->bsearch;
+  int              j;
 
   impl_Init();
   pthread_mutex_lock(&bsearch->lock);
@@ -1879,7 +1879,7 @@ worker_tasks(void *arg)
  * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
  * (two codons) of slack. */
 static void
-set_fs_margin(BATCH_SEARCH *bsearch)
+set_fs_margin(P7_BATCH *bsearch)
 {
   int maxl;
   int k;
@@ -1895,7 +1895,7 @@ set_fs_margin(BATCH_SEARCH *bsearch)
 
 /* Prepare slot <sl> for the workers: read the next block of the target into
  * it, and fill in where each of its windows is translated and which ORFs it
- * searches (WINDOW_BOUNDS). The slot gets its buffers the first time it is
+ * searches (P7_BATCH_BOUNDS). The slot gets its buffers the first time it is
  * used, so a small target doesn't pay for the whole ring.
  *
  * A window that continues into the next one owns its sequence up to
@@ -1908,7 +1908,7 @@ set_fs_margin(BATCH_SEARCH *bsearch)
  *
  * Returns the read status. */
 static int
-slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
+slot_prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, P7_BATCH_CARRY *cr)
 {
   ESL_SQ_BLOCK  *b;
   int64_t        seqid, reset[6], restart, own_end;
@@ -1919,7 +1919,7 @@ slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
   if (sl->block == NULL) {
     if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
     if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
-    ESL_ALLOC(sl->bounds, sizeof(WINDOW_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
+    ESL_ALLOC(sl->bounds, sizeof(P7_BATCH_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
     if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
     if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
   }
@@ -1948,8 +1948,8 @@ slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
 
   /* Each window's bounds. */
   for (i = 0; i < b->count; i++) {
-    ESL_SQ        *w  = b->list + i;
-    WINDOW_BOUNDS *wn = sl->bounds + i;
+    ESL_SQ          *w  = b->list + i;
+    P7_BATCH_BOUNDS *wn = sl->bounds + i;
 
     /* Where it starts: from the carry if it continues the last window of
      * the previous block, else from the start of its sequence. */
@@ -2007,7 +2007,7 @@ slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
  * pipeline that holds its DP workspace. Its splicing workspace and HMM builder are created on first use.
  * Returns eslOK, or eslEMEM if an allocation fails. */
 static int
-batch_worker_Init(BATCH_WORKER *wk, BATCH_SEARCH *bsearch)
+batch_worker_Init(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
 {
   wk->bsearch = bsearch;
   wk->wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
@@ -2021,7 +2021,7 @@ batch_worker_Init(BATCH_WORKER *wk, BATCH_SEARCH *bsearch)
 
 /* Free what worker <wk> created. */
 static void
-batch_worker_Free(BATCH_WORKER *wk)
+batch_worker_Free(P7_BATCH_WORKER *wk)
 {
   esl_gencode_WorkstateDestroy(wk->wrk);
   p7_pipeline_Destroy_BATH(wk->ws);
@@ -2035,19 +2035,19 @@ batch_worker_Free(BATCH_WORKER *wk)
  * and the reader runs here. Returns when the reader is done; the workers
  * go on searching, merging and splicing until batch_pass_join(). */
 static int
-batch_pass(BATCH_SEARCH *bsearch)
+batch_pass(P7_BATCH *bsearch)
 {
-  int           ncpus     = bsearch->globals->ncpus;
-  pthread_t    *tid       = NULL;
-  BATCH_WORKER *wk        = NULL;
-  TARGET_SLOT  *sl;
-  WINDOW_CARRY  cr        = { .nseqs = 0, .window = NULL, .complete = TRUE };
-  int64_t       block_idx = 0;   /* blocks read so far: the next block's number */
-  int           j, k, t;
-  int           status    = eslOK;
+  int              ncpus     = bsearch->globals->ncpus;
+  pthread_t       *tid       = NULL;
+  P7_BATCH_WORKER *wk        = NULL;
+  P7_BATCH_SLOT   *sl;
+  P7_BATCH_CARRY   cr        = { .nseqs = 0, .window = NULL, .complete = TRUE };
+  int64_t          block_idx = 0;   /* blocks read so far: the next block's number */
+  int              j, k, t;
+  int              status    = eslOK;
 
   ESL_ALLOC(tid, sizeof(pthread_t)   * ncpus);
-  ESL_ALLOC(wk,  sizeof(BATCH_WORKER) * ncpus);
+  ESL_ALLOC(wk,  sizeof(P7_BATCH_WORKER) * ncpus);
   if ((cr.window = esl_sq_CreateDigital(bsearch->globals->abcDNA)) == NULL) goto ERROR;
 
   /* Reset the slots and the reader for this pass. */
@@ -2138,7 +2138,7 @@ batch_pass(BATCH_SEARCH *bsearch)
 /* Wait until the workers are done with query <k> (query_finish()), so the
  * main thread can write it. Takes the lock. */
 static void
-query_wait_finished(BATCH_SEARCH *bsearch, int k)
+query_wait_finished(P7_BATCH *bsearch, int k)
 {
   pthread_mutex_lock(&bsearch->lock);
   while (! bsearch->bquery[k].finished)
@@ -2151,10 +2151,10 @@ query_wait_finished(BATCH_SEARCH *bsearch, int k)
  * (worker_tasks()); the main thread calls this after writing the batch's
  * queries. */
 static void
-batch_pass_join(BATCH_SEARCH *bsearch)
+batch_pass_join(P7_BATCH *bsearch)
 {
-  BATCH_WORKER *wk = bsearch->wk;
-  int           t;
+  P7_BATCH_WORKER *wk = bsearch->wk;
+  int              t;
 
   for (t = 0; t < bsearch->nworkers; t++)
     if (pthread_join(bsearch->tid[t], NULL) != 0) p7_Fail("Failed to join worker thread %d of %d\n", t+1, bsearch->nworkers);
@@ -2174,15 +2174,15 @@ batch_pass_join(BATCH_SEARCH *bsearch)
  * query's results and, with --splice, splice its hits. The main thread works
  * as one worker. */
 static int
-batch_pass_serial(BATCH_SEARCH *bsearch)
+batch_pass_serial(P7_BATCH *bsearch)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  TARGET_SLOT          *sl      = bsearch->slot;
-  BATCH_QUERY          *bquery;
-  BATCH_WORKER          wk;
-  WINDOW_CARRY          cr      = { .nseqs = 0, .window = NULL, .complete = TRUE };
-  int                   k, g;
-  int                   status  = eslOK;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_SLOT          *sl      = bsearch->slot;
+  P7_BATCH_QUERY         *bquery;
+  P7_BATCH_WORKER         wk;
+  P7_BATCH_CARRY          cr      = { .nseqs = 0, .window = NULL, .complete = TRUE };
+  int                     k, g;
+  int                     status  = eslOK;
 
   if ((cr.window = esl_sq_CreateDigital(globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
     p7_Fail("out of memory starting the pass");
@@ -2255,11 +2255,11 @@ ssi_target_residues(ESL_SQFILE *dbfp, const char *dbfile, int strands)
 
 /* esl_quicksort() comparison for bsearch->order, the order workers take
  * every task of a query in: longest query first, then file order. <data>
- * is the batch's QUERY_INPUT array. */
+ * is the batch's P7_BATCH_INPUT array. */
 static int
 query_order_cmp(const void *data, int o1, int o2)
 {
-  const QUERY_INPUT *in = data;
+  const P7_BATCH_INPUT *in = data;
 
   if (in[o1].length != in[o2].length) return (in[o2].length > in[o1].length) ? 1 : -1;
   return (o1 > o2) - (o1 < o2);
@@ -2270,7 +2270,7 @@ query_order_cmp(const void *data, int o1, int o2)
  * several, every alignment needs its own name. Returns <eslEINVAL> with
  * the reason in <qf->errmsg> if it can't be named. */
 static int
-name_query_msa(QUERY_FILE *qf, ESL_MSA *msa)
+name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
 {
   char *name = NULL;
   int   status;
@@ -2305,18 +2305,18 @@ name_query_msa(QUERY_FILE *qf, ESL_MSA *msa)
  * for check_query_read() to report. Only the main thread calls this, so it can
  * run while the workers search. */
 static void
-batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
+batch_read_queries(P7_BATCH_QFILE *qf, P7_BATCH_INPUT_LIST *list, int batch_size)
 {
-  QUERY_INPUT *in;
-  ESL_MSA    *msa;
-  ESL_SQ     *sq;
-  int         nq = 0;
-  int         status;
+  P7_BATCH_INPUT *in;
+  ESL_MSA        *msa;
+  ESL_SQ         *sq;
+  int             nq = 0;
+  int             status;
 
   while (qf->status == eslOK && nq < batch_size) {
     if (nq == list->nalloc) {
       list->nalloc = list->nalloc ? 2 * list->nalloc : 64;
-      ESL_REALLOC(list->query_in, sizeof(QUERY_INPUT) * list->nalloc);
+      ESL_REALLOC(list->query_in, sizeof(P7_BATCH_INPUT) * list->nalloc);
     }
     in = list->query_in + nq;
     in->hmm = NULL; in->msa = NULL; in->sq = NULL; in->length = 0;
@@ -2355,7 +2355,7 @@ batch_read_queries(QUERY_FILE *qf, QUERY_INPUT_LIST *list, int batch_size)
 
 /* If a read error ended reading <qf>, report it. */
 static void
-check_query_read(const QUERY_FILE *qf)
+check_query_read(const P7_BATCH_QFILE *qf)
 {
   if (qf->status == eslOK || qf->status == eslEOF) return;
   if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
@@ -2375,15 +2375,15 @@ check_query_read(const QUERY_FILE *qf)
  * condition variables, and the ring of target slots, whose blocks are
  * created on first use (slot_prepare()). batch_search_SetBatch() sets
  * up each batch. */
-static BATCH_SEARCH *
-batch_search_Create(const SEARCH_GLOBALS *globals)
+static P7_BATCH *
+batch_search_Create(const P7_BATCH_GLOBALS *globals)
 {
-  BATCH_SEARCH *bsearch = NULL;
-  TARGET_SLOT  *sl;
-  int           j;
-  int           status;
+  P7_BATCH      *bsearch = NULL;
+  P7_BATCH_SLOT *sl;
+  int            j;
+  int            status;
 
-  ESL_ALLOC(bsearch, sizeof(BATCH_SEARCH));
+  ESL_ALLOC(bsearch, sizeof(P7_BATCH));
   bsearch->globals = globals;
 
 #ifdef HMMER_THREADS
@@ -2404,7 +2404,7 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
   bsearch->id_length_list = NULL;
 
   bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  ESL_ALLOC(bsearch->slot, sizeof(TARGET_SLOT) * bsearch->nslots);
+  ESL_ALLOC(bsearch->slot, sizeof(P7_BATCH_SLOT) * bsearch->nslots);
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
     sl->block           = NULL;   /* created on first use: slot_prepare() */
@@ -2433,14 +2433,14 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
  * lengths the reader fills, the --fs DNA margin (once the HMMs are known),
  * and the order the workers take the queries in. */
 static void
-batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
+batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
 {
-  const SEARCH_GLOBALS *globals = bsearch->globals;
-  BATCH_QUERY          *bquery;
-  QUERY_LANE           *lane;
-  int                   nq;
-  int                   j, k, l;
-  int                   status;
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_QUERY         *bquery;
+  P7_BATCH_LANE          *lane;
+  int                     nq;
+  int                     j, k, l;
+  int                     status;
 
   nq = bsearch->nq     = list->nquery;
   bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
@@ -2451,9 +2451,9 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
     memset(bsearch->slot[j].query_started, 0, nq);
   }
 
-  ESL_ALLOC(bsearch->bquery,      sizeof(BATCH_QUERY)   * nq);
+  ESL_ALLOC(bsearch->bquery,      sizeof(P7_BATCH_QUERY)   * nq);
   ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
-  ESL_ALLOC(bsearch->lane,        sizeof(QUERY_LANE)    * nq * bsearch->max_lanes);
+  ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
   ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
 
   memset(bsearch->lane_busy,   0, nq * bsearch->max_lanes);
@@ -2534,7 +2534,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
  * per-query arrays, each slot's record of the queries run on it, and the
  * target sequence lengths. */
 static void
-batch_search_EndBatch(BATCH_SEARCH *bsearch)
+batch_search_EndBatch(P7_BATCH *bsearch)
 {
   int j;
 
@@ -2551,10 +2551,10 @@ batch_search_EndBatch(BATCH_SEARCH *bsearch)
 /* Free <bsearch>: its slots and their buffers, and the lock and condition
  * variables. Its last batch must have ended (batch_search_EndBatch()). */
 static void
-batch_search_Destroy(BATCH_SEARCH *bsearch)
+batch_search_Destroy(P7_BATCH *bsearch)
 {
-  TARGET_SLOT *sl;
-  int          j;
+  P7_BATCH_SLOT *sl;
+  int            j;
 
   if (bsearch == NULL) return;
 
@@ -2580,19 +2580,19 @@ batch_search_Destroy(BATCH_SEARCH *bsearch)
 }
 
 static int
-search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
+search_batches(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 {
-  ESL_GETOPTS       *go      = globals->go;
-  ESL_STOPWATCH     *watch   = esl_stopwatch_Create();
-  int                batch_size;        /* most queries in a batch                                   */
-  int                batches_done = 0;  /* batches finished so far                                   */
-  int                nout = 0;
-  int                status;            /* status of the pass's target reads                         */
-  int                k, t, d;           /* query, hit, domain                                        */
-  BATCH_SEARCH      *bsearch = NULL;
-  P7_HMM_WINDOWLIST *seed_accumulator;
-  QUERY_INPUT_LIST   query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
-  QUERY_INPUT_LIST   nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
+  ESL_GETOPTS        *go      = globals->go;
+  ESL_STOPWATCH      *watch   = esl_stopwatch_Create();
+  int                 batch_size;        /* most queries in a batch                                   */
+  int                 batches_done = 0;  /* batches finished so far                                   */
+  int                 nout = 0;
+  int                 status;            /* status of the pass's target reads                         */
+  int                 k, t, d;           /* query, hit, domain                                        */
+  P7_BATCH           *bsearch = NULL;
+  P7_HMM_WINDOWLIST  *seed_accumulator;
+  P7_BATCH_INPUT_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
+  P7_BATCH_INPUT_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
   batch_size = esl_opt_GetInteger(go, "--qbatch");
   if (! esl_sqfile_IsRewindable(globals->dbfp)) batch_size = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
@@ -2642,7 +2642,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
        * its hits. */
       for (k = 0; k < bsearch->nq; k++)
         {
-          BATCH_QUERY  *bquery = bsearch->bquery + k;
+          P7_BATCH_QUERY *bquery = bsearch->bquery + k;
           P7_HMM      *qh;
           P7_TOPHITS  *th;
           P7_PIPELINE *pli;
@@ -2697,7 +2697,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
 #endif
 
       batch_search_EndBatch(bsearch);
-      ESL_SWAP(query_list, nxt_query_list, QUERY_INPUT_LIST);
+      ESL_SWAP(query_list, nxt_query_list, P7_BATCH_INPUT_LIST);
       batches_done++;
     }
   check_query_read(qf);

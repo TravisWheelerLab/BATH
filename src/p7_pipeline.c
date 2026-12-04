@@ -277,6 +277,72 @@ p7_pipeline_Destroy_BATH(P7_PIPELINE *pli)
   free(pli);
 }
 
+/* Function:  p7_pipeline_SwapWorkspace()
+ * Synopsis:  Swap the DP workspaces of two pipelines.
+ *
+ * Purpose:   Swap the DP workspace of pipeline <p1> with that of <p2>:
+ *            the DP matrices, the domain definition and the random
+ *            number generator. The workspace is only live during one
+ *            <p7_Pipeline_BATH()> call (the RNG is reseeded per region),
+ *            so a pipeline can borrow another's workspace for a call
+ *            and give it back afterwards. The batch search's query
+ *            lanes hold no workspace and borrow their worker's for each
+ *            unit of work.
+ *
+ *            Every workspace field of <P7_PIPELINE> is swapped. A
+ *            workspace field added to <P7_PIPELINE> must be added here,
+ *            or pipelines that borrow a workspace would share it.
+ */
+void
+p7_pipeline_SwapWorkspace(P7_PIPELINE *p1, P7_PIPELINE *p2)
+{
+  ESL_SWAP(p1->oxf,    p2->oxf,    P7_OMX *);
+  ESL_SWAP(p1->oxb,    p2->oxb,    P7_OMX *);
+  ESL_SWAP(p1->chk,    p2->chk,    P7_CHKOMX *);
+  ESL_SWAP(p1->oat,    p2->oat,    P7_OATMX *);
+  ESL_SWAP(p1->oxf_fs, p2->oxf_fs, P7_OMX *);
+  ESL_SWAP(p1->oxb_fs, p2->oxb_fs, P7_OMX *);
+  ESL_SWAP(p1->oat_fs, p2->oat_fs, P7_OATMX *);
+  ESL_SWAP(p1->ov3,    p2->ov3,    P7_OIVX *);
+  ESL_SWAP(p1->ov5,    p2->ov5,    P7_OIVX *);
+  ESL_SWAP(p1->r,      p2->r,      ESL_RANDOMNESS *);
+  ESL_SWAP(p1->ddef,   p2->ddef,   P7_DOMAINDEF *);
+}
+
+/* Function:  p7_pipeline_ResetWorkspace()
+ * Synopsis:  Shrink a pipeline's growing DP matrices back to their starting size.
+ *
+ * Purpose:   Free and recreate the three DP matrices of pipeline <pli>
+ *            that grow with the window: the checkpointed matrix, the OA
+ *            trace planes and, with --fs, the frameshift OA trace
+ *            planes, at the size for a 100-position model and a
+ *            100-residue window. They grow to the largest window
+ *            searched, and would otherwise stay that large for as long
+ *            as the pipeline is kept.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEMEM> on allocation failure.
+ */
+int
+p7_pipeline_ResetWorkspace(P7_PIPELINE *pli)
+{
+  p7_chkomx_Destroy(pli->chk);
+  if ((pli->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD)) == NULL) goto ERROR;
+
+  p7_oatmx_Destroy(pli->oat);
+  if ((pli->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1)) == NULL) goto ERROR;
+
+  if (pli->oat_fs) {
+    p7_oatmx_Destroy(pli->oat_fs);
+    if ((pli->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1)) == NULL) goto ERROR;
+  }
+  return eslOK;
+
+ ERROR:
+  return eslEMEM;
+}
+
 /*---------------- end, P7_PIPELINE object ----------------------*/
 
 

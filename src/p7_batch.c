@@ -109,50 +109,6 @@ static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
-/* A pipeline's DP workspace (its DP matrices, domain definition and RNG) is
- * only live during one p7_Pipeline_BATH() call (the RNG is reseeded per
- * region), so lanes hold none and borrow their worker's for each unit of
- * work. This swaps every workspace field of P7_PIPELINE: a workspace field
- * added there must be added here, or lanes would share it. */
-static void
-pipeline_swap_workspace(P7_PIPELINE *a, P7_PIPELINE *b)
-{
-  ESL_SWAP(a->oxf,    b->oxf,    P7_OMX *);
-  ESL_SWAP(a->oxb,    b->oxb,    P7_OMX *);
-  ESL_SWAP(a->chk,    b->chk,    P7_CHKOMX *);
-  ESL_SWAP(a->oat,    b->oat,    P7_OATMX *);
-  ESL_SWAP(a->oxf_fs, b->oxf_fs, P7_OMX *);
-  ESL_SWAP(a->oxb_fs, b->oxb_fs, P7_OMX *);
-  ESL_SWAP(a->oat_fs, b->oat_fs, P7_OATMX *);
-  ESL_SWAP(a->ov3,    b->ov3,    P7_OIVX *);
-  ESL_SWAP(a->ov5,    b->ov5,    P7_OIVX *);
-  ESL_SWAP(a->r,      b->r,      ESL_RANDOMNESS *);
-  ESL_SWAP(a->ddef,   b->ddef,   P7_DOMAINDEF *);
-}
-
-/* After a unit, a worker's three DP matrices that grow with the window (the
- * checkpointed matrix, the OA trace planes and, with --fs, the frameshift
- * OA trace planes) go back to their starting size. They grow to the largest
- * window a unit meets, and would otherwise stay that large in every worker
- * for the rest of the search. */
-static void
-pipeline_reset_workspace(P7_PIPELINE *ws)
-{
-  p7_chkomx_Destroy(ws->chk);
-  ws->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD);
-  if (ws->chk == NULL) p7_Fail("out of memory resetting a worker's checkpointed DP matrix");
-
-  p7_oatmx_Destroy(ws->oat);
-  ws->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1);
-  if (ws->oat == NULL) p7_Fail("out of memory resetting a worker's OA trace planes");
-
-  if (ws->oat_fs) {
-    p7_oatmx_Destroy(ws->oat_fs);
-    ws->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1);
-    if (ws->oat_fs == NULL) p7_Fail("out of memory resetting a worker's frameshift OA trace planes");
-  }
-}
-
 /* Prepare lane <l> of query <k>: the state one run of the query on a slot
  * needs. Every lane gets its own null model, seed list, hit list and
  * pipeline, and its own copy of the optimized profile, which the search
@@ -195,7 +151,7 @@ lane_prepare(P7_BATCH *bsearch, int k, int l)
   else if (status != eslOK) goto ERROR;
   ESL_ALLOC(tmp, sizeof(P7_PIPELINE));
   memset(tmp, 0, sizeof(P7_PIPELINE));   /* an empty pipeline: no workspace */
-  pipeline_swap_workspace(lane->pli, tmp);
+  p7_pipeline_SwapWorkspace(lane->pli, tmp);
   p7_pipeline_Destroy_BATH(tmp);
   lane->pli->strands      = globals->strands;
   lane->pli->block_length = globals->block_length;
@@ -436,7 +392,7 @@ slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
  * slot. For each window and strand searched, the pipeline gets a view of
  * that window's ORFs in the slot's shared lists, not a copy. Afterwards the
  * worker's DP matrices go back to their starting size
- * (pipeline_reset_workspace()). */
+ * (p7_pipeline_ResetWorkspace()). */
 static void
 lane_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
 {
@@ -446,7 +402,7 @@ lane_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
   ESL_SQ                 *dna;
   int                     i, st, n, strand;
 
-  pipeline_swap_workspace(lane->pli, wk->ws);   /* borrow the worker's DP workspace */
+  p7_pipeline_SwapWorkspace(lane->pli, wk->ws);   /* borrow the worker's DP workspace */
 
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
@@ -472,8 +428,8 @@ lane_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
       p7_pipeline_Reuse_BATH(lane->pli);
     }
 
-  pipeline_swap_workspace(lane->pli, wk->ws);   /* give it back */
-  pipeline_reset_workspace(wk->ws);
+  p7_pipeline_SwapWorkspace(lane->pli, wk->ws);   /* give it back */
+  if (p7_pipeline_ResetWorkspace(wk->ws) != eslOK) p7_Fail("out of memory resetting a worker's DP matrices");
 }
 
 /* Merge query <k>'s lanes once its search is finished: compute E-values,

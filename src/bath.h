@@ -1882,6 +1882,8 @@ extern void           p7_hmm_ScoreDataDestroy( P7_SCOREDATA *data );
 extern P7_PIPELINE* p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemodes_e mode);
 extern int          p7_pipeline_Reuse_BATH  (P7_PIPELINE *pli);
 extern void         p7_pipeline_Destroy_BATH(P7_PIPELINE *pli);
+extern void         p7_pipeline_SwapWorkspace (P7_PIPELINE *p1, P7_PIPELINE *p2);
+extern int          p7_pipeline_ResetWorkspace(P7_PIPELINE *pli);
 extern int          p7_pipeline_Merge  (P7_PIPELINE *p1, P7_PIPELINE *p2);
 
 extern int p7_pli_TargetReportable  (P7_PIPELINE *pli, float score,     double lnP);

@@ -7,39 +7,55 @@
  * below describes how the work is divided.
  *
  * Terms used in this file:
+ *
  *   target        the DNA sequence database.
+ *
  *   query         one profile HMM searched against the target.
+ *
  *   batch         the queries searched together: up to --qbatch of them, or
  *                 all of them if the target can't be rewound (stdin, .gz).
+ *
  *   pass          one read of the target from start to end, for one batch.
+ *
  *   window        a target sequence, or the piece of a long one that fits in
  *                 a block; long sequences continue in the next block.
+ *
  *   block         up to BLOCK_SIZE windows, at most --block_length residues
  *                 in all, read from the target at once.
+ *
  *   slot          one place in a ring of slots. It holds a block, the ORFs of
  *                 its windows on both strands and the reverse-complemented
  *                 windows. A slot is translated once, searched by every query
  *                 of the batch, then given back to the reader.
+ *
  *   ORF           an open reading frame of a window, translated to protein.
  *                 The pipelines' first filters run on ORFs.
+ *
  *   lane          one query's search state: its pipeline, its hit list and
  *                 copies of the profiles the search changes. One worker uses
  *                 a lane at a time. A query starts with enough lanes that
  *                 every worker has one, and gets more (up to one per worker)
  *                 while workers would otherwise wait.
+ *
  *   unit of work  one lane of a query searching one slot.
+ *
  *   worker        a thread that takes the next task in priority order: build
  *                 a query's profiles, translate a slot, search, add a lane,
  *                 merge and prepare for splicing, splice a graph.
+ *
  *   reader        the main thread, while it reads target blocks into slots.
+ *
  *   merge         combining a query's lanes once its search is finished:
  *                 E-values, hits, pipeline counts and exon seeds, with
  *                 duplicates removed and the thresholds applied.
+ *
  *   splice graph  --splice: one per target sequence and strand with hits of a
  *                 query. One worker splices a graph; a query's spliced hits
  *                 are merged when all its graphs are done.
+ *
  *   fs margin     --fs: DNA a window keeps past the part it is translated in,
  *                 so a frameshift alignment can extend past that part.
+ *
  *   globals       the run's settings (P7_BATCH_GLOBALS), fixed during the search.
  */
 #include "p7_config.h"

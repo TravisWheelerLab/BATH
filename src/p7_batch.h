@@ -246,4 +246,7 @@ typedef struct p7_batch_worker_s {
   int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
 } P7_BATCH_WORKER;
 
+/* p7_batch.c */
+extern int p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
+
 #endif /*P7_BATCH_INCLUDED*/

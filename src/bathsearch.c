@@ -215,6 +215,7 @@ typedef struct {
   ESL_ALPHABET    *abcDNA;            /* target (DNA) alphabet                           */
   ESL_GENCODE     *gcode;             /* genetic code the target is translated with      */
   int              strands;           /* strands to translate (--strand)                 */
+  int64_t          z_nres;            /* -Z: the residue count E-values use, both strands counted; -1 without -Z */
   int64_t          fixed_nres;        /* --splice: residue count E-values use, known before the search; 0 otherwise */
 
   /* outputs */
@@ -230,6 +231,7 @@ typedef struct {
   int              block_length;      /* residues in each block read from the target     */
   int              use_fs;            /* --fs or --fsonly                                */
   int              splice;            /* --splice                                        */
+  int              max_intron;        /* --splice: the longest intron splicing looks across (--max_intron) */
 } SEARCH_GLOBALS;
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
@@ -437,6 +439,7 @@ main(int argc, char **argv)
   globals.abcDNA       = NULL;
   globals.gcode        = NULL;
   globals.strands      = p7_STRAND_BOTH;
+  globals.z_nres       = -1;
   globals.fixed_nres   = 0;
   globals.ofp          = stdout;
   globals.tblfp        = NULL;
@@ -448,6 +451,7 @@ main(int argc, char **argv)
   globals.block_length = BATH_MAX_RESIDUE_COUNT;
   globals.use_fs       = FALSE;
   globals.splice       = FALSE;
+  globals.max_intron   = 0;
   process_commandline(argc, argv, &go, &globals.queryfile, &globals.dbfile);
   globals.go = go;
 
@@ -683,6 +687,13 @@ search_main(SEARCH_GLOBALS *globals)
   else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) globals->strands = p7_STRAND_BOTTOMONLY;
   else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
 
+  /* -Z gives the residue count E-values use, in megabases, for each strand
+   * searched. */
+  if (esl_opt_IsUsed(go, "-Z")) {
+    globals->z_nres = 1000000 * esl_opt_GetReal(go, "-Z");
+    if (globals->strands == p7_STRAND_BOTH) globals->z_nres *= 2;
+  }
+
   /* --splice needs the target's SSI index. The residue count E-values use is
    * known before the search, from -Z or the SSI index, so every lane's
    * pipeline holds it from the start and its running E-value check uses the
@@ -691,8 +702,8 @@ search_main(SEARCH_GLOBALS *globals)
     ssistatus = esl_sqfile_OpenSSI(globals->dbfp, NULL);
     if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", globals->dbfile);
 
-    if (esl_opt_IsUsed(go, "-Z")) { globals->fixed_nres = 1000000*esl_opt_GetReal(go, "-Z"); if (globals->strands == p7_STRAND_BOTH) globals->fixed_nres *= 2; }
-    else                            globals->fixed_nres = ssi_target_residues(globals->dbfp, globals->dbfile, globals->strands);
+    if (globals->z_nres >= 0) globals->fixed_nres = globals->z_nres;
+    else                      globals->fixed_nres = ssi_target_residues(globals->dbfp, globals->dbfile, globals->strands);
   }
 
   /* the target is DNA, translated to amino acids */
@@ -735,6 +746,7 @@ search_main(SEARCH_GLOBALS *globals)
   if (esl_opt_IsUsed(go, "--block_length")) globals->block_length = esl_opt_GetInteger(go, "--block_length");
   globals->use_fs = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsUsed(go, "--fsonly"));
   globals->splice = esl_opt_IsUsed(go, "--splice");
+  if (globals->splice) globals->max_intron = esl_opt_GetInteger(go, "--max_intron");
 
 
   /*****************************************************************
@@ -807,7 +819,7 @@ typedef struct {
   P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
   int64_t          searched;    /* residues the lanes searched                          */
   int64_t          resCnt;      /* residue count the E-values use                       */
-  P7_CDN_PROFILE  *gm_cdn1;     /* --splice: one-codon profile: scan_splice_prep()      */
+  P7_CDN_PROFILE  *gm_cdn1;     /* --splice: one-codon profile: query_splice_prepare() */
   P7_TOPHITS      *seed_hits;   /* --splice: hits from the exon seeds                   */
   SPLICE_GRAPH   **graphs;      /* --splice: [ngraphs] graphs to splice                 */
   int              ngraphs;
@@ -1365,14 +1377,9 @@ query_merge_lanes(BATCH_SEARCH *bsearch, int k)
    * count, else -Z, else what was searched. */
   lanes[0].pli->nseqs = bsearch->nseqs;
   for (l = 0; l < bsearch->nlanes[k]; l++) searched += lanes[l].nres_searched;
-  if (globals->fixed_nres)
-    resCnt = globals->fixed_nres;
-  else if (esl_opt_IsUsed(globals->go, "-Z")) {
-    resCnt = 1000000 * esl_opt_GetReal(globals->go, "-Z");
-    if (globals->strands == p7_STRAND_BOTH) resCnt *= 2;
-  }
-  else
-    resCnt = searched;
+  if      (globals->fixed_nres)   resCnt = globals->fixed_nres;
+  else if (globals->z_nres >= 0) resCnt = globals->z_nres;
+  else                            resCnt = searched;
 
   /* Each lane's E-values. */
   for (l = 0; l < bsearch->nlanes[k]; l++)
@@ -1413,27 +1420,47 @@ query_merge_lanes(BATCH_SEARCH *bsearch, int k)
   p7_Fail("Failed to merge the results of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* SPLICE_PREP (--splice) for query <k>, after query_merge_lanes(): build
- * the one-codon profile, fetch the hits of the exon seeds, and build all
- * of the query's splice graphs. The results go in bsearch->bquery[k] (gm_cdn1,
- * seed_hits, graphs, ngraphs). Run by the worker that merged the query,
- * or by the main thread without workers. Only for queries with hits. */
+/* Prepare query <k> for splicing (--splice), after query_merge_lanes():
+ * build the one-codon profile, fetch the hits of the exon seeds, and build
+ * all of the query's splice graphs. The results go in bsearch->bquery[k]
+ * (gm_cdn1, seed_hits, graphs, ngraphs, new_hits, graphs_left). Run by the
+ * worker that merged the query, or by the main thread without workers. Only
+ * for queries with hits. */
 static void
-scan_splice_prep(BATCH_SEARCH *bsearch, int k)
+query_splice_prepare(BATCH_SEARCH *bsearch, int k)
 {
-  BATCH_QUERY  *bquery = bsearch->bquery + k;
-  P7_TOPHITS  *th = bquery->th;
-  int          max_intron = esl_opt_GetInteger(bsearch->globals->go, "--max_intron");
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  BATCH_QUERY          *bquery  = bsearch->bquery + k;
+  P7_TOPHITS           *th      = bquery->th;
+  int                   g;
+  int                   status;
 
-  bquery->gm_cdn1 = p7_cdn_profile_Create(bquery->hmm->M, bsearch->globals->abcAA, 1);
-  p7_ProfileConfig_cdn(bquery->hmm, bquery->bg, bsearch->globals->gcode, bquery->gm_cdn1, NULL, 100, p7_UNILOCAL);
+  /* The one-codon profile: a translated profile that maps each
+   * three-nucleotide codon to an amino acid emission, which splicing aligns
+   * exons with. */
+  if ((bquery->gm_cdn1 = p7_cdn_profile_Create(bquery->hmm->M, globals->abcAA, 1)) == NULL) goto ERROR;
+  if (p7_ProfileConfig_cdn(bquery->hmm, bquery->bg, globals->gcode, bquery->gm_cdn1, NULL, 100, p7_UNILOCAL) != eslOK) goto ERROR;
+
+  /* The exon seeds: drop duplicate seed windows, then fetch the seeds' hits
+   * from the target, looking at most --max_intron away. */
   p7_tophits_SortBySeqidxAndAlipos(th);
   p7_hmmwindow_RemoveDuplicates(bquery->hw, th, bquery->pli->F3);
-  bquery->seed_hits = p7_hmmwindow_GetSeedHits(bquery->hw, th, bquery->hmm, bquery->gm, bsearch->globals->dbfp, bsearch->globals->gcode, bquery->pli->F3, max_intron);
-  if (p7_splice_BuildGraphs(th, bquery->seed_hits, bquery->pli->F3, max_intron, bsearch->id_length_list, &bquery->graphs, &bquery->ngraphs) != eslOK)
-    p7_Fail("failed to build splice graphs");
-  bquery->new_hits = calloc(ESL_MAX(1, bquery->ngraphs), sizeof(P7_TOPHITS *));
+  bquery->seed_hits = p7_hmmwindow_GetSeedHits(bquery->hw, th, bquery->hmm, bquery->gm, globals->dbfp, globals->gcode,
+                                               bquery->pli->F3, globals->max_intron);
+  if (bquery->seed_hits == NULL) goto ERROR;
+
+  /* The splice graphs, one per target sequence and strand with hits, and a
+   * slot for each graph's new hits. */
+  if (p7_splice_BuildGraphs(th, bquery->seed_hits, bquery->pli->F3, globals->max_intron, bsearch->id_length_list,
+                            &bquery->graphs, &bquery->ngraphs) != eslOK)
+    p7_Fail("Failed to build the splice graphs of query %s\n", bquery->hmm->name);
+  ESL_ALLOC(bquery->new_hits, sizeof(P7_TOPHITS *) * ESL_MAX(1, bquery->ngraphs));
+  for (g = 0; g < ESL_MAX(1, bquery->ngraphs); g++) bquery->new_hits[g] = NULL;
   bquery->graphs_left = bquery->ngraphs;
+  return;
+
+ ERROR:
+  p7_Fail("Failed to prepare query %s for splicing (out of memory?)\n", bquery->hmm->name);
 }
 
 /* SPLICE: splice graph <g> of query <k> with workspace <*p_sp>, which holds
@@ -1714,7 +1741,7 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   pthread_mutex_unlock(&bsearch->lock);
   query_merge_lanes(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
-    scan_splice_prep(bsearch, k);
+    query_splice_prepare(bsearch, k);
     if (bquery->ngraphs == 0) scan_splice_merge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
@@ -2585,7 +2612,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           {
             query_merge_lanes(bsearch, k);
             if (globals->splice && bquery->th->N) {
-              scan_splice_prep(bsearch, k);
+              query_splice_prepare(bsearch, k);
               for (j = 0; j < bquery->ngraphs; j++) {
                 scan_splice_graph(bsearch, &sp, &sp_k, k, j);
                 bquery->nreported_dec += sp->nreported_dec;

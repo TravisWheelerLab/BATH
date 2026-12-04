@@ -950,19 +950,26 @@ pipeline_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
   ESL_SWAP(a->ddef,   b->ddef,   P7_DOMAINDEF *);
 }
 
-/* After a unit, a worker's four full DP matrices go back to their starting
- * size. They grow to the largest window a unit meets, and would otherwise
- * stay that large in every worker for the rest of the search. Replacing
- * them after every unit costs no measurable time. */
+/* After a unit, a worker's three DP matrices that grow with the window (the
+ * checkpointed matrix, the OA trace planes and, with --fs, the frameshift
+ * OA trace planes) go back to their starting size. They grow to the largest
+ * window a unit meets, and would otherwise stay that large in every worker
+ * for the rest of the search. */
 static void
-scan_reset_scratch(P7_PIPELINE *ws)
+pipeline_reset_scratch(P7_PIPELINE *ws)
 {
-  p7_chkomx_Destroy(ws->chk);  ws->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD);
-  p7_oatmx_Destroy(ws->oat);   ws->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1);
-  if (ws->chk == NULL || ws->oat == NULL) p7_Fail("allocation failure");
+  p7_chkomx_Destroy(ws->chk);
+  ws->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD);
+  if (ws->chk == NULL) p7_Fail("out of memory resetting a worker's checkpointed DP matrix");
+
+  p7_oatmx_Destroy(ws->oat);
+  ws->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1);
+  if (ws->oat == NULL) p7_Fail("out of memory resetting a worker's OA trace planes");
+
   if (ws->oat_fs) {
-    p7_oatmx_Destroy(ws->oat_fs); ws->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1);
-    if (ws->oat_fs == NULL) p7_Fail("allocation failure");
+    p7_oatmx_Destroy(ws->oat_fs);
+    ws->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1);
+    if (ws->oat_fs == NULL) p7_Fail("out of memory resetting a worker's frameshift OA trace planes");
   }
 }
 
@@ -1263,7 +1270,8 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
  * worker <wk>'s scratch (DP matrices, domain definition, RNG) for the slot.
  * For each window and strand searched, the pipeline gets a view of that
  * window's ORFs in the slot's shared lists, not a copy. Afterwards the
- * worker's DP matrices go back to their starting size (scan_reset_scratch()). */
+ * worker's DP matrices go back to their starting size
+ * (pipeline_reset_scratch()). */
 static void
 lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 {
@@ -1300,7 +1308,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
     }
 
   pipeline_swap_scratch(lane->pli, wk->ws);   /* give it back */
-  scan_reset_scratch(wk->ws);
+  pipeline_reset_scratch(wk->ws);
 }
 
 /* Merge query <k>'s lanes once its search is finished: compute E-values,

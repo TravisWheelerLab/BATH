@@ -1383,13 +1383,13 @@ batch_pass_serial(P7_BATCH *bsearch)
 
 /* esl_quicksort() comparison for bsearch->order, the order workers take
  * every task of a query in: longest query first, then file order. <data>
- * is the batch's P7_BATCH_INPUT array. */
+ * is the batch's array of queries. */
 static int
 query_order_cmp(const void *data, int o1, int o2)
 {
-  const P7_BATCH_INPUT *in = data;
+  P7_BATCH_QUERY * const *bq = data;
 
-  if (in[o1].length != in[o2].length) return (in[o2].length > in[o1].length) ? 1 : -1;
+  if (bq[o1]->length != bq[o2]->length) return (bq[o2]->length > bq[o1]->length) ? 1 : -1;
   return (o1 > o2) - (o1 < o2);
 }
 
@@ -1427,56 +1427,49 @@ name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
 }
 
 /* Read up to <batch_size> queries from <qf> into <list> (its array grown as
- * needed), setting <list->nquery>: HMMs, each without a maximum hit length
- * given one, or alignments (named by name_query_msa()) or sequences. Reading
- * stops at the end of the file or at a read error, which <qf->status> keeps
- * for check_query_read() to report. Only the main thread calls this, so it can
- * run while the workers search. */
+ * needed), setting <list->nq>: each query is created and given its HMM,
+ * which is given a maximum hit length if it has none, or its alignment
+ * (named by name_query_msa()) or sequence. Reading stops at the end of the
+ * file or at a read error, which <qf->status> keeps for check_query_read()
+ * to report. Only the main thread calls this, so it can run while the
+ * workers search. */
 static void
-batch_read_queries(P7_BATCH_QFILE *qf, P7_BATCH_INPUT_LIST *list, int batch_size)
+batch_read_queries(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size)
 {
-  P7_BATCH_INPUT *in;
-  ESL_MSA        *msa;
-  ESL_SQ         *sq;
+  P7_BATCH_QUERY *bquery;
   int             nq = 0;
   int             status;
 
   while (qf->status == eslOK && nq < batch_size) {
     if (nq == list->nalloc) {
       list->nalloc = list->nalloc ? 2 * list->nalloc : 64;
-      ESL_REALLOC(list->query_in, sizeof(P7_BATCH_INPUT) * list->nalloc);
+      ESL_REALLOC(list->bquery, sizeof(P7_BATCH_QUERY *) * list->nalloc);
     }
-    in = list->query_in + nq;
-    in->hmm = NULL; in->msa = NULL; in->sq = NULL; in->length = 0;
+    if ((bquery = p7_batch_query_Create()) == NULL) goto ERROR;
 
     if (qf->hfp != NULL) {
       if (qf->hmm != NULL) {   /* the first HMM, read when the file was opened */
-        in->hmm = qf->hmm;
-        qf->hmm = NULL;
+        bquery->hmm = qf->hmm;
+        qf->hmm     = NULL;
       }
-      else if ((qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &in->hmm)) != eslOK) break;
-      if (in->hmm->max_length == -1) p7_Builder_MaxLength(in->hmm, p7_DEFAULT_WINDOW_BETA);
-      in->length = in->hmm->M;
-      nq++;
+      else if ((qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &bquery->hmm)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
+      bquery->length = bquery->hmm->M;
     }
     else if (qf->afp != NULL) {
-      msa = NULL;
-      if ((qf->status = esl_msafile_Read(qf->afp, &msa)) != eslOK) break;
+      if ((qf->status = esl_msafile_Read(qf->afp, &bquery->msa)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
       qf->nali++;
-      if ((qf->status = name_query_msa(qf, msa)) != eslOK) { esl_msa_Destroy(msa); break; }
-      in->msa    = msa;
-      in->length = (int) msa->alen;
-      nq++;
+      if ((qf->status = name_query_msa(qf, bquery->msa))     != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      bquery->length = (int) bquery->msa->alen;
     }
     else {
-      sq = esl_sq_CreateDigital(*qf->p_abc);
-      if ((qf->status = esl_sqio_Read(qf->sfp, sq)) != eslOK) { esl_sq_Destroy(sq); break; }
-      in->sq     = sq;
-      in->length = (int) sq->n;
-      nq++;
+      if ((bquery->sq = esl_sq_CreateDigital(*qf->p_abc)) == NULL) goto ERROR;
+      if ((qf->status = esl_sqio_Read(qf->sfp, bquery->sq)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      bquery->length = (int) bquery->sq->n;
     }
+    list->bquery[nq++] = bquery;
   }
-  list->nquery = nq;
+  list->nq = nq;
   return;
 
  ERROR:
@@ -1514,6 +1507,7 @@ p7_batch_query_Create(void)
   bquery->hmm           = NULL;
   bquery->msa           = NULL;
   bquery->sq            = NULL;
+  bquery->length        = 0;
   bquery->hmmtext       = NULL;
   bquery->bg            = NULL;
   bquery->gm            = NULL;
@@ -1649,16 +1643,15 @@ batch_search_Create(const P7_BATCH_GLOBALS *globals)
  * lengths the reader fills, the --fs DNA margin (once the HMMs are known),
  * and the order the workers take the queries in. */
 static void
-batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
+batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery;
   P7_BATCH_LANE          *lane;
   int                     nq;
   int                     j, k, l;
   int                     status;
 
-  nq = bsearch->nq     = list->nquery;
+  nq = bsearch->nq     = list->nq;
   bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
   bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
 
@@ -1667,7 +1660,6 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
     memset(bsearch->slot[j].query_started, 0, nq);
   }
 
-  ESL_ALLOC(bsearch->bquery,      sizeof(P7_BATCH_QUERY *) * nq);
   ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
   ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
   ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
@@ -1684,14 +1676,8 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
 
   bsearch->id_length_list = init_id_length(1000);
 
-  for (k = 0; k < nq; k++) {
-    if ((bquery = p7_batch_query_Create()) == NULL) goto ERROR;
-    bquery->hmm    = list->query_in[k].hmm;
-    bquery->msa    = list->query_in[k].msa;
-    bquery->sq     = list->query_in[k].sq;
-    bquery->nlanes = bsearch->start_lanes;
-    bsearch->bquery[k] = bquery;
-  }
+  bsearch->bquery = list->bquery;
+  for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
 
   for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
     lane = bsearch->lane + l;
@@ -1712,7 +1698,7 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
   bsearch->fs_margin = 0;
   if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
 
-  esl_quicksort(list->query_in, nq, query_order_cmp, bsearch->order);   /* longest query first */
+  esl_quicksort(list->bquery, nq, query_order_cmp, bsearch->order);   /* longest query first */
   return;
 
  ERROR:
@@ -1730,7 +1716,7 @@ batch_search_EndBatch(P7_BATCH *bsearch)
   for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
 
   for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
-  free(bsearch->bquery);      bsearch->bquery      = NULL;
+  bsearch->bquery = NULL;   /* the array is its query list's */
   free(bsearch->order);       bsearch->order       = NULL;
   free(bsearch->lane);        bsearch->lane        = NULL;
   free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
@@ -1857,8 +1843,8 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   int                 status;            /* status of the pass's target reads                         */
   int                 k;                 /* query                                                     */
   P7_BATCH           *bsearch = NULL;
-  P7_BATCH_INPUT_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
-  P7_BATCH_INPUT_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
+  P7_BATCH_QUERY_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
+  P7_BATCH_QUERY_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
   batch_size = esl_opt_GetInteger(go, "--qbatch");
   if (! esl_sqfile_IsRewindable(globals->dbfp)) batch_size = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
@@ -1872,12 +1858,12 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
    * come as alignments or sequences have their HMMs built during the search. */
   batch_read_queries(qf, &query_list, batch_size);
 
-  while (query_list.nquery > 0)
+  while (query_list.nq > 0)
     {
       /* HMMs read from an HMM file are checked here (HMMs the workers build are
        * checked when built), then a read error that ended the batch is reported. */
-      for (k = 0; k < query_list.nquery; k++)
-        if (query_list.query_in[k].hmm != NULL) check_query_hmm(globals, query_list.query_in[k].hmm);
+      for (k = 0; k < query_list.nq; k++)
+        if (query_list.bquery[k]->hmm != NULL) check_query_hmm(globals, query_list.bquery[k]->hmm);
       check_query_read(qf);
 
       batch_search_SetBatch(bsearch, &query_list);
@@ -1918,12 +1904,12 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 #endif
 
       batch_search_EndBatch(bsearch);
-      ESL_SWAP(query_list, nxt_query_list, P7_BATCH_INPUT_LIST);
+      ESL_SWAP(query_list, nxt_query_list, P7_BATCH_QUERY_LIST);
       batches_done++;
     }
   check_query_read(qf);
-  free(query_list.query_in);
-  free(nxt_query_list.query_in);
+  free(query_list.bquery);
+  free(nxt_query_list.bquery);
   esl_stopwatch_Destroy(watch);
   batch_search_Destroy(bsearch);
   return eslOK;

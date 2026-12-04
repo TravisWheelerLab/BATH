@@ -74,26 +74,11 @@ typedef struct {
   char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named     */
 } P7_BATCH_QFILE;
 
-/* One query as read: an HMM, or the alignment or sequence a worker builds
- * its HMM from. */
-typedef struct {
-  P7_HMM  *hmm;
-  ESL_MSA *msa;
-  ESL_SQ  *sq;
-  int      length;   /* the query length (positions, columns, residues) */
-} P7_BATCH_INPUT;
-
-/* A batch's queries as read. */
-typedef struct {
-  P7_BATCH_INPUT *query_in;   /* [nalloc] the queries                    */
-  int             nalloc;     /* entries allocated                       */
-  int             nquery;     /* queries read into query_in[0..nquery-1] */
-} P7_BATCH_INPUT_LIST;
-
 typedef struct {
   P7_HMM          *hmm;         /* the query's HMM; NULL until built from <msa> or <sq>  */
   ESL_MSA         *msa;         /* alignment to build the HMM from, or NULL              */
   ESL_SQ          *sq;          /* sequence to build the HMM from, or NULL               */
+  int              length;      /* the query length (positions, columns, residues)       */
   char            *hmmtext;     /* --hmmout: the built HMM as written to the file, or NULL */
   P7_BG           *bg;
   P7_PROFILE      *gm;
@@ -126,6 +111,14 @@ typedef struct {
   int              merging;     /* the query's merge has started                        */
   int              finished;    /* the workers are done with the query: merged, and with --splice spliced */
 } P7_BATCH_QUERY;
+
+/* A batch's queries, as read. The list owns its array; P7_BATCH borrows it
+ * for one batch, and the queries are destroyed when the batch ends. */
+typedef struct {
+  P7_BATCH_QUERY **bquery;   /* [nalloc] the queries                */
+  int              nalloc;   /* entries allocated                   */
+  int              nq;       /* queries read into bquery[0..nq-1]   */
+} P7_BATCH_QUERY_LIST;
 
 typedef struct {
   P7_BG            *bg;         /* null model                                                        */
@@ -209,7 +202,7 @@ typedef struct {
 
   /* the batch's queries */
   int              nq;          /* queries in the batch                                 */
-  P7_BATCH_QUERY **bquery;      /* [nq] the batch's queries                            */
+  P7_BATCH_QUERY **bquery;      /* [nq] the batch's queries: its query list's array     */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
   int              fs_margin;   /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */

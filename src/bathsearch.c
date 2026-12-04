@@ -2134,12 +2134,14 @@ batch_pass(BATCH_SEARCH *bsearch)
   return eslEMEM;
 }
 
-/* Wait until the workers are done with query <k>. */
+/* Wait until the workers are done with query <k> (query_finish()), so the
+ * main thread can write it. Takes the lock. */
 static void
-scan_wait_finished(BATCH_SEARCH *bsearch, int k)
+query_wait_finished(BATCH_SEARCH *bsearch, int k)
 {
   pthread_mutex_lock(&bsearch->lock);
-  while (! bsearch->bquery[k].finished) pthread_cond_wait(&bsearch->cv_out, &bsearch->lock);
+  while (! bsearch->bquery[k].finished)
+    pthread_cond_wait(&bsearch->cv_out, &bsearch->lock);
   pthread_mutex_unlock(&bsearch->lock);
 }
 
@@ -2642,7 +2644,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           P7_PIPELINE *pli;
 
 #ifdef HMMER_THREADS
-          if (globals->ncpus > 0) scan_wait_finished(bsearch, k);
+          if (globals->ncpus > 0) query_wait_finished(bsearch, k);
 #endif
           qh = bquery->hmm; th = bquery->th; pli = bquery->pli; seed_accumulator = bquery->hw;
           if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */

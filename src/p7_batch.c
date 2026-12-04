@@ -109,15 +109,31 @@ static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
-/* Prepare lane <l> of query <k>: the state one run of the query on a slot
- * needs. Every lane gets its own null model, seed list, hit list and
- * pipeline, and its own copy of the optimized profile, which the search
- * reconfigures for each ORF; the query's own profile stays as built. Lane 0
- * uses the query's generic profile, --fs profiles and score data; later lanes
- * get clones of them (a shallow one of the generic profile). The caller holds
- * the lane, or runs before the workers start. */
+/* Function:  p7_batch_lane_Prepare()
+ * Synopsis:  Prepare one lane of a query for searching.
+ *
+ * Purpose:   Fill lane <l> of query <k> in <bsearch> with the state one
+ *            run of the query on a slot needs. Every lane gets its own
+ *            null model, seed list, hit list and pipeline, and its own
+ *            copy of the optimized profile, which the search
+ *            reconfigures for each ORF; the query's own profile stays
+ *            as built. Lane 0 uses the query's generic profile, --fs
+ *            profiles and score data; later lanes get clones of them (a
+ *            shallow one of the generic profile). The lane's pipeline
+ *            holds no DP workspace: it borrows its worker's for each
+ *            run.
+ *
+ *            The caller holds the lane, or runs before the workers
+ *            start.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails, or if the
+ *            pipeline needs bit score thresholds that the query's HMM
+ *            doesn't have.
+ */
 static void
-lane_prepare(P7_BATCH *bsearch, int k, int l)
+p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
@@ -164,9 +180,9 @@ lane_prepare(P7_BATCH *bsearch, int k, int l)
 
 /* Free what lane <l> of query <k> owns once its results are merged: its
  * pipeline, hit list, seed list, null model and copy of the optimized
- * profile, and for lanes after the first the clones lane_prepare() made of
- * the query's generic profile, --fs profiles and score data. Lane 0's
- * profiles are the query's own and stay. */
+ * profile, and for lanes after the first the clones p7_batch_lane_Prepare()
+ * made of the query's generic profile, --fs profiles and score data. Lane
+ * 0's profiles are the query's own and stay. */
 static void
 lane_free(P7_BATCH *bsearch, int k, int l)
 {
@@ -317,7 +333,7 @@ query_prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   if (p7_hmm_ScoreDataComputeRest(bquery->om, bquery->scoredata)    != eslOK) goto ERROR;
 
   /* The query's first lanes. */
-  for (l = 0; l < bquery->nlanes; l++) lane_prepare(bsearch, k, l);
+  for (l = 0; l < bquery->nlanes; l++) p7_batch_lane_Prepare(bsearch, k, l);
   return;
 
  ERROR:
@@ -802,7 +818,7 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Prepare the lane and run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  lane_prepare(bsearch, pick_k, l);
+  p7_batch_lane_Prepare(bsearch, pick_k, l);
   lane_search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
@@ -1531,7 +1547,7 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
   bsearch->bquery = list->bquery;
   for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
 
-  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
+  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* p7_batch_lane_Prepare() fills a lane when the query gets it */
     lane = bsearch->lane + l;
     lane->bg            = NULL;
     lane->pli           = NULL;

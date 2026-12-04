@@ -1033,75 +1033,6 @@ check_query_hmm(const SEARCH_GLOBALS *globals, P7_HMM *hmm)
   }
 }
 
-/* Create the builder <*ret_bld> and its null model <*ret_bg> that a worker
- * builds query HMMs with, from alignments or sequences: with --singlemx or
- * for single sequences, the substitution score system (--mx or --mxfile,
- * with --popen and --pextend); else the --popen and --pextend that replace
- * the built gap parameters, if given. Frameshift statistics are computed
- * with --fs or --hmmout. */
-static void
-scan_builder_create(const BATCH_SEARCH *bsearch, P7_BUILDER **ret_bld, P7_BG **ret_bg)
-{
-  ESL_GETOPTS *go      = bsearch->globals->go;
-  P7_BG       *bg      = p7_bg_Create(bsearch->globals->abcAA);
-  P7_BUILDER  *bld     = p7_builder_Create(NULL, bsearch->globals->abcAA);
-  double       popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : 0.02;   /* protein defaults */
-  double       pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : 0.4;
-  int          status;
-
-  if (bg == NULL || bld == NULL) p7_Fail("p7_builder_Create failed");
-
-  /* The default matrix is stored in the --mx option, so it's always IsOn().
-   * Check --mxfile first; then go to the --mx option and the default. */
-  if (esl_opt_IsUsed(go, "--singlemx") || bsearch->globals->qseqs) {
-    if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, bg);
-    else                              status = p7_builder_LoadScoreSystem(bld, esl_opt_GetString(go, "--mx"),           popen, pextend, bg);
-    if (status != eslOK) p7_Fail("Failed to set single query seq score system:\n%s\n", bld->errbuf);
-  } else {
-    if (esl_opt_IsUsed(go, "--popen"))   bld->popen   = popen;
-    if (esl_opt_IsUsed(go, "--pextend")) bld->pextend = pextend;
-  }
-
-  bld->fsprob = p7P_FSPROB;
-  bld->fs     = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsOn(go, "--hmmout")) ? TRUE : FALSE;
-  bld->ct     = esl_opt_IsUsed(go, "--ct")     ? esl_opt_GetInteger(go, "--ct")      : 1;
-  bld->w_len  = esl_opt_IsOn (go, "--w_length") ? esl_opt_GetInteger(go, "--w_length") : -1;
-  bld->w_beta = esl_opt_IsOn (go, "--w_beta")   ? esl_opt_GetReal   (go, "--w_beta")   : p7_DEFAULT_WINDOW_BETA;
-  if (bld->w_beta < 0 || bld->w_beta > 1) esl_fatal("Invalid window-length beta value\n");
-
-  *ret_bld = bld;
-  *ret_bg  = bg;
-}
-
-/* Replace the gap parameters of built HMM <hmm> with --popen and --pextend
- * (-1 for one not given). */
-static void
-scan_fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
-{
-  int k;
-
-  for (k = 0; k <= hmm->M; k++)
-    {
-      if (popen != -1) {
-        hmm->t[k][p7H_MM] = 1.0 - 2 * popen;
-        hmm->t[k][p7H_MI] = popen;
-        hmm->t[k][p7H_MD] = popen;
-      }
-      if (pextend != -1) {
-        hmm->t[k][p7H_IM] = 1.0 - pextend;
-        hmm->t[k][p7H_II] = pextend;
-        hmm->t[k][p7H_DM] = 1.0 - pextend;
-        hmm->t[k][p7H_DD] = pextend;
-      }
-    }
-
-  /* node M has no next node: overwrite a little of the above */
-  if (popen != -1) hmm->t[hmm->M][p7H_MM] = 1.0 - popen;
-  hmm->t[hmm->M][p7H_MD] = 0.;
-  hmm->t[hmm->M][p7H_DM] = 1.0;
-  hmm->t[hmm->M][p7H_DD] = 0.;
-}
-
 /* Build query <k>'s HMM from its alignment or sequence with worker <wk>'s
  * builder. A single sequence, or with --singlemx an alignment of one
  * sequence, is built with the substitution score system. The HMM is then
@@ -1112,7 +1043,8 @@ scan_fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
 static void
 scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
-  BATCH_QUERY   *q    = bsearch->bquery + k;
+  ESL_GETOPTS  *go   = bsearch->globals->go;
+  BATCH_QUERY  *q    = bsearch->bquery + k;
   P7_HMM       *hmm  = NULL;
   ESL_SQ       *sq   = NULL;
   ESL_ALPHABET *abc  = bsearch->globals->abcAA;
@@ -1120,8 +1052,40 @@ scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   char         *text = NULL;
   size_t        n    = 0;
   FILE         *fp;
+  double        popen, pextend;
+  int           m;
+  int           status;
 
-  if (wk->bld == NULL) scan_builder_create(bsearch, &wk->bld, &wk->bldbg);
+  /* The worker's builder and its null model, the first time it builds an HMM:
+   * with --singlemx or for single sequences, the substitution score system
+   * (--mx or --mxfile, with --popen and --pextend); else the --popen and
+   * --pextend that replace the built gap parameters, if given. Frameshift
+   * statistics are computed with --fs or --hmmout. */
+  if (wk->bld == NULL) {
+    wk->bldbg = p7_bg_Create(bsearch->globals->abcAA);
+    wk->bld   = p7_builder_Create(NULL, bsearch->globals->abcAA);
+    if (wk->bldbg == NULL || wk->bld == NULL) p7_Fail("p7_builder_Create failed");
+    popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : 0.02;   /* protein defaults */
+    pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : 0.4;
+
+    /* The default matrix is stored in the --mx option, so it's always IsOn().
+     * Check --mxfile first; then go to the --mx option and the default. */
+    if (esl_opt_IsUsed(go, "--singlemx") || bsearch->globals->qseqs) {
+      if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (wk->bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, wk->bldbg);
+      else                              status = p7_builder_LoadScoreSystem(wk->bld, esl_opt_GetString(go, "--mx"),           popen, pextend, wk->bldbg);
+      if (status != eslOK) p7_Fail("Failed to set single query seq score system:\n%s\n", wk->bld->errbuf);
+    } else {
+      if (esl_opt_IsUsed(go, "--popen"))   wk->bld->popen   = popen;
+      if (esl_opt_IsUsed(go, "--pextend")) wk->bld->pextend = pextend;
+    }
+
+    wk->bld->fsprob = p7P_FSPROB;
+    wk->bld->fs     = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsOn(go, "--hmmout")) ? TRUE : FALSE;
+    wk->bld->ct     = esl_opt_IsUsed(go, "--ct")     ? esl_opt_GetInteger(go, "--ct")      : 1;
+    wk->bld->w_len  = esl_opt_IsOn (go, "--w_length") ? esl_opt_GetInteger(go, "--w_length") : -1;
+    wk->bld->w_beta = esl_opt_IsOn (go, "--w_beta")   ? esl_opt_GetReal   (go, "--w_beta")   : p7_DEFAULT_WINDOW_BETA;
+    if (wk->bld->w_beta < 0 || wk->bld->w_beta > 1) esl_fatal("Invalid window-length beta value\n");
+  }
 
   if (q->sq != NULL || (q->msa->nseq == 1 && esl_opt_IsUsed(bsearch->globals->go, "--singlemx"))) {
     if (q->msa != NULL && esl_sq_FetchFromMSA(q->msa, 0, &sq) != eslOK)       p7_Fail("build failed: %s", wk->bld->errbuf);
@@ -1130,7 +1094,31 @@ scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
     esl_sq_Destroy(sq);
   } else {
     if (p7_Builder(wk->bld, q->msa, wk->bldbg, &hmm, NULL, NULL, NULL, NULL, NULL, NULL) != eslOK) p7_Fail("build failed: %s", wk->bld->errbuf);
-    if (wk->bld->popen != -1 || wk->bld->pextend != -1) scan_fixed_gap_params(hmm, wk->bld->popen, wk->bld->pextend);
+
+    /* Replace the built gap parameters with --popen and --pextend, if given
+     * (-1 for one not given). Node M has no next node, so its transitions are
+     * then set apart. */
+    popen   = wk->bld->popen;
+    pextend = wk->bld->pextend;
+    if (popen != -1 || pextend != -1) {
+      for (m = 0; m <= hmm->M; m++) {
+        if (popen != -1) {
+          hmm->t[m][p7H_MM] = 1.0 - 2 * popen;
+          hmm->t[m][p7H_MI] = popen;
+          hmm->t[m][p7H_MD] = popen;
+        }
+        if (pextend != -1) {
+          hmm->t[m][p7H_IM] = 1.0 - pextend;
+          hmm->t[m][p7H_II] = pextend;
+          hmm->t[m][p7H_DM] = 1.0 - pextend;
+          hmm->t[m][p7H_DD] = pextend;
+        }
+      }
+      if (popen != -1) hmm->t[hmm->M][p7H_MM] = 1.0 - popen;
+      hmm->t[hmm->M][p7H_MD] = 0.;
+      hmm->t[hmm->M][p7H_DM] = 1.0;
+      hmm->t[hmm->M][p7H_DD] = 0.;
+    }
   }
 
   if ((fp = open_memstream(&text, &n))                == NULL)  p7_Fail("failed to open a memory stream for the built HMM");

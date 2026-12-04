@@ -1463,32 +1463,45 @@ query_splice_prepare(BATCH_SEARCH *bsearch, int k)
   p7_Fail("Failed to prepare query %s for splicing (out of memory?)\n", bquery->hmm->name);
 }
 
-/* SPLICE: splice graph <g> of query <k> with workspace <*p_sp>, which holds
+/* Splice graph <g> of query <k> with splicing workspace <*p_sp>, which holds
  * the profiles of query <*p_sp_k>. The workspace is created on first use and
  * given query <k> if it holds another. The graph's new hits go in
  * bquery->new_hits[g]; the counts of hits splicing made unreported or not
  * included are left in (*p_sp)->nreported_dec and nincluded_dec for the
  * caller to add to the query's. The graph is freed. */
 static void
-scan_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
+query_splice_graph(BATCH_SEARCH *bsearch, SPLICE_WORKER_INFO **p_sp, int *p_sp_k, int k, int g)
 {
-  BATCH_QUERY  *bquery = bsearch->bquery + k;
-  SPLICE_WORKER_INFO *sp = *p_sp;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  BATCH_QUERY          *bquery  = bsearch->bquery + k;
+  SPLICE_WORKER_INFO   *sp      = *p_sp;
 
+  /* The splicing workspace, the first time it is used. */
   if (sp == NULL) {
-    if ((sp = p7_splice_CreateWorker(bsearch->globals->go, bsearch->globals->dbfp, bsearch->globals->gcode)) == NULL) p7_Fail("failed to create splicing workspace");
-    *p_sp = sp; *p_sp_k = -1;
+    if ((sp = p7_splice_CreateWorker(globals->go, globals->dbfp, globals->gcode)) == NULL) goto ERROR;
+    *p_sp   = sp;
+    *p_sp_k = -1;
   }
+
+  /* Give it this query's profiles and hits if it holds another query's. */
   if (*p_sp_k != k) {
-    if (p7_splice_SetQuery(sp, bquery->th, bquery->seed_hits, bquery->gm, bquery->om, bquery->gm_cdn1, bquery->resCnt) != eslOK) p7_Fail("failed to set up splicing");
+    if (p7_splice_SetQuery(sp, bquery->th, bquery->seed_hits, bquery->gm, bquery->om, bquery->gm_cdn1, bquery->resCnt) != eslOK) goto ERROR;
     *p_sp_k = k;
   }
+
+  /* Splice the graph into a new hit list, then free the graph. */
+  if ((bquery->new_hits[g] = p7_tophits_Create()) == NULL) goto ERROR;
   sp->graph         = bquery->graphs[g];
-  sp->new_hits      = bquery->new_hits[g] = p7_tophits_Create();
-  sp->nreported_dec = sp->nincluded_dec = 0;
-  p7_splice_SpliceGraph(sp);
+  sp->new_hits      = bquery->new_hits[g];
+  sp->nreported_dec = 0;
+  sp->nincluded_dec = 0;
+  if (p7_splice_SpliceGraph(sp) != eslOK) p7_Fail("Failed to splice graph %d of query %s\n", g, bquery->hmm->name);
   p7_splicegraph_Destroy(bquery->graphs[g]);
   bquery->graphs[g] = NULL;
+  return;
+
+ ERROR:
+  p7_Fail("Failed to set up splicing for query %s (out of memory?)\n", bquery->hmm->name);
 }
 
 /* SPLICE_MERGE: once all of query <k>'s graphs are spliced, add their new
@@ -1782,7 +1795,7 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
 
   /* Splice it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  scan_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
+  query_splice_graph(bsearch, &wk->sp, &wk->sp_k, k, g);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Add its counts to the query's. The worker that splices the query's last
@@ -2614,7 +2627,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
             if (globals->splice && bquery->th->N) {
               query_splice_prepare(bsearch, k);
               for (j = 0; j < bquery->ngraphs; j++) {
-                scan_splice_graph(bsearch, &sp, &sp_k, k, j);
+                query_splice_graph(bsearch, &sp, &sp_k, k, j);
                 bquery->nreported_dec += sp->nreported_dec;
                 bquery->nincluded_dec += sp->nincluded_dec;
               }

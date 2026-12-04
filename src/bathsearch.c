@@ -1149,44 +1149,59 @@ scan_build_hmm(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   check_query_hmm(bsearch->globals, q->hmm);
 }
 
-/* Build query <k>'s HMM first if it came as an alignment or sequence
- * (scan_build_hmm(), with worker <wk>'s builder), then its profiles and
- * score data, and its first bsearch->start_lanes lanes. Called by one worker per query, or
- * before the pass without workers. */
+/* Prepare query <k> for the search: its HMM first if it came as an alignment
+ * or sequence (scan_build_hmm(), with worker <wk>'s builder), then its null
+ * model, its profiles (with --fs, the codon profiles too), the score data
+ * that turns ORF hits into DNA windows, and its first lanes. Called by one
+ * worker per query, or before the pass without workers. */
 static void
-scan_build_query(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
+query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
 {
-  BATCH_QUERY    *q = bsearch->bquery + k;
-  P7_HMM        *h;
-  P7_CDN_PROFILE *gm_cdn3, *gm_cdn5;
-  int            l;
+  const SEARCH_GLOBALS *globals = bsearch->globals;
+  BATCH_QUERY          *q       = bsearch->bquery + k;
+  P7_HMM               *hmm;
+  P7_CDN_PROFILE       *gm_cdn3 = NULL;
+  P7_CDN_PROFILE       *gm_cdn5 = NULL;
+  int                   l;
 
+  /* The HMM, if the query came as an alignment or sequence. */
   if (q->hmm == NULL) scan_build_hmm(bsearch, wk, k);
-  h = q->hmm;
+  hmm = q->hmm;
 
-  q->bg     = p7_bg_Create(bsearch->globals->abcAA);
-  q->gcode  = bsearch->globals->gcode;
-  q->om_cdn3 = NULL; q->om_cdn5 = NULL; q->adata = NULL;
-  q->gm = p7_profile_Create(h->M, bsearch->globals->abcAA);
-  q->om = p7_oprofile_Create(h->M, bsearch->globals->abcAA);
-  p7_ProfileConfig(h, q->bg, q->gm, 100, p7_LOCAL);
-  p7_oprofile_Convert(q->gm, q->om);
-  if (bsearch->globals->use_fs) {   /* frameshift profiles only with --fs; the generic ones are only needed to make the optimized ones */
-    gm_cdn3    = p7_cdn_profile_Create(h->M, bsearch->globals->abcAA, p7P_3CODONS);
-    gm_cdn5    = p7_cdn_profile_Create(h->M, bsearch->globals->abcAA, p7P_5CODONS);
-    q->om_cdn3 = p7_cdn_oprofile_Create(h->M, bsearch->globals->abcAA, p7P_3CODONS);
-    q->om_cdn5 = p7_cdn_oprofile_Create(h->M, bsearch->globals->abcAA, p7P_5CODONS);
-    q->adata  = p7_cdn_alidata_Create(h->M, p7P_5CODONS);
-    p7_ProfileConfig_cdn(h, q->bg, bsearch->globals->gcode, gm_cdn3, NULL, 100, p7_LOCAL);
-    p7_ProfileConfig_cdn(h, q->bg, bsearch->globals->gcode, gm_cdn5, q->adata, 100, p7_LOCAL);
-    p7_cdn_oprofile_Convert(gm_cdn3, q->om_cdn3);
-    p7_cdn_oprofile_Convert(gm_cdn5, q->om_cdn5);
+  /* Null model and standard profiles, configured for local alignment. */
+  q->gcode = globals->gcode;
+  if ((q->bg = p7_bg_Create(globals->abcAA))              == NULL)  goto ERROR;
+  if ((q->gm = p7_profile_Create(hmm->M, globals->abcAA))  == NULL)  goto ERROR;
+  if ((q->om = p7_oprofile_Create(hmm->M, globals->abcAA)) == NULL)  goto ERROR;
+  if (p7_ProfileConfig(hmm, q->bg, q->gm, 100, p7_LOCAL)  != eslOK) goto ERROR;
+  if (p7_oprofile_Convert(q->gm, q->om)                    != eslOK) goto ERROR;
+
+  /* With --fs, the 3- and 5-codon profiles. Only the optimized ones are kept;
+   * the generic ones are needed only to make them. */
+  if (globals->use_fs) {
+    if ((gm_cdn3    = p7_cdn_profile_Create (hmm->M, globals->abcAA, p7P_3CODONS)) == NULL) goto ERROR;
+    if ((gm_cdn5    = p7_cdn_profile_Create (hmm->M, globals->abcAA, p7P_5CODONS)) == NULL) goto ERROR;
+    if ((q->om_cdn3 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_3CODONS)) == NULL) goto ERROR;
+    if ((q->om_cdn5 = p7_cdn_oprofile_Create(hmm->M, globals->abcAA, p7P_5CODONS)) == NULL) goto ERROR;
+    if ((q->adata   = p7_cdn_alidata_Create (hmm->M, p7P_5CODONS))                 == NULL) goto ERROR;
+    if (p7_ProfileConfig_cdn(hmm, q->bg, globals->gcode, gm_cdn3, NULL,     100, p7_LOCAL) != eslOK) goto ERROR;
+    if (p7_ProfileConfig_cdn(hmm, q->bg, globals->gcode, gm_cdn5, q->adata, 100, p7_LOCAL) != eslOK) goto ERROR;
+    if (p7_cdn_oprofile_Convert(gm_cdn3, q->om_cdn3) != eslOK) goto ERROR;
+    if (p7_cdn_oprofile_Convert(gm_cdn5, q->om_cdn5) != eslOK) goto ERROR;
     p7_cdn_profile_Destroy(gm_cdn3);
     p7_cdn_profile_Destroy(gm_cdn5);
   }
-  q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL);
-  p7_hmm_ScoreDataComputeRest(q->om, q->scoredata);
+
+  /* Score data, for turning ORF hits into DNA windows. */
+  if ((q->scoredata = p7_hmm_ScoreDataCreate(q->om, NULL)) == NULL)  goto ERROR;
+  if (p7_hmm_ScoreDataComputeRest(q->om, q->scoredata)    != eslOK) goto ERROR;
+
+  /* The query's first lanes. */
   for (l = 0; l < bsearch->nlanes[k]; l++) scan_lane_create(bsearch, k, l);
+  return;
+
+ ERROR:
+  p7_Fail("Failed to prepare the profiles of query %s (out of memory?)\n", hmm->name);
 }
 
 /* Keep only the ORFs <list[first..]> of a window that the window searches
@@ -1463,7 +1478,7 @@ worker_try_build(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   k = bsearch->order[bsearch->nbuild++];
   pthread_cond_signal(&bsearch->cv_wk);
   pthread_mutex_unlock(&bsearch->lock);
-  scan_build_query(bsearch, wk, k);
+  query_prepare(bsearch, wk, k);
   pthread_mutex_lock(&bsearch->lock);
   bsearch->built[k] = 1;
   if (++bsearch->nbuilt == bsearch->nq)
@@ -1970,7 +1985,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
 
   /* Build every query's profiles, longest first. The --fs margin needs every
    * HMM, so it is set once they are built. */
-  for (k = 0; k < bsearch->nq; k++) scan_build_query(bsearch, &wk, bsearch->order[k]);
+  for (k = 0; k < bsearch->nq; k++) query_prepare(bsearch, &wk, bsearch->order[k]);
   if (bsearch->globals->qbuild) set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and

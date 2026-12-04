@@ -1785,6 +1785,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   ESL_SQFILE   *dbfp      = bsearch->globals->dbfp;
   pthread_t    *tid       = NULL;
   BATCH_WORKER *wk        = NULL;
+  TARGET_SLOT  *sl;
   ESL_SQ       *tmpsq     = NULL;
   WINDOW_CARRY  cr        = { .complete = TRUE };
   int64_t       nseqs     = 0;
@@ -1825,8 +1826,8 @@ batch_pass(BATCH_SEARCH *bsearch)
    * block into it outside the lock, then hand it to the workers. */
   while (1)
     {
-      TARGET_SLOT *sl;
-
+      /* Wait until a slot is free, then claim it. The workers signal cv_rd
+       * when they free a slot. */
       pthread_mutex_lock(&bsearch->lock);
       while (1) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state == SLOT_FREE) break;

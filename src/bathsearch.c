@@ -803,7 +803,7 @@ typedef struct {
   P7_SCOREDATA    *scoredata;
   const ESL_GENCODE *gcode;
   P7_TOPHITS      *th;          /* merged hits, after the threshold: query_merge_lanes() */
-  P7_PIPELINE     *pl;          /* merged pipeline counts                               */
+  P7_PIPELINE     *pli;         /* merged pipeline counts                               */
   P7_HMM_WINDOWLIST *hw;        /* --splice: merged exon seeds                          */
   int64_t          searched;    /* residues the lanes searched                          */
   int64_t          resCnt;      /* residue count the E-values use                       */
@@ -1345,7 +1345,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 /* Merge query <k>'s lanes once its search is finished: compute E-values,
  * merge hits, pipeline counts and exon seeds, remove duplicates and apply
  * the thresholds. The lanes are freed. The results go in bsearch->bquery[k]
- * (th, pl, hw, searched, resCnt) for the splice step and the output. Run by
+ * (th, pli, hw, searched, resCnt) for the splice step and the output. Run by
  * a worker, or by the main thread without workers, after the reader is
  * done, so bsearch->nseqs and bsearch->id_length_list are final. */
 static void
@@ -1355,7 +1355,7 @@ query_merge_lanes(BATCH_SEARCH *bsearch, int k)
   BATCH_QUERY          *bquery  = bsearch->bquery + k;
   QUERY_LANE           *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
   P7_TOPHITS           *th      = NULL;
-  P7_PIPELINE          *pl      = NULL;
+  P7_PIPELINE          *pli     = NULL;
   int64_t               searched = 0;
   int64_t               resCnt;
   int                   l;
@@ -1383,29 +1383,28 @@ query_merge_lanes(BATCH_SEARCH *bsearch, int k)
    * size DP matrices it never uses. A pipeline searching sequences doesn't
    * merge model counts, so the query's are set here, for the statistics. */
   if ((th = p7_tophits_Create())                                              == NULL) goto ERROR;
-  if ((pl = p7_pipeline_Create_BATH(globals->go, 100, 300, p7_SEARCH_SEQS))  == NULL) goto ERROR;
+  if ((pli = p7_pipeline_Create_BATH(globals->go, 100, 300, p7_SEARCH_SEQS))  == NULL) goto ERROR;
   if (globals->splice && (bquery->hw = p7_hmmwindow_CreateList())            == NULL) goto ERROR;
-  pl->nmodels = 1;
-  pl->nnodes  = bquery->hmm->M;
+  pli->nmodels = 1;
+  pli->nnodes  = bquery->hmm->M;
   for (l = 0; l < bsearch->nlanes[k]; l++) {
     if (p7_tophits_Merge(th, lanes[l].th)   != eslOK) goto ERROR;
-    if (p7_pipeline_Merge(pl, lanes[l].pli) != eslOK) goto ERROR;
+    if (p7_pipeline_Merge(pli, lanes[l].pli) != eslOK) goto ERROR;
     if (globals->splice && p7_hmmwindow_Merge(bquery->hw, lanes[l].hw) != eslOK) goto ERROR;
     lane_free(bsearch, k, l);
   }
-  pl->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
+  pli->nres = searched;   /* the lanes' pli->nres may each hold the fixed count; report what was searched */
 
   /* Sort, give the hits their sequences' full lengths (--splice does that
    * after splicing), remove duplicates, and apply the thresholds. */
   p7_tophits_SortBySeqidxAndAlipos(th);
   if (! globals->splice) assign_Lengths(th, bsearch->id_length_list);
-  p7_tophits_RemoveDuplicates(th, pl->use_bit_cutoffs);
+  p7_tophits_RemoveDuplicates(th, pli->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
-  pl->Z = 1;
-  p7_tophits_Threshold(th, pl);
+  p7_tophits_Threshold(th, pli);
 
   bquery->th       = th;
-  bquery->pl       = pl;
+  bquery->pli      = pli;
   bquery->searched = searched;
   bquery->resCnt   = resCnt;
   return;
@@ -1429,9 +1428,9 @@ scan_splice_prep(BATCH_SEARCH *bsearch, int k)
   bquery->gm_cdn1 = p7_cdn_profile_Create(bquery->hmm->M, bsearch->globals->abcAA, 1);
   p7_ProfileConfig_cdn(bquery->hmm, bquery->bg, bsearch->globals->gcode, bquery->gm_cdn1, NULL, 100, p7_UNILOCAL);
   p7_tophits_SortBySeqidxAndAlipos(th);
-  p7_hmmwindow_RemoveDuplicates(bquery->hw, th, bquery->pl->F3);
-  bquery->seed_hits = p7_hmmwindow_GetSeedHits(bquery->hw, th, bquery->hmm, bquery->gm, bsearch->globals->dbfp, bsearch->globals->gcode, bquery->pl->F3, max_intron);
-  if (p7_splice_BuildGraphs(th, bquery->seed_hits, bquery->pl->F3, max_intron, bsearch->id_length_list, &bquery->graphs, &bquery->ngraphs) != eslOK)
+  p7_hmmwindow_RemoveDuplicates(bquery->hw, th, bquery->pli->F3);
+  bquery->seed_hits = p7_hmmwindow_GetSeedHits(bquery->hw, th, bquery->hmm, bquery->gm, bsearch->globals->dbfp, bsearch->globals->gcode, bquery->pli->F3, max_intron);
+  if (p7_splice_BuildGraphs(th, bquery->seed_hits, bquery->pli->F3, max_intron, bsearch->id_length_list, &bquery->graphs, &bquery->ngraphs) != eslOK)
     p7_Fail("failed to build splice graphs");
   bquery->new_hits = calloc(ESL_MAX(1, bquery->ngraphs), sizeof(P7_TOPHITS *));
   bquery->graphs_left = bquery->ngraphs;
@@ -1496,7 +1495,7 @@ scan_splice_merge(BATCH_SEARCH *bsearch, int k)
   p7_tophits_Destroy(bquery->seed_hits);
   bquery->seed_hits = NULL;
   assign_Lengths(th, bsearch->id_length_list);
-  p7_tophits_RemoveDuplicates(th, bquery->pl->use_bit_cutoffs);
+  p7_tophits_RemoveDuplicates(th, bquery->pli->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
 }
 
@@ -2414,7 +2413,7 @@ batch_search_SetBatch(BATCH_SEARCH *bsearch, const QUERY_INPUT_LIST *list)
     bquery->scoredata     = NULL;
     bquery->gcode         = NULL;
     bquery->th            = NULL;
-    bquery->pl            = NULL;
+    bquery->pli           = NULL;
     bquery->hw            = NULL;
     bquery->searched      = 0;
     bquery->resCnt        = 0;
@@ -2577,7 +2576,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
           BATCH_QUERY  *bquery = bsearch->bquery + k;
           P7_HMM      *qh;
           P7_TOPHITS  *th;
-          P7_PIPELINE *pl;
+          P7_PIPELINE *pli;
 
 #ifdef HMMER_THREADS
           if (globals->ncpus > 0) scan_wait_finished(bsearch, k);
@@ -2595,7 +2594,7 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
               scan_splice_merge(bsearch, k);
             }
           }
-          qh = bquery->hmm; th = bquery->th; pl = bquery->pl; seed_accumulator = bquery->hw;
+          qh = bquery->hmm; th = bquery->th; pli = bquery->pli; seed_accumulator = bquery->hw;
           if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
             if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
             free(bquery->hmmtext); bquery->hmmtext = NULL;
@@ -2607,24 +2606,24 @@ search_batches(const SEARCH_GLOBALS *globals, QUERY_FILE *qf)
             fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
                     globals->dbfp->filename, globals->fixed_nres, bquery->searched);
 
-          pl->n_output = pl->pos_output = 0;
+          pli->n_output = pli->pos_output = 0;
           for (t = 0; t < th->N; t++)
             if ((th->hit[t]->flags & p7_IS_REPORTED) || th->hit[t]->flags & p7_IS_INCLUDED) {
-              pl->n_output++;
+              pli->n_output++;
               for (d = 0; d < th->hit[t]->ndom; d++)
-                pl->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
+                pli->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
             }
-          p7_tophits_Targets(globals->ofp, th, pl, globals->textw); fprintf(globals->ofp, "\n\n");
-          p7_tophits_Domains(globals->ofp, th, pl, globals->textw); fprintf(globals->ofp, "\n\n");
-          if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pl, (nout == 0));
-          if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pl, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
-          if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pl, (nout == 0));
+          p7_tophits_Targets(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
+          p7_tophits_Domains(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
+          if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, (nout == 0));
+          if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
+          if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, (nout == 0));
           nout++;
           esl_stopwatch_Stop(watch);
-          p7_pli_Statistics(globals->ofp, pl, watch);
+          p7_pli_Statistics(globals->ofp, pli, watch);
           fprintf(globals->ofp, "//\n");
 
-          p7_pipeline_Destroy_BATH(pl);
+          p7_pipeline_Destroy_BATH(pli);
           p7_tophits_Destroy(th);
           p7_hmmwindow_DestroyList(seed_accumulator);
           p7_cdn_profile_Destroy(bquery->gm_cdn1);

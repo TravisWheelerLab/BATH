@@ -922,20 +922,20 @@ typedef struct {
 typedef struct batch_worker_s {
   BATCH_SEARCH          *bsearch;   /* the batch search it works for         */
   ESL_GENCODE_WORKSTATE *wrk;       /* translation workstate, for translating slots */
-  P7_PIPELINE           *ws;        /* scratch lent to the query being run   */
+  P7_PIPELINE           *ws;        /* DP workspace lent to the lane being run */
   SPLICE_WORKER_INFO   *sp;         /* --splice: splicing workspace, created on first use */
   P7_BUILDER           *bld;        /* builder for queries given as alignments or sequences, created on first use */
   P7_BG                *bldbg;      /* its null model */
   int                   sp_k;       /* query whose profiles <sp> holds, -1 for none */
 } BATCH_WORKER;
 
-/* A pipeline's DP matrices, domain definition and RNG are scratch, only live
- * during one p7_Pipeline_BATH() call (the RNG is reseeded per region), so
- * lanes hold none and borrow their worker's for each unit of work. This swaps
- * every scratch field of P7_PIPELINE: a scratch field added there must be
- * added here, or lanes would share it. */
+/* A pipeline's DP workspace (its DP matrices, domain definition and RNG) is
+ * only live during one p7_Pipeline_BATH() call (the RNG is reseeded per
+ * region), so lanes hold none and borrow their worker's for each unit of
+ * work. This swaps every workspace field of P7_PIPELINE: a workspace field
+ * added there must be added here, or lanes would share it. */
 static void
-pipeline_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
+pipeline_swap_workspace(P7_PIPELINE *a, P7_PIPELINE *b)
 {
   ESL_SWAP(a->oxf,    b->oxf,    P7_OMX *);
   ESL_SWAP(a->oxb,    b->oxb,    P7_OMX *);
@@ -956,7 +956,7 @@ pipeline_swap_scratch(P7_PIPELINE *a, P7_PIPELINE *b)
  * window a unit meets, and would otherwise stay that large in every worker
  * for the rest of the search. */
 static void
-pipeline_reset_scratch(P7_PIPELINE *ws)
+pipeline_reset_workspace(P7_PIPELINE *ws)
 {
   p7_chkomx_Destroy(ws->chk);
   ws->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD);
@@ -1007,15 +1007,15 @@ lane_prepare(BATCH_SEARCH *bsearch, int k, int l)
   lane->scoredata = (l == 0) ? bquery->scoredata : p7_hmm_ScoreDataClone(bquery->scoredata, bquery->om->abc->Kp);
   if (lane->gm == NULL || lane->scoredata == NULL) goto ERROR;
 
-  /* The lane's pipeline. It borrows its worker's scratch for each run, so the
-   * scratch it is created with is freed once it has the model: swapped into
-   * an empty pipeline, which is then destroyed. */
+  /* The lane's pipeline. It borrows its worker's DP workspace for each run, so
+   * the workspace it is created with is freed once it has the model: swapped
+   * into an empty pipeline, which is then destroyed. */
   if ((lane->pli = p7_pipeline_Create_BATH(globals->go, 100, 100, p7_SEARCH_SEQS)) == NULL) goto ERROR;
   if ((status = p7_pli_NewModel(lane->pli, lane->om, lane->bg)) == eslEINVAL) p7_Fail(lane->pli->errbuf);
   else if (status != eslOK) goto ERROR;
   ESL_ALLOC(tmp, sizeof(P7_PIPELINE));
-  memset(tmp, 0, sizeof(P7_PIPELINE));   /* an empty pipeline: no scratch */
-  pipeline_swap_scratch(lane->pli, tmp);
+  memset(tmp, 0, sizeof(P7_PIPELINE));   /* an empty pipeline: no workspace */
+  pipeline_swap_workspace(lane->pli, tmp);
   p7_pipeline_Destroy_BATH(tmp);
   lane->pli->strands      = globals->strands;
   lane->pli->block_length = globals->block_length;
@@ -1262,11 +1262,11 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
 }
 
 /* Search slot <sl> with query lane <li>: one unit of work. The lane borrows
- * worker <wk>'s scratch (DP matrices, domain definition, RNG) for the slot.
- * For each window and strand searched, the pipeline gets a view of that
- * window's ORFs in the slot's shared lists, not a copy. Afterwards the
+ * worker <wk>'s DP workspace (DP matrices, domain definition, RNG) for the
+ * slot. For each window and strand searched, the pipeline gets a view of
+ * that window's ORFs in the slot's shared lists, not a copy. Afterwards the
  * worker's DP matrices go back to their starting size
- * (pipeline_reset_scratch()). */
+ * (pipeline_reset_workspace()). */
 static void
 lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
 {
@@ -1276,7 +1276,7 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
   ESL_SQ               *dna;
   int                   i, st, n, strand;
 
-  pipeline_swap_scratch(lane->pli, wk->ws);   /* borrow the worker's scratch */
+  pipeline_swap_workspace(lane->pli, wk->ws);   /* borrow the worker's DP workspace */
 
   for (i = 0; i < sl->block->count; i++)
     for (strand = 0; strand < 2; strand++) {
@@ -1302,8 +1302,8 @@ lane_search(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl, int li)
       p7_pipeline_Reuse_BATH(lane->pli);
     }
 
-  pipeline_swap_scratch(lane->pli, wk->ws);   /* give it back */
-  pipeline_reset_scratch(wk->ws);
+  pipeline_swap_workspace(lane->pli, wk->ws);   /* give it back */
+  pipeline_reset_workspace(wk->ws);
 }
 
 /* Merge query <k>'s lanes once its search is finished: compute E-values,
@@ -1894,8 +1894,8 @@ slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl, WINDOW_CARRY *cr)
   return eslEMEM;
 }
 
-/* Set up worker <wk> for <bsearch>: its translation workstate and scratch
- * pipeline. Its splicing workspace and HMM builder are created on first use.
+/* Set up worker <wk> for <bsearch>: its translation workstate and the
+ * pipeline that holds its DP workspace. Its splicing workspace and HMM builder are created on first use.
  * Returns eslOK, or eslEMEM if an allocation fails. */
 static int
 batch_worker_Init(BATCH_WORKER *wk, BATCH_SEARCH *bsearch)

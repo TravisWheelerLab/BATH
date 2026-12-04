@@ -68,10 +68,10 @@ typedef struct {
   ESL_SQFILE    *sfp;      /* sequence file                                        */
   ESL_ALPHABET **p_abc;
   const char    *filename;
-  int            status;   /* eslOK, eslEOF at the end, or the read error that ended reading */
+  int            status;   /* eslOK, eslEOF at the end, or a read error            */
   int            nali;     /* alignments read                                      */
   int            nnamed;   /* alignments read that have their own name             */
-  char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named; "" if it could */
+  char           errmsg[eslERRBUFSIZE];  /* why an alignment couldn't be named     */
 } P7_BATCH_QFILE;
 
 /* One query as read: an HMM, or the alignment or sequence a worker builds
@@ -80,7 +80,7 @@ typedef struct {
   P7_HMM  *hmm;
   ESL_MSA *msa;
   ESL_SQ  *sq;
-  int      length;   /* the length the queries are ordered by: the HMM's M, the alignment's columns or the sequence's length */
+  int      length;   /* the query length (positions, columns, residues) */
 } P7_BATCH_INPUT;
 
 /* A batch's queries as read. */

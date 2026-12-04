@@ -209,7 +209,7 @@ typedef struct {
 
   /* the batch's queries */
   int              nq;          /* queries in the batch                                 */
-  P7_BATCH_QUERY  *bquery;      /* [nq]                                                 */
+  P7_BATCH_QUERY **bquery;      /* [nq] the batch's queries                            */
   int             *order;       /* [nq] queries by length, longest first: the order workers take every task of a query in */
   int              fs_margin;   /* DNA kept on each side of the translated part, for --fs windows */
   int              nbuild;      /* queries whose profile building has started           */
@@ -247,6 +247,8 @@ typedef struct p7_batch_worker_s {
 } P7_BATCH_WORKER;
 
 /* p7_batch.c */
-extern int p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
+extern P7_BATCH_QUERY *p7_batch_query_Create(void);
+extern void            p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
+extern int             p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
 
 #endif /*P7_BATCH_INCLUDED*/

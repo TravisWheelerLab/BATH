@@ -153,7 +153,7 @@ static void
 lane_prepare(P7_BATCH *bsearch, int k, int l)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   P7_BATCH_LANE          *lane    = bsearch->lane + k * bsearch->max_lanes + l;
   P7_PIPELINE            *tmp;
   int                     status;
@@ -255,7 +255,7 @@ static void
 query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
   ESL_GETOPTS    *go     = bsearch->globals->go;
-  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
   const char     *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
   P7_HMM         *hmm    = NULL;
   ESL_ALPHABET   *abc    = bsearch->globals->abcAA;
@@ -311,7 +311,7 @@ static void
 query_prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   P7_HMM                 *hmm;
   P7_CDN_PROFILE         *gm_cdn3 = NULL;
   P7_CDN_PROFILE         *gm_cdn5 = NULL;
@@ -521,7 +521,7 @@ static void
 query_merge_lanes(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   P7_BATCH_LANE          *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
   P7_TOPHITS             *th      = NULL;
   P7_PIPELINE            *pli     = NULL;
@@ -587,7 +587,7 @@ static void
 query_splice_prepare(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   P7_TOPHITS             *th      = bquery->th;
   int                     g;
   int                     status;
@@ -630,7 +630,7 @@ static void
 query_splice_graph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   SPLICE_WORKER_INFO     *sp;
 
   /* The splicing workspace, the first time it is used. */
@@ -669,7 +669,7 @@ query_splice_graph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
 static void
 query_splice_merge(P7_BATCH *bsearch, int k)
 {
-  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
   P7_TOPHITS     *th     = bquery->th;
   int             g;
 
@@ -710,7 +710,7 @@ query_splice_merge(P7_BATCH *bsearch, int k)
 static void
 query_finish(P7_BATCH *bsearch, int k)
 {
-  bsearch->bquery[k].finished = TRUE;
+  bsearch->bquery[k]->finished = TRUE;
   bsearch->nfinished++;
   pthread_cond_signal(&bsearch->cv_out);
 
@@ -724,7 +724,7 @@ query_finish(P7_BATCH *bsearch, int k)
 static void
 query_block_done(P7_BATCH *bsearch, int k)
 {
-  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
+  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
 
   bquery->blocks_done++;
   if (bquery->blocks_done == bsearch->nblocks && bsearch->reader_done) {
@@ -755,7 +755,7 @@ worker_try_build(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Mark it built; once every query is built, wake a reader waiting for
    * every HMM (batch_pass()). */
-  bsearch->bquery[k].built = TRUE;
+  bsearch->bquery[k]->built = TRUE;
   if (++bsearch->nbuilt == bsearch->nq)
     pthread_cond_signal(&bsearch->cv_rd);
   pthread_cond_signal(&bsearch->cv_wk);
@@ -814,10 +814,10 @@ worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (sl->query_started[k] || ! bsearch->bquery[k].built) continue;
-      for (l = 0; l < bsearch->bquery[k].nlanes; l++)
+      if (sl->query_started[k] || ! bsearch->bquery[k]->built) continue;
+      for (l = 0; l < bsearch->bquery[k]->nlanes; l++)
         if (! bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
-      if (l < bsearch->bquery[k].nlanes) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
+      if (l < bsearch->bquery[k]->nlanes) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
     }
   }
   if (best < 0) return FALSE;
@@ -865,7 +865,7 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (! sl->query_started[k] && bsearch->bquery[k].built && bsearch->bquery[k].nlanes < bsearch->max_lanes) { best = j; pick_k = k; break; }
+      if (! sl->query_started[k] && bsearch->bquery[k]->built && bsearch->bquery[k]->nlanes < bsearch->max_lanes) { best = j; pick_k = k; break; }
     }
   }
   if (best < 0) return FALSE;
@@ -873,7 +873,7 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   /* Give the query a new lane, claim it and the slot, and wake another
    * worker. */
   sl = bsearch->slot + best;
-  l  = bsearch->bquery[pick_k].nlanes++;
+  l  = bsearch->bquery[pick_k]->nlanes++;
   li = pick_k * bsearch->max_lanes + l;
   bsearch->lane_busy[li]    = 1;
   sl->query_started[pick_k] = 1;
@@ -914,7 +914,7 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   if (bsearch->nmerge == bsearch->nsearch_done) return FALSE;
   for (j = 0; j < bsearch->nq; j++) {
     k = bsearch->order[j];
-    bquery = bsearch->bquery + k;
+    bquery = bsearch->bquery[k];
     if (bquery->search_done && ! bquery->merging) break;
   }
   bquery->merging = TRUE;
@@ -957,7 +957,7 @@ worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   if (bsearch->ngraphs_ready == 0) return FALSE;
   for (j = 0; j < bsearch->nq; j++) {
     k = bsearch->order[j];
-    bquery = bsearch->bquery + k;
+    bquery = bsearch->bquery[k];
     if (bquery->graphs_ready > 0) break;
   }
   g = bquery->ngraphs - bquery->graphs_ready;
@@ -1042,7 +1042,7 @@ set_fs_margin(P7_BATCH *bsearch)
   if (! bsearch->globals->use_fs) return;
 
   for (k = 0; k < bsearch->nq; k++) {
-    maxl = bsearch->bquery[k].hmm->max_length;   /* MAXL, in residues */
+    maxl = bsearch->bquery[k]->hmm->max_length;   /* MAXL, in residues */
     bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
   }
 }
@@ -1274,8 +1274,8 @@ batch_pass(P7_BATCH *bsearch)
   bsearch->nseqs       = cr.nseqs;
   bsearch->reader_done = TRUE;
   for (k = 0; k < bsearch->nq; k++)
-    if (bsearch->bquery[k].blocks_done == bsearch->nblocks) {
-      bsearch->bquery[k].search_done = TRUE;
+    if (bsearch->bquery[k]->blocks_done == bsearch->nblocks) {
+      bsearch->bquery[k]->search_done = TRUE;
       bsearch->nsearch_done++;
     }
   pthread_cond_broadcast(&bsearch->cv_wk);
@@ -1295,7 +1295,7 @@ static void
 query_wait_finished(P7_BATCH *bsearch, int k)
 {
   pthread_mutex_lock(&bsearch->lock);
-  while (! bsearch->bquery[k].finished)
+  while (! bsearch->bquery[k]->finished)
     pthread_cond_wait(&bsearch->cv_out, &bsearch->lock);
   pthread_mutex_unlock(&bsearch->lock);
 }
@@ -1362,7 +1362,7 @@ batch_pass_serial(P7_BATCH *bsearch)
   /* Merge each query's results and, with --splice, splice its hits. */
   if (status == eslEOF || status == eslOK) {
     for (k = 0; k < bsearch->nq; k++) {
-      bquery = bsearch->bquery + k;
+      bquery = bsearch->bquery[k];
       query_merge_lanes(bsearch, k);
       if (globals->splice && bquery->th->N) {
         query_splice_prepare(bsearch, k);
@@ -1501,6 +1501,92 @@ check_query_read(const P7_BATCH_QFILE *qf)
   else                          p7_Fail("Unexpected error %d reading sequences from %s\n", qf->status, qf->filename);
 }
 
+/* Create a query with every pointer NULL and every count and flag at its
+ * starting value; the stages of the search fill it in. Returns NULL if it
+ * can't be allocated. */
+P7_BATCH_QUERY *
+p7_batch_query_Create(void)
+{
+  P7_BATCH_QUERY *bquery = NULL;
+  int             status;
+
+  ESL_ALLOC(bquery, sizeof(P7_BATCH_QUERY));
+  bquery->hmm           = NULL;
+  bquery->msa           = NULL;
+  bquery->sq            = NULL;
+  bquery->hmmtext       = NULL;
+  bquery->bg            = NULL;
+  bquery->gm            = NULL;
+  bquery->om            = NULL;
+  bquery->adata         = NULL;
+  bquery->om_cdn3       = NULL;
+  bquery->om_cdn5       = NULL;
+  bquery->scoredata     = NULL;
+  bquery->gcode         = NULL;
+  bquery->th            = NULL;
+  bquery->pli           = NULL;
+  bquery->hw            = NULL;
+  bquery->searched      = 0;
+  bquery->resCnt        = 0;
+  bquery->gm_cdn1       = NULL;
+  bquery->seed_hits     = NULL;
+  bquery->graphs        = NULL;
+  bquery->ngraphs       = 0;
+  bquery->new_hits      = NULL;
+  bquery->nreported_dec = 0;
+  bquery->nincluded_dec = 0;
+  bquery->graphs_left   = 0;
+  bquery->graphs_ready  = 0;
+  bquery->built         = FALSE;
+  bquery->nlanes        = 0;
+  bquery->blocks_done   = 0;
+  bquery->search_done   = FALSE;
+  bquery->merging       = FALSE;
+  bquery->finished      = FALSE;
+  return bquery;
+
+ ERROR:
+  return NULL;
+}
+
+/* Free <bquery> and everything it holds, at whatever stage it is. Its
+ * genetic code is the run's, and is not freed. */
+void
+p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
+{
+  int g;
+
+  if (bquery == NULL) return;
+
+  p7_hmm_Destroy(bquery->hmm);
+  esl_msa_Destroy(bquery->msa);
+  esl_sq_Destroy(bquery->sq);
+  free(bquery->hmmtext);
+  p7_bg_Destroy(bquery->bg);
+  p7_profile_Destroy(bquery->gm);
+  p7_oprofile_Destroy(bquery->om);
+  p7_cdn_alidata_Destroy(bquery->adata);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn3);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn5);
+  p7_hmm_ScoreDataDestroy(bquery->scoredata);
+  p7_tophits_Destroy(bquery->th);
+  p7_pipeline_Destroy_BATH(bquery->pli);
+  p7_hmmwindow_DestroyList(bquery->hw);
+  p7_cdn_profile_Destroy(bquery->gm_cdn1);
+  p7_hmmwindow_DestroySeedHits(bquery->seed_hits);
+
+  if (bquery->graphs != NULL) {
+    for (g = 0; g < bquery->ngraphs; g++) p7_splicegraph_Destroy(bquery->graphs[g]);
+    free(bquery->graphs);
+  }
+  if (bquery->new_hits != NULL) {
+    for (g = 0; g < ESL_MAX(1, bquery->ngraphs); g++) p7_tophits_Destroy(bquery->new_hits[g]);
+    free(bquery->new_hits);
+  }
+
+  free(bquery);
+}
+
 /* Create the batch search state for the run <globals>: the lock and
  * condition variables, and the ring of target slots, whose blocks are
  * created on first use (slot_prepare()). batch_search_SetBatch() sets
@@ -1581,7 +1667,7 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
     memset(bsearch->slot[j].query_started, 0, nq);
   }
 
-  ESL_ALLOC(bsearch->bquery,      sizeof(P7_BATCH_QUERY)   * nq);
+  ESL_ALLOC(bsearch->bquery,      sizeof(P7_BATCH_QUERY *) * nq);
   ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
   ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
   ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
@@ -1599,39 +1685,12 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
   bsearch->id_length_list = init_id_length(1000);
 
   for (k = 0; k < nq; k++) {
-    bquery = bsearch->bquery + k;
-    bquery->hmm           = list->query_in[k].hmm;
-    bquery->msa           = list->query_in[k].msa;
-    bquery->sq            = list->query_in[k].sq;
-    bquery->hmmtext       = NULL;
-    bquery->bg            = NULL;
-    bquery->gm            = NULL;
-    bquery->om            = NULL;
-    bquery->adata         = NULL;
-    bquery->om_cdn3       = NULL;
-    bquery->om_cdn5       = NULL;
-    bquery->scoredata     = NULL;
-    bquery->gcode         = NULL;
-    bquery->th            = NULL;
-    bquery->pli           = NULL;
-    bquery->hw            = NULL;
-    bquery->searched      = 0;
-    bquery->resCnt        = 0;
-    bquery->gm_cdn1       = NULL;
-    bquery->seed_hits     = NULL;
-    bquery->graphs        = NULL;
-    bquery->ngraphs       = 0;
-    bquery->new_hits      = NULL;
-    bquery->nreported_dec = 0;
-    bquery->nincluded_dec = 0;
-    bquery->graphs_left   = 0;
-    bquery->graphs_ready  = 0;
-    bquery->built         = FALSE;
-    bquery->nlanes        = bsearch->start_lanes;
-    bquery->blocks_done   = 0;
-    bquery->search_done   = FALSE;
-    bquery->merging       = FALSE;
-    bquery->finished      = FALSE;
+    if ((bquery = p7_batch_query_Create()) == NULL) goto ERROR;
+    bquery->hmm    = list->query_in[k].hmm;
+    bquery->msa    = list->query_in[k].msa;
+    bquery->sq     = list->query_in[k].sq;
+    bquery->nlanes = bsearch->start_lanes;
+    bsearch->bquery[k] = bquery;
   }
 
   for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* lane_prepare() fills a lane when the query gets it */
@@ -1660,16 +1719,17 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_INPUT_LIST *list)
   p7_Fail("out of memory setting up a batch of %d queries", nq);
 }
 
-/* Free <bsearch>'s per-batch state once the batch's queries are written: the
- * per-query arrays, each slot's record of the queries run on it, and the
- * target sequence lengths. */
+/* Free <bsearch>'s per-batch state once the batch's queries are written and
+ * the workers have returned: the queries, the per-query arrays, each slot's
+ * record of the queries run on it, and the target sequence lengths. */
 static void
 batch_search_EndBatch(P7_BATCH *bsearch)
 {
-  int j;
+  int j, k;
 
   for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
 
+  for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
   free(bsearch->bquery);      bsearch->bquery      = NULL;
   free(bsearch->order);       bsearch->order       = NULL;
   free(bsearch->lane);        bsearch->lane        = NULL;
@@ -1719,7 +1779,7 @@ query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_GETOPTS            *go      = globals->go;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery + k;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
   P7_HMM                 *qh      = bquery->hmm;
   P7_TOPHITS             *th      = bquery->th;
   P7_PIPELINE            *pli     = bquery->pli;
@@ -1768,26 +1828,6 @@ query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
 
  ERROR:
   p7_Fail("Failed to write the results of query %s\n", qh->name);
-}
-
-/* Free query <k>'s results and profiles once they are written. */
-static void
-query_free(P7_BATCH *bsearch, int k)
-{
-  P7_BATCH_QUERY *bquery = bsearch->bquery + k;
-
-  p7_pipeline_Destroy_BATH(bquery->pli);
-  p7_tophits_Destroy(bquery->th);
-  p7_hmmwindow_DestroyList(bquery->hw);
-  p7_cdn_profile_Destroy(bquery->gm_cdn1);
-  p7_oprofile_Destroy(bquery->om);
-  p7_profile_Destroy(bquery->gm);
-  p7_cdn_oprofile_Destroy(bquery->om_cdn3);
-  p7_cdn_oprofile_Destroy(bquery->om_cdn5);
-  p7_cdn_alidata_Destroy(bquery->adata);
-  p7_hmm_ScoreDataDestroy(bquery->scoredata);
-  p7_bg_Destroy(bquery->bg);
-  p7_hmm_Destroy(bquery->hmm);
 }
 
 /* Function:  p7_batch_Search()
@@ -1872,7 +1912,6 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
           if (globals->ncpus > 0) query_wait_finished(bsearch, k);
 #endif
           query_write(bsearch, k, watch, (batches_done == 0 && k == 0));
-          query_free(bsearch, k);
         }
 #ifdef HMMER_THREADS
       if (globals->ncpus > 0) batch_pass_join(bsearch);

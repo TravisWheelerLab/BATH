@@ -1164,26 +1164,38 @@ query_prepare(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, int k)
   p7_Fail("Failed to prepare the profiles of query %s (out of memory?)\n", hmm->name);
 }
 
-/* Keep only the ORFs <list[first..]> of a window that the window searches
- * (see WINDOW_BOUNDS); <wstart> is the window's first position on its sequence.
- * Their residues stay where they are; only the list shrinks. */
+/* Keep only the ORFs <ob>->list[first..] that their window owns (see
+ * WINDOW_BOUNDS, the window's bounds <wn>); <wstart> is the window's first
+ * position on its sequence, and <bottom> says which strand the ORFs are on.
+ * The kept ORFs move down over the dropped ones and the list shrinks; their
+ * residues stay where they are. */
 static void
-scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t wstart, int bottom)
+window_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t wstart, int bottom)
 {
-  int i, n = first;
+  const ESL_ORF *o;
+  int64_t        start, anchor;
+  int            i, ph, keep;
+  int            n = first;
 
   for (i = first; i < ob->count; i++) {
-    const ESL_ORF *o     = ob->list + i;
-    int64_t        start = wstart + o->start - 1;
-    int            keep;
+    o     = ob->list + i;
+    start = wstart + o->start - 1;
 
+    /* Top strand: owned if the last base of the codon after the ORF lies in
+     * (prev_trans_end, trans_end], or past trans_end when the window reaches
+     * its sequence's end or the ORF's frame has no stop within the cap. */
     if (! bottom) {
-      int64_t a = wstart + o->end - 1 + 3;   /* last base of the codon after the ORF */
-      keep = (a > wn->prev_trans_end && (a <= wn->trans_end || wn->at_seq_end || wn->top_nostop[start % 3]));
-    } else {
-      int ph = (start + 1) % 3;              /* (start - 2) mod 3 */
+      anchor = wstart + o->end - 1 + 3;
+      keep   = (anchor > wn->prev_trans_end && (anchor <= wn->trans_end || wn->at_seq_end || wn->top_nostop[start % 3]));
+    }
+
+    /* Bottom strand: owned if the ORF's start lies in (bot_lo, bot_hi] for
+     * its frame, (start - 2) mod 3. */
+    else {
+      ph   = (start + 1) % 3;
       keep = (start > wn->bot_lo[ph] && start <= wn->bot_hi[ph]);
     }
+
     if (keep) ob->list[n++] = *o;
   }
   ob->count = n;
@@ -1236,7 +1248,7 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
     if (globals->strands != p7_STRAND_BOTTOMONLY) {
       wk->wrk->orf_block = sl->orf[0];
       if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, dna, tbeg, tend);
-      scan_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
+      window_keep_owned(sl->orf[0], sl->orf_start[0][i], wn, dna->start, 0);
     }
 
     /* Bottom strand: the same on the reverse-complemented window, over the
@@ -1247,7 +1259,7 @@ slot_translate(BATCH_SEARCH *bsearch, BATCH_WORKER *wk, TARGET_SLOT *sl)
       esl_sq_ReverseComplement(rc);
       wk->wrk->orf_block = sl->orf[1];
       if (tend - tbeg >= 2) esl_gencode_ProcessRange(globals->gcode, wk->wrk, rc, dna->n - tend + 1, dna->n - tbeg + 1);
-      scan_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
+      window_keep_owned(sl->orf[1], sl->orf_start[1][i], wn, dna->start, 1);
     }
   }
 

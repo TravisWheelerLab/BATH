@@ -1709,11 +1709,11 @@ batch_search_Destroy(P7_BATCH *bsearch)
 
 /* Write query <k>'s results once the workers are done with it: the HMM
  * built for it (--hmmout), its header, the target and domain lists, the
- * tables, and the pipeline statistics, timed by <watch>. <batches_done> and
- * <nout> (queries written so far) mark the run's first query, which writes
- * the tables' column headers and checks the SSI residue count. */
+ * tables, and the pipeline statistics, timed by <watch>. <first> is TRUE
+ * for the run's first query, which writes the tables' column headers and
+ * checks the SSI residue count. */
 static void
-query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int batches_done, int nout)
+query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_GETOPTS            *go      = globals->go;
@@ -1721,34 +1721,51 @@ query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int batches_done, in
   P7_HMM                 *qh      = bquery->hmm;
   P7_TOPHITS             *th      = bquery->th;
   P7_PIPELINE            *pli     = bquery->pli;
+  P7_DOMAIN              *dom;
   int                     t, d;
 
-  if (bquery->hmmtext != NULL) {   /* --hmmout: the HMM built for this query */
-    if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) p7_Fail("write failed");
-    free(bquery->hmmtext); bquery->hmmtext = NULL;
+  /* --hmmout: the HMM built for this query. */
+  if (bquery->hmmtext != NULL) {
+    if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) goto ERROR;
+    free(bquery->hmmtext);
+    bquery->hmmtext = NULL;
   }
-  if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) p7_Fail("write failed");
-  if (qh->acc)  fprintf(globals->ofp, "Accession:   %s\n", qh->acc);
-  if (qh->desc) fprintf(globals->ofp, "Description: %s\n", qh->desc);
-  if (k == 0 && batches_done == 0 && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
+
+  /* The query's header. */
+  if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) goto ERROR;
+  if (qh->acc  && fprintf(globals->ofp, "Accession:   %s\n", qh->acc)  < 0)    goto ERROR;
+  if (qh->desc && fprintf(globals->ofp, "Description: %s\n", qh->desc) < 0)    goto ERROR;
+  if (first && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
     fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
             globals->dbfp->filename, globals->fixed_nres, bquery->searched);
 
-  pli->n_output = pli->pos_output = 0;
+  /* The hits written and the residues they cover, for the statistics. */
+  pli->n_output   = 0;
+  pli->pos_output = 0;
   for (t = 0; t < th->N; t++)
-    if ((th->hit[t]->flags & p7_IS_REPORTED) || th->hit[t]->flags & p7_IS_INCLUDED) {
+    if (th->hit[t]->flags & (p7_IS_REPORTED | p7_IS_INCLUDED)) {
       pli->n_output++;
-      for (d = 0; d < th->hit[t]->ndom; d++)
-        pli->pos_output += 1 + (th->hit[t]->dcl[d].jali > th->hit[t]->dcl[d].iali ? th->hit[t]->dcl[d].jali - th->hit[t]->dcl[d].iali : th->hit[t]->dcl[d].iali - th->hit[t]->dcl[d].jali);
+      for (d = 0; d < th->hit[t]->ndom; d++) {
+        dom = th->hit[t]->dcl + d;
+        pli->pos_output += 1 + ESL_MAX(dom->iali, dom->jali) - ESL_MIN(dom->iali, dom->jali);
+      }
     }
-  p7_tophits_Targets(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
-  p7_tophits_Domains(globals->ofp, th, pli, globals->textw); fprintf(globals->ofp, "\n\n");
-  if (globals->tblfp)     p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, (nout == 0));
-  if (globals->exontblfp) p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, (nout == 0), esl_opt_IsUsed(go, "--nodeinfo"));
-  if (globals->fstblfp)   p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, (nout == 0));
+
+  /* The target and domain lists, the tables, and the statistics. */
+  if (p7_tophits_Targets(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
+  if (p7_tophits_Domains(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
+  if (globals->tblfp     && p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
+  if (globals->exontblfp && p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, first, esl_opt_IsUsed(go, "--nodeinfo")) != eslOK) goto ERROR;
+  if (globals->fstblfp   && p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
   esl_stopwatch_Stop(watch);
-  p7_pli_Statistics(globals->ofp, pli, watch);
-  fprintf(globals->ofp, "//\n");
+  if (p7_pli_Statistics(globals->ofp, pli, watch) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "//\n") < 0)                    goto ERROR;
+  return;
+
+ ERROR:
+  p7_Fail("Failed to write the results of query %s\n", qh->name);
 }
 
 /* Free query <k>'s results and profiles once they are written. */
@@ -1771,6 +1788,23 @@ query_free(P7_BATCH *bsearch, int k)
   p7_hmm_Destroy(bquery->hmm);
 }
 
+/* Function:  p7_batch_Search()
+ * Synopsis:  Search the queries in <qf> against the target, a batch at a time.
+ *
+ * Purpose:   Read the queries from <qf> a batch at a time (--qbatch, or all
+ *            of them if the target can't be rewound) and search each batch
+ *            against the target <globals->dbfp> in one pass over it, with
+ *            <globals->ncpus> worker threads, or in the main thread alone if
+ *            that is 0. Write each query's results to the outputs in
+ *            <globals>, in query order, and free its profiles and hits once
+ *            they are written. Queries given as alignments or sequences
+ *            have their HMMs built during the search.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ * Throws:    Exits through p7_Fail() or esl_fatal() on a query or target
+ *            read error, a write error, or an allocation failure.
+ */
 int
 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 {
@@ -1778,7 +1812,6 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   ESL_STOPWATCH      *watch   = esl_stopwatch_Create();
   int                 batch_size;        /* most queries in a batch                                   */
   int                 batches_done = 0;  /* batches finished so far                                   */
-  int                 nout = 0;
   int                 status;            /* status of the pass's target reads                         */
   int                 k;                 /* query                                                     */
   P7_BATCH           *bsearch = NULL;
@@ -1836,8 +1869,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 #ifdef HMMER_THREADS
           if (globals->ncpus > 0) query_wait_finished(bsearch, k);
 #endif
-          query_write(bsearch, k, watch, batches_done, nout);
-          nout++;
+          query_write(bsearch, k, watch, (batches_done == 0 && k == 0));
           query_free(bsearch, k);
         }
 #ifdef HMMER_THREADS
@@ -1849,7 +1881,8 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
       batches_done++;
     }
   check_query_read(qf);
-  free(query_list.query_in); free(nxt_query_list.query_in);
+  free(query_list.query_in);
+  free(nxt_query_list.query_in);
   esl_stopwatch_Destroy(watch);
   batch_search_Destroy(bsearch);
   return eslOK;

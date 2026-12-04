@@ -1547,14 +1547,17 @@ query_splice_merge(BATCH_SEARCH *bsearch, int k)
 }
 
 #ifdef HMMER_THREADS
-/* The workers are done with query <k>: the main thread can write it. Called
- * with the lock held. */
+/* Mark query <k> finished: the workers are done with it, so wake the main
+ * thread to write it. After the batch's last query, wake every worker so
+ * the idle ones see that the pass is over. Called with the lock held. */
 static void
-scan_finish(BATCH_SEARCH *bsearch, int k)
+query_finish(BATCH_SEARCH *bsearch, int k)
 {
   bsearch->finished[k] = 1;
+  bsearch->nfinished++;
   pthread_cond_signal(&bsearch->cv_out);
-  if (++bsearch->nfinished == bsearch->nq) pthread_cond_broadcast(&bsearch->cv_wk);
+
+  if (bsearch->nfinished == bsearch->nq) pthread_cond_broadcast(&bsearch->cv_wk);
 }
 
 /* A run of query <k> on a block is done. Once the reader is done and the
@@ -1772,7 +1775,7 @@ worker_try_merge(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
     bsearch->ngraphs_ready += bquery->ngraphs;
     pthread_cond_signal(&bsearch->cv_wk);
   }
-  else scan_finish(bsearch, k);
+  else query_finish(bsearch, k);
   return TRUE;
 }
 
@@ -1813,7 +1816,7 @@ worker_try_splice(BATCH_SEARCH *bsearch, BATCH_WORKER *wk)
   pthread_mutex_unlock(&bsearch->lock);
   if (last) query_splice_merge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
-  if (last) scan_finish(bsearch, k);
+  if (last) query_finish(bsearch, k);
   return TRUE;
 }
 

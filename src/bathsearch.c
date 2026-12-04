@@ -819,33 +819,38 @@ typedef struct {
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
-/* Where a window is translated and which of its ORFs it searches, in
- * positions on its sequence. Translation runs from <tbeg> to <e>. The window
- * searches a top-strand ORF if the last base of the codon after it lies in
- * (eprev, e], or past <e> when the window reaches the sequence end or the
- * ORF's frame is in <captop>. It searches a bottom-strand ORF if the ORF's
- * start lies in (blo, bhi] for its frame. Frames are indexed by the position
- * of a codon's first base mod 3: a top ORF's start, a bottom ORF's start-2. */
+/* WINDOW_BOUNDS: which part of a window is translated, and which of its
+ * ORFs it owns, in positions on its sequence. A long sequence is read as
+ * overlapping windows, so an ORF near a cut appears in two of them; each
+ * ORF is searched in exactly one. A window owns a top-strand ORF if the last
+ * base of the codon after it lies in (prev_trans_end, trans_end], or past
+ * <trans_end> when the window reaches the sequence end or the ORF's frame is
+ * in <top_nostop>. It owns a bottom-strand ORF if the ORF's start lies in
+ * (bot_lo, bot_hi] for its frame. Frames are indexed by the position of a
+ * codon's first base mod 3: a top ORF's start, a bottom ORF's start-2. */
 typedef struct {
-  int64_t tbeg, e, eprev;
-  int     seqend;               /* window reaches the end of its sequence       */
-  int8_t  captop[3];            /* top frames with no stop within the cap       */
-  int64_t blo[3], bhi[3];
-} SCAN_WIN;
+  int64_t trans_start;          /* first position translated                    */
+  int64_t trans_end;            /* last position translated, and the end of the window's own part */
+  int64_t prev_trans_end;       /* the previous window's trans_end, or 0        */
+  int     at_seq_end;           /* the window reaches the end of its sequence   */
+  int8_t  top_nostop[3];        /* top frames with no stop codon within BATH_RESTART_CAP of the end: their ORFs past trans_end are searched here, in two pieces */
+  int64_t bot_lo[3], bot_hi[3]; /* per frame, the bottom-strand ORF starts the window owns */
+} WINDOW_BOUNDS;
 
-/* What the reader carries from a window that continues into the next one:
- * the residues of overlap, and the next window's translation start and
- * search bounds (see SCAN_WIN). */
+/* WINDOW_CARRY: what the reader carries from a window that continues into
+ * the next one: the residues of overlap, and the next window's translation
+ * start and ownership bounds (see WINDOW_BOUNDS). */
 typedef struct {
   int     complete;             /* FALSE if the last window continues           */
-  int     C;
-  int64_t tbeg, eprev;
-  int64_t blo[3];
-} SCAN_CARRY;
+  int     C;                    /* residues of overlap                          */
+  int64_t trans_start;
+  int64_t prev_trans_end;
+  int64_t bot_lo[3];
+} WINDOW_CARRY;
 
 typedef struct {
   ESL_SQ_BLOCK   *block;        /* DNA windows from the reader                  */
-  SCAN_WIN       *win;          /* [BLOCK_SIZE] where each window is translated and searched */
+  WINDOW_BOUNDS  *bounds;       /* [BLOCK_SIZE] where each window is translated and which ORFs it owns */
   ESL_SQ        **rc;           /* [block->count] reverse-complemented windows  */
   int             rc_alloc;
   ESL_ORF_BLOCK  *orf[2];       /* ORFs of all windows: [0] top, [1] bottom     */
@@ -1177,10 +1182,10 @@ scan_build_query(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, int k)
 }
 
 /* Keep only the ORFs <list[first..]> of a window that the window searches
- * (see SCAN_WIN); <wstart> is the window's first position on its sequence.
+ * (see WINDOW_BOUNDS); <wstart> is the window's first position on its sequence.
  * Their residues stay where they are; only the list shrinks. */
 static void
-scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const SCAN_WIN *wn, int64_t wstart, int bottom)
+scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const WINDOW_BOUNDS *wn, int64_t wstart, int bottom)
 {
   int i, n = first;
 
@@ -1191,10 +1196,10 @@ scan_keep_owned(ESL_ORF_BLOCK *ob, int first, const SCAN_WIN *wn, int64_t wstart
 
     if (! bottom) {
       int64_t a = wstart + o->end - 1 + 3;   /* last base of the codon after the ORF */
-      keep = (a > wn->eprev && (a <= wn->e || wn->seqend || wn->captop[start % 3]));
+      keep = (a > wn->prev_trans_end && (a <= wn->trans_end || wn->at_seq_end || wn->top_nostop[start % 3]));
     } else {
       int ph = (start + 1) % 3;              /* (start - 2) mod 3 */
-      keep = (start > wn->blo[ph] && start <= wn->bhi[ph]);
+      keep = (start > wn->bot_lo[ph] && start <= wn->bot_hi[ph]);
     }
     if (keep) ob->list[n++] = *o;
   }
@@ -1222,9 +1227,9 @@ scan_translate(BATCH_SEARCH *bsearch, SCAN_WORKER *wk, SCAN_SLOT *sl)
 
   for (i = 0; i < b->count; i++) {
     ESL_SQ   *dna  = b->list + i;
-    SCAN_WIN *wn   = sl->win + i;
-    int64_t   tbeg = wn->tbeg - dna->start + 1;   /* translated part, in window positions */
-    int64_t   tend = wn->e    - dna->start + 1;
+    WINDOW_BOUNDS *wn   = sl->bounds + i;
+    int64_t   tbeg = wn->trans_start - dna->start + 1;   /* translated part, in window positions */
+    int64_t   tend = wn->trans_end    - dna->start + 1;
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
@@ -1652,25 +1657,26 @@ scan_slot_ready(BATCH_SEARCH *bsearch, SCAN_SLOT *sl)
 {
   if (sl->block != NULL) return;
   sl->block  = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
-  sl->win    = calloc(BLOCK_SIZE, sizeof(SCAN_WIN));
+  sl->bounds    = calloc(BLOCK_SIZE, sizeof(WINDOW_BOUNDS));
   sl->orf[0] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
   sl->orf[1] = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
 }
 
 /* Read the next block of the target into slot <sl>, and fill in where each
- * of its windows is translated and which ORFs it searches (SCAN_WIN).
+ * of its windows is translated and which ORFs it searches (WINDOW_BOUNDS).
  *
- * A window that continues into the next one owns its sequence up to e,
- * fs_margin residues before its last base; the fs_margin residues past e are
- * there for --fs windows. The reader looks back from e for the closest stop
- * codon (or long run of N) in each of the six frames; the next window starts
- * translating at the leftmost of them, so every ORF that crosses e is whole
- * in it, and keeps fs_margin more residues before that. <cr> carries this to the next call, with the
- * window itself in <tmpsq>.
+ * A window that continues into the next one owns its sequence up to
+ * trans_end, fs_margin residues before its last base; the fs_margin residues
+ * past trans_end are there for --fs windows. The reader looks back from
+ * trans_end for the closest stop codon (or long run of N) in each of the six
+ * frames; the next window starts translating at the leftmost of them, so
+ * every ORF that crosses trans_end is whole in it, and keeps fs_margin more
+ * residues before that. <cr> carries this to the next call, with the window
+ * itself in <tmpsq>.
  *
  * Returns the read status. */
 static int
-scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, SCAN_CARRY *cr, ID_LENGTH_LIST *id_length_list,
+scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *tmpsq, WINDOW_CARRY *cr, ID_LENGTH_LIST *id_length_list,
                 int64_t *nseqs)
 {
   ESL_SQ_BLOCK *b = sl->block;
@@ -1695,42 +1701,42 @@ scan_read_block(BATCH_SEARCH *bsearch, ESL_SQFILE *dbfp, SCAN_SLOT *sl, ESL_SQ *
 
   for (i = 0; i < b->count; i++) {
     ESL_SQ   *w  = b->list + i;
-    SCAN_WIN *wn = sl->win + i;
+    WINDOW_BOUNDS *wn = sl->bounds + i;
 
     if (i == 0 && w->C > 0) {            /* continues the last window of the previous block */
-      wn->tbeg  = cr->tbeg;
-      wn->eprev = cr->eprev;
-      for (f = 0; f < 3; f++) wn->blo[f] = cr->blo[f];
+      wn->trans_start  = cr->trans_start;
+      wn->prev_trans_end = cr->prev_trans_end;
+      for (f = 0; f < 3; f++) wn->bot_lo[f] = cr->bot_lo[f];
     } else {
-      wn->tbeg  = w->start;
-      wn->eprev = 0;
-      for (f = 0; f < 3; f++) wn->blo[f] = 0;
+      wn->trans_start  = w->start;
+      wn->prev_trans_end = 0;
+      for (f = 0; f < 3; f++) wn->bot_lo[f] = 0;
     }
 
     if (i < b->count-1 || b->complete) { /* reaches the end of its sequence */
-      wn->e      = w->end;
-      wn->seqend = TRUE;
-      for (f = 0; f < 3; f++) { wn->captop[f] = FALSE; wn->bhi[f] = w->end; }
+      wn->trans_end      = w->end;
+      wn->at_seq_end = TRUE;
+      for (f = 0; f < 3; f++) { wn->top_nostop[f] = FALSE; wn->bot_hi[f] = w->end; }
     } else {
       int64_t lo       = ESL_MAX(1, w->n - bsearch->fs_margin - BATH_RESTART_CAP + 1);
       int     seqstart = (w->start == 1 && lo == 1);   /* looked back to the start of the sequence */
 
       e = w->n - bsearch->fs_margin;                   /* in window positions */
       esl_gencode_FindRestart(bsearch->globals->gcode, w->dsq, lo, e, reset, &p);
-      wn->e      = w->start + e - 1;
-      wn->seqend = FALSE;
+      wn->trans_end      = w->start + e - 1;
+      wn->at_seq_end = FALSE;
       for (f = 0; f < 3; f++) {
         int ph = (w->start + f - 1) % 3;
-        wn->captop[ph] = (reset[f] < 0 && ! seqstart);
-        if      (reset[3+f] >= 0) wn->bhi[ph] = w->start + reset[3+f] - 1;
-        else if (seqstart)        wn->bhi[ph] = 0;
-        else                      wn->bhi[ph] = wn->e;
+        wn->top_nostop[ph] = (reset[f] < 0 && ! seqstart);
+        if      (reset[3+f] >= 0) wn->bot_hi[ph] = w->start + reset[3+f] - 1;
+        else if (seqstart)        wn->bot_hi[ph] = 0;
+        else                      wn->bot_hi[ph] = wn->trans_end;
       }
 
       cr->C     = w->n - ESL_MAX(1, p - bsearch->fs_margin) + 1;
-      cr->tbeg  = w->start + p - 1;
-      cr->eprev = wn->e;
-      for (f = 0; f < 3; f++) cr->blo[f] = wn->bhi[f];
+      cr->trans_start  = w->start + p - 1;
+      cr->prev_trans_end = wn->trans_end;
+      for (f = 0; f < 3; f++) cr->bot_lo[f] = wn->bot_hi[f];
     }
   }
 
@@ -1751,7 +1757,7 @@ batch_pass(BATCH_SEARCH *bsearch)
   pthread_t    *tid   = NULL;
   SCAN_WORKER  *wk    = NULL;
   ESL_SQ       *tmpsq = NULL;
-  SCAN_CARRY    cr = { .complete = TRUE };
+  WINDOW_CARRY    cr = { .complete = TRUE };
   int           sstatus = eslOK, j, k, t;
   int64_t       nseqs = 0, order = 0;
   int           status;
@@ -1794,12 +1800,12 @@ batch_pass(BATCH_SEARCH *bsearch)
 
   /* Read the target a block at a time: wait for a free slot, read the next
    * block into it outside the lock, then hand it to the workers. */
-  for (;;)
+  while (1)
     {
       SCAN_SLOT *sl;
 
       pthread_mutex_lock(&bsearch->lock);
-      for (;;) {
+      while (1) {
         for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state == SLOT_FREE) break;
         if (j < bsearch->nslots) break;
         pthread_cond_wait(&bsearch->cv_rd, &bsearch->lock);
@@ -1881,7 +1887,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
   SCAN_WORKER  wk;
   SCAN_SLOT   *sl    = bsearch->slot;
   ESL_SQ      *tmpsq = esl_sq_CreateDigital(dbfp->abc);
-  SCAN_CARRY   cr = { .complete = TRUE };
+  WINDOW_CARRY   cr = { .complete = TRUE };
   int          sstatus = eslOK, k;
   int64_t      nseqs = 0;
 
@@ -1894,7 +1900,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
   if (bsearch->globals->qbuild) scan_set_margin(bsearch);
   scan_slot_ready(bsearch, sl);
 
-  for (;;)
+  while (1)
   {
       sstatus = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
       if (sstatus != eslOK || sl->block->count == 0) break;
@@ -2104,7 +2110,7 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
     sl->block        = NULL;   /* created on first use */
-    sl->win          = NULL;
+    sl->bounds          = NULL;
     sl->rc           = NULL;
     sl->rc_alloc     = 0;
     sl->orf[0]       = NULL;
@@ -2270,7 +2276,7 @@ batch_search_Destroy(BATCH_SEARCH *bsearch)
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
     if (sl->block != NULL) esl_sq_DestroyBlock(sl->block);
-    free(sl->win);
+    free(sl->bounds);
     esl_gencode_OrfBlockDestroy(sl->orf[0]);
     esl_gencode_OrfBlockDestroy(sl->orf[1]);
     for (k = 0; k < sl->rc_alloc; k++) esl_sq_Destroy(sl->rc[k]);

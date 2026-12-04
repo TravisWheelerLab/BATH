@@ -1636,8 +1636,6 @@ scan_worker(void *arg)
 
 #endif /*HMMER_THREADS*/
 
-/* The reader calls this before it fills a slot. A slot gets its blocks the
- * first time it is used, so a small target doesn't pay for the whole ring. */
 /* Set bsearch->fs_margin, the DNA a --fs window keeps past the end of the part it is
  * translated in: a --fs window reaches at most 1.1 * max_length residues past
  * its hit, for the longest of the batch's queries. 0 without --fs. Needs
@@ -1653,15 +1651,24 @@ scan_set_margin(BATCH_SEARCH *bsearch)
       bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * ((11 * bsearch->bquery[k].hmm->max_length + 9) / 10) + 6);
 }
 
+/* Give slot <sl> its buffers the first time it is used, so a small target
+ * doesn't pay for the whole ring; later calls do nothing. The reader calls
+ * this before it fills a slot. */
 static void
-scan_slot_ready(BATCH_SEARCH *bsearch, TARGET_SLOT *sl)
+slot_prepare(BATCH_SEARCH *bsearch, TARGET_SLOT *sl)
 {
+  int status;
+
   if (sl->block != NULL) return;
-  sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
-  sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA);
-  sl->bounds  = calloc(BLOCK_SIZE, sizeof(WINDOW_BOUNDS));
-  sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
-  sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE);
+  if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
+  if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, bsearch->globals->abcDNA)) == NULL) goto ERROR;
+  ESL_ALLOC(sl->bounds, sizeof(WINDOW_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
+  if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+  if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+  return;
+
+ ERROR:
+  p7_Fail("out of memory preparing a target slot");
 }
 
 /* Read the next block of the target into slot <sl>, and fill in where each
@@ -1838,7 +1845,7 @@ batch_pass(BATCH_SEARCH *bsearch)
       sl->state = SLOT_READING;
       pthread_mutex_unlock(&bsearch->lock);
 
-      scan_slot_ready(bsearch, sl);
+      slot_prepare(bsearch, sl);
       status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
 
       pthread_mutex_lock(&bsearch->lock);
@@ -1921,7 +1928,7 @@ batch_pass_serial(BATCH_SEARCH *bsearch)
 
   /* Read the target a block at a time into the one slot, translate it, and
    * search it with each query's one lane. */
-  scan_slot_ready(bsearch, sl);
+  slot_prepare(bsearch, sl);
   while (1)
     {
       status = scan_read_block(bsearch, dbfp, sl, tmpsq, &cr, bsearch->id_length_list, &nseqs);
@@ -2088,7 +2095,7 @@ check_query_read(const QUERY_FILE *qf)
 
 /* Create the batch search state for the run <globals>: the lock and
  * condition variables, and the ring of target slots, whose blocks are
- * created on first use (scan_slot_ready()). batch_search_SetBatch() sets
+ * created on first use (slot_prepare()). batch_search_SetBatch() sets
  * up each batch. */
 static BATCH_SEARCH *
 batch_search_Create(const SEARCH_GLOBALS *globals)
@@ -2128,7 +2135,7 @@ batch_search_Create(const SEARCH_GLOBALS *globals)
   ESL_ALLOC(bsearch->slot, sizeof(TARGET_SLOT) * bsearch->nslots);
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    sl->block           = NULL;   /* created on first use: scan_slot_ready() */
+    sl->block           = NULL;   /* created on first use: slot_prepare() */
     sl->revcomp         = NULL;
     sl->bounds          = NULL;
     sl->orf[0]          = NULL;

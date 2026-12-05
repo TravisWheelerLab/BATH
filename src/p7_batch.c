@@ -1190,11 +1190,20 @@ p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *c
   return eslEMEM;
 }
 
-/* Set up worker <wk> for <bsearch>: its translation workstate and the
- * pipeline that holds its DP workspace. Its splicing workspace and HMM builder are created on first use.
- * Returns eslOK, or eslEMEM if an allocation fails. */
+/* Function:  p7_batch_worker_Prepare()
+ * Synopsis:  Prepare a worker to work for a batch search.
+ *
+ * Purpose:   Prepare worker <wk> to work for <bsearch>: create its
+ *            translation workstate and the pipeline that holds its DP
+ *            workspace. Its splicing workspace and HMM builder are
+ *            created on first use. Freed with <p7_batch_worker_Free()>.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEMEM> if an allocation fails.
+ */
 static int
-batch_worker_Init(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
+p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
 {
   wk->bsearch = bsearch;
   wk->wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
@@ -1258,7 +1267,7 @@ batch_pass(P7_BATCH *bsearch)
   bsearch->wk       = wk;
   bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
-    if (batch_worker_Init(&wk[t], bsearch) != eslOK) goto ERROR;
+    if (p7_batch_worker_Prepare(&wk[t], bsearch) != eslOK) goto ERROR;
     if (pthread_create(&tid[t], NULL, p7_batch_worker_Tasks, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
   }
 
@@ -1380,7 +1389,7 @@ batch_pass_serial(P7_BATCH *bsearch)
   int                     k, g;
   int                     status  = eslOK;
 
-  if ((carry = esl_gencode_CarryCreate(globals->abcDNA)) == NULL || batch_worker_Init(&wk, bsearch) != eslOK)
+  if ((carry = esl_gencode_CarryCreate(globals->abcDNA)) == NULL || p7_batch_worker_Prepare(&wk, bsearch) != eslOK)
     p7_Fail("out of memory starting the pass");
 
   /* Build every query's profiles, longest first. The --fs margin needs every

@@ -246,7 +246,7 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
   bsearch->nfinished     = 0;
   bsearch->ngraphs_ready = 0;
 
-  bsearch->id_length_list = p7_id_length_Create(1000);
+  if ((bsearch->id_length_list = p7_id_length_Create(1000)) == NULL) goto ERROR;
 
   bsearch->bquery = list->bquery;
   for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;

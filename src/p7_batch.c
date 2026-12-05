@@ -479,14 +479,26 @@ p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, 
   if (p7_pipeline_ResetWorkspace(wk->ws) != eslOK) p7_Fail("out of memory resetting a worker's DP matrices");
 }
 
-/* Merge query <k>'s lanes once its search is finished: compute E-values,
- * merge hits, pipeline counts and exon seeds, remove duplicates and apply
- * the thresholds. The lanes are freed. The results go in bsearch->bquery[k]
- * (th, pli, hw, searched, resCnt) for the splice step and the output. Run by
- * a worker, or by the main thread without workers, after the reader is
- * done, so bsearch->nseqs and bsearch->id_length_list are final. */
+/* Function:  p7_batch_query_Merge()
+ * Synopsis:  Merge a query's lanes into its results.
+ *
+ * Purpose:   Merge query <k>'s lanes once its search is finished:
+ *            compute E-values, merge hits, pipeline counts and exon
+ *            seeds, remove duplicates and apply the thresholds. The
+ *            lanes are freed (<p7_batch_lane_Free()>). The results go
+ *            in <bsearch->bquery[k]> (<th>, <pli>, <hw>, <searched>,
+ *            <resCnt>) for the splice step and the output.
+ *
+ *            Run by a worker, or by <batch_pass_serial()> when there
+ *            are no worker threads, after the reader is done, so
+ *            <bsearch->nseqs> and <bsearch->id_length_list> are final.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static void
-query_merge_lanes(P7_BATCH *bsearch, int k)
+p7_batch_query_Merge(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
@@ -545,7 +557,7 @@ query_merge_lanes(P7_BATCH *bsearch, int k)
   p7_Fail("Failed to merge the results of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* Prepare query <k> for splicing (--splice), after query_merge_lanes():
+/* Prepare query <k> for splicing (--splice), after p7_batch_query_Merge():
  * build the one-codon profile, fetch the hits of the exon seeds, and build
  * all of the query's splice graphs. The results go in bsearch->bquery[k]
  * (gm_cdn1, seed_hits, graphs, ngraphs, new_hits, graphs_left). Run by the
@@ -892,7 +904,7 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   /* Merge it, and with --splice prepare it for splicing, outside the lock. A
    * query with no graphs to splice is merged at once. */
   pthread_mutex_unlock(&bsearch->lock);
-  query_merge_lanes(bsearch, k);
+  p7_batch_query_Merge(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
     query_splice_prepare(bsearch, k);
     if (bquery->ngraphs == 0) query_splice_merge(bsearch, k);
@@ -1262,7 +1274,7 @@ batch_pass_serial(P7_BATCH *bsearch)
   if (status == eslEOF || status == eslOK) {
     for (k = 0; k < bsearch->nq; k++) {
       bquery = bsearch->bquery[k];
-      query_merge_lanes(bsearch, k);
+      p7_batch_query_Merge(bsearch, k);
       if (globals->splice && bquery->th->N) {
         query_splice_prepare(bsearch, k);
         for (g = 0; g < bquery->ngraphs; g++) {

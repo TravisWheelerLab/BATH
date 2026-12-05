@@ -169,7 +169,7 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
  *            made of the query's generic profile, --fs profiles and
  *            score data. Lane 0's profiles are the query's own and stay.
  *            The lane's pointers are set to NULL; the lane itself stays
- *            in <bsearch->lane[]>, which <batch_search_EndBatch()> frees.
+ *            in <bsearch->lane[]>, which <p7_batch_Free()> frees.
  *
  * Returns:   (void)
  */
@@ -1739,7 +1739,7 @@ p7_batch_Create(const P7_BATCH_GLOBALS *globals)
  *            progress counters, the list of target sequence lengths
  *            the reader fills, the --fs DNA margin (once the HMMs are
  *            known), and the order the workers take the queries in.
- *            <batch_search_EndBatch()> frees this state.
+ *            <p7_batch_Free()> frees this state.
  *
  * Returns:   (void)
  *
@@ -1808,11 +1808,19 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
   p7_Fail("out of memory setting up a batch of %d queries", nq);
 }
 
-/* Free <bsearch>'s per-batch state once the batch's queries are written and
- * the workers have returned: the queries, the per-query arrays, each slot's
- * record of the queries run on it, and the target sequence lengths. */
+/* Function:  p7_batch_Free()
+ * Synopsis:  Free the batch search state for a batch of queries.
+ *
+ * Purpose:   Free <bsearch>'s per-batch state, which
+ *            <p7_batch_Prepare()> set up, once the batch's queries are
+ *            written and the workers have returned: the queries, the
+ *            per-query arrays, each slot's record of the queries run
+ *            on it, and the target sequence lengths.
+ *
+ * Returns:   (void)
+ */
 static void
-batch_search_EndBatch(P7_BATCH *bsearch)
+p7_batch_Free(P7_BATCH *bsearch)
 {
   int j, k;
 
@@ -1828,7 +1836,7 @@ batch_search_EndBatch(P7_BATCH *bsearch)
 }
 
 /* Free <bsearch>: its slots and their buffers, and the lock and condition
- * variables. Its last batch must have ended (batch_search_EndBatch()). */
+ * variables. Its last batch must have been freed (p7_batch_Free()). */
 static void
 batch_search_Destroy(P7_BATCH *bsearch)
 {
@@ -2006,7 +2014,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
       if (globals->ncpus > 0) batch_pass_join(bsearch);
 #endif
 
-      batch_search_EndBatch(bsearch);
+      p7_batch_Free(bsearch);
       ESL_SWAP(query_list, nxt_query_list, P7_BATCH_QUERY_LIST);
       batches_done++;
     }

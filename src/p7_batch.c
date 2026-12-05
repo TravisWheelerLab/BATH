@@ -1835,10 +1835,18 @@ p7_batch_Free(P7_BATCH *bsearch)
   bsearch->nq = 0;
 }
 
-/* Free <bsearch>: its slots and their buffers, and the lock and condition
- * variables. Its last batch must have been freed (p7_batch_Free()). */
+/* Function:  p7_batch_Destroy()
+ * Synopsis:  Destroy the batch search state.
+ *
+ * Purpose:   Destroy <bsearch>, which <p7_batch_Create()> made: its
+ *            slots and their buffers, and the lock and condition
+ *            variables. Its last batch must have been freed
+ *            (<p7_batch_Free()>).
+ *
+ * Returns:   (void)
+ */
 static void
-batch_search_Destroy(P7_BATCH *bsearch)
+p7_batch_Destroy(P7_BATCH *bsearch)
 {
   P7_BATCH_SLOT *sl;
   int            j;
@@ -2022,7 +2030,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   free(query_list.bquery);
   free(nxt_query_list.bquery);
   esl_stopwatch_Destroy(watch);
-  batch_search_Destroy(bsearch);
+  p7_batch_Destroy(bsearch);
   return eslOK;
 }
 

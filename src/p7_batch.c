@@ -746,12 +746,22 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
   if (bsearch->nfinished == bsearch->nq) pthread_cond_broadcast(&bsearch->cv_wk);
 }
 
-/* Count a finished run of query <k> on a block. Once the reader is done and
- * the query has run on every block, its search is finished: wake a worker
- * to merge it. Queries whose last run finished before the reader was done
- * are marked by the reader (batch_pass()). Called with the lock held. */
+/* Function:  p7_batch_query_BlockDone()
+ * Synopsis:  Count a finished run of a query on a block.
+ *
+ * Purpose:   Count a finished run of query <k> on a block. Once the
+ *            reader is done and the query has run on every block, its
+ *            search is finished: wake a worker to merge it. Queries
+ *            whose last run finished before the reader was done are
+ *            marked by the reader (<batch_pass()>).
+ *
+ *            Called by a worker with the lock held. Only built with
+ *            worker threads.
+ *
+ * Returns:   (void)
+ */
 static void
-query_block_done(P7_BATCH *bsearch, int k)
+p7_batch_query_BlockDone(P7_BATCH *bsearch, int k)
 {
   P7_BATCH_QUERY *bquery = bsearch->bquery[k];
 
@@ -869,7 +879,7 @@ worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     sl->state = SLOT_FREE;
     pthread_cond_signal(&bsearch->cv_rd);
   }
-  query_block_done(bsearch, pick_k);
+  p7_batch_query_BlockDone(bsearch, pick_k);
   return TRUE;
 }
 
@@ -921,7 +931,7 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     sl->state = SLOT_FREE;
     pthread_cond_signal(&bsearch->cv_rd);
   }
-  query_block_done(bsearch, pick_k);
+  p7_batch_query_BlockDone(bsearch, pick_k);
   return TRUE;
 }
 

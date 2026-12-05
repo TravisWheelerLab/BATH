@@ -1874,13 +1874,22 @@ p7_batch_Destroy(P7_BATCH *bsearch)
   free(bsearch);
 }
 
-/* Write query <k>'s results once the workers are done with it: the HMM
- * built for it (--hmmout), its header, the target and domain lists, the
- * tables, and the pipeline statistics, timed by <watch>. <first> is TRUE
- * for the run's first query, which writes the tables' column headers and
- * checks the SSI residue count. */
+/* Function:  p7_batch_query_Write()
+ * Synopsis:  Write a query's results.
+ *
+ * Purpose:   Write query <k>'s results once the workers are done with
+ *            it: the HMM built for it (--hmmout), its header, the
+ *            target and domain lists, the tables, and the pipeline
+ *            statistics, timed by <watch>. <first> is TRUE for the
+ *            run's first query, which writes the tables' column
+ *            headers and checks the SSI residue count.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if a write fails.
+ */
 static void
-query_write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
+p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_GETOPTS            *go      = globals->go;
@@ -2016,7 +2025,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 #ifdef HMMER_THREADS
           if (globals->ncpus > 0) query_wait_finished(bsearch, k);
 #endif
-          query_write(bsearch, k, watch, (batches_done == 0 && k == 0));
+          p7_batch_query_Write(bsearch, k, watch, (batches_done == 0 && k == 0));
         }
 #ifdef HMMER_THREADS
       if (globals->ncpus > 0) batch_pass_join(bsearch);

@@ -274,7 +274,7 @@ extern int p7_GViterbi_SplicedChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *
 extern int p7_GViterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_PROFILE *gm_cdn1, P7_CHKGMX *cx, P7_DONORS *dn, P7_IVX *acc_iv, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, int global_start, int global_end, float *vitsc, float *max_drop);
 
 /* p7_splice.c */
-extern int p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list, SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs);
+extern int p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const P7_ID_LENGTH_LIST *id_length_list, SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs);
 extern SPLICE_WORKER_INFO *p7_splice_CreateWorker(ESL_GETOPTS *go, ESL_SQFILE *seq_file, ESL_GENCODE *gcode);
 extern int  p7_splice_SetQuery(SPLICE_WORKER_INFO *info, P7_TOPHITS *tophits, P7_TOPHITS *seeds, P7_PROFILE *gm, P7_OPROFILE *om, P7_CDN_PROFILE *gm_cdn1, int64_t db_nuc_cnt);
 extern void p7_splice_DestroyWorker(SPLICE_WORKER_INFO *info);

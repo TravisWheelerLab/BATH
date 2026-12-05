@@ -208,7 +208,7 @@ typedef struct {
   int64_t                    nblocks;         /* blocks the reader has handed to the workers                    */
   int                        reader_done;     /* the reader is done with the pass                               */
   int64_t                    nseqs;           /* target sequences in the pass, set when the reader is done      */
-  ID_LENGTH_LIST            *id_length_list;  /* target sequence lengths, complete when the reader is done      */
+  P7_ID_LENGTH_LIST         *id_length_list;  /* target sequence lengths, complete when the reader is done      */
 } P7_BATCH;
 
 /* P7_BATCH_WORKER: a worker's own tools, which no query owns. The main thread

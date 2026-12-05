@@ -28,7 +28,7 @@
  *   23. Choice of vector implementation
  *   24. P7_PIPELINE:       the accelerated seq/profile comparison pipeline
  *   25. P7_BUILDER:        configuration options for new HMM construction
- *   26. ID_LENGTH, ID_LENGTH_LIST: sequence lengths by internal ID
+ *   26. P7_ID_LENGTH, P7_ID_LENGTH_LIST: sequence lengths by internal ID
  *   27. Function declarations
  *
  * The optimized profiles (P7_OPROFILE, P7_CDN_OPROFILE) and the SIMD
@@ -1503,19 +1503,19 @@ typedef struct p7_builder_s {
 
 
 /*****************************************************************
- * 26. ID_LENGTH, ID_LENGTH_LIST: sequence lengths by internal ID
+ * 26. P7_ID_LENGTH, P7_ID_LENGTH_LIST: sequence lengths by internal ID
  *****************************************************************/
-/* ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
+/* P7_ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
 typedef struct {
   int      id;
   int64_t  length;
-} ID_LENGTH;
+} P7_ID_LENGTH;
 
 typedef struct {
-  ID_LENGTH *id_lengths;
-  int        count;
-  int        size;
-} ID_LENGTH_LIST;
+  P7_ID_LENGTH *id_lengths;
+  int           count;
+  int           size;
+} P7_ID_LENGTH_LIST;
 
 
 /*****************************************************************
@@ -1871,6 +1871,12 @@ extern int p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, 
 extern P7_TOPHITS* p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hmm, P7_PROFILE *gm, ESL_SQFILE *seq_file, ESL_GENCODE *gcode, double F3, int max_intron);
 extern void p7_hmmwindow_DestroySeedHits(P7_TOPHITS *seed_hits);
 extern void p7_hmwwindow_Dump(FILE *fp, P7_HMM_WINDOWLIST *hw);
+
+/* p7_id_length.c */
+extern P7_ID_LENGTH_LIST *p7_id_length_Create(int size);
+extern void               p7_id_length_Destroy(P7_ID_LENGTH_LIST *list);
+extern int                p7_id_length_Add(P7_ID_LENGTH_LIST *list, int id, int64_t L);
+extern int                p7_id_length_AssignLengths(const P7_ID_LENGTH_LIST *list, P7_TOPHITS *th);
 
 /* p7_msvdata.c */
 extern P7_SCOREDATA   *p7_hmm_ScoreDataCreate(P7_OPROFILE *om, P7_PROFILE *gm );

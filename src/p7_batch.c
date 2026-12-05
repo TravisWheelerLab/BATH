@@ -13,7 +13,6 @@
  *   5. Worker Threads
  *   6. The Pass Over the Target
  *   7. The Search
- *   8. Target Sequence Lengths
  *
  * Terms used in this file:
  *
@@ -91,11 +90,6 @@
 #include "p7_batch.h"
 
 #define BLOCK_SIZE 1000
-
-static ID_LENGTH_LIST* init_id_length( int size );
-static void            destroy_id_length( ID_LENGTH_LIST *list );
-static int             add_id_length(ID_LENGTH_LIST *list, int id, int64_t L);
-static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list);
 
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 
@@ -252,7 +246,7 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
   bsearch->nfinished     = 0;
   bsearch->ngraphs_ready = 0;
 
-  bsearch->id_length_list = init_id_length(1000);
+  bsearch->id_length_list = p7_id_length_Create(1000);
 
   bsearch->bquery = list->bquery;
   for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
@@ -306,7 +300,7 @@ p7_batch_Free(P7_BATCH *bsearch)
   free(bsearch->order);       bsearch->order       = NULL;
   free(bsearch->lane);        bsearch->lane        = NULL;
   free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
-  destroy_id_length(bsearch->id_length_list); bsearch->id_length_list = NULL;
+  p7_id_length_Destroy(bsearch->id_length_list); bsearch->id_length_list = NULL;
   bsearch->nq = 0;
 }
 
@@ -630,7 +624,7 @@ p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *c
    * that sequence's number, and the last update records the sequence's full
    * length. */
   for (i = 0; i < b->count; i++)
-    if (add_id_length(bsearch->id_length_list, b->list[i].idx, b->list[i].L) != eslOK) goto ERROR;
+    if (p7_id_length_Add(bsearch->id_length_list, b->list[i].idx, b->list[i].L) != eslOK) goto ERROR;
   return status;
 
  ERROR:
@@ -960,7 +954,7 @@ p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *s
 
     /* The pipeline records L in each hit's alignment display; the window's
      * length stands in until the merge sets the sequence's full length
-     * (assign_Lengths()). */
+     * (p7_id_length_AssignLengths()). */
     dna->L = dna->n;
     sl->orf_start[0][i] = sl->orf[0]->count;
     sl->orf_start[1][i] = sl->orf[1]->count;
@@ -1113,7 +1107,7 @@ p7_batch_query_Merge(P7_BATCH *bsearch, int k)
   /* Sort, give the hits their sequences' full lengths (--splice does that
    * after splicing), remove duplicates, and apply the thresholds. */
   p7_tophits_SortBySeqidxAndAlipos(th);
-  if (! globals->splice) assign_Lengths(th, bsearch->id_length_list);
+  if (! globals->splice) p7_id_length_AssignLengths(bsearch->id_length_list, th);
   p7_tophits_RemoveDuplicates(th, pli->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
   p7_tophits_Threshold(th, pli);
@@ -1284,7 +1278,7 @@ p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
   /* Sort, give the hits their sequences' full lengths, remove duplicates,
    * and sort for output. */
   p7_tophits_SortBySeqidxAndAlipos(th);
-  assign_Lengths(th, bsearch->id_length_list);
+  p7_id_length_AssignLengths(bsearch->id_length_list, th);
   p7_tophits_RemoveDuplicates(th, bquery->pli->use_bit_cutoffs);
   p7_tophits_SortBySortkey(th);
   return;
@@ -2084,79 +2078,4 @@ p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
 
  ERROR:
   p7_Fail("Failed to write the results of query %s\n", qh->name);
-}
-
-
-/*****************************************************************
- * 8. Target Sequence Lengths
- *****************************************************************/
-
-static ID_LENGTH_LIST *
-init_id_length( int size )
-{
-  int status;
-  ID_LENGTH_LIST *list;
-
-  ESL_ALLOC (list, sizeof(ID_LENGTH_LIST));
-  list->count = 0;
-  list->size  = size;
-  list->id_lengths = NULL;
-
-  ESL_ALLOC (list->id_lengths, size * sizeof(ID_LENGTH));
-
-  return list;
-
-ERROR:
-  return NULL;
-}
-
-static void
-destroy_id_length( ID_LENGTH_LIST *list )
-{
-
-  if (list != NULL) {
-    if (list->id_lengths != NULL) free (list->id_lengths);
-    free (list);
-  }
-
-}
-
-static int
-add_id_length(ID_LENGTH_LIST *list, int id, int64_t L)
-{
-  int status;
-
-  if (list->count > 0 && list->id_lengths[list->count-1].id == id) {
-    /* the last time this gets updated, it'll have the sequence's actual length */
-    list->id_lengths[list->count-1].length = L;
-  } else {
-    if (list->count == list->size) {
-      list->size *= 10;
-      ESL_REALLOC(list->id_lengths, list->size * sizeof(ID_LENGTH));
-    }
-
-    list->id_lengths[list->count].id     = id;
-    list->id_lengths[list->count].length = L;
-
-    list->count++;
-  }
-  return eslOK;
-
-ERROR:
-  return status;
-}
-
-static int
-assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list)
-{
-
-  int i;
-  int j = 0;
-
-  for (i=0; i<th->N; i++) {
-    while (th->hit[i]->seqidx != id_length_list->id_lengths[j].id) { j++; }
-    if(th->hit[i]->dcl[0].ad != NULL) th->hit[i]->dcl[0].ad->L = id_length_list->id_lengths[j].length;
-  }
-
-  return eslOK;
 }

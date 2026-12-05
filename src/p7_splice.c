@@ -53,7 +53,7 @@
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const ID_LENGTH_LIST *id_length_list,
+p7_splice_BuildGraphs(const P7_TOPHITS *tophits, const P7_TOPHITS *seed_hits, double F3, int max_intron, const P7_ID_LENGTH_LIST *id_length_list,
                       SPLICE_GRAPH ***ret_graphs, int *ret_num_graphs)
 {
   int              i, g, h;

@@ -5,6 +5,16 @@
  * the main thread reads the target and writes the results while the workers
  * build profiles, translate, search, merge and splice.
  *
+ * Contents:
+ *   1. The P7_BATCH Object
+ *   2. Reading Queries
+ *   3. Slots, Lanes and Workers
+ *   4. Tasks
+ *   5. Worker Threads
+ *   6. The Pass Over the Target
+ *   7. The Search
+ *   8. Target Sequence Lengths
+ *
  * Terms used in this file:
  *
  *   target        the DNA sequence database.
@@ -87,8 +97,546 @@ static void            destroy_id_length( ID_LENGTH_LIST *list );
 static int             add_id_length(ID_LENGTH_LIST *list, int id, int64_t L);
 static int             assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list);
 
-
 enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
+
+
+/*****************************************************************
+ * 1. The P7_BATCH Object
+ *****************************************************************/
+
+/* Function:  p7_batch_Create()
+ * Synopsis:  Create the batch search state for a run.
+ *
+ * Purpose:   Create the batch search state for the run <globals>: the
+ *            lock and condition variables, and the ring of target
+ *            slots, whose blocks are created on first use
+ *            (<p7_batch_slot_Prepare()>). <p7_batch_Prepare()>
+ *            prepares each batch.
+ *
+ * Returns:   a pointer to the new <P7_BATCH>.
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
+P7_BATCH *
+p7_batch_Create(const P7_BATCH_GLOBALS *globals)
+{
+  P7_BATCH      *bsearch = NULL;
+  P7_BATCH_SLOT *sl;
+  int            j;
+  int            status;
+
+  ESL_ALLOC(bsearch, sizeof(P7_BATCH));
+  bsearch->globals = globals;
+
+#ifdef HMMER_THREADS
+  pthread_mutex_init(&bsearch->lock, NULL);
+  pthread_cond_init(&bsearch->cv_wk, NULL);
+  pthread_cond_init(&bsearch->cv_rd, NULL);
+  pthread_cond_init(&bsearch->cv_out, NULL);
+  bsearch->tid      = NULL;
+  bsearch->wk       = NULL;
+  bsearch->nworkers = 0;
+#endif
+
+  bsearch->nq             = 0;
+  bsearch->bquery         = NULL;
+  bsearch->order          = NULL;
+  bsearch->lane           = NULL;
+  bsearch->lane_busy      = NULL;
+  bsearch->id_length_list = NULL;
+
+  bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
+  ESL_ALLOC(bsearch->slot, sizeof(P7_BATCH_SLOT) * bsearch->nslots);
+  for (j = 0; j < bsearch->nslots; j++) {
+    sl = bsearch->slot + j;
+    sl->block           = NULL;   /* created on first use: p7_batch_slot_Prepare() */
+    sl->revcomp         = NULL;
+    sl->bounds          = NULL;
+    sl->orf[0]          = NULL;
+    sl->orf[1]          = NULL;
+    sl->orf_start[0]    = NULL;
+    sl->orf_start[1]    = NULL;
+    sl->orf_start_alloc = 0;
+    sl->state           = SLOT_FREE;
+    sl->nquery_done     = 0;
+    sl->query_started   = NULL;
+    sl->block_idx       = 0;
+  }
+  return bsearch;
+
+ ERROR:
+  p7_Fail("out of memory creating the batch search");
+  return NULL;
+}
+
+/* Set bsearch->fs_margin: the DNA a window keeps past the end of the part it
+ * is translated in, so a --fs alignment near that end can extend past it.
+ * 0 without --fs. Needs every query's HMM.
+ *
+ * The --fs pipeline extends a DNA window past its hit by at most
+ * 1.1 * max_length residues (p7_pli_BuildDNAWindows(): max_length times 0.1
+ * plus a suffix fraction of at most 1). The margin is that reach for the
+ * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
+ * (two codons) of slack. */
+static void
+set_fs_margin(P7_BATCH *bsearch)
+{
+  int maxl;
+  int k;
+
+  bsearch->fs_margin = 0;
+  if (! bsearch->globals->use_fs) return;
+
+  for (k = 0; k < bsearch->nq; k++) {
+    maxl = bsearch->bquery[k]->hmm->max_length;   /* MAXL, in residues */
+    bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
+  }
+}
+
+/* esl_quicksort() comparison for bsearch->order, the order workers take
+ * every task of a query in: longest query first, then file order. <data>
+ * is the batch's array of queries. */
+static int
+query_order_cmp(const void *data, int o1, int o2)
+{
+  P7_BATCH_QUERY * const *bq = data;
+
+  if (bq[o1]->length != bq[o2]->length) return (bq[o2]->length > bq[o1]->length) ? 1 : -1;
+  return (o1 > o2) - (o1 < o2);
+}
+
+/* Function:  p7_batch_Prepare()
+ * Synopsis:  Prepare the batch search state for a batch of queries.
+ *
+ * Purpose:   Prepare <bsearch> for the batch of queries <list>: the
+ *            lanes each query starts with and may grow to, each slot's
+ *            record of the queries run on it, the per-query state and
+ *            progress counters, the list of target sequence lengths
+ *            the reader fills, the --fs DNA margin (once the HMMs are
+ *            known), and the order the workers take the queries in.
+ *            <p7_batch_Free()> frees this state.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
+void
+p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
+{
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  P7_BATCH_LANE          *lane;
+  int                     nq;
+  int                     j, k, l;
+  int                     status;
+
+  nq = bsearch->nq     = list->nq;
+  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
+  bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
+
+  for (j = 0; j < bsearch->nslots; j++) {
+    ESL_ALLOC(bsearch->slot[j].query_started, sizeof(unsigned char) * nq);
+    memset(bsearch->slot[j].query_started, 0, nq);
+  }
+
+  ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
+  ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
+  ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
+
+  memset(bsearch->lane_busy,   0, nq * bsearch->max_lanes);
+
+  bsearch->nbuild        = 0;
+  bsearch->nbuilt        = 0;
+  bsearch->nblocks       = 0;
+  bsearch->nsearch_done  = 0;
+  bsearch->nmerge        = 0;
+  bsearch->nfinished     = 0;
+  bsearch->ngraphs_ready = 0;
+
+  bsearch->id_length_list = init_id_length(1000);
+
+  bsearch->bquery = list->bquery;
+  for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
+
+  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* p7_batch_lane_Prepare() fills a lane when the query gets it */
+    lane = bsearch->lane + l;
+    lane->bg            = NULL;
+    lane->pli           = NULL;
+    lane->th            = NULL;
+    lane->om            = NULL;
+    lane->gm            = NULL;
+    lane->adata         = NULL;
+    lane->om_cdn5       = NULL;
+    lane->om_cdn3       = NULL;
+    lane->scoredata     = NULL;
+    lane->gcode         = NULL;
+    lane->hw            = NULL;
+    lane->nres_searched = 0;
+  }
+
+  bsearch->fs_margin = 0;
+  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: p7_batch_Pass(), p7_batch_PassSerial() */
+
+  esl_quicksort(list->bquery, nq, query_order_cmp, bsearch->order);   /* longest query first */
+  return;
+
+ ERROR:
+  p7_Fail("out of memory setting up a batch of %d queries", nq);
+}
+
+/* Function:  p7_batch_Free()
+ * Synopsis:  Free the batch search state for a batch of queries.
+ *
+ * Purpose:   Free <bsearch>'s per-batch state, which
+ *            <p7_batch_Prepare()> set up, once the batch's queries are
+ *            written and the workers have returned: the queries, the
+ *            per-query arrays, each slot's record of the queries run
+ *            on it, and the target sequence lengths.
+ *
+ * Returns:   (void)
+ */
+void
+p7_batch_Free(P7_BATCH *bsearch)
+{
+  int j, k;
+
+  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
+
+  for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
+  bsearch->bquery = NULL;   /* the array is its query list's */
+  free(bsearch->order);       bsearch->order       = NULL;
+  free(bsearch->lane);        bsearch->lane        = NULL;
+  free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
+  destroy_id_length(bsearch->id_length_list); bsearch->id_length_list = NULL;
+  bsearch->nq = 0;
+}
+
+/* Function:  p7_batch_Destroy()
+ * Synopsis:  Destroy the batch search state.
+ *
+ * Purpose:   Destroy <bsearch>, which <p7_batch_Create()> made: its
+ *            slots and their buffers, and the lock and condition
+ *            variables. Its last batch must have been freed
+ *            (<p7_batch_Free()>).
+ *
+ * Returns:   (void)
+ */
+void
+p7_batch_Destroy(P7_BATCH *bsearch)
+{
+  P7_BATCH_SLOT *sl;
+  int            j;
+
+  if (bsearch == NULL) return;
+
+  for (j = 0; j < bsearch->nslots; j++) {
+    sl = bsearch->slot + j;
+    esl_sq_DestroyBlock(sl->block);
+    esl_sq_DestroyBlock(sl->revcomp);
+    free(sl->bounds);
+    esl_gencode_OrfBlockDestroy(sl->orf[0]);
+    esl_gencode_OrfBlockDestroy(sl->orf[1]);
+    free(sl->orf_start[0]);
+    free(sl->orf_start[1]);
+  }
+  free(bsearch->slot);
+
+#ifdef HMMER_THREADS
+  pthread_mutex_destroy(&bsearch->lock);
+  pthread_cond_destroy(&bsearch->cv_wk);
+  pthread_cond_destroy(&bsearch->cv_rd);
+  pthread_cond_destroy(&bsearch->cv_out);
+#endif
+  free(bsearch);
+}
+
+
+/*****************************************************************
+ * 2. Reading Queries
+ *****************************************************************/
+
+/* Create a query with every pointer NULL and every count and flag at its
+ * starting value; the stages of the search fill it in. Returns NULL if it
+ * can't be allocated. */
+P7_BATCH_QUERY *
+p7_batch_query_Create(void)
+{
+  P7_BATCH_QUERY *bquery = NULL;
+  int             status;
+
+  ESL_ALLOC(bquery, sizeof(P7_BATCH_QUERY));
+  bquery->hmm           = NULL;
+  bquery->msa           = NULL;
+  bquery->sq            = NULL;
+  bquery->length        = 0;
+  bquery->hmmtext       = NULL;
+  bquery->bg            = NULL;
+  bquery->gm            = NULL;
+  bquery->om            = NULL;
+  bquery->adata         = NULL;
+  bquery->om_cdn3       = NULL;
+  bquery->om_cdn5       = NULL;
+  bquery->scoredata     = NULL;
+  bquery->gcode         = NULL;
+  bquery->th            = NULL;
+  bquery->pli           = NULL;
+  bquery->hw            = NULL;
+  bquery->searched      = 0;
+  bquery->resCnt        = 0;
+  bquery->gm_cdn1       = NULL;
+  bquery->seed_hits     = NULL;
+  bquery->graphs        = NULL;
+  bquery->ngraphs       = 0;
+  bquery->new_hits      = NULL;
+  bquery->nreported_dec = 0;
+  bquery->nincluded_dec = 0;
+  bquery->graphs_left   = 0;
+  bquery->graphs_ready  = 0;
+  bquery->built         = FALSE;
+  bquery->nlanes        = 0;
+  bquery->blocks_done   = 0;
+  bquery->search_done   = FALSE;
+  bquery->merging       = FALSE;
+  bquery->finished      = FALSE;
+  return bquery;
+
+ ERROR:
+  return NULL;
+}
+
+/* Free <bquery> and everything it holds, at whatever stage it is. Its
+ * genetic code is the run's, and is not freed. */
+void
+p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
+{
+  int g;
+
+  if (bquery == NULL) return;
+
+  p7_hmm_Destroy(bquery->hmm);
+  esl_msa_Destroy(bquery->msa);
+  esl_sq_Destroy(bquery->sq);
+  free(bquery->hmmtext);
+  p7_bg_Destroy(bquery->bg);
+  p7_profile_Destroy(bquery->gm);
+  p7_oprofile_Destroy(bquery->om);
+  p7_cdn_alidata_Destroy(bquery->adata);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn3);
+  p7_cdn_oprofile_Destroy(bquery->om_cdn5);
+  p7_hmm_ScoreDataDestroy(bquery->scoredata);
+  p7_tophits_Destroy(bquery->th);
+  p7_pipeline_Destroy_BATH(bquery->pli);
+  p7_hmmwindow_DestroyList(bquery->hw);
+  p7_cdn_profile_Destroy(bquery->gm_cdn1);
+  p7_hmmwindow_DestroySeedHits(bquery->seed_hits);
+
+  if (bquery->graphs != NULL) {
+    for (g = 0; g < bquery->ngraphs; g++) p7_splicegraph_Destroy(bquery->graphs[g]);
+    free(bquery->graphs);
+  }
+  if (bquery->new_hits != NULL) {
+    for (g = 0; g < ESL_MAX(1, bquery->ngraphs); g++) p7_tophits_Destroy(bquery->new_hits[g]);
+    free(bquery->new_hits);
+  }
+
+  free(bquery);
+}
+
+/* Check that query HMM <hmm> can be searched as asked: it needs E-value
+ * statistics, and with --fs frameshift statistics from the codon table in
+ * use. Without --fs, its frameshift fields are cleared. */
+static void
+check_query_hmm(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
+{
+  if (globals->use_fs) {
+    if( !(hmm->flags & p7H_STATS) )
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
+
+    if( !(hmm->fsprob && hmm->ct)                      ||
+        hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
+        hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
+      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
+
+    /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
+     * requires the HMM's table to match the one bathsearch is using */
+    if( hmm->ct != globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", globals->gcode->transl_table, globals->queryfile, hmm->ct, globals->gcode->transl_table);
+  } else {
+    if( !(hmm->flags & p7H_STATS) )
+      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
+
+    hmm->fs = FALSE;
+    hmm->fsprob = 0.;
+  }
+}
+
+/* Name alignment <msa>, the <qf->nali>'th of its file. The first alignment
+ * may take its name from the file name if it has none; in a file of
+ * several, every alignment needs its own name. Returns <eslEINVAL> with
+ * the reason in <qf->errmsg> if it can't be named. */
+static int
+name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
+{
+  char *name = NULL;
+  int   status;
+
+  if (qf->nali == 1) {
+    if (msa->name != NULL) qf->nnamed++;
+    else if (qf->afp->bf->filename) {
+      if ((status = esl_FileTail(qf->afp->bf->filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);   /* TRUE = no suffix */
+      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);
+      free(name);
+    }
+    else ESL_FAIL(eslEINVAL, qf->errmsg, "Failed to set model name: msa has no name and no msa filename");
+  }
+  else {
+    if (msa->name != NULL) qf->nnamed++;
+    else ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", qf->nali);
+
+    /* the first alignment had no name and took the file's; with a second one, that was wrong */
+    if (qf->nnamed != qf->nali) ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
+  }
+  return eslOK;
+
+ ERROR:
+  free(name);
+  return status;
+}
+
+/* Function:  p7_batch_queries_Read()
+ * Synopsis:  Read the next batch of queries.
+ *
+ * Purpose:   Read up to <batch_size> queries from <qf> into <list> (its
+ *            array grown as needed), setting <list->nq>: each query is
+ *            created and given its HMM, which is given a maximum hit
+ *            length if it has none, or its alignment (named by
+ *            <name_query_msa()>) or sequence. Reading stops at the end
+ *            of the file or at a read error, which <qf->status> keeps
+ *            for <check_query_read()> to report.
+ *
+ *            Only the main thread calls this, so it can run while the
+ *            workers search.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
+void
+p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size)
+{
+  P7_BATCH_QUERY *bquery;
+  int             nq = 0;
+  int             status;
+
+  while (qf->status == eslOK && nq < batch_size) {
+    if (nq == list->nalloc) {
+      list->nalloc = list->nalloc ? 2 * list->nalloc : 64;
+      ESL_REALLOC(list->bquery, sizeof(P7_BATCH_QUERY *) * list->nalloc);
+    }
+    if ((bquery = p7_batch_query_Create()) == NULL) goto ERROR;
+
+    if (qf->hfp != NULL) {
+      if (qf->hmm != NULL) {   /* the first HMM, read when the file was opened */
+        bquery->hmm = qf->hmm;
+        qf->hmm     = NULL;
+      }
+      else if ((qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &bquery->hmm)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
+      bquery->length = bquery->hmm->M;
+    }
+    else if (qf->afp != NULL) {
+      if ((qf->status = esl_msafile_Read(qf->afp, &bquery->msa)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      qf->nali++;
+      if ((qf->status = name_query_msa(qf, bquery->msa))     != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      bquery->length = (int) bquery->msa->alen;
+    }
+    else {
+      if ((bquery->sq = esl_sq_CreateDigital(*qf->p_abc)) == NULL) goto ERROR;
+      if ((qf->status = esl_sqio_Read(qf->sfp, bquery->sq)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      bquery->length = (int) bquery->sq->n;
+    }
+    list->bquery[nq++] = bquery;
+  }
+  list->nq = nq;
+  return;
+
+ ERROR:
+  p7_Fail("out of memory reading queries");
+}
+
+/* If a read error ended reading <qf>, report it. */
+static void
+check_query_read(const P7_BATCH_QFILE *qf)
+{
+  if (qf->status == eslOK || qf->status == eslEOF) return;
+  if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
+
+  if (qf->hfp != NULL) {
+    if      (qf->status == eslEFORMAT)   p7_Fail("Bad format in HMM file %s:\n%s\n", qf->filename, qf->hfp->errbuf);
+    else if (qf->status == eslEINCOMPAT) p7_Fail("HMM file %s contains HMMs with different alphabets\n", qf->filename);
+    else                                 p7_Fail("Unexpected error %d reading HMMs from %s\n", qf->status, qf->filename);
+  }
+  if (qf->afp != NULL) esl_msafile_ReadFailure(qf->afp, qf->status);
+
+  if (qf->status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", qf->filename, esl_sqfile_GetErrorBuf(qf->sfp));
+  else                          p7_Fail("Unexpected error %d reading sequences from %s\n", qf->status, qf->filename);
+}
+
+
+/*****************************************************************
+ * 3. Slots, Lanes and Workers
+ *****************************************************************/
+
+/* Function:  p7_batch_slot_Prepare()
+ * Synopsis:  Read the next block of the target into a slot.
+ *
+ * Purpose:   Prepare slot <sl> for the workers: read the next block of
+ *            the target into it, with each window's bounds
+ *            (<esl_gencode_ReadBlock()>: where the window is translated
+ *            and which ORFs it owns, with <fs_margin> residues past its
+ *            own part for --fs windows), and record each sequence's
+ *            length. The slot gets its buffers the first time it is
+ *            used, so a small target doesn't pay for the whole ring.
+ *            <carry> carries the reader's state to the next call.
+ *
+ *            Called by the reader, outside the lock.
+ *
+ * Returns:   The status of <esl_gencode_ReadBlock()>: <eslOK>,
+ *            <eslEOF> when no sequence is left, or <eslEFORMAT> on a
+ *            parse error.
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
+int
+p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry)
+{
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  ESL_SQ_BLOCK           *b;
+  int                     i;
+  int                     status;
+
+  /* The slot's buffers, the first time it is used. */
+  if (sl->block == NULL) {
+    if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
+    if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
+    ESL_ALLOC(sl->bounds, sizeof(ESL_GENCODE_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
+    if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+    if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
+  }
+  b = sl->block;
+
+  /* Read the block and each window's bounds. */
+  status = esl_gencode_ReadBlock(globals->gcode, globals->dbfp, carry, b, sl->bounds, globals->block_length, bsearch->fs_margin);
+
+  /* Record each window's length. A window that continues a sequence keeps
+   * that sequence's number, and the last update records the sequence's full
+   * length. */
+  for (i = 0; i < b->count; i++)
+    if (add_id_length(bsearch->id_length_list, b->list[i].idx, b->list[i].L) != eslOK) goto ERROR;
+  return status;
+
+ ERROR:
+  p7_Fail("out of memory preparing a target slot");
+  return eslEMEM;
+}
 
 /* Function:  p7_batch_lane_Prepare()
  * Synopsis:  Prepare one lane of a query for searching.
@@ -113,7 +661,7 @@ enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
  *            pipeline needs bit score thresholds that the query's HMM
  *            doesn't have.
  */
-static void
+void
 p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -173,7 +721,7 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
  *
  * Returns:   (void)
  */
-static void
+void
 p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l)
 {
   P7_BATCH_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
@@ -192,32 +740,55 @@ p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l)
   lane->gm = NULL; lane->om_cdn3 = NULL; lane->om_cdn5 = NULL; lane->scoredata = NULL; lane->adata = NULL;
 }
 
-/* Check that query HMM <hmm> can be searched as asked: it needs E-value
- * statistics, and with --fs frameshift statistics from the codon table in
- * use. Without --fs, its frameshift fields are cleared. */
-static void
-check_query_hmm(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
+/* Function:  p7_batch_worker_Prepare()
+ * Synopsis:  Prepare a worker to work for a batch search.
+ *
+ * Purpose:   Prepare worker <wk> to work for <bsearch>: create its
+ *            translation workstate and the pipeline that holds its DP
+ *            workspace. Its splicing workspace and HMM builder are
+ *            created on first use. Freed with <p7_batch_worker_Free()>.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEMEM> if an allocation fails.
+ */
+int
+p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
 {
-  if (globals->use_fs) {
-    if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
-
-    if( !(hmm->fsprob && hmm->ct)                      ||
-        hmm->evparam[p7_FTAUFS3] == p7_EVPARAM_UNSET   ||
-        hmm->evparam[p7_FTAUFS5] == p7_EVPARAM_UNSET )
-      p7_Fail("HMM file %s has no frameshift statistics, which --fs requires.\nRebuild with 'bathbuild --fs', or add them with 'bathconvert --fs new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
-
-    /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
-     * requires the HMM's table to match the one bathsearch is using */
-    if( hmm->ct != globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", globals->gcode->transl_table, globals->queryfile, hmm->ct, globals->gcode->transl_table);
-  } else {
-    if( !(hmm->flags & p7H_STATS) )
-      p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);
-
-    hmm->fs = FALSE;
-    hmm->fsprob = 0.;
-  }
+  wk->bsearch = bsearch;
+  wk->wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
+  wk->ws      = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
+  wk->sp      = NULL;
+  wk->sp_k    = -1;
+  wk->bld     = NULL;
+  wk->bldbg   = NULL;
+  return (wk->wrk == NULL || wk->ws == NULL) ? eslEMEM : eslOK;
 }
+
+/* Function:  p7_batch_worker_Free()
+ * Synopsis:  Free what a worker created.
+ *
+ * Purpose:   Free what worker <wk> created: its translation workstate,
+ *            the pipeline that holds its DP workspace, and its
+ *            splicing workspace and HMM builder if it made them. The
+ *            worker struct itself is the caller's.
+ *
+ * Returns:   (void)
+ */
+void
+p7_batch_worker_Free(P7_BATCH_WORKER *wk)
+{
+  esl_gencode_WorkstateDestroy(wk->wrk);
+  p7_pipeline_Destroy_BATH(wk->ws);
+  p7_splice_DestroyWorker(wk->sp);
+  p7_builder_Destroy(wk->bld);
+  p7_bg_Destroy(wk->bldbg);
+}
+
+
+/*****************************************************************
+ * 4. Tasks
+ *****************************************************************/
 
 /* Build query <k>'s HMM from its alignment or sequence with worker <wk>'s
  * builder (p7_builder_BuildOne()). The HMM is then written in the HMM file
@@ -293,7 +864,7 @@ query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
  *            Fails with <p7_Fail()> if the HMM can't be built or an
  *            allocation fails.
  */
-static void
+void
 p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -363,7 +934,7 @@ p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
  *
  *            Fails with <p7_Fail()> if an allocation fails.
  */
-static void
+void
 p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -440,7 +1011,7 @@ p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *s
  *            Fails with <p7_Fail()> if the worker's DP matrices can't
  *            be reset.
  */
-static void
+void
 p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -497,7 +1068,7 @@ p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, 
  *
  *            Fails with <p7_Fail()> if an allocation fails.
  */
-static void
+void
 p7_batch_query_Merge(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -577,7 +1148,7 @@ p7_batch_query_Merge(P7_BATCH *bsearch, int k)
  *            Fails with <p7_Fail()> if the splice graphs can't be built
  *            or an allocation fails.
  */
-static void
+void
 p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -634,7 +1205,7 @@ p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k)
  *            Fails with <p7_Fail()> if the graph can't be spliced or an
  *            allocation fails.
  */
-static void
+void
 p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -685,7 +1256,7 @@ p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
  *
  *            Fails with <p7_Fail()> if an allocation fails.
  */
-static void
+void
 p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
 {
   P7_BATCH_QUERY *bquery = bsearch->bquery[k];
@@ -722,6 +1293,11 @@ p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
   p7_Fail("Failed to merge the spliced hits of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
+
+/*****************************************************************
+ * 5. Worker Threads
+ *****************************************************************/
+
 #ifdef HMMER_THREADS
 /* Function:  p7_batch_query_Finish()
  * Synopsis:  Mark a query finished and wake the threads waiting on it.
@@ -736,7 +1312,7 @@ p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
  *
  * Returns:   (void)
  */
-static void
+void
 p7_batch_query_Finish(P7_BATCH *bsearch, int k)
 {
   bsearch->bquery[k]->finished = TRUE;
@@ -760,7 +1336,7 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
  *
  * Returns:   (void)
  */
-static void
+void
 p7_batch_query_BlockDone(P7_BATCH *bsearch, int k)
 {
   P7_BATCH_QUERY *bquery = bsearch->bquery[k];
@@ -784,7 +1360,7 @@ p7_batch_query_BlockDone(P7_BATCH *bsearch, int k)
  *
  * Returns:   TRUE if there was a query to build, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   int k;
@@ -818,7 +1394,7 @@ p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  *
  * Returns:   TRUE if there was a slot to translate, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
@@ -858,7 +1434,7 @@ p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  *
  * Returns:   TRUE if there was a query to run, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
@@ -916,7 +1492,7 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  *
  * Returns:   TRUE if a query got a lane, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
@@ -977,7 +1553,7 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  *
  * Returns:   TRUE if there was a query to merge, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery;
@@ -1027,7 +1603,7 @@ p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  *
  * Returns:   TRUE if there was a graph to splice, FALSE if not.
  */
-static int
+int
 p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery = NULL;
@@ -1078,7 +1654,7 @@ p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
  * Returns:   NULL, when the reader is done, every query is finished and
  *            every slot is free.
  */
-static void *
+void *
 p7_batch_worker_Tasks(void *arg)
 {
   P7_BATCH_WORKER *wk      = (P7_BATCH_WORKER *) arg;
@@ -1110,130 +1686,12 @@ p7_batch_worker_Tasks(void *arg)
   pthread_mutex_unlock(&bsearch->lock);
   return NULL;
 }
-
 #endif /*HMMER_THREADS*/
 
-/* Set bsearch->fs_margin: the DNA a window keeps past the end of the part it
- * is translated in, so a --fs alignment near that end can extend past it.
- * 0 without --fs. Needs every query's HMM.
- *
- * The --fs pipeline extends a DNA window past its hit by at most
- * 1.1 * max_length residues (p7_pli_BuildDNAWindows(): max_length times 0.1
- * plus a suffix fraction of at most 1). The margin is that reach for the
- * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
- * (two codons) of slack. */
-static void
-set_fs_margin(P7_BATCH *bsearch)
-{
-  int maxl;
-  int k;
 
-  bsearch->fs_margin = 0;
-  if (! bsearch->globals->use_fs) return;
-
-  for (k = 0; k < bsearch->nq; k++) {
-    maxl = bsearch->bquery[k]->hmm->max_length;   /* MAXL, in residues */
-    bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
-  }
-}
-
-/* Function:  p7_batch_slot_Prepare()
- * Synopsis:  Read the next block of the target into a slot.
- *
- * Purpose:   Prepare slot <sl> for the workers: read the next block of
- *            the target into it, with each window's bounds
- *            (<esl_gencode_ReadBlock()>: where the window is translated
- *            and which ORFs it owns, with <fs_margin> residues past its
- *            own part for --fs windows), and record each sequence's
- *            length. The slot gets its buffers the first time it is
- *            used, so a small target doesn't pay for the whole ring.
- *            <carry> carries the reader's state to the next call.
- *
- *            Called by the reader, outside the lock.
- *
- * Returns:   The status of <esl_gencode_ReadBlock()>: <eslOK>,
- *            <eslEOF> when no sequence is left, or <eslEFORMAT> on a
- *            parse error.
- *
- *            Fails with <p7_Fail()> if an allocation fails.
- */
-static int
-p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry)
-{
-  const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  ESL_SQ_BLOCK           *b;
-  int                     i;
-  int                     status;
-
-  /* The slot's buffers, the first time it is used. */
-  if (sl->block == NULL) {
-    if ((sl->block   = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
-    if ((sl->revcomp = esl_sq_CreateDigitalBlock(BLOCK_SIZE, globals->abcDNA)) == NULL) goto ERROR;
-    ESL_ALLOC(sl->bounds, sizeof(ESL_GENCODE_BOUNDS) * BLOCK_SIZE);   /* each window's bounds are set when it is read */
-    if ((sl->orf[0]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
-    if ((sl->orf[1]  = esl_gencode_OrfBlockCreate(BLOCK_SIZE)) == NULL) goto ERROR;
-  }
-  b = sl->block;
-
-  /* Read the block and each window's bounds. */
-  status = esl_gencode_ReadBlock(globals->gcode, globals->dbfp, carry, b, sl->bounds, globals->block_length, bsearch->fs_margin);
-
-  /* Record each window's length. A window that continues a sequence keeps
-   * that sequence's number, and the last update records the sequence's full
-   * length. */
-  for (i = 0; i < b->count; i++)
-    if (add_id_length(bsearch->id_length_list, b->list[i].idx, b->list[i].L) != eslOK) goto ERROR;
-  return status;
-
- ERROR:
-  p7_Fail("out of memory preparing a target slot");
-  return eslEMEM;
-}
-
-/* Function:  p7_batch_worker_Prepare()
- * Synopsis:  Prepare a worker to work for a batch search.
- *
- * Purpose:   Prepare worker <wk> to work for <bsearch>: create its
- *            translation workstate and the pipeline that holds its DP
- *            workspace. Its splicing workspace and HMM builder are
- *            created on first use. Freed with <p7_batch_worker_Free()>.
- *
- * Returns:   <eslOK> on success.
- *
- * Throws:    <eslEMEM> if an allocation fails.
- */
-static int
-p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
-{
-  wk->bsearch = bsearch;
-  wk->wrk     = esl_gencode_WorkstateCreate(bsearch->globals->go, bsearch->globals->gcode);
-  wk->ws      = p7_pipeline_Create_BATH(bsearch->globals->go, 100, 100, p7_SEARCH_SEQS);
-  wk->sp      = NULL;
-  wk->sp_k    = -1;
-  wk->bld     = NULL;
-  wk->bldbg   = NULL;
-  return (wk->wrk == NULL || wk->ws == NULL) ? eslEMEM : eslOK;
-}
-
-/* Function:  p7_batch_worker_Free()
- * Synopsis:  Free what a worker created.
- *
- * Purpose:   Free what worker <wk> created: its translation workstate,
- *            the pipeline that holds its DP workspace, and its
- *            splicing workspace and HMM builder if it made them. The
- *            worker struct itself is the caller's.
- *
- * Returns:   (void)
- */
-static void
-p7_batch_worker_Free(P7_BATCH_WORKER *wk)
-{
-  esl_gencode_WorkstateDestroy(wk->wrk);
-  p7_pipeline_Destroy_BATH(wk->ws);
-  p7_splice_DestroyWorker(wk->sp);
-  p7_builder_Destroy(wk->bld);
-  p7_bg_Destroy(wk->bldbg);
-}
+/*****************************************************************
+ * 6. The Pass Over the Target
+ *****************************************************************/
 
 #ifdef HMMER_THREADS
 /* Function:  p7_batch_Pass()
@@ -1250,7 +1708,7 @@ p7_batch_worker_Free(P7_BATCH_WORKER *wk)
  *
  *            Fails with <p7_Fail()> if the workers can't be started.
  */
-static int
+int
 p7_batch_Pass(P7_BATCH *bsearch)
 {
   int              ncpus     = bsearch->globals->ncpus;
@@ -1382,6 +1840,7 @@ batch_pass_join(P7_BATCH *bsearch)
   bsearch->wk       = NULL;
   bsearch->nworkers = 0;
 }
+
 #endif /*HMMER_THREADS*/
 
 /* Function:  p7_batch_PassSerial()
@@ -1400,7 +1859,7 @@ batch_pass_join(P7_BATCH *bsearch)
  *
  *            Fails with <p7_Fail()> if an allocation fails.
  */
-static int
+int
 p7_batch_PassSerial(P7_BATCH *bsearch)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
@@ -1454,495 +1913,9 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
 }
 
 
-/* esl_quicksort() comparison for bsearch->order, the order workers take
- * every task of a query in: longest query first, then file order. <data>
- * is the batch's array of queries. */
-static int
-query_order_cmp(const void *data, int o1, int o2)
-{
-  P7_BATCH_QUERY * const *bq = data;
-
-  if (bq[o1]->length != bq[o2]->length) return (bq[o2]->length > bq[o1]->length) ? 1 : -1;
-  return (o1 > o2) - (o1 < o2);
-}
-
-/* Name alignment <msa>, the <qf->nali>'th of its file. The first alignment
- * may take its name from the file name if it has none; in a file of
- * several, every alignment needs its own name. Returns <eslEINVAL> with
- * the reason in <qf->errmsg> if it can't be named. */
-static int
-name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
-{
-  char *name = NULL;
-  int   status;
-
-  if (qf->nali == 1) {
-    if (msa->name != NULL) qf->nnamed++;
-    else if (qf->afp->bf->filename) {
-      if ((status = esl_FileTail(qf->afp->bf->filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);   /* TRUE = no suffix */
-      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);
-      free(name);
-    }
-    else ESL_FAIL(eslEINVAL, qf->errmsg, "Failed to set model name: msa has no name and no msa filename");
-  }
-  else {
-    if (msa->name != NULL) qf->nnamed++;
-    else ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", qf->nali);
-
-    /* the first alignment had no name and took the file's; with a second one, that was wrong */
-    if (qf->nnamed != qf->nali) ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
-  }
-  return eslOK;
-
- ERROR:
-  free(name);
-  return status;
-}
-
-/* Function:  p7_batch_queries_Read()
- * Synopsis:  Read the next batch of queries.
- *
- * Purpose:   Read up to <batch_size> queries from <qf> into <list> (its
- *            array grown as needed), setting <list->nq>: each query is
- *            created and given its HMM, which is given a maximum hit
- *            length if it has none, or its alignment (named by
- *            <name_query_msa()>) or sequence. Reading stops at the end
- *            of the file or at a read error, which <qf->status> keeps
- *            for <check_query_read()> to report.
- *
- *            Only the main thread calls this, so it can run while the
- *            workers search.
- *
- * Returns:   (void)
- *
- *            Fails with <p7_Fail()> if an allocation fails.
- */
-static void
-p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size)
-{
-  P7_BATCH_QUERY *bquery;
-  int             nq = 0;
-  int             status;
-
-  while (qf->status == eslOK && nq < batch_size) {
-    if (nq == list->nalloc) {
-      list->nalloc = list->nalloc ? 2 * list->nalloc : 64;
-      ESL_REALLOC(list->bquery, sizeof(P7_BATCH_QUERY *) * list->nalloc);
-    }
-    if ((bquery = p7_batch_query_Create()) == NULL) goto ERROR;
-
-    if (qf->hfp != NULL) {
-      if (qf->hmm != NULL) {   /* the first HMM, read when the file was opened */
-        bquery->hmm = qf->hmm;
-        qf->hmm     = NULL;
-      }
-      else if ((qf->status = p7_hmmfile_Read(qf->hfp, qf->p_abc, &bquery->hmm)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
-      if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
-      bquery->length = bquery->hmm->M;
-    }
-    else if (qf->afp != NULL) {
-      if ((qf->status = esl_msafile_Read(qf->afp, &bquery->msa)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
-      qf->nali++;
-      if ((qf->status = name_query_msa(qf, bquery->msa))     != eslOK) { p7_batch_query_Destroy(bquery); break; }
-      bquery->length = (int) bquery->msa->alen;
-    }
-    else {
-      if ((bquery->sq = esl_sq_CreateDigital(*qf->p_abc)) == NULL) goto ERROR;
-      if ((qf->status = esl_sqio_Read(qf->sfp, bquery->sq)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
-      bquery->length = (int) bquery->sq->n;
-    }
-    list->bquery[nq++] = bquery;
-  }
-  list->nq = nq;
-  return;
-
- ERROR:
-  p7_Fail("out of memory reading queries");
-}
-
-/* If a read error ended reading <qf>, report it. */
-static void
-check_query_read(const P7_BATCH_QFILE *qf)
-{
-  if (qf->status == eslOK || qf->status == eslEOF) return;
-  if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
-
-  if (qf->hfp != NULL) {
-    if      (qf->status == eslEFORMAT)   p7_Fail("Bad format in HMM file %s:\n%s\n", qf->filename, qf->hfp->errbuf);
-    else if (qf->status == eslEINCOMPAT) p7_Fail("HMM file %s contains HMMs with different alphabets\n", qf->filename);
-    else                                 p7_Fail("Unexpected error %d reading HMMs from %s\n", qf->status, qf->filename);
-  }
-  if (qf->afp != NULL) esl_msafile_ReadFailure(qf->afp, qf->status);
-
-  if (qf->status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", qf->filename, esl_sqfile_GetErrorBuf(qf->sfp));
-  else                          p7_Fail("Unexpected error %d reading sequences from %s\n", qf->status, qf->filename);
-}
-
-/* Create a query with every pointer NULL and every count and flag at its
- * starting value; the stages of the search fill it in. Returns NULL if it
- * can't be allocated. */
-P7_BATCH_QUERY *
-p7_batch_query_Create(void)
-{
-  P7_BATCH_QUERY *bquery = NULL;
-  int             status;
-
-  ESL_ALLOC(bquery, sizeof(P7_BATCH_QUERY));
-  bquery->hmm           = NULL;
-  bquery->msa           = NULL;
-  bquery->sq            = NULL;
-  bquery->length        = 0;
-  bquery->hmmtext       = NULL;
-  bquery->bg            = NULL;
-  bquery->gm            = NULL;
-  bquery->om            = NULL;
-  bquery->adata         = NULL;
-  bquery->om_cdn3       = NULL;
-  bquery->om_cdn5       = NULL;
-  bquery->scoredata     = NULL;
-  bquery->gcode         = NULL;
-  bquery->th            = NULL;
-  bquery->pli           = NULL;
-  bquery->hw            = NULL;
-  bquery->searched      = 0;
-  bquery->resCnt        = 0;
-  bquery->gm_cdn1       = NULL;
-  bquery->seed_hits     = NULL;
-  bquery->graphs        = NULL;
-  bquery->ngraphs       = 0;
-  bquery->new_hits      = NULL;
-  bquery->nreported_dec = 0;
-  bquery->nincluded_dec = 0;
-  bquery->graphs_left   = 0;
-  bquery->graphs_ready  = 0;
-  bquery->built         = FALSE;
-  bquery->nlanes        = 0;
-  bquery->blocks_done   = 0;
-  bquery->search_done   = FALSE;
-  bquery->merging       = FALSE;
-  bquery->finished      = FALSE;
-  return bquery;
-
- ERROR:
-  return NULL;
-}
-
-/* Free <bquery> and everything it holds, at whatever stage it is. Its
- * genetic code is the run's, and is not freed. */
-void
-p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
-{
-  int g;
-
-  if (bquery == NULL) return;
-
-  p7_hmm_Destroy(bquery->hmm);
-  esl_msa_Destroy(bquery->msa);
-  esl_sq_Destroy(bquery->sq);
-  free(bquery->hmmtext);
-  p7_bg_Destroy(bquery->bg);
-  p7_profile_Destroy(bquery->gm);
-  p7_oprofile_Destroy(bquery->om);
-  p7_cdn_alidata_Destroy(bquery->adata);
-  p7_cdn_oprofile_Destroy(bquery->om_cdn3);
-  p7_cdn_oprofile_Destroy(bquery->om_cdn5);
-  p7_hmm_ScoreDataDestroy(bquery->scoredata);
-  p7_tophits_Destroy(bquery->th);
-  p7_pipeline_Destroy_BATH(bquery->pli);
-  p7_hmmwindow_DestroyList(bquery->hw);
-  p7_cdn_profile_Destroy(bquery->gm_cdn1);
-  p7_hmmwindow_DestroySeedHits(bquery->seed_hits);
-
-  if (bquery->graphs != NULL) {
-    for (g = 0; g < bquery->ngraphs; g++) p7_splicegraph_Destroy(bquery->graphs[g]);
-    free(bquery->graphs);
-  }
-  if (bquery->new_hits != NULL) {
-    for (g = 0; g < ESL_MAX(1, bquery->ngraphs); g++) p7_tophits_Destroy(bquery->new_hits[g]);
-    free(bquery->new_hits);
-  }
-
-  free(bquery);
-}
-
-/* Function:  p7_batch_Create()
- * Synopsis:  Create the batch search state for a run.
- *
- * Purpose:   Create the batch search state for the run <globals>: the
- *            lock and condition variables, and the ring of target
- *            slots, whose blocks are created on first use
- *            (<p7_batch_slot_Prepare()>). <p7_batch_Prepare()>
- *            prepares each batch.
- *
- * Returns:   a pointer to the new <P7_BATCH>.
- *
- *            Fails with <p7_Fail()> if an allocation fails.
- */
-static P7_BATCH *
-p7_batch_Create(const P7_BATCH_GLOBALS *globals)
-{
-  P7_BATCH      *bsearch = NULL;
-  P7_BATCH_SLOT *sl;
-  int            j;
-  int            status;
-
-  ESL_ALLOC(bsearch, sizeof(P7_BATCH));
-  bsearch->globals = globals;
-
-#ifdef HMMER_THREADS
-  pthread_mutex_init(&bsearch->lock, NULL);
-  pthread_cond_init(&bsearch->cv_wk, NULL);
-  pthread_cond_init(&bsearch->cv_rd, NULL);
-  pthread_cond_init(&bsearch->cv_out, NULL);
-  bsearch->tid      = NULL;
-  bsearch->wk       = NULL;
-  bsearch->nworkers = 0;
-#endif
-
-  bsearch->nq             = 0;
-  bsearch->bquery         = NULL;
-  bsearch->order          = NULL;
-  bsearch->lane           = NULL;
-  bsearch->lane_busy      = NULL;
-  bsearch->id_length_list = NULL;
-
-  bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  ESL_ALLOC(bsearch->slot, sizeof(P7_BATCH_SLOT) * bsearch->nslots);
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
-    sl->block           = NULL;   /* created on first use: p7_batch_slot_Prepare() */
-    sl->revcomp         = NULL;
-    sl->bounds          = NULL;
-    sl->orf[0]          = NULL;
-    sl->orf[1]          = NULL;
-    sl->orf_start[0]    = NULL;
-    sl->orf_start[1]    = NULL;
-    sl->orf_start_alloc = 0;
-    sl->state           = SLOT_FREE;
-    sl->nquery_done     = 0;
-    sl->query_started   = NULL;
-    sl->block_idx       = 0;
-  }
-  return bsearch;
-
- ERROR:
-  p7_Fail("out of memory creating the batch search");
-  return NULL;
-}
-
-/* Function:  p7_batch_Prepare()
- * Synopsis:  Prepare the batch search state for a batch of queries.
- *
- * Purpose:   Prepare <bsearch> for the batch of queries <list>: the
- *            lanes each query starts with and may grow to, each slot's
- *            record of the queries run on it, the per-query state and
- *            progress counters, the list of target sequence lengths
- *            the reader fills, the --fs DNA margin (once the HMMs are
- *            known), and the order the workers take the queries in.
- *            <p7_batch_Free()> frees this state.
- *
- * Returns:   (void)
- *
- *            Fails with <p7_Fail()> if an allocation fails.
- */
-static void
-p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
-{
-  const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_LANE          *lane;
-  int                     nq;
-  int                     j, k, l;
-  int                     status;
-
-  nq = bsearch->nq     = list->nq;
-  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
-  bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
-
-  for (j = 0; j < bsearch->nslots; j++) {
-    ESL_ALLOC(bsearch->slot[j].query_started, sizeof(unsigned char) * nq);
-    memset(bsearch->slot[j].query_started, 0, nq);
-  }
-
-  ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
-  ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
-  ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
-
-  memset(bsearch->lane_busy,   0, nq * bsearch->max_lanes);
-
-  bsearch->nbuild        = 0;
-  bsearch->nbuilt        = 0;
-  bsearch->nblocks       = 0;
-  bsearch->nsearch_done  = 0;
-  bsearch->nmerge        = 0;
-  bsearch->nfinished     = 0;
-  bsearch->ngraphs_ready = 0;
-
-  bsearch->id_length_list = init_id_length(1000);
-
-  bsearch->bquery = list->bquery;
-  for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
-
-  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* p7_batch_lane_Prepare() fills a lane when the query gets it */
-    lane = bsearch->lane + l;
-    lane->bg            = NULL;
-    lane->pli           = NULL;
-    lane->th            = NULL;
-    lane->om            = NULL;
-    lane->gm            = NULL;
-    lane->adata         = NULL;
-    lane->om_cdn5       = NULL;
-    lane->om_cdn3       = NULL;
-    lane->scoredata     = NULL;
-    lane->gcode         = NULL;
-    lane->hw            = NULL;
-    lane->nres_searched = 0;
-  }
-
-  bsearch->fs_margin = 0;
-  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: p7_batch_Pass(), p7_batch_PassSerial() */
-
-  esl_quicksort(list->bquery, nq, query_order_cmp, bsearch->order);   /* longest query first */
-  return;
-
- ERROR:
-  p7_Fail("out of memory setting up a batch of %d queries", nq);
-}
-
-/* Function:  p7_batch_Free()
- * Synopsis:  Free the batch search state for a batch of queries.
- *
- * Purpose:   Free <bsearch>'s per-batch state, which
- *            <p7_batch_Prepare()> set up, once the batch's queries are
- *            written and the workers have returned: the queries, the
- *            per-query arrays, each slot's record of the queries run
- *            on it, and the target sequence lengths.
- *
- * Returns:   (void)
- */
-static void
-p7_batch_Free(P7_BATCH *bsearch)
-{
-  int j, k;
-
-  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
-
-  for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
-  bsearch->bquery = NULL;   /* the array is its query list's */
-  free(bsearch->order);       bsearch->order       = NULL;
-  free(bsearch->lane);        bsearch->lane        = NULL;
-  free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
-  destroy_id_length(bsearch->id_length_list); bsearch->id_length_list = NULL;
-  bsearch->nq = 0;
-}
-
-/* Function:  p7_batch_Destroy()
- * Synopsis:  Destroy the batch search state.
- *
- * Purpose:   Destroy <bsearch>, which <p7_batch_Create()> made: its
- *            slots and their buffers, and the lock and condition
- *            variables. Its last batch must have been freed
- *            (<p7_batch_Free()>).
- *
- * Returns:   (void)
- */
-static void
-p7_batch_Destroy(P7_BATCH *bsearch)
-{
-  P7_BATCH_SLOT *sl;
-  int            j;
-
-  if (bsearch == NULL) return;
-
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
-    esl_sq_DestroyBlock(sl->block);
-    esl_sq_DestroyBlock(sl->revcomp);
-    free(sl->bounds);
-    esl_gencode_OrfBlockDestroy(sl->orf[0]);
-    esl_gencode_OrfBlockDestroy(sl->orf[1]);
-    free(sl->orf_start[0]);
-    free(sl->orf_start[1]);
-  }
-  free(bsearch->slot);
-
-#ifdef HMMER_THREADS
-  pthread_mutex_destroy(&bsearch->lock);
-  pthread_cond_destroy(&bsearch->cv_wk);
-  pthread_cond_destroy(&bsearch->cv_rd);
-  pthread_cond_destroy(&bsearch->cv_out);
-#endif
-  free(bsearch);
-}
-
-/* Function:  p7_batch_query_Write()
- * Synopsis:  Write a query's results.
- *
- * Purpose:   Write query <k>'s results once the workers are done with
- *            it: the HMM built for it (--hmmout), its header, the
- *            target and domain lists, the tables, and the pipeline
- *            statistics, timed by <watch>. <first> is TRUE for the
- *            run's first query, which writes the tables' column
- *            headers and checks the SSI residue count.
- *
- * Returns:   (void)
- *
- *            Fails with <p7_Fail()> if a write fails.
- */
-static void
-p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
-{
-  const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  ESL_GETOPTS            *go      = globals->go;
-  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
-  P7_HMM                 *qh      = bquery->hmm;
-  P7_TOPHITS             *th      = bquery->th;
-  P7_PIPELINE            *pli     = bquery->pli;
-  P7_DOMAIN              *dom;
-  int                     t, d;
-
-  /* --hmmout: the HMM built for this query. */
-  if (bquery->hmmtext != NULL) {
-    if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) goto ERROR;
-    free(bquery->hmmtext);
-    bquery->hmmtext = NULL;
-  }
-
-  /* The query's header. */
-  if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) goto ERROR;
-  if (qh->acc  && fprintf(globals->ofp, "Accession:   %s\n", qh->acc)  < 0)    goto ERROR;
-  if (qh->desc && fprintf(globals->ofp, "Description: %s\n", qh->desc) < 0)    goto ERROR;
-  if (first && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
-    fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
-            globals->dbfp->filename, globals->fixed_nres, bquery->searched);
-
-  /* The hits written and the residues they cover, for the statistics. */
-  pli->n_output   = 0;
-  pli->pos_output = 0;
-  for (t = 0; t < th->N; t++)
-    if (th->hit[t]->flags & (p7_IS_REPORTED | p7_IS_INCLUDED)) {
-      pli->n_output++;
-      for (d = 0; d < th->hit[t]->ndom; d++) {
-        dom = th->hit[t]->dcl + d;
-        pli->pos_output += 1 + ESL_MAX(dom->iali, dom->jali) - ESL_MIN(dom->iali, dom->jali);
-      }
-    }
-
-  /* The target and domain lists, the tables, and the statistics. */
-  if (p7_tophits_Targets(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
-  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
-  if (p7_tophits_Domains(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
-  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
-  if (globals->tblfp     && p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
-  if (globals->exontblfp && p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, first, esl_opt_IsUsed(go, "--nodeinfo")) != eslOK) goto ERROR;
-  if (globals->fstblfp   && p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
-  esl_stopwatch_Stop(watch);
-  if (p7_pli_Statistics(globals->ofp, pli, watch) != eslOK) goto ERROR;
-  if (fprintf(globals->ofp, "//\n") < 0)                    goto ERROR;
-  return;
-
- ERROR:
-  p7_Fail("Failed to write the results of query %s\n", qh->name);
-}
+/*****************************************************************
+ * 7. The Search
+ *****************************************************************/
 
 /* Function:  p7_batch_Search()
  * Synopsis:  Search the queries in <qf> against the target, a batch at a time.
@@ -2043,6 +2016,81 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   return eslOK;
 }
 
+/* Function:  p7_batch_query_Write()
+ * Synopsis:  Write a query's results.
+ *
+ * Purpose:   Write query <k>'s results once the workers are done with
+ *            it: the HMM built for it (--hmmout), its header, the
+ *            target and domain lists, the tables, and the pipeline
+ *            statistics, timed by <watch>. <first> is TRUE for the
+ *            run's first query, which writes the tables' column
+ *            headers and checks the SSI residue count.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if a write fails.
+ */
+void
+p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
+{
+  const P7_BATCH_GLOBALS *globals = bsearch->globals;
+  ESL_GETOPTS            *go      = globals->go;
+  P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
+  P7_HMM                 *qh      = bquery->hmm;
+  P7_TOPHITS             *th      = bquery->th;
+  P7_PIPELINE            *pli     = bquery->pli;
+  P7_DOMAIN              *dom;
+  int                     t, d;
+
+  /* --hmmout: the HMM built for this query. */
+  if (bquery->hmmtext != NULL) {
+    if (fputs(bquery->hmmtext, globals->hmmoutfp) < 0) goto ERROR;
+    free(bquery->hmmtext);
+    bquery->hmmtext = NULL;
+  }
+
+  /* The query's header. */
+  if (fprintf(globals->ofp, "Query:       %s  [M=%d]\n", qh->name, qh->M) < 0) goto ERROR;
+  if (qh->acc  && fprintf(globals->ofp, "Accession:   %s\n", qh->acc)  < 0)    goto ERROR;
+  if (qh->desc && fprintf(globals->ofp, "Description: %s\n", qh->desc) < 0)    goto ERROR;
+  if (first && globals->fixed_nres && ! esl_opt_IsUsed(go, "-Z") && bquery->searched != globals->fixed_nres)
+    fprintf(stderr, "Warning: the SSI index of %s gives %" PRId64 " residues to search, but %" PRId64 " were searched; E-values use the index's count. Rebuild the index if the file has changed.\n",
+            globals->dbfp->filename, globals->fixed_nres, bquery->searched);
+
+  /* The hits written and the residues they cover, for the statistics. */
+  pli->n_output   = 0;
+  pli->pos_output = 0;
+  for (t = 0; t < th->N; t++)
+    if (th->hit[t]->flags & (p7_IS_REPORTED | p7_IS_INCLUDED)) {
+      pli->n_output++;
+      for (d = 0; d < th->hit[t]->ndom; d++) {
+        dom = th->hit[t]->dcl + d;
+        pli->pos_output += 1 + ESL_MAX(dom->iali, dom->jali) - ESL_MIN(dom->iali, dom->jali);
+      }
+    }
+
+  /* The target and domain lists, the tables, and the statistics. */
+  if (p7_tophits_Targets(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
+  if (p7_tophits_Domains(globals->ofp, th, pli, globals->textw) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "\n\n") < 0)                                  goto ERROR;
+  if (globals->tblfp     && p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
+  if (globals->exontblfp && p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, first, esl_opt_IsUsed(go, "--nodeinfo")) != eslOK) goto ERROR;
+  if (globals->fstblfp   && p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
+  esl_stopwatch_Stop(watch);
+  if (p7_pli_Statistics(globals->ofp, pli, watch) != eslOK) goto ERROR;
+  if (fprintf(globals->ofp, "//\n") < 0)                    goto ERROR;
+  return;
+
+ ERROR:
+  p7_Fail("Failed to write the results of query %s\n", qh->name);
+}
+
+
+/*****************************************************************
+ * 8. Target Sequence Lengths
+ *****************************************************************/
+
 static ID_LENGTH_LIST *
 init_id_length( int size )
 {
@@ -2098,7 +2146,6 @@ ERROR:
   return status;
 }
 
-
 static int
 assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list)
 {
@@ -2113,5 +2160,3 @@ assign_Lengths(P7_TOPHITS *th, ID_LENGTH_LIST *id_length_list)
 
   return eslOK;
 }
-
-

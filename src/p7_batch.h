@@ -17,6 +17,7 @@
 #include "esl_msafile.h"
 #include "esl_sq.h"
 #include "esl_sqio.h"
+#include "esl_stopwatch.h"
 
 #include "bath.h"
 #include "p7_splice.h"
@@ -223,8 +224,45 @@ typedef struct p7_batch_worker_s {
 } P7_BATCH_WORKER;
 
 /* p7_batch.c */
+extern P7_BATCH       *p7_batch_Create(const P7_BATCH_GLOBALS *globals);
+extern void            p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list);
+extern void            p7_batch_Free(P7_BATCH *bsearch);
+extern void            p7_batch_Destroy(P7_BATCH *bsearch);
+
 extern P7_BATCH_QUERY *p7_batch_query_Create(void);
 extern void            p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
+extern void            p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size);
+
+extern int             p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry);
+extern void            p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l);
+extern void            p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l);
+extern int             p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch);
+extern void            p7_batch_worker_Free(P7_BATCH_WORKER *wk);
+
+extern void            p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
+extern void            p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl);
+extern void            p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li);
+extern void            p7_batch_query_Merge(P7_BATCH *bsearch, int k);
+extern void            p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k);
+extern void            p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g);
+extern void            p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k);
+
+#ifdef HMMER_THREADS
+extern void            p7_batch_query_Finish(P7_BATCH *bsearch, int k);
+extern void            p7_batch_query_BlockDone(P7_BATCH *bsearch, int k);
+extern int             p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int             p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int             p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int             p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int             p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int             p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern void           *p7_batch_worker_Tasks(void *arg);
+
+extern int             p7_batch_Pass(P7_BATCH *bsearch);
+#endif
+extern int             p7_batch_PassSerial(P7_BATCH *bsearch);
+
 extern int             p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
+extern void            p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first);
 
 #endif /*P7_BATCH_INCLUDED*/

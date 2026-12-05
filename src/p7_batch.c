@@ -614,14 +614,28 @@ p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k)
   p7_Fail("Failed to prepare query %s for splicing (out of memory?)\n", bquery->hmm->name);
 }
 
-/* Splice graph <g> of query <k> with worker <wk>'s splicing workspace, which
- * holds the profiles of query <wk->sp_k>. The workspace is created on first
- * use and given query <k> if it holds another. The graph's new hits go in
- * bquery->new_hits[g]; the counts of hits splicing made unreported or not
- * included are left in wk->sp->nreported_dec and nincluded_dec for the
- * caller to add to the query's. The graph is freed. */
+/* Function:  p7_batch_query_SpliceGraph()
+ * Synopsis:  Splice one of a query's graphs.
+ *
+ * Purpose:   Splice graph <g> of query <k> with worker <wk>'s splicing
+ *            workspace, which holds the profiles of query <wk->sp_k>.
+ *            The workspace is created on first use and given query <k>
+ *            if it holds another. The graph's new hits go in
+ *            <bquery->new_hits[g]>; the counts of hits splicing made
+ *            unreported or not included are left in
+ *            <wk->sp->nreported_dec> and <nincluded_dec> for the caller
+ *            to add to the query's. The graph is freed.
+ *
+ *            Run by one worker per graph, outside the lock, or by
+ *            <batch_pass_serial()> when there are no worker threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the graph can't be spliced or an
+ *            allocation fails.
+ */
 static void
-query_splice_graph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
+p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
@@ -961,7 +975,7 @@ worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Splice it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  query_splice_graph(bsearch, wk, k, g);
+  p7_batch_query_SpliceGraph(bsearch, wk, k, g);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Add its counts to the query's. The worker that splices the query's last
@@ -1292,7 +1306,7 @@ batch_pass_serial(P7_BATCH *bsearch)
       if (globals->splice && bquery->th->N) {
         p7_batch_query_SplicePrepare(bsearch, k);
         for (g = 0; g < bquery->ngraphs; g++) {
-          query_splice_graph(bsearch, &wk, k, g);
+          p7_batch_query_SpliceGraph(bsearch, &wk, k, g);
           bquery->nreported_dec += wk.sp->nreported_dec;
           bquery->nincluded_dec += wk.sp->nincluded_dec;
         }

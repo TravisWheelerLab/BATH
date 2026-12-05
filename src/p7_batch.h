@@ -211,7 +211,7 @@ typedef struct {
 } P7_BATCH;
 
 /* P7_BATCH_WORKER: a worker's own tools, which no query owns. The main thread
- * uses one too when there are no worker threads (batch_pass_serial()). */
+ * uses one too when there are no worker threads (p7_batch_PassSerial()). */
 typedef struct p7_batch_worker_s {
   P7_BATCH              *bsearch;  /* the batch search it works for                        */
   ESL_GENCODE_WORKSTATE *wrk;      /* translation workstate, for translating slots         */

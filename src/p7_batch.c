@@ -357,7 +357,7 @@ p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
  *
  *            Worker <wk> lends its translation workstate. Called by one
  *            worker per slot, outside the lock, or by
- *            <batch_pass_serial()> when there are no worker threads.
+ *            <p7_batch_PassSerial()> when there are no worker threads.
  *
  * Returns:   (void)
  *
@@ -432,7 +432,7 @@ p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *s
  *            starting size (<p7_pipeline_ResetWorkspace()>).
  *
  *            The caller holds the lane, and calls this outside the
- *            lock, or from <batch_pass_serial()> when there are no
+ *            lock, or from <p7_batch_PassSerial()> when there are no
  *            worker threads.
  *
  * Returns:   (void)
@@ -489,7 +489,7 @@ p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, 
  *            in <bsearch->bquery[k]> (<th>, <pli>, <hw>, <searched>,
  *            <resCnt>) for the splice step and the output.
  *
- *            Run by a worker, or by <batch_pass_serial()> when there
+ *            Run by a worker, or by <p7_batch_PassSerial()> when there
  *            are no worker threads, after the reader is done, so
  *            <bsearch->nseqs> and <bsearch->id_length_list> are final.
  *
@@ -569,7 +569,7 @@ p7_batch_query_Merge(P7_BATCH *bsearch, int k)
  *            with hits.
  *
  *            Run by the worker that merged the query, outside the
- *            lock, or by <batch_pass_serial()> when there are no worker
+ *            lock, or by <p7_batch_PassSerial()> when there are no worker
  *            threads.
  *
  * Returns:   (void)
@@ -627,7 +627,7 @@ p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k)
  *            to add to the query's. The graph is freed.
  *
  *            Run by one worker per graph, outside the lock, or by
- *            <batch_pass_serial()> when there are no worker threads.
+ *            <p7_batch_PassSerial()> when there are no worker threads.
  *
  * Returns:   (void)
  *
@@ -679,7 +679,7 @@ p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
  *
  *            Run by the worker that spliced the query's last graph (or
  *            prepared a query with none), outside the lock, or by
- *            <batch_pass_serial()> when there are no worker threads.
+ *            <p7_batch_PassSerial()> when there are no worker threads.
  *
  * Returns:   (void)
  *
@@ -753,7 +753,7 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
  *            reader is done and the query has run on every block, its
  *            search is finished: wake a worker to merge it. Queries
  *            whose last run finished before the reader was done are
- *            marked by the reader (<batch_pass()>).
+ *            marked by the reader (<p7_batch_Pass()>).
  *
  *            Called by a worker with the lock held. Only built with
  *            worker threads.
@@ -800,7 +800,7 @@ p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_mutex_lock(&bsearch->lock);
 
   /* Mark it built; once every query is built, wake a reader waiting for
-   * every HMM (batch_pass()). */
+   * every HMM (p7_batch_Pass()). */
   bsearch->bquery[k]->built = TRUE;
   if (++bsearch->nbuilt == bsearch->nq)
     pthread_cond_signal(&bsearch->cv_rd);
@@ -1236,11 +1236,22 @@ p7_batch_worker_Free(P7_BATCH_WORKER *wk)
 }
 
 #ifdef HMMER_THREADS
-/* One pass over the target for the batch's queries. The workers start here
- * and the reader runs here. Returns when the reader is done; the workers
- * go on searching, merging and splicing until batch_pass_join(). */
+/* Function:  p7_batch_Pass()
+ * Synopsis:  Make one pass over the target with worker threads.
+ *
+ * Purpose:   One pass over the target for the batch's queries. The
+ *            workers start here and the reader runs here. Returns when
+ *            the reader is done; the workers go on searching, merging
+ *            and splicing until <batch_pass_join()>.
+ *
+ * Returns:   <eslOK> if the whole target was read, or the read error
+ *            from <p7_batch_slot_Prepare()> (<eslEFORMAT> on a parse
+ *            error).
+ *
+ *            Fails with <p7_Fail()> if the workers can't be started.
+ */
 static int
-batch_pass(P7_BATCH *bsearch)
+p7_batch_Pass(P7_BATCH *bsearch)
 {
   int              ncpus     = bsearch->globals->ncpus;
   pthread_t       *tid       = NULL;
@@ -1373,13 +1384,24 @@ batch_pass_join(P7_BATCH *bsearch)
 }
 #endif /*HMMER_THREADS*/
 
-/* One pass over the target with no worker threads, doing what the workers
- * do in a threaded pass: build every query's profiles; read each block,
- * translate it and search it with every query in turn; then merge each
- * query's results and, with --splice, splice its hits. The main thread works
- * as one worker. */
+/* Function:  p7_batch_PassSerial()
+ * Synopsis:  Make one pass over the target without worker threads.
+ *
+ * Purpose:   One pass over the target with no worker threads, doing
+ *            what the workers do in a threaded pass: build every
+ *            query's profiles; read each block, translate it and search
+ *            it with every query in turn; then merge each query's
+ *            results and, with --splice, splice its hits. The main
+ *            thread works as one worker.
+ *
+ * Returns:   <eslOK> if the whole target was read, or the read error
+ *            from <p7_batch_slot_Prepare()> (<eslEFORMAT> on a parse
+ *            error).
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static int
-batch_pass_serial(P7_BATCH *bsearch)
+p7_batch_PassSerial(P7_BATCH *bsearch)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_SLOT          *sl      = bsearch->slot;
@@ -1747,7 +1769,7 @@ batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
   }
 
   bsearch->fs_margin = 0;
-  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: batch_pass(), batch_pass_serial() */
+  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: p7_batch_Pass(), p7_batch_PassSerial() */
 
   esl_quicksort(list->bquery, nq, query_order_cmp, bsearch->order);   /* longest query first */
   return;
@@ -1919,19 +1941,19 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 
       batch_search_SetBatch(bsearch, &query_list);
 
-      /* The pass over the target. With workers, batch_pass() returns when the
-       * reader is done, and the workers go on searching, merging and splicing.
-       * Without, batch_pass_serial() builds the profiles, reads, translates
-       * and searches the whole target, and merges and splices every query
-       * before it returns. */
+      /* The pass over the target. With workers, p7_batch_Pass() returns when
+       * the reader is done, and the workers go on searching, merging and
+       * splicing. Without, p7_batch_PassSerial() builds the profiles, reads,
+       * translates and searches the whole target, and merges and splices
+       * every query before it returns. */
       if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK)
         p7_Fail("Failed to rewind target file %s for the next batch of queries\n", globals->dbfile);
       esl_stopwatch_Start(watch);
 #ifdef HMMER_THREADS
-      if (globals->ncpus > 0) status = batch_pass(bsearch);
+      if (globals->ncpus > 0) status = p7_batch_Pass(bsearch);
       else
 #endif
-        status = batch_pass_serial(bsearch);
+        status = p7_batch_PassSerial(bsearch);
       if (status == eslEFORMAT) esl_fatal("Parse failed (sequence file %s):\n%s\n", globals->dbfp->filename, esl_sqfile_GetErrorBuf(globals->dbfp));
       else if (status != eslOK) esl_fatal("Unexpected error %d reading sequence file %s", status, globals->dbfp->filename);
 

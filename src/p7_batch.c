@@ -343,14 +343,28 @@ p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   p7_Fail("Failed to prepare the profiles of query %s (out of memory?)\n", hmm->name);
 }
 
-/* Translate every window of slot <sl>'s block once, on the strands searched,
- * into the slot's two ORF lists (orf[0] top, orf[1] bottom), keeping only the
- * ORFs each window owns (esl_gencode_ProcessWindow()). Every query of the batch then
- * searches these lists. Window i's ORFs on strand s are
- * orf[s]->list[orf_start[s][i] .. orf_start[s][i+1]-1]. Worker <wk> lends its
- * translation workstate. */
+/* Function:  p7_batch_slot_Translate()
+ * Synopsis:  Translate a slot's windows into its ORF lists.
+ *
+ * Purpose:   Translate every window of slot <sl>'s block once, on the
+ *            strands searched, into the slot's two ORF lists (<orf[0]>
+ *            top, <orf[1]> bottom), keeping only the ORFs each window
+ *            owns (<esl_gencode_ProcessWindow()>). For the bottom
+ *            strand, each window is reverse-complemented into
+ *            <sl->revcomp> first. Every query of the batch then searches
+ *            these lists. Window <i>'s ORFs on strand <s> are
+ *            <orf[s]->list[orf_start[s][i] .. orf_start[s][i+1]-1]>.
+ *
+ *            Worker <wk> lends its translation workstate. Called by one
+ *            worker per slot, outside the lock, or by
+ *            <batch_pass_serial()> when there are no worker threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static void
-slot_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
+p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_SQ_BLOCK           *b       = sl->block;
@@ -725,7 +739,7 @@ worker_try_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Translate it, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  slot_translate(bsearch, wk, sl);
+  p7_batch_slot_Translate(bsearch, wk, sl);
   pthread_mutex_lock(&bsearch->lock);
 
   /* The queries can now search it. */
@@ -1223,7 +1237,7 @@ batch_pass_serial(P7_BATCH *bsearch)
     {
       status = slot_prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
-      slot_translate(bsearch, &wk, sl);
+      p7_batch_slot_Translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 

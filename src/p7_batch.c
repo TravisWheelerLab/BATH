@@ -784,13 +784,25 @@ p7_batch_worker_Free(P7_BATCH_WORKER *wk)
  * 4. Tasks
  *****************************************************************/
 
-/* Build query <k>'s HMM from its alignment or sequence with worker <wk>'s
- * builder (p7_builder_BuildOne()). The HMM is then written in the HMM file
- * format to memory and read back, so that its values are rounded as in an
- * HMM file, as if it had been built with bathbuild and read from the file;
- * with --hmmout that text is kept for the main thread to write. */
-static void
-query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
+/* Function:  p7_batch_query_BuildHMM()
+ * Synopsis:  Build a query's HMM from its alignment or sequence.
+ *
+ * Purpose:   Build query <k>'s HMM from its alignment or sequence with
+ *            worker <wk>'s builder (<p7_builder_BuildOne()>), creating
+ *            the builder on first use. The HMM is then written in the
+ *            HMM file format to memory and read back, so that its
+ *            values are rounded as in an HMM file, as if it had been
+ *            built with bathbuild and read from the file; with
+ *            --hmmout that text is kept for the main thread to write.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the builder can't be set up, the
+ *            HMM can't be built, or it can't be written to memory and
+ *            read back.
+ */
+void
+p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 {
   ESL_GETOPTS    *go     = bsearch->globals->go;
   P7_BATCH_QUERY *bquery = bsearch->bquery[k];
@@ -845,10 +857,11 @@ query_build_hmm(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
  *
  * Purpose:   Prepare query <k> in <bsearch> for the search: its HMM
  *            first if it came as an alignment or sequence
- *            (<query_build_hmm()>, with worker <wk>'s builder), then its
- *            null model, its profiles (with --fs, the codon profiles
- *            too), the score data that turns ORF hits into DNA windows,
- *            and its first lanes (<p7_batch_lane_Prepare()>).
+ *            (<p7_batch_query_BuildHMM()>, with worker <wk>'s
+ *            builder), then its null model, its profiles (with --fs,
+ *            the codon profiles too), the score data that turns ORF
+ *            hits into DNA windows, and its first lanes
+ *            (<p7_batch_lane_Prepare()>).
  *
  *            Called by one worker per query, or before the pass when
  *            there are no worker threads.
@@ -869,7 +882,7 @@ p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   int                     l;
 
   /* The HMM, if the query came as an alignment or sequence. */
-  if (bquery->hmm == NULL) query_build_hmm(bsearch, wk, k);
+  if (bquery->hmm == NULL) p7_batch_query_BuildHMM(bsearch, wk, k);
   hmm = bquery->hmm;
 
   /* Null model and standard profiles, configured for local alignment. */

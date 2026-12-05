@@ -239,6 +239,7 @@ extern void            p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l);
 extern int             p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch);
 extern void            p7_batch_worker_Free(P7_BATCH_WORKER *wk);
 
+extern void            p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
 extern void            p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
 extern void            p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl);
 extern void            p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li);

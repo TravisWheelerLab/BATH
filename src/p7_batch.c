@@ -1064,14 +1064,22 @@ p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* A worker thread. In each round it takes the highest-priority task there is,
- * in this order: 0 build the next query's profiles, 1 translate the oldest
- * read slot, 2 search, 3 add a lane, 4 merge and prepare, 5 splice
- * (p7_batch_worker_Try*()). It holds the lock while it chooses and lets go
- * while it works, and waits on cv_wk when there is nothing to do. It returns
- * when the reader is done, every query is finished and every slot is free. */
+/* Function:  p7_batch_worker_Tasks()
+ * Synopsis:  Run a worker thread.
+ *
+ * Purpose:   A worker thread, started with worker <arg>. In each round
+ *            it takes the highest-priority task there is, in this
+ *            order: 0 build the next query's profiles, 1 translate the
+ *            oldest read slot, 2 search, 3 add a lane, 4 merge and
+ *            prepare, 5 splice (<p7_batch_worker_Try*()>). It holds the
+ *            lock while it chooses and lets go while it works, and
+ *            waits on <cv_wk> when there is nothing to do.
+ *
+ * Returns:   NULL, when the reader is done, every query is finished and
+ *            every slot is free.
+ */
 static void *
-worker_tasks(void *arg)
+p7_batch_worker_Tasks(void *arg)
 {
   P7_BATCH_WORKER *wk      = (P7_BATCH_WORKER *) arg;
   P7_BATCH        *bsearch = wk->bsearch;
@@ -1230,7 +1238,7 @@ batch_pass(P7_BATCH *bsearch)
   bsearch->nworkers = ncpus;
   for (t = 0; t < ncpus; t++) {
     if (batch_worker_Init(&wk[t], bsearch) != eslOK) goto ERROR;
-    if (pthread_create(&tid[t], NULL, worker_tasks, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
+    if (pthread_create(&tid[t], NULL, p7_batch_worker_Tasks, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
   }
 
   /* With --fs, the windows' DNA margin depends on every query's HMM, so when
@@ -1315,8 +1323,8 @@ query_wait_finished(P7_BATCH *bsearch, int k)
 
 /* Wait for the pass's workers to return, and free them. The workers return
  * once the reader is done, every query is finished and every slot is free
- * (worker_tasks()); the main thread calls this after writing the batch's
- * queries. */
+ * (p7_batch_worker_Tasks()); the main thread calls this after writing the
+ * batch's queries. */
 static void
 batch_pass_join(P7_BATCH *bsearch)
 {

@@ -1329,14 +1329,16 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
   if (bsearch->nfinished == bsearch->nq) pthread_cond_broadcast(&bsearch->cv_wk);
 }
 
-/* Function:  p7_batch_query_BlockDone()
- * Synopsis:  Count a finished run of a query on a block.
+/* Function:  p7_batch_lane_Done()
+ * Synopsis:  Finish one lane's run on a slot.
  *
- * Purpose:   Count a finished run of query <k> on a block. Once the
- *            reader is done and the query has run on every block, its
- *            search is finished: wake a worker to merge it. Queries
- *            whose last run finished before the reader was done are
- *            marked by the reader (<p7_batch_Pass()>).
+ * Purpose:   Finish the run of lane <li> of <bsearch->lane[]> on slot
+ *            <sl>: give the lane back, free the slot once every query
+ *            has run on it, and count the block for the lane's query.
+ *            Once the reader is done and the query has run on every
+ *            block, its search is finished: wake a worker to merge it.
+ *            Queries whose last run finished before the reader was
+ *            done are marked by the reader (<p7_batch_Pass()>).
  *
  *            Called by a worker with the lock held. Only built with
  *            worker threads.
@@ -1344,9 +1346,16 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
  * Returns:   (void)
  */
 void
-p7_batch_query_BlockDone(P7_BATCH *bsearch, int k)
+p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li)
 {
-  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
+  P7_BATCH_QUERY *bquery = bsearch->bquery[li / bsearch->max_lanes];
+
+  bsearch->lane_busy[li] = 0;
+
+  if (++sl->nquery_done == bsearch->nq) {
+    sl->state = SLOT_FREE;
+    pthread_cond_signal(&bsearch->cv_rd);
+  }
 
   bquery->blocks_done++;
   if (bquery->blocks_done == bsearch->nblocks && bsearch->reader_done) {
@@ -1477,14 +1486,7 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
-  /* Free the lane; free the slot once every query has run on it; count the
-   * block for the query. */
-  bsearch->lane_busy[li] = 0;
-  if (++sl->nquery_done == bsearch->nq) {
-    sl->state = SLOT_FREE;
-    pthread_cond_signal(&bsearch->cv_rd);
-  }
-  p7_batch_query_BlockDone(bsearch, pick_k);
+  p7_batch_lane_Done(bsearch, sl, li);
   return TRUE;
 }
 
@@ -1536,14 +1538,7 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
-  /* Free the lane; free the slot once every query has run on it; count the
-   * block for the query. */
-  bsearch->lane_busy[li] = 0;
-  if (++sl->nquery_done == bsearch->nq) {
-    sl->state = SLOT_FREE;
-    pthread_cond_signal(&bsearch->cv_rd);
-  }
-  p7_batch_query_BlockDone(bsearch, pick_k);
+  p7_batch_lane_Done(bsearch, sl, li);
   return TRUE;
 }
 

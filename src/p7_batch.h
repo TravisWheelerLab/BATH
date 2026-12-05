@@ -250,7 +250,7 @@ extern void            p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k);
 
 #ifdef HMMER_THREADS
 extern void            p7_batch_query_Finish(P7_BATCH *bsearch, int k);
-extern void            p7_batch_query_BlockDone(P7_BATCH *bsearch, int k);
+extern void            p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li);
 extern int             p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
 extern int             p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
 extern int             p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);

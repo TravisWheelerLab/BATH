@@ -1665,12 +1665,21 @@ p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
   free(bquery);
 }
 
-/* Create the batch search state for the run <globals>: the lock and
- * condition variables, and the ring of target slots, whose blocks are
- * created on first use (p7_batch_slot_Prepare()). batch_search_SetBatch()
- * sets up each batch. */
+/* Function:  p7_batch_Create()
+ * Synopsis:  Create the batch search state for a run.
+ *
+ * Purpose:   Create the batch search state for the run <globals>: the
+ *            lock and condition variables, and the ring of target
+ *            slots, whose blocks are created on first use
+ *            (<p7_batch_slot_Prepare()>). <batch_search_SetBatch()>
+ *            sets up each batch.
+ *
+ * Returns:   a pointer to the new <P7_BATCH>.
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static P7_BATCH *
-batch_search_Create(const P7_BATCH_GLOBALS *globals)
+p7_batch_Create(const P7_BATCH_GLOBALS *globals)
 {
   P7_BATCH      *bsearch = NULL;
   P7_BATCH_SLOT *sl;
@@ -1933,7 +1942,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   batch_size = esl_opt_GetInteger(go, "--qbatch");
   if (! esl_sqfile_IsRewindable(globals->dbfp)) batch_size = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
 
-  bsearch = batch_search_Create(globals);
+  bsearch = p7_batch_Create(globals);
 
   /* The queries are searched a batch at a time, each batch in one pass over the
    * target. A batch's profiles and hits are all in memory during its pass, so

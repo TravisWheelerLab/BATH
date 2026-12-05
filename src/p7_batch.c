@@ -557,14 +557,28 @@ p7_batch_query_Merge(P7_BATCH *bsearch, int k)
   p7_Fail("Failed to merge the results of query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* Prepare query <k> for splicing (--splice), after p7_batch_query_Merge():
- * build the one-codon profile, fetch the hits of the exon seeds, and build
- * all of the query's splice graphs. The results go in bsearch->bquery[k]
- * (gm_cdn1, seed_hits, graphs, ngraphs, new_hits, graphs_left). Run by the
- * worker that merged the query, or by the main thread without workers. Only
- * for queries with hits. */
+/* Function:  p7_batch_query_SplicePrepare()
+ * Synopsis:  Prepare a query for splicing.
+ *
+ * Purpose:   Prepare query <k> for splicing (--splice), after
+ *            <p7_batch_query_Merge()>: build the one-codon profile,
+ *            fetch the hits of the exon seeds, and build all of the
+ *            query's splice graphs. The results go in
+ *            <bsearch->bquery[k]> (<gm_cdn1>, <seed_hits>, <graphs>,
+ *            <ngraphs>, <new_hits>, <graphs_left>). Only for queries
+ *            with hits.
+ *
+ *            Run by the worker that merged the query, outside the
+ *            lock, or by <batch_pass_serial()> when there are no worker
+ *            threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the splice graphs can't be built
+ *            or an allocation fails.
+ */
 static void
-query_splice_prepare(P7_BATCH *bsearch, int k)
+p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
@@ -906,7 +920,7 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_query_Merge(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
-    query_splice_prepare(bsearch, k);
+    p7_batch_query_SplicePrepare(bsearch, k);
     if (bquery->ngraphs == 0) query_splice_merge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
@@ -1276,7 +1290,7 @@ batch_pass_serial(P7_BATCH *bsearch)
       bquery = bsearch->bquery[k];
       p7_batch_query_Merge(bsearch, k);
       if (globals->splice && bquery->th->N) {
-        query_splice_prepare(bsearch, k);
+        p7_batch_query_SplicePrepare(bsearch, k);
         for (g = 0; g < bquery->ngraphs; g++) {
           query_splice_graph(bsearch, &wk, k, g);
           bquery->nreported_dec += wk.sp->nreported_dec;

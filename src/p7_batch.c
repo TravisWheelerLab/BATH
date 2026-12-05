@@ -1707,7 +1707,7 @@ p7_batch_worker_Tasks(void *arg)
  * Purpose:   One pass over the target for the batch's queries. The
  *            workers start here and the reader runs here. Returns when
  *            the reader is done; the workers go on searching, merging
- *            and splicing until <batch_pass_join()>.
+ *            and splicing until <p7_batch_Search()> joins them.
  *
  * Returns:   <eslOK> if the whole target was read, or the read error
  *            from <p7_batch_slot_Prepare()> (<eslEFORMAT> on a parse
@@ -1816,27 +1816,6 @@ p7_batch_Pass(P7_BATCH *bsearch)
   return eslEMEM;
 }
 
-/* Wait for the pass's workers to return, and free them. The workers return
- * once the reader is done, every query is finished and every slot is free
- * (p7_batch_worker_Tasks()); the main thread calls this after writing the
- * batch's queries. */
-static void
-batch_pass_join(P7_BATCH *bsearch)
-{
-  P7_BATCH_WORKER *wk = bsearch->wk;
-  int              t;
-
-  for (t = 0; t < bsearch->nworkers; t++)
-    if (pthread_join(bsearch->tid[t], NULL) != 0) p7_Fail("Failed to join worker thread %d of %d\n", t+1, bsearch->nworkers);
-
-  for (t = 0; t < bsearch->nworkers; t++) p7_batch_worker_Free(&wk[t]);
-  free(bsearch->tid);
-  free(bsearch->wk);
-  bsearch->tid      = NULL;
-  bsearch->wk       = NULL;
-  bsearch->nworkers = 0;
-}
-
 #endif /*HMMER_THREADS*/
 
 /* Function:  p7_batch_PassSerial()
@@ -1939,6 +1918,9 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   int                 batches_done = 0;  /* batches finished so far                                   */
   int                 status;            /* status of the pass's target reads                         */
   int                 k;                 /* query                                                     */
+#ifdef HMMER_THREADS
+  int                 t;                 /* worker                                                    */
+#endif
   P7_BATCH           *bsearch = NULL;
   P7_BATCH_QUERY_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
   P7_BATCH_QUERY_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
@@ -1988,10 +1970,12 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 
       /* Write the queries in order. With workers, wait for each one: the
        * workers merge it once its search is finished, and with --splice splice
-       * its hits (p7_batch_query_Finish()). */
+       * its hits. */
       for (k = 0; k < bsearch->nq; k++)
         {
 #ifdef HMMER_THREADS
+          /* Wait until the workers are done with query <k>
+           * (p7_batch_query_Finish()). */
           if (globals->ncpus > 0) {
             pthread_mutex_lock(&bsearch->lock);
             while (! bsearch->bquery[k]->finished)
@@ -2002,7 +1986,20 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
           p7_batch_query_Write(bsearch, k, watch, (batches_done == 0 && k == 0));
         }
 #ifdef HMMER_THREADS
-      if (globals->ncpus > 0) batch_pass_join(bsearch);
+      /* Wait for the workers to return, and free them. They return once the
+       * reader is done, every query is finished and every slot is free
+       * (p7_batch_worker_Tasks()). */
+      if (globals->ncpus > 0) {
+        for (t = 0; t < bsearch->nworkers; t++)
+          if (pthread_join(bsearch->tid[t], NULL) != 0) p7_Fail("Failed to join worker thread %d of %d\n", t+1, bsearch->nworkers);
+
+        for (t = 0; t < bsearch->nworkers; t++) p7_batch_worker_Free(&bsearch->wk[t]);
+        free(bsearch->tid);
+        free(bsearch->wk);
+        bsearch->tid      = NULL;
+        bsearch->wk       = NULL;
+        bsearch->nworkers = 0;
+      }
 #endif
 
       p7_batch_Free(bsearch);

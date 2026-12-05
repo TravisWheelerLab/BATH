@@ -723,11 +723,21 @@ p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
 }
 
 #ifdef HMMER_THREADS
-/* Mark query <k> finished: the workers are done with it, so wake the main
- * thread to write it. After the batch's last query, wake every worker so
- * the idle ones see that the pass is over. Called with the lock held. */
+/* Function:  p7_batch_query_Finish()
+ * Synopsis:  Mark a query finished and wake the threads waiting on it.
+ *
+ * Purpose:   Mark query <k> finished: the workers are done with it, so
+ *            wake the main thread to write it. After the batch's last
+ *            query, wake every worker so the idle ones see that the
+ *            pass is over.
+ *
+ *            Called by a worker with the lock held. Only built with
+ *            worker threads.
+ *
+ * Returns:   (void)
+ */
 static void
-query_finish(P7_BATCH *bsearch, int k)
+p7_batch_query_Finish(P7_BATCH *bsearch, int k)
 {
   bsearch->bquery[k]->finished = TRUE;
   bsearch->nfinished++;
@@ -956,7 +966,7 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     bsearch->ngraphs_ready += bquery->ngraphs;
     pthread_cond_signal(&bsearch->cv_wk);
   }
-  else query_finish(bsearch, k);
+  else p7_batch_query_Finish(bsearch, k);
   return TRUE;
 }
 
@@ -997,7 +1007,7 @@ worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_mutex_unlock(&bsearch->lock);
   if (last) p7_batch_query_SpliceMerge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
-  if (last) query_finish(bsearch, k);
+  if (last) p7_batch_query_Finish(bsearch, k);
   return TRUE;
 }
 
@@ -1239,8 +1249,8 @@ batch_pass(P7_BATCH *bsearch)
   return eslEMEM;
 }
 
-/* Wait until the workers are done with query <k> (query_finish()), so the
- * main thread can write it. Takes the lock. */
+/* Wait until the workers are done with query <k> (p7_batch_query_Finish()),
+ * so the main thread can write it. Takes the lock. */
 static void
 query_wait_finished(P7_BATCH *bsearch, int k)
 {

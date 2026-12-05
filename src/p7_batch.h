@@ -123,9 +123,9 @@ typedef struct {
   int              finished;      /* the workers are done with the query: merged, spliced */
 } P7_BATCH_QUERY;
 
-/* A batch's queries, as read. The list owns its array; SetBatch() points
- * bsearch->bquery at it for one batch, and the queries are destroyed when
- * the batch ends. */
+/* A batch's queries, as read. The list owns its array; p7_batch_Prepare()
+ * points bsearch->bquery at it for one batch, and the queries are destroyed
+ * when the batch ends. */
 typedef struct {
   P7_BATCH_QUERY **bquery;   /* [nalloc] the queries                */
   int              nalloc;   /* entries allocated                   */

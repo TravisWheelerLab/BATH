@@ -1671,8 +1671,8 @@ p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
  * Purpose:   Create the batch search state for the run <globals>: the
  *            lock and condition variables, and the ring of target
  *            slots, whose blocks are created on first use
- *            (<p7_batch_slot_Prepare()>). <batch_search_SetBatch()>
- *            sets up each batch.
+ *            (<p7_batch_slot_Prepare()>). <p7_batch_Prepare()>
+ *            prepares each batch.
  *
  * Returns:   a pointer to the new <P7_BATCH>.
  *
@@ -1730,13 +1730,23 @@ p7_batch_Create(const P7_BATCH_GLOBALS *globals)
   return NULL;
 }
 
-/* Set up <bsearch> for the batch of queries <list>: the lanes each query
- * starts with and may grow to, each slot's record of the queries run on it,
- * the per-query state and progress counters, the list of target sequence
- * lengths the reader fills, the --fs DNA margin (once the HMMs are known),
- * and the order the workers take the queries in. */
+/* Function:  p7_batch_Prepare()
+ * Synopsis:  Prepare the batch search state for a batch of queries.
+ *
+ * Purpose:   Prepare <bsearch> for the batch of queries <list>: the
+ *            lanes each query starts with and may grow to, each slot's
+ *            record of the queries run on it, the per-query state and
+ *            progress counters, the list of target sequence lengths
+ *            the reader fills, the --fs DNA margin (once the HMMs are
+ *            known), and the order the workers take the queries in.
+ *            <batch_search_EndBatch()> frees this state.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static void
-batch_search_SetBatch(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
+p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_LANE          *lane;
@@ -1959,7 +1969,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
         if (query_list.bquery[k]->hmm != NULL) check_query_hmm(globals, query_list.bquery[k]->hmm);
       check_query_read(qf);
 
-      batch_search_SetBatch(bsearch, &query_list);
+      p7_batch_Prepare(bsearch, &query_list);
 
       /* The pass over the target. With workers, p7_batch_Pass() returns when
        * the reader is done, and the workers go on searching, merging and

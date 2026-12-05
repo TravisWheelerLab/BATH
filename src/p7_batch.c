@@ -1206,9 +1206,18 @@ batch_worker_Init(P7_BATCH_WORKER *wk, P7_BATCH *bsearch)
   return (wk->wrk == NULL || wk->ws == NULL) ? eslEMEM : eslOK;
 }
 
-/* Free what worker <wk> created. */
+/* Function:  p7_batch_worker_Free()
+ * Synopsis:  Free what a worker created.
+ *
+ * Purpose:   Free what worker <wk> created: its translation workstate,
+ *            the pipeline that holds its DP workspace, and its
+ *            splicing workspace and HMM builder if it made them. The
+ *            worker struct itself is the caller's.
+ *
+ * Returns:   (void)
+ */
 static void
-batch_worker_Free(P7_BATCH_WORKER *wk)
+p7_batch_worker_Free(P7_BATCH_WORKER *wk)
 {
   esl_gencode_WorkstateDestroy(wk->wrk);
   p7_pipeline_Destroy_BATH(wk->ws);
@@ -1346,7 +1355,7 @@ batch_pass_join(P7_BATCH *bsearch)
   for (t = 0; t < bsearch->nworkers; t++)
     if (pthread_join(bsearch->tid[t], NULL) != 0) p7_Fail("Failed to join worker thread %d of %d\n", t+1, bsearch->nworkers);
 
-  for (t = 0; t < bsearch->nworkers; t++) batch_worker_Free(&wk[t]);
+  for (t = 0; t < bsearch->nworkers; t++) p7_batch_worker_Free(&wk[t]);
   free(bsearch->tid);
   free(bsearch->wk);
   bsearch->tid      = NULL;
@@ -1409,7 +1418,7 @@ batch_pass_serial(P7_BATCH *bsearch)
     }
   }
 
-  batch_worker_Free(&wk);
+  p7_batch_worker_Free(&wk);
   return (status == eslEOF || status == eslOK) ? eslOK : status;
 }
 

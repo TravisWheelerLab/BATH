@@ -784,74 +784,6 @@ p7_batch_worker_Free(P7_BATCH_WORKER *wk)
  * 4. Tasks
  *****************************************************************/
 
-/* Function:  p7_batch_query_BuildHMM()
- * Synopsis:  Build a query's HMM from its alignment or sequence.
- *
- * Purpose:   Build query <k>'s HMM from its alignment or sequence with
- *            worker <wk>'s builder (<p7_builder_BuildOne()>), creating
- *            the builder on first use. The HMM is then written in the
- *            HMM file format to memory and read back, so that its
- *            values are rounded as in an HMM file, as if it had been
- *            built with bathbuild and read from the file; with
- *            --hmmout that text is kept for the main thread to write.
- *
- * Returns:   (void)
- *
- *            Fails with <p7_Fail()> if the builder can't be set up, the
- *            HMM can't be built, or it can't be written to memory and
- *            read back.
- */
-void
-p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
-{
-  ESL_GETOPTS    *go     = bsearch->globals->go;
-  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
-  const char     *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
-  P7_HMM         *hmm    = NULL;
-  ESL_ALPHABET   *abc    = bsearch->globals->abcAA;
-  P7_HMMFILE     *hfp    = NULL;
-  char           *text   = NULL;
-  size_t          n      = 0;
-  FILE           *fp;
-
-  /* The worker's builder and its null model, the first time it builds an
-   * HMM: the options bathbuild shares (p7_builder_SetSharedOptions()), with
-   * the score system for single sequences or --singlemx; frameshift
-   * statistics with --fs or --hmmout. */
-  if (wk->bld == NULL) {
-    wk->bldbg = p7_bg_Create(bsearch->globals->abcAA);
-    wk->bld   = p7_builder_Create(NULL, bsearch->globals->abcAA);
-    if (wk->bldbg == NULL || wk->bld == NULL) p7_Fail("p7_builder_Create failed");
-    if (p7_builder_SetSharedOptions(wk->bld, wk->bldbg, go, esl_opt_IsUsed(go, "--singlemx") || bsearch->globals->qseqs) != eslOK)
-      p7_Fail("Failed to set up the HMM builder:\n%s\n", wk->bld->errbuf);
-    wk->bld->fsprob = p7P_FSPROB;
-    wk->bld->fs     = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsOn(go, "--hmmout")) ? TRUE : FALSE;
-    wk->bld->ct     = esl_opt_IsUsed(go, "--ct") ? esl_opt_GetInteger(go, "--ct") : 1;
-  }
-
-  /* Build it. */
-  if (p7_builder_BuildOne(wk->bld, wk->bldbg, bquery->msa, bquery->sq, esl_opt_IsUsed(go, "--singlemx"), &hmm, NULL) != eslOK)
-    p7_Fail("Failed to build an HMM for query %s:\n%s\n", name, wk->bld->errbuf);
-
-  /* Round-trip it through the HMM file format. */
-  if ((fp = open_memstream(&text, &n))           == NULL)  p7_Fail("Failed to open a memory stream for query %s's HMM\n", name);
-  if (p7_hmmfile_WriteASCII(fp, p7_BATH_3f, hmm) != eslOK) p7_Fail("Failed to write query %s's built HMM to memory\n", name);
-  fclose(fp);
-  if (p7_hmmfile_OpenBuffer(text, (int) n, &hfp)  != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
-  if (p7_hmmfile_Read(hfp, &abc, &bquery->hmm)         != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
-  p7_hmmfile_Close(hfp);
-  p7_hmm_Destroy(hmm);
-
-  /* Keep the text for --hmmout, free the alignment or sequence, then set the
-   * HMM's maximum hit length if it has none and check it against the options. */
-  if (bsearch->globals->hmmoutfp != NULL) bquery->hmmtext = text; else free(text);
-  esl_msa_Destroy(bquery->msa); bquery->msa = NULL;
-  esl_sq_Destroy(bquery->sq);   bquery->sq  = NULL;
-
-  if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
-  check_query_hmm(bsearch->globals, bquery->hmm);
-}
-
 /* Function:  p7_batch_query_Prepare()
  * Synopsis:  Prepare one query of the batch for searching.
  *
@@ -919,6 +851,74 @@ p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
 
  ERROR:
   p7_Fail("Failed to prepare the profiles of query %s (out of memory?)\n", hmm->name);
+}
+
+/* Function:  p7_batch_query_BuildHMM()
+ * Synopsis:  Build a query's HMM from its alignment or sequence.
+ *
+ * Purpose:   Build query <k>'s HMM from its alignment or sequence with
+ *            worker <wk>'s builder (<p7_builder_BuildOne()>), creating
+ *            the builder on first use. The HMM is then written in the
+ *            HMM file format to memory and read back, so that its
+ *            values are rounded as in an HMM file, as if it had been
+ *            built with bathbuild and read from the file; with
+ *            --hmmout that text is kept for the main thread to write.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the builder can't be set up, the
+ *            HMM can't be built, or it can't be written to memory and
+ *            read back.
+ */
+void
+p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
+{
+  ESL_GETOPTS    *go     = bsearch->globals->go;
+  P7_BATCH_QUERY *bquery = bsearch->bquery[k];
+  const char     *name   = (bquery->msa != NULL) ? bquery->msa->name : bquery->sq->name;   /* for messages */
+  P7_HMM         *hmm    = NULL;
+  ESL_ALPHABET   *abc    = bsearch->globals->abcAA;
+  P7_HMMFILE     *hfp    = NULL;
+  char           *text   = NULL;
+  size_t          n      = 0;
+  FILE           *fp;
+
+  /* The worker's builder and its null model, the first time it builds an
+   * HMM: the options bathbuild shares (p7_builder_SetSharedOptions()), with
+   * the score system for single sequences or --singlemx; frameshift
+   * statistics with --fs or --hmmout. */
+  if (wk->bld == NULL) {
+    wk->bldbg = p7_bg_Create(bsearch->globals->abcAA);
+    wk->bld   = p7_builder_Create(NULL, bsearch->globals->abcAA);
+    if (wk->bldbg == NULL || wk->bld == NULL) p7_Fail("p7_builder_Create failed");
+    if (p7_builder_SetSharedOptions(wk->bld, wk->bldbg, go, esl_opt_IsUsed(go, "--singlemx") || bsearch->globals->qseqs) != eslOK)
+      p7_Fail("Failed to set up the HMM builder:\n%s\n", wk->bld->errbuf);
+    wk->bld->fsprob = p7P_FSPROB;
+    wk->bld->fs     = (esl_opt_IsUsed(go, "--fs") || esl_opt_IsOn(go, "--hmmout")) ? TRUE : FALSE;
+    wk->bld->ct     = esl_opt_IsUsed(go, "--ct") ? esl_opt_GetInteger(go, "--ct") : 1;
+  }
+
+  /* Build it. */
+  if (p7_builder_BuildOne(wk->bld, wk->bldbg, bquery->msa, bquery->sq, esl_opt_IsUsed(go, "--singlemx"), &hmm, NULL) != eslOK)
+    p7_Fail("Failed to build an HMM for query %s:\n%s\n", name, wk->bld->errbuf);
+
+  /* Round-trip it through the HMM file format. */
+  if ((fp = open_memstream(&text, &n))           == NULL)  p7_Fail("Failed to open a memory stream for query %s's HMM\n", name);
+  if (p7_hmmfile_WriteASCII(fp, p7_BATH_3f, hmm) != eslOK) p7_Fail("Failed to write query %s's built HMM to memory\n", name);
+  fclose(fp);
+  if (p7_hmmfile_OpenBuffer(text, (int) n, &hfp)  != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
+  if (p7_hmmfile_Read(hfp, &abc, &bquery->hmm)         != eslOK) p7_Fail("Failed to read back query %s's built HMM\n", name);
+  p7_hmmfile_Close(hfp);
+  p7_hmm_Destroy(hmm);
+
+  /* Keep the text for --hmmout, free the alignment or sequence, then set the
+   * HMM's maximum hit length if it has none and check it against the options. */
+  if (bsearch->globals->hmmoutfp != NULL) bquery->hmmtext = text; else free(text);
+  esl_msa_Destroy(bquery->msa); bquery->msa = NULL;
+  esl_sq_Destroy(bquery->sq);   bquery->sq  = NULL;
+
+  if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
+  check_query_hmm(bsearch->globals, bquery->hmm);
 }
 
 /* Function:  p7_batch_slot_Translate()

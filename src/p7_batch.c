@@ -420,14 +420,28 @@ p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *s
   p7_Fail("out of memory translating a target block");
 }
 
-/* Search slot <sl> with query lane <li>: one unit of work. The lane borrows
- * worker <wk>'s DP workspace (DP matrices, domain definition, RNG) for the
- * slot. For each window and strand searched, the pipeline gets a view of
- * that window's ORFs in the slot's shared lists, not a copy. Afterwards the
- * worker's DP matrices go back to their starting size
- * (p7_pipeline_ResetWorkspace()). */
+/* Function:  p7_batch_lane_Search()
+ * Synopsis:  Search one slot with one lane of a query.
+ *
+ * Purpose:   Search slot <sl> with lane <li> of <bsearch->lane[]>: one
+ *            unit of work. The lane borrows worker <wk>'s DP workspace
+ *            (DP matrices, domain definition, RNG) for the slot. For
+ *            each window and strand searched, the pipeline gets a view
+ *            of that window's ORFs in the slot's shared lists, not a
+ *            copy. Afterwards the worker's DP matrices go back to their
+ *            starting size (<p7_pipeline_ResetWorkspace()>).
+ *
+ *            The caller holds the lane, and calls this outside the
+ *            lock, or from <batch_pass_serial()> when there are no
+ *            worker threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the worker's DP matrices can't
+ *            be reset.
+ */
 static void
-lane_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
+p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_LANE          *lane    = bsearch->lane + li;
@@ -784,7 +798,7 @@ worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
-  lane_search(bsearch, wk, sl, li);
+  p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Free the lane; free the slot once every query has run on it; count the
@@ -836,7 +850,7 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   /* Prepare the lane and run the query on the slot, outside the lock. */
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_lane_Prepare(bsearch, pick_k, l);
-  lane_search(bsearch, wk, sl, li);
+  p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
 
   /* Free the lane; free the slot once every query has run on it; count the
@@ -1238,7 +1252,7 @@ batch_pass_serial(P7_BATCH *bsearch)
       status = slot_prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       p7_batch_slot_Translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) lane_search(bsearch, &wk, sl, k * bsearch->max_lanes);
+      for (k = 0; k < bsearch->nq; k++) p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->max_lanes);
     }
 
   bsearch->nseqs = carry->nseqs;   /* final: the merge counts the target's sequences */

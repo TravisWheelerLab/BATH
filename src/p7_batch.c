@@ -773,12 +773,19 @@ p7_batch_query_BlockDone(P7_BATCH *bsearch, int k)
   }
 }
 
-/* Worker task 0, build: build the next query's profiles, longest query
- * first (and first its HMM, if it came as an alignment or sequence); its
- * search waits on them. Called with the lock held, and returns with it held.
- * Returns TRUE if there was a query to build. */
+/* Function:  p7_batch_worker_TryBuild()
+ * Synopsis:  Build the next query's profiles.
+ *
+ * Purpose:   Worker task 0, build: build the next query's profiles,
+ *            longest query first (and first its HMM, if it came as an
+ *            alignment or sequence); its search waits on them.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if there was a query to build, FALSE if not.
+ */
 static int
-worker_try_build(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   int k;
 
@@ -801,11 +808,18 @@ worker_try_build(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Worker task 1, translate: translate the oldest slot the reader has filled;
- * the queries search its translation. Called with the lock held, and returns
- * with it held. Returns TRUE if there was a slot to translate. */
+/* Function:  p7_batch_worker_TryTranslate()
+ * Synopsis:  Translate the oldest filled slot.
+ *
+ * Purpose:   Worker task 1, translate: translate the oldest slot the
+ *            reader has filled; the queries search its translation.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if there was a slot to translate, FALSE if not.
+ */
 static int
-worker_try_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
   int            j;
@@ -832,12 +846,20 @@ worker_try_translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Worker task 2, search: run the longest query that still has to run on the
- * oldest translated slot and has a free lane. Results don't depend on the
- * order a query sees slots in. Called with the lock held, and returns with
- * it held. Returns TRUE if there was a query to run. */
+/* Function:  p7_batch_worker_TrySearch()
+ * Synopsis:  Run a query on the oldest translated slot.
+ *
+ * Purpose:   Worker task 2, search: run the longest query that still
+ *            has to run on the oldest translated slot and has a free
+ *            lane. Results don't depend on the order a query sees
+ *            slots in.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if there was a query to run, FALSE if not.
+ */
 static int
-worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
   int            i, j, k, l;
@@ -883,12 +905,19 @@ worker_try_search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Worker task 3, add a lane: the longest query that still has to run on the
- * oldest translated slot but has all its lanes busy gets another lane, which
- * runs it there. Called with the lock held, and returns with it held.
- * Returns TRUE if a query got a lane. */
+/* Function:  p7_batch_worker_TryLane()
+ * Synopsis:  Give a busy query another lane.
+ *
+ * Purpose:   Worker task 3, add a lane: the longest query that still
+ *            has to run on the oldest translated slot but has all its
+ *            lanes busy gets another lane, which runs it there.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if a query got a lane, FALSE if not.
+ */
 static int
-worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
   int            i, j, k, l, li;
@@ -935,14 +964,21 @@ worker_try_lane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Worker task 4, merge and prepare: merge the longest query whose search is
- * finished, then with --splice prepare it for splicing, which makes its
- * graphs ready to splice. The merge frees the query's lanes, and the main
- * thread writes the queries in order as they are finished. Called with the
- * lock held, and returns with it held. Returns TRUE if there was a query to
- * merge. */
+/* Function:  p7_batch_worker_TryMerge()
+ * Synopsis:  Merge a query whose search is finished.
+ *
+ * Purpose:   Worker task 4, merge and prepare: merge the longest query
+ *            whose search is finished, then with --splice prepare it
+ *            for splicing, which makes its graphs ready to splice. The
+ *            merge frees the query's lanes, and the main thread writes
+ *            the queries in order as they are finished.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if there was a query to merge, FALSE if not.
+ */
 static int
-worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery;
   int             j;
@@ -980,12 +1016,19 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   return TRUE;
 }
 
-/* Worker task 5, splice: splice the next graph of the longest query with
- * graphs ready to splice; the worker that splices a query's last graph
- * merges the query's spliced hits. Called with the lock held, and returns
- * with it held. Returns TRUE if there was a graph to splice. */
+/* Function:  p7_batch_worker_TrySplice()
+ * Synopsis:  Splice the next ready graph.
+ *
+ * Purpose:   Worker task 5, splice: splice the next graph of the longest
+ *            query with graphs ready to splice; the worker that splices
+ *            a query's last graph merges the query's spliced hits.
+ *
+ *            Called with the lock held, and returns with it held.
+ *
+ * Returns:   TRUE if there was a graph to splice, FALSE if not.
+ */
 static int
-worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
+p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery = NULL;
   int             j, g, last;
@@ -1024,9 +1067,9 @@ worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 /* A worker thread. In each round it takes the highest-priority task there is,
  * in this order: 0 build the next query's profiles, 1 translate the oldest
  * read slot, 2 search, 3 add a lane, 4 merge and prepare, 5 splice
- * (worker_try_*()). It holds the lock while it chooses and lets go while it
- * works, and waits on cv_wk when there is nothing to do. It returns when the
- * reader is done, every query is finished and every slot is free. */
+ * (p7_batch_worker_Try*()). It holds the lock while it chooses and lets go
+ * while it works, and waits on cv_wk when there is nothing to do. It returns
+ * when the reader is done, every query is finished and every slot is free. */
 static void *
 worker_tasks(void *arg)
 {
@@ -1041,12 +1084,12 @@ worker_tasks(void *arg)
    * another, and the idle ones don't all queue for the lock at every change. */
   while (1)
     {
-      if (worker_try_build(bsearch, wk))     continue;
-      if (worker_try_translate(bsearch, wk)) continue;
-      if (worker_try_search(bsearch, wk))    continue;
-      if (worker_try_lane(bsearch, wk))      continue;
-      if (worker_try_merge(bsearch, wk))     continue;
-      if (worker_try_splice(bsearch, wk))    continue;
+      if (p7_batch_worker_TryBuild(bsearch, wk))     continue;
+      if (p7_batch_worker_TryTranslate(bsearch, wk)) continue;
+      if (p7_batch_worker_TrySearch(bsearch, wk))    continue;
+      if (p7_batch_worker_TryLane(bsearch, wk))      continue;
+      if (p7_batch_worker_TryMerge(bsearch, wk))     continue;
+      if (p7_batch_worker_TrySplice(bsearch, wk))    continue;
 
       /* Nothing to do. Stop when the reader is done, every query is finished
        * and every slot is free; otherwise wait for work. */

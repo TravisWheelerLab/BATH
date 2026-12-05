@@ -669,13 +669,24 @@ p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g)
   p7_Fail("Failed to set up splicing for query %s (out of memory?)\n", bquery->hmm->name);
 }
 
-/* Once all of query <k>'s graphs are spliced, add their new hits in graph
- * order, take off the hits splicing made unreported or not included, free
- * the seed hits, set target lengths, remove duplicates and sort the hits for
- * output. Run by the worker that spliced the query's last graph (or prepared
- * a query with none), or by the main thread without workers. */
+/* Function:  p7_batch_query_SpliceMerge()
+ * Synopsis:  Merge a query's spliced hits into its results.
+ *
+ * Purpose:   Once all of query <k>'s graphs are spliced, add their new
+ *            hits in graph order, take off the hits splicing made
+ *            unreported or not included, free the seed hits, set target
+ *            lengths, remove duplicates and sort the hits for output.
+ *
+ *            Run by the worker that spliced the query's last graph (or
+ *            prepared a query with none), outside the lock, or by
+ *            <batch_pass_serial()> when there are no worker threads.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static void
-query_splice_merge(P7_BATCH *bsearch, int k)
+p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k)
 {
   P7_BATCH_QUERY *bquery = bsearch->bquery[k];
   P7_TOPHITS     *th     = bquery->th;
@@ -935,7 +946,7 @@ worker_try_merge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   p7_batch_query_Merge(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
     p7_batch_query_SplicePrepare(bsearch, k);
-    if (bquery->ngraphs == 0) query_splice_merge(bsearch, k);
+    if (bquery->ngraphs == 0) p7_batch_query_SpliceMerge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
 
@@ -984,7 +995,7 @@ worker_try_splice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   bquery->nincluded_dec += wk->sp->nincluded_dec;
   last = (--bquery->graphs_left == 0);
   pthread_mutex_unlock(&bsearch->lock);
-  if (last) query_splice_merge(bsearch, k);
+  if (last) p7_batch_query_SpliceMerge(bsearch, k);
   pthread_mutex_lock(&bsearch->lock);
   if (last) query_finish(bsearch, k);
   return TRUE;
@@ -1310,7 +1321,7 @@ batch_pass_serial(P7_BATCH *bsearch)
           bquery->nreported_dec += wk.sp->nreported_dec;
           bquery->nincluded_dec += wk.sp->nincluded_dec;
         }
-        query_splice_merge(bsearch, k);
+        p7_batch_query_SpliceMerge(bsearch, k);
       }
     }
   }

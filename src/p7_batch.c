@@ -1499,15 +1499,26 @@ name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
   return status;
 }
 
-/* Read up to <batch_size> queries from <qf> into <list> (its array grown as
- * needed), setting <list->nq>: each query is created and given its HMM,
- * which is given a maximum hit length if it has none, or its alignment
- * (named by name_query_msa()) or sequence. Reading stops at the end of the
- * file or at a read error, which <qf->status> keeps for check_query_read()
- * to report. Only the main thread calls this, so it can run while the
- * workers search. */
+/* Function:  p7_batch_queries_Read()
+ * Synopsis:  Read the next batch of queries.
+ *
+ * Purpose:   Read up to <batch_size> queries from <qf> into <list> (its
+ *            array grown as needed), setting <list->nq>: each query is
+ *            created and given its HMM, which is given a maximum hit
+ *            length if it has none, or its alignment (named by
+ *            <name_query_msa()>) or sequence. Reading stops at the end
+ *            of the file or at a read error, which <qf->status> keeps
+ *            for <check_query_read()> to report.
+ *
+ *            Only the main thread calls this, so it can run while the
+ *            workers search.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static void
-batch_read_queries(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size)
+p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size)
 {
   P7_BATCH_QUERY *bquery;
   int             nq = 0;
@@ -1929,7 +1940,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
    * the batch size bounds both. With worker threads, the main thread reads the
    * next batch's queries while the workers finish the current one. Queries that
    * come as alignments or sequences have their HMMs built during the search. */
-  batch_read_queries(qf, &query_list, batch_size);
+  p7_batch_queries_Read(qf, &query_list, batch_size);
 
   while (query_list.nq > 0)
     {
@@ -1960,7 +1971,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
       /* The target is read. With workers, the main thread reads the next batch's
        * queries while they finish this batch; without, this batch is merged and
        * spliced already. */
-      batch_read_queries(qf, &nxt_query_list, batch_size);
+      p7_batch_queries_Read(qf, &nxt_query_list, batch_size);
 
       /* Write the queries in order. With workers, wait for each one: the
        * workers merge it once its search is finished, and with --splice splice

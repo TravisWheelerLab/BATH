@@ -1137,16 +1137,28 @@ set_fs_margin(P7_BATCH *bsearch)
   }
 }
 
-/* Prepare slot <sl> for the workers: read the next block of the target into
- * it, with each window's bounds (esl_gencode_ReadBlock(): where the window
- * is translated and which ORFs it owns, with fs_margin residues past its own
- * part for --fs windows), and record each sequence's length. The slot gets
- * its buffers the first time it is used, so a small target doesn't pay for
- * the whole ring. <carry> carries the reader's state to the next call.
+/* Function:  p7_batch_slot_Prepare()
+ * Synopsis:  Read the next block of the target into a slot.
  *
- * Returns the read status. */
+ * Purpose:   Prepare slot <sl> for the workers: read the next block of
+ *            the target into it, with each window's bounds
+ *            (<esl_gencode_ReadBlock()>: where the window is translated
+ *            and which ORFs it owns, with <fs_margin> residues past its
+ *            own part for --fs windows), and record each sequence's
+ *            length. The slot gets its buffers the first time it is
+ *            used, so a small target doesn't pay for the whole ring.
+ *            <carry> carries the reader's state to the next call.
+ *
+ *            Called by the reader, outside the lock.
+ *
+ * Returns:   The status of <esl_gencode_ReadBlock()>: <eslOK>,
+ *            <eslEOF> when no sequence is left, or <eslEFORMAT> on a
+ *            parse error.
+ *
+ *            Fails with <p7_Fail()> if an allocation fails.
+ */
 static int
-slot_prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry)
+p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_SQ_BLOCK           *b;
@@ -1266,7 +1278,7 @@ batch_pass(P7_BATCH *bsearch)
       sl->state = SLOT_READING;
       pthread_mutex_unlock(&bsearch->lock);
 
-      status = slot_prepare(bsearch, sl, carry);
+      status = p7_batch_slot_Prepare(bsearch, sl, carry);
 
       pthread_mutex_lock(&bsearch->lock);
 
@@ -1371,7 +1383,7 @@ batch_pass_serial(P7_BATCH *bsearch)
    * search it with each query's one lane. */
   while (1)
     {
-      status = slot_prepare(bsearch, sl, carry);
+      status = p7_batch_slot_Prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       p7_batch_slot_Translate(bsearch, &wk, sl);
       for (k = 0; k < bsearch->nq; k++) p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->max_lanes);
@@ -1604,8 +1616,8 @@ p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
 
 /* Create the batch search state for the run <globals>: the lock and
  * condition variables, and the ring of target slots, whose blocks are
- * created on first use (slot_prepare()). batch_search_SetBatch() sets
- * up each batch. */
+ * created on first use (p7_batch_slot_Prepare()). batch_search_SetBatch()
+ * sets up each batch. */
 static P7_BATCH *
 batch_search_Create(const P7_BATCH_GLOBALS *globals)
 {
@@ -1638,7 +1650,7 @@ batch_search_Create(const P7_BATCH_GLOBALS *globals)
   ESL_ALLOC(bsearch->slot, sizeof(P7_BATCH_SLOT) * bsearch->nslots);
   for (j = 0; j < bsearch->nslots; j++) {
     sl = bsearch->slot + j;
-    sl->block           = NULL;   /* created on first use: slot_prepare() */
+    sl->block           = NULL;   /* created on first use: p7_batch_slot_Prepare() */
     sl->revcomp         = NULL;
     sl->bounds          = NULL;
     sl->orf[0]          = NULL;

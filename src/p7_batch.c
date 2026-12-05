@@ -1816,17 +1816,6 @@ p7_batch_Pass(P7_BATCH *bsearch)
   return eslEMEM;
 }
 
-/* Wait until the workers are done with query <k> (p7_batch_query_Finish()),
- * so the main thread can write it. Takes the lock. */
-static void
-query_wait_finished(P7_BATCH *bsearch, int k)
-{
-  pthread_mutex_lock(&bsearch->lock);
-  while (! bsearch->bquery[k]->finished)
-    pthread_cond_wait(&bsearch->cv_out, &bsearch->lock);
-  pthread_mutex_unlock(&bsearch->lock);
-}
-
 /* Wait for the pass's workers to return, and free them. The workers return
  * once the reader is done, every query is finished and every slot is free
  * (p7_batch_worker_Tasks()); the main thread calls this after writing the
@@ -1999,11 +1988,16 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 
       /* Write the queries in order. With workers, wait for each one: the
        * workers merge it once its search is finished, and with --splice splice
-       * its hits. */
+       * its hits (p7_batch_query_Finish()). */
       for (k = 0; k < bsearch->nq; k++)
         {
 #ifdef HMMER_THREADS
-          if (globals->ncpus > 0) query_wait_finished(bsearch, k);
+          if (globals->ncpus > 0) {
+            pthread_mutex_lock(&bsearch->lock);
+            while (! bsearch->bquery[k]->finished)
+              pthread_cond_wait(&bsearch->cv_out, &bsearch->lock);
+            pthread_mutex_unlock(&bsearch->lock);
+          }
 #endif
           p7_batch_query_Write(bsearch, k, watch, (batches_done == 0 && k == 0));
         }

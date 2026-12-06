@@ -243,6 +243,7 @@ extern void                p7_batch_Destroy(P7_BATCH *bsearch);
 
 extern P7_BATCH_QUERY     *p7_batch_query_Create(void);
 extern void                p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
+extern void                p7_batch_query_CheckHMM(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm);
 extern void                p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size);
 
 extern P7_BATCH_SLOT_LIST *p7_batch_slots_Create(int nslots);

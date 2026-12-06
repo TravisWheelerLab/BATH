@@ -375,11 +375,21 @@ p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
   free(bquery);
 }
 
-/* Check that query HMM <hmm> can be searched as asked: it needs E-value
- * statistics, and with --fs frameshift statistics from the codon table in
- * use. Without --fs, its frameshift fields are cleared. */
-static void
-check_query_hmm(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
+/* Function:  p7_batch_query_CheckHMM()
+ * Synopsis:  Check that a query's HMM can be searched as asked.
+ *
+ * Purpose:   Check that query HMM <hmm> can be searched with the
+ *            settings in <globals>: it needs E-value statistics, and
+ *            with --fs frameshift statistics from the codon table in
+ *            use. Without --fs, its frameshift fields are cleared.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> if the HMM lacks the statistics
+ *            the search needs, or its codon table doesn't match.
+ */
+void
+p7_batch_query_CheckHMM(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
 {
   if (globals->use_fs) {
     if( !(hmm->flags & p7H_STATS) )
@@ -974,7 +984,7 @@ p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k)
   esl_sq_Destroy(bquery->sq);   bquery->sq  = NULL;
 
   if (bquery->hmm->max_length == -1) p7_Builder_MaxLength(bquery->hmm, p7_DEFAULT_WINDOW_BETA);
-  check_query_hmm(bsearch->globals, bquery->hmm);
+  p7_batch_query_CheckHMM(bsearch->globals, bquery->hmm);
 }
 
 /* Function:  p7_batch_slot_Translate()
@@ -2017,7 +2027,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
       /* HMMs read from an HMM file are checked here (HMMs the workers build are
        * checked when built), then a read error that ended the batch is reported. */
       for (k = 0; k < query_list.nq; k++)
-        if (query_list.bquery[k]->hmm != NULL) check_query_hmm(globals, query_list.bquery[k]->hmm);
+        if (query_list.bquery[k]->hmm != NULL) p7_batch_query_CheckHMM(globals, query_list.bquery[k]->hmm);
       check_query_read(qf);
 
       p7_batch_Prepare(bsearch, &query_list);

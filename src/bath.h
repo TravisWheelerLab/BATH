@@ -1421,7 +1421,6 @@ typedef struct p7_pipeline_s {
   int           std_pipe;        /* TRUE if bathsearch is allowed to use the standard translation pipeline (do not use --fsonly flag)  */
   int           strands;         /*  p7_STRAND_TOPONLY  | p7_STRAND_BOTTOMONLY |  p7_STRAND_BOTH */
   int           W;               /* window length for nhmmer scan - essentially maximum length of model that we expect to find*/
-  int           block_length;    /* length of overlapping blocks read in the multi-threaded variant (default MAX_RESIDUE_COUNT) */
   int           show_accessions;          /* TRUE to output accessions not names      */
   int           show_alignments;          /* TRUE to output alignments (default)      */
   int           show_translated_sequence; /* TRUE to display translated DNA sequence in domain display for hmmscant */

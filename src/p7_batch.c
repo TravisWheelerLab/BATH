@@ -772,8 +772,7 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
   memset(tmp, 0, sizeof(P7_PIPELINE));   /* an empty pipeline: no workspace */
   p7_pipeline_SwapWorkspace(lane->pli, tmp);
   p7_pipeline_Destroy_BATH(tmp);
-  lane->pli->strands      = globals->strands;
-  lane->pli->block_length = globals->block_length;
+  lane->pli->strands = globals->strands;
   if (globals->fixed_nres) lane->pli->nres = globals->fixed_nres;   /* the pipeline's running E-value check uses the final count from the start */
   return;
 

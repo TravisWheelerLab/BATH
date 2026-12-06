@@ -402,7 +402,7 @@ p7_batch_query_CheckHMM(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
 
     /* frameshift E-values are computed from a specific codon table, so --fs/--fsonly
      * requires the HMM's table to match the one bathsearch is using */
-    if( hmm->ct != globals->gcode->transl_table)  p7_Fail("Requested codon translation tabel ID %d does not match the codon translation tabel ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", globals->gcode->transl_table, globals->queryfile, hmm->ct, globals->gcode->transl_table);
+    if( hmm->ct != globals->gcode->transl_table)  p7_Fail("Requested codon translation table ID %d does not match the codon translation table ID of the HMM file %s. Please either run bathsearch with option '--ct %d' or run bathconvert with option '--ct %d'.\n", globals->gcode->transl_table, globals->queryfile, hmm->ct, globals->gcode->transl_table);
   } else {
     if( !(hmm->flags & p7H_STATS) )
       p7_Fail("HMM file %s has no E-value statistics, which bathsearch requires.\nRebuild with 'bathbuild' (without --nostats), or add them with 'bathconvert --addstats new_file.bhmm %s'.\n", globals->queryfile, globals->queryfile);

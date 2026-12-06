@@ -524,7 +524,8 @@ p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const
  *
  * Args:      tr       - traceback
  *            which    - domain number, 0..tr->ndom-1
- *            gm_cdn5   - frameshift codon profile (query)
+ *            gm       - generic protein profile (query)
+ *            adata    - codon translations and indel positions for the alignment
  *            sq       - digital nucleotide sequence (target)
  *
  * Returns:   <eslOK> on success.
@@ -1806,7 +1807,8 @@ p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om
  *
  * Args:      tr       - traceback
  *            which    - domain number, 0..tr->ndom-1
- *            gm_cdn5   - frameshift codon profile (query)
+ *            gm       - generic protein profile (query)
+ *            adata    - codon translations and indel positions for the alignment
  *            sq       - digital nucleotide sequence (target)
  *
  * Returns:   <eslOK> on success.

@@ -1003,12 +1003,14 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
  *            running various bookkeeping and sanity checks on hits
  *
  * Args:      pli             - the main pipeline object
- *            gm_cdn5           - fs-aware codon profile (query)
+ *            gm              - generic protein profile (query)
+ *            adata           - codon translations and indel positions for the alignment
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
  *            window_start    - the starting position of the DNA window
  *            dnasq           - the target dna sequence
+ *            windowsq        - the DNA window searched
  *            complementarity - boolean; is the passed window sourced from a complementary sequence block
  * Returns:   <eslOK> on success.
  *
@@ -1333,9 +1335,10 @@ ERROR:
  *
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile
- *            om_cdn3          - optimized 3 codon length frameshift profile
- *            om_cdn5          - optimized 5 codon length frameshift profile
- *            gm_cdn5          - non-optimized 5 codon length frameshift profile
+ *            gm              - generic protein profile (query)
+ *            om_cdn3         - optimized 3 codon length frameshift profile
+ *            om_cdn5         - optimized 5 codon length frameshift profile
+ *            adata           - codon translations and indel positions for the alignment
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
@@ -1555,7 +1558,8 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
  *            all 3 frames and these are compared directly to an
  *            optimized protein profile <om>. For the forward filter
  *            an ORF is compared to <om> and a DNA window to the frameshift
- *            aware codon model <gm_cdn5>, and the results are compared.
+ *            aware codon profiles <om_cdn3> and <om_cdn5>, and the results
+ *            are compared.
  *            Which ever Forward filter produces the lower p-value
  *            determines which target and query form are used for the
  *            remainder of the pipeline. If a significant hit is
@@ -1581,7 +1585,8 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile (query)
  *            gm              - generic protein profile (query)
- *            gm_cdn5           - generic fs-aware codon profile (query)
+ *            om_cdn3, om_cdn5 - optimized 3 and 5 codon length frameshift profiles (query)
+ *            adata           - codon translations and indel positions for the alignment
  *            data            - for picking window edges based on
  *                              maximum prefix/suffix extensions
  *            bg              - background model
@@ -1919,11 +1924,10 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu)
 #include "esl_gencode.h"
 #include "esl_sq.h"
 
-/* p7_pli_computeAliScores_BATH() (gm) and
- * p7_pli_computeAliScores_Frameshift_BATH() (gm_cdn5) both read
- * rsc/tsc computed from the same hmm->mat[k]/hmm->t[k], So for
- * the same alignment, the two functions should produce
- * identical per-position scores.
+/* p7_pli_computeAliScores_BATH() scores a protein trace and
+ * p7_pli_computeAliScores_Frameshift_BATH() scores the same trace in
+ * DNA coordinates; with no frameshifts, both should give identical
+ * per-position scores and the same total.
  *
  * This test emits a sequence from a randomly sampled HMM,
  * Viterbi-aligns it back to get a naturally varied trace,
@@ -1932,7 +1936,7 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu)
  * p7_trace_fs_Convert().
  */
 static void
-utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_CDN_PROFILE *gm_cdn5, P7_CDN_ALIDATA *adata,
+utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_CDN_ALIDATA *adata,
                                            P7_BG *bg, ESL_ALPHABET *abcDNA, P7_CODONTABLE *ct, int nseq, int L)
 {
   char      *msg = "p7_pipeline.c::p7_pli_computeAliScores_BATH() unit test failed";
@@ -2057,7 +2061,7 @@ main(int argc, char **argv)
   if ((adata = p7_cdn_alidata_Create(hmm->M, p7P_5CODONS))      == NULL)  esl_fatal("failed to create fs alignment data");
   if (p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, adata, L, p7_LOCAL) != eslOK) esl_fatal("failed to config fs profile");
 
-  utest_computeAliScores_matches_frameshift(r, hmm, gm, gm_cdn5, adata, bg, abcDNA, ct, nseq, L);
+  utest_computeAliScores_matches_frameshift(r, hmm, gm, adata, bg, abcDNA, ct, nseq, L);
 
   p7_profile_Destroy(gm);
   p7_cdn_profile_Destroy(gm_cdn5);

@@ -485,6 +485,14 @@ search_main(P7_BATCH_GLOBALS *globals)
     }
   }
 
+  /* Stop on an empty stdin here: Easel's alignment readers abort on it.
+   * The character read for the check is pushed back for the reader. */
+  if (strcmp(globals->queryfile, "-") == 0) {
+    int c = getc(stdin);
+    if (c == EOF) p7_Fail("Query input from stdin is empty\n");
+    ungetc(c, stdin);
+  }
+
   /* (1) If we were told a specific query file type, open it once for the
    * search to read. Nothing is read here, so the file can be stdin. */
 

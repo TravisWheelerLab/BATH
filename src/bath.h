@@ -1717,6 +1717,7 @@ extern void        p7_builder_Destroy(P7_BUILDER *bld);
 extern int p7_Builder      (P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5, ESL_MSA **opt_postmsa);
 extern int p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq,   P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE  **opt_tr,    P7_PROFILE **opt_gm, P7_OPROFILE **opt_om);
 extern int p7_builder_BuildOne(P7_BUILDER *bld, P7_BG *bg, ESL_MSA *msa, ESL_SQ *sq, int singlemx, P7_HMM **ret_hmm, ESL_MSA **opt_postmsa);
+extern int p7_builder_NameMSA(ESL_MSA *msa, const char *filename, const char *setname, int nali, int *nnamed, char *errbuf);
 extern int p7_Builder_MaxLength      (P7_HMM *hmm, double emit_thresh);
 
 /* p7_domain.c */

@@ -183,7 +183,6 @@ static void pipeline_thread(void *arg);
 
 static int output_header(const ESL_GETOPTS *go, const struct cfg_s *cfg);
 static int output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_SQ *sq, P7_HMM *hmm, ESL_MSA *postmsa, double entropy);
-static int set_msa_name (      struct cfg_s *cfg, char *errbuf, ESL_MSA *msa);
 
 
 static int
@@ -638,7 +637,7 @@ serial_loop(WORKER_INFO *info, struct cfg_s *cfg, const ESL_GETOPTS *go)
         if (status != eslOK) esl_msafile_ReadFailure(cfg->afp, status);
         cfg->nali++;
 
-        if ((status = set_msa_name(cfg, errmsg, msa)) != eslOK) p7_Fail("%s\n", errmsg); /* cfg->nnamed gets incremented in this call */
+        if ((status = p7_builder_NameMSA(msa, cfg->afp->bf->filename, cfg->hmmName, cfg->nali, &cfg->nnamed, errmsg)) != eslOK) p7_Fail("%s\n", errmsg);
 
 
         if ((status = p7_builder_BuildOne(info->bld, info->bg, msa, NULL, esl_opt_IsUsed(go, "--singlemx"), &hmm, postmsa_ptr)) != eslOK) p7_Fail("build failed: %s", info->bld->errbuf);
@@ -702,7 +701,7 @@ thread_loop(ESL_THREADS *obj, ESL_WORK_QUEUE *queue, struct cfg_s *cfg, const ES
 
       if (sstatus == eslOK) {
         item->nali = ++cfg->nali;
-        if (set_msa_name(cfg, errmsg, item->msa) != eslOK) p7_Fail("%s\n", errmsg);
+        if (p7_builder_NameMSA(item->msa, cfg->afp->bf->filename, cfg->hmmName, cfg->nali, &cfg->nnamed, errmsg) != eslOK) p7_Fail("%s\n", errmsg);
       }
       else if (sstatus == eslEOF && processed < cfg->nali) sstatus = eslOK;
       else if (sstatus != eslEOF)
@@ -1054,65 +1053,3 @@ output_result(const struct cfg_s *cfg, char *errbuf, int idx, ESL_MSA *msa, ESL_
 
 
 
-/* set_msa_name()
- * Make sure the alignment has a name; this name will
- * then be transferred to the model.
- *
- * We can only do this for a single alignment in a file. For multi-MSA
- * files, each MSA is required to have a name already.
- *
- * Priority is:
- *      1. Use -n <name> if set, overriding any name the alignment might already have.
- *      2. Use alignment's existing name, if non-NULL.
- *      3. Make a name, from alignment file name without path and without filename extension
- *         (e.g. "/usr/foo/globins.slx" gets named "globins")
- * If none of these succeeds, return <eslEINVAL>.
- *
- * If a multiple MSA database (e.g. Stockholm/Pfam), and we encounter
- * an MSA that doesn't already have a name, return <eslEINVAL> if nali > 1.
- * (We don't know we're in a multiple MSA database until we're on the second
- * alignment.)
- *
- * Because we can't tell whether we've got more than one
- * alignment 'til we're on the second one, these fatal errors
- * only happen after the first HMM has already been built.
- * Oh well.
- */
-static int
-set_msa_name(struct cfg_s *cfg, char *errbuf, ESL_MSA *msa)
-{
-  char *name = NULL;
-  int   status;
-
-  if(cfg->nali == 1) {
-    if  (cfg->hmmName != NULL) { // -n flag used to name hmm
-      if ((status = esl_msa_SetName(msa, cfg->hmmName, -1)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from -n (out of memory?)");
-      cfg->nnamed++;
-    }
-    else if (msa->name != NULL) { // MSA file has annotation
-      cfg->nnamed++;
-    }
-    else if (cfg->afp->bf->filename) // Use filename
-    {
-      if ((status = esl_FileTail(cfg->afp->bf->filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from its file name (out of memory?)"); /* TRUE=nosuffix */
-      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from its file name (out of memory?)");
-      free(name);
-    }
-    else ESL_FAIL(eslEINVAL, errbuf, "Failed to set model name: msa has no name, no msa filename, and no -n");
-  }
-  else {
-    if      (cfg->hmmName   != NULL) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. You can't use -n with multiple alignments");
-    else if (msa->name != NULL)      cfg->nnamed++;
-    else                             ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", cfg->nali);
-
-    /* special kind of failure: the *first* alignment didn't have a name, and we used the filename to
-     * construct one; now that we see a second alignment, we realize this was a boo-boo */
-    if (cfg->nnamed != cfg->nali) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
-  }
-
-  return eslOK;
-
- ERROR:
-  free(name);
-  return status;
-}

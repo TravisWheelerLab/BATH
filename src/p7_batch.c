@@ -402,39 +402,6 @@ check_query_hmm(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
   }
 }
 
-/* Name alignment <msa>, the <qf->nali>'th of its file. The first alignment
- * may take its name from the file name if it has none; in a file of
- * several, every alignment needs its own name. Returns <eslEINVAL> with
- * the reason in <qf->errmsg> if it can't be named. */
-static int
-name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
-{
-  char *name = NULL;
-  int   status;
-
-  if (qf->nali == 1) {
-    if (msa->name != NULL) qf->nnamed++;
-    else if (qf->afp->bf->filename) {
-      if ((status = esl_FileTail(qf->afp->bf->filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);   /* TRUE = no suffix */
-      if ((status = esl_msa_SetName(msa, name, -1))                    != eslOK) ESL_XFAIL(status, qf->errmsg, "Failed to name alignment 1 of %s from its file name (out of memory?)", qf->filename);
-      free(name);
-    }
-    else ESL_FAIL(eslEINVAL, qf->errmsg, "Failed to set model name: msa has no name and no msa filename");
-  }
-  else {
-    if (msa->name != NULL) qf->nnamed++;
-    else ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", qf->nali);
-
-    /* the first alignment had no name and took the file's; with a second one, that was wrong */
-    if (qf->nnamed != qf->nali) ESL_FAIL(eslEINVAL, qf->errmsg, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
-  }
-  return eslOK;
-
- ERROR:
-  free(name);
-  return status;
-}
-
 /* Function:  p7_batch_queries_Read()
  * Synopsis:  Read the next batch of queries.
  *
@@ -442,9 +409,9 @@ name_query_msa(P7_BATCH_QFILE *qf, ESL_MSA *msa)
  *            array grown as needed), setting <list->nq>: each query is
  *            created and given its HMM, which is given a maximum hit
  *            length if it has none, or its alignment (named by
- *            <name_query_msa()>) or sequence. Reading stops at the end
- *            of the file or at a read error, which <qf->status> keeps
- *            for <check_query_read()> to report.
+ *            <p7_builder_NameMSA()>) or sequence. Reading stops at the
+ *            end of the file or at a read error, which <qf->status>
+ *            keeps for <check_query_read()> to report.
  *
  *            Only the main thread calls this, so it can run while the
  *            workers search.
@@ -479,7 +446,7 @@ p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_s
     else if (qf->afp != NULL) {
       if ((qf->status = esl_msafile_Read(qf->afp, &bquery->msa)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
       qf->nali++;
-      if ((qf->status = name_query_msa(qf, bquery->msa))     != eslOK) { p7_batch_query_Destroy(bquery); break; }
+      if ((qf->status = p7_builder_NameMSA(bquery->msa, qf->afp->bf->filename, NULL, qf->nali, &qf->nnamed, qf->errmsg)) != eslOK) { p7_batch_query_Destroy(bquery); break; }
       bquery->length = (int) bquery->msa->alen;
     }
     else {

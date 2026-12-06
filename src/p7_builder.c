@@ -890,6 +890,72 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
   return status;
 }
 
+/* Function:  p7_builder_NameMSA()
+ * Synopsis:  Make sure an alignment has a name for its HMM.
+ *
+ * Purpose:   Make sure alignment <msa>, the <nali>'th read from its
+ *            file, has a name; the name is then transferred to the
+ *            HMM built from it.
+ *
+ *            The first alignment of a file is named, in order of
+ *            priority: <setname> if it is non-<NULL> (overriding any
+ *            name the alignment has), the alignment's own name, or
+ *            the tail of <filename> without its suffix (e.g.
+ *            "/usr/foo/globins.slx" is named "globins"). <filename>
+ *            may be <NULL>.
+ *
+ *            In a file of several alignments, every alignment must
+ *            have its own name, and <setname> can't be used. We can't
+ *            tell there are several until the second one, so if the
+ *            first was named from <setname> or <filename>, the error
+ *            comes then.
+ *
+ *            <*nnamed> counts the alignments that have their own name
+ *            or <setname>; the caller sets it to 0 before the first
+ *            alignment.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ *            <eslEINVAL> if the alignment can't be named, with the
+ *            reason in <errbuf>.
+ *
+ * Throws:    <eslEMEM> on allocation failure, with a message in
+ *            <errbuf>.
+ */
+int
+p7_builder_NameMSA(ESL_MSA *msa, const char *filename, const char *setname, int nali, int *nnamed, char *errbuf)
+{
+  char *name = NULL;
+  int   status;
+
+  if (nali == 1) {
+    if (setname != NULL) {
+      if ((status = esl_msa_SetName(msa, setname, -1)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from -n (out of memory?)");
+      (*nnamed)++;
+    }
+    else if (msa->name != NULL) (*nnamed)++;
+    else if (filename != NULL) {
+      if ((status = esl_FileTail(filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 of %s from its file name (out of memory?)", filename);   /* TRUE = no suffix */
+      if ((status = esl_msa_SetName(msa, name, -1))      != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 of %s from its file name (out of memory?)", filename);
+      free(name);
+    }
+    else ESL_FAIL(eslEINVAL, errbuf, "Failed to set model name: msa has no name and no msa filename");
+  }
+  else {
+    if      (setname   != NULL) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. You can't use -n with multiple alignments");
+    else if (msa->name != NULL) (*nnamed)++;
+    else                        ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", nali);
+
+    /* the first alignment had no name and took the file's; with a second one, that was wrong */
+    if (*nnamed != nali) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
+  }
+  return eslOK;
+
+ ERROR:
+  free(name);
+  return status;
+}
+
 /*------------- end, model construction API ---------------------*/
 
 

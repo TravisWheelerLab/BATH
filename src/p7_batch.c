@@ -271,9 +271,19 @@ p7_batch_Destroy(P7_BATCH *bsearch)
  * 2. Reading Queries
  *****************************************************************/
 
-/* Create a query with every pointer NULL and every count and flag at its
- * starting value; the stages of the search fill it in. Returns NULL if it
- * can't be allocated. */
+/* Function:  p7_batch_query_Create()
+ * Synopsis:  Create an empty query.
+ *
+ * Purpose:   Create a query with every pointer <NULL> and every count
+ *            and flag at its starting value. The stages of the search
+ *            fill it in: <p7_batch_queries_Read()> sets its HMM,
+ *            alignment or sequence, and the search its profiles, lanes
+ *            and results. Freed with <p7_batch_query_Destroy()>.
+ *
+ * Returns:   a pointer to the new <P7_BATCH_QUERY>.
+ *
+ * Throws:    <NULL> on allocation failure.
+ */
 P7_BATCH_QUERY *
 p7_batch_query_Create(void)
 {

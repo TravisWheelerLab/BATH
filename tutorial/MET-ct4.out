@@ -99,8 +99,7 @@ Residues passing bias filter:           2298  (0.0323); expected (0.02)
 Residues passing Vit filter:             666  (0.00935); expected (0.001)
 Residues passing Fwd filter:             549  (0.00771); expected (1e-05)
 Total number of hits:                      3  (0.00611)
-# CPU time: 0.00u 0.00s 00:00:00.00 Elapsed: 00:00:00.00
-# Mc/sec: 2976.54
+# CPU time: 00:00:00.01
 //
 Query:       metG  [M=458]
 Description: Methionine--tRNA ligase
@@ -205,7 +204,6 @@ Residues passing bias filter:           2775  (0.039); expected (0.02)
 Residues passing Vit filter:            1062  (0.0149); expected (0.001)
 Residues passing Fwd filter:             618  (0.00868); expected (1e-05)
 Total number of hits:                      3  (0.00813)
-# CPU time: 0.00u 0.00s 00:00:00.00 Elapsed: 00:00:00.01
-# Mc/sec: 3244.78
+# CPU time: 00:00:00.01
 //
 [ok]

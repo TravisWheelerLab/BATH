@@ -421,7 +421,7 @@ p7_batch_query_CheckHMM(const P7_BATCH_GLOBALS *globals, P7_HMM *hmm)
  *            length if it has none, or its alignment (named by
  *            <p7_builder_NameMSA()>) or sequence. Reading stops at the
  *            end of the file or at a read error, which <qf->status>
- *            keeps for <check_query_read()> to report.
+ *            keeps for <p7_batch_qfile_Check()> to report.
  *
  *            Only the main thread calls this, so it can run while the
  *            workers search.
@@ -473,9 +473,22 @@ p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_s
   p7_Fail("out of memory reading queries");
 }
 
-/* If a read error ended reading <qf>, report it. */
-static void
-check_query_read(const P7_BATCH_QFILE *qf)
+/* Function:  p7_batch_qfile_Check()
+ * Synopsis:  Report a read error in the query file.
+ *
+ * Purpose:   If a read error ended reading <qf>, report it: the reason
+ *            in <qf->errmsg> if an alignment couldn't be named,
+ *            otherwise the HMM, alignment or sequence file's error.
+ *            Does nothing if reading hasn't ended, or ended at the end
+ *            of the file.
+ *
+ * Returns:   (void)
+ *
+ *            Fails with <p7_Fail()> or <esl_msafile_ReadFailure()> on
+ *            a read error.
+ */
+void
+p7_batch_qfile_Check(const P7_BATCH_QFILE *qf)
 {
   if (qf->status == eslOK || qf->status == eslEOF) return;
   if (qf->errmsg[0] != '\0') p7_Fail("%s\n", qf->errmsg);
@@ -2028,7 +2041,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
        * checked when built), then a read error that ended the batch is reported. */
       for (k = 0; k < query_list.nq; k++)
         if (query_list.bquery[k]->hmm != NULL) p7_batch_query_CheckHMM(globals, query_list.bquery[k]->hmm);
-      check_query_read(qf);
+      p7_batch_qfile_Check(qf);
 
       p7_batch_Prepare(bsearch, &query_list);
 
@@ -2091,7 +2104,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
       ESL_SWAP(query_list, nxt_query_list, P7_BATCH_QUERY_LIST);
       batches_done++;
     }
-  check_query_read(qf);
+  p7_batch_qfile_Check(qf);
   free(query_list.bquery);
   free(nxt_query_list.bquery);
   esl_stopwatch_Destroy(watch);

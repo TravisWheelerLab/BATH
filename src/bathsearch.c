@@ -346,11 +346,34 @@ bath_open_msa_file(P7_BATCH_GLOBALS *globals,  ESL_MSAFILE **qfp_msa, ESL_ALPHAB
   return status;
 }
 
+/* bath_seq_alphabet()
+ * Set the alphabet of the open query sequence file <sqfp> and make it
+ * digital. Guesses <*abc> if it is NULL; the guess reads ahead without
+ * using up input, so it works on stdin. Fails if the alphabet can't be
+ * guessed or isn't amino acid.
+ */
+static void
+bath_seq_alphabet(P7_BATCH_GLOBALS *globals, ESL_SQFILE *sqfp, ESL_ALPHABET **abc)
+{
+  int q_type = eslUNKNOWN;
+  int status;
+
+  if (*abc == NULL) {
+    status = esl_sqfile_GuessAlphabet(sqfp, &q_type);
+    if (status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", sqfp->filename, esl_sqfile_GetErrorBuf(sqfp));
+    if (q_type == eslUNKNOWN) p7_Fail("Unable to guess alphabet for the %s%s query file %s\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted"), globals->queryfile);
+    *abc = esl_alphabet_Create(q_type);
+  }
+  if ((*abc)->type != eslAMINO) p7_Fail("Invalid alphabet type in the %s%squery file %s. Expect Amino Acid\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted "), globals->queryfile);
+
+  esl_sqfile_SetDigital(sqfp, *abc);
+}
+
 /* bath_open_seq_file()
  * Open the query file as a sequence file, in format <globals->qfmt> or
- * guessed, and read its first sequence to check it. Guesses <*abc> if it is
- * NULL. Fails if the file is missing, the alphabet can't be guessed or isn't
- * amino acid, or the first sequence can't be read.
+ * guessed, set its alphabet with bath_seq_alphabet(), and read its first
+ * sequence to check it. Fails if the file is missing or the first
+ * sequence can't be read.
  *
  * Returns the status of the open.
  */
@@ -361,24 +384,17 @@ bath_open_seq_file (P7_BATCH_GLOBALS *globals, ESL_SQFILE **qfp_sq, ESL_ALPHABET
   int status = esl_sqfile_Open(globals->queryfile, globals->qfmt, NULL, qfp_sq);
 
   if (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", globals->queryfile);
-    if (status == eslOK) {
-      if (*abc == NULL) {
-        int q_type = eslUNKNOWN;
-        status = esl_sqfile_GuessAlphabet(*qfp_sq, &q_type);
-        if (status == eslEFORMAT) p7_Fail("Parse failed (sequence file %s):\n%s\n", (*qfp_sq)->filename, esl_sqfile_GetErrorBuf(*qfp_sq));
-         if (q_type == eslUNKNOWN) p7_Fail("Unable to guess alphabet for the %s%s query file %s\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted"), globals->queryfile);
-           *abc = esl_alphabet_Create(q_type);
-      }
-      if ((*abc)->type != eslAMINO) p7_Fail("Invalid alphabet type in the %s%squery file %s. Expect Amino Acid\n", (globals->qfmt==eslUNKNOWN ? "" : esl_sqio_DecodeFormat(globals->qfmt)), (globals->qfmt==eslSQFILE_UNKNOWN ? "":"-formatted "), globals->queryfile);
 
-        esl_sqfile_SetDigital(*qfp_sq, *abc);
-        // read first sequence
-        qsq = esl_sq_CreateDigital(*abc);
-        status = esl_sqio_Read(*qfp_sq, qsq);
-        if (status != eslOK) p7_Fail("reading sequence from file %s (%d): \n%s\n", globals->queryfile, status, esl_sqfile_GetErrorBuf(*qfp_sq));
-    }
-    if (qsq!=NULL) esl_sq_Destroy(qsq);
-    return status;
+  if (status == eslOK) {
+    bath_seq_alphabet(globals, *qfp_sq, abc);
+
+    qsq = esl_sq_CreateDigital(*abc);
+    status = esl_sqio_Read(*qfp_sq, qsq);
+    if (status != eslOK) p7_Fail("reading sequence from file %s (%d): \n%s\n", globals->queryfile, status, esl_sqfile_GetErrorBuf(*qfp_sq));
+  }
+
+  if (qsq!=NULL) esl_sq_Destroy(qsq);
+  return status;
 }
 
 
@@ -469,17 +485,18 @@ search_main(P7_BATCH_GLOBALS *globals)
     }
   }
 
-  /* (1) If we were told a specific query file type, just do what we're told */
+  /* (1) If we were told a specific query file type, open it once for the
+   * search to read. Nothing is read here, so the file can be stdin. */
 
   if (esl_sqio_IsAlignment(globals->qfmt) /* msa file */) {
-
-
-    status = bath_open_msa_file(globals, &qfp_msa, &globals->abcAA);
-    if (status != eslOK) p7_Fail("Error reading msa from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(globals->qfmt), globals->queryfile, status);
+    status = esl_msafile_Open(&globals->abcAA, globals->queryfile, NULL, globals->qfmt, NULL, &qf.afp);
+    if (status != eslOK) esl_msafile_OpenFailure(qf.afp, status);
   } else if (globals->qfmt != eslSQFILE_UNKNOWN /* sequence file */) {
-
-      status = bath_open_seq_file(globals, &qfp_sq, &globals->abcAA);
-      if (status != eslOK) p7_Fail("Error reading sequence from the %s-formatted file %s (%d)\n", esl_sqio_DecodeFormat(globals->qfmt), globals->queryfile, status);
+    status = esl_sqfile_Open(globals->queryfile, globals->qfmt, NULL, &qf.sfp);
+    if      (status == eslENOTFOUND) p7_Fail("File existence/permissions problem in trying to open query file %s.\n", globals->queryfile);
+    else if (status == eslEFORMAT)   p7_Fail("Input sequence file %s is empty or misformatted\n", globals->queryfile);
+    else if (status != eslOK)        p7_Fail("Unexpected error %d opening input sequence file %s\n", status, globals->queryfile);
+    bath_seq_alphabet(globals, qf.sfp, &globals->abcAA);
   }
 
 /* (2) Guessing query format.
@@ -527,8 +544,9 @@ search_main(P7_BATCH_GLOBALS *globals)
   if (globals->abcAA->type != eslAMINO)
      p7_Fail("Invalid alphabet type in query for bathsearch. Expect Amino Acid.\n");
 
-  /* If the query is alignments or sequences, the workers build their HMMs:
-   * open the file again, from the start, for the search to read them. */
+  /* If the format was guessed from alignments or sequences, the workers
+   * build their HMMs: open the file again, from the start, for the search
+   * to read them. */
   if ( qfp_msa != NULL || qfp_sq != NULL ) {
 
     if (qfp_msa) esl_msafile_Close(qfp_msa);

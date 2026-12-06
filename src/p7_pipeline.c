@@ -1866,49 +1866,32 @@ ERROR:
  *            CPU time, in seconds, the search used.
  *
  * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEWRITE> on a write error.
  */
   int
 p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu)
 {
+  double nsearched = (double) pli->nres * pli->nmodels;
 
-  fprintf(ofp, "Internal pipeline statistics summary:\n");
-  fprintf(ofp, "-------------------------------------\n");
+  if (fprintf(ofp, "Internal pipeline statistics summary:\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "-------------------------------------\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+
   if (pli->mode == p7_SEARCH_SEQS) {
-    fprintf(ofp, "Query model(s):              %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes);
-    fprintf(ofp, "Target %-12s          %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs,   pli->nres);
-
+    if (fprintf(ofp, "Query model(s):              %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes)                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+    if (fprintf(ofp, "Target %-12s          %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs, pli->nres) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
   } else {
-    fprintf(ofp, "Query %-12s           %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs,   pli->nres);
-    fprintf(ofp, "Target model(s):             %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes);
-
+    if (fprintf(ofp, "Query %-12s           %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs, pli->nres) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+    if (fprintf(ofp, "Target model(s):             %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes)                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
   }
 
-  fprintf(ofp, "Residues passing SSV filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_msv,
-      (double)pli->pos_past_msv / (pli->nres*pli->nmodels) ,
-      pli->F1);
+  if (fprintf(ofp, "Residues passing SSV filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_msv,  (double) pli->pos_past_msv  / nsearched, pli->F1) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing bias filter:%15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_bias, (double) pli->pos_past_bias / nsearched, pli->F1) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing Vit filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_vit,  (double) pli->pos_past_vit  / nsearched, pli->F2) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing Fwd filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_fwd,  (double) pli->pos_past_fwd  / nsearched, pli->F3) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Total number of hits:        %15d  (%.3g)\n", (int) pli->n_output, (double) pli->pos_output / nsearched)                                      < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
 
-  fprintf(ofp, "Residues passing bias filter:%15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_bias,
-      (double)pli->pos_past_bias / (pli->nres*pli->nmodels) ,
-      pli->F1);
-
-  fprintf(ofp, "Residues passing Vit filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_vit,
-      (double)pli->pos_past_vit / (pli->nres*pli->nmodels) ,
-      pli->F2);
-
-  fprintf(ofp, "Residues passing Fwd filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_fwd,
-      (double)pli->pos_past_fwd / (pli->nres*pli->nmodels) ,
-      pli->F3);
-
-  fprintf(ofp, "Total number of hits:        %15d  (%.3g)\n",
-      (int)pli->n_output,
-      (double)pli->pos_output / (pli->nres*pli->nmodels) );
-
-  if (cpu >= 0.)
-    fprintf(ofp, "# CPU time: %02d:%02d:%05.2f\n", (int) (cpu / 3600.), (int) (fmod(cpu, 3600.) / 60.), fmod(cpu, 60.));
+  if (cpu >= 0. && fprintf(ofp, "# CPU time: %02d:%02d:%05.2f\n", (int) (cpu / 3600.), (int) (fmod(cpu, 3600.) / 60.), fmod(cpu, 60.)) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
 
   return eslOK;
 }

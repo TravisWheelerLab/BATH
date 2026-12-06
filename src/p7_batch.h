@@ -117,7 +117,7 @@ typedef struct {
 
   /* progress through the batch */
   int              built;         /* the query's profiles and first lanes are ready       */
-  int              nlanes;        /* lanes the query has in bsearch->lane[]               */
+  int              nlanes;        /* lanes the query has in bsearch->lanes                */
   int64_t          blocks_done;   /* blocks the query has been run on                     */
   int              search_done;   /* the query's search is finished                       */
   int              merging;       /* the query's merge has started                        */
@@ -135,7 +135,7 @@ typedef struct {
 
 /* P7_BATCH_LANE: one of a query's search states: its pipeline, hit list and
  * exon seeds, and profiles. One worker uses a lane at a time. A query's
- * lanes are in bsearch->lane[], and are merged once its search is finished. */
+ * lanes are in bsearch->lanes, and are merged once its search is finished. */
 typedef struct {
   P7_BG             *bg;            /* null model                                                 */
   P7_PIPELINE       *pli;           /* work pipeline                                              */
@@ -151,6 +151,15 @@ typedef struct {
   int64_t            nres_searched; /* residues this lane searched                                */
 
 } P7_BATCH_LANE;
+
+/* P7_BATCH_LANE_LIST: the lanes of a batch's queries, max_lanes per query.
+ * Query k's lane l is lane[k * max_lanes + l]. */
+typedef struct {
+  P7_BATCH_LANE *lane;       /* [nq*max_lanes] one state per query lane   */
+  unsigned char *busy;       /* [nq*max_lanes] a worker is using the lane */
+  int            nq;         /* queries                                   */
+  int            max_lanes;  /* most lanes a query can have               */
+} P7_BATCH_LANE_LIST;
 
 /* P7_BATCH_SLOT: one place in the ring of slots: a block of the target and
  * its translations, read once, translated once, then searched by every
@@ -198,9 +207,7 @@ typedef struct {
 
   /* the queries' lanes */
   int                        start_lanes;     /* lanes a query starts with                                      */
-  int                        max_lanes;       /* most lanes a query can have                                    */
-  P7_BATCH_LANE             *lane;            /* [nq*max_lanes] one state per query lane                        */
-  unsigned char             *lane_busy;       /* [nq*max_lanes] a worker is using the lane                      */
+  P7_BATCH_LANE_LIST        *lanes;           /* the queries' lanes                                             */
 
   /* the reader and its slots */
   int                        nslots;          /* slots in the ring                                              */
@@ -224,46 +231,48 @@ typedef struct p7_batch_worker_s {
 } P7_BATCH_WORKER;
 
 /* p7_batch.c */
-extern P7_BATCH       *p7_batch_Create(const P7_BATCH_GLOBALS *globals);
-extern void            p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list);
-extern void            p7_batch_Free(P7_BATCH *bsearch);
-extern void            p7_batch_Destroy(P7_BATCH *bsearch);
+extern P7_BATCH           *p7_batch_Create(const P7_BATCH_GLOBALS *globals);
+extern void                p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list);
+extern void                p7_batch_Free(P7_BATCH *bsearch);
+extern void                p7_batch_Destroy(P7_BATCH *bsearch);
 
-extern P7_BATCH_QUERY *p7_batch_query_Create(void);
-extern void            p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
-extern void            p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size);
+extern P7_BATCH_QUERY     *p7_batch_query_Create(void);
+extern void                p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
+extern void                p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size);
 
-extern int             p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry);
-extern void            p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l);
-extern void            p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l);
-extern int             p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch);
-extern void            p7_batch_worker_Free(P7_BATCH_WORKER *wk);
+extern int                 p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry);
+extern P7_BATCH_LANE_LIST *p7_batch_lanes_Create(int nq, int max_lanes);
+extern void                p7_batch_lanes_Destroy(P7_BATCH_LANE_LIST *lanes);
+extern void                p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l);
+extern void                p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l);
+extern int                 p7_batch_worker_Prepare(P7_BATCH_WORKER *wk, P7_BATCH *bsearch);
+extern void                p7_batch_worker_Free(P7_BATCH_WORKER *wk);
 
-extern void            p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
-extern void            p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
-extern void            p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl);
-extern void            p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li);
-extern void            p7_batch_query_Merge(P7_BATCH *bsearch, int k);
-extern void            p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k);
-extern void            p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g);
-extern void            p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k);
+extern void                p7_batch_query_Prepare(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
+extern void                p7_batch_query_BuildHMM(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k);
+extern void                p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl);
+extern void                p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li);
+extern void                p7_batch_query_Merge(P7_BATCH *bsearch, int k);
+extern void                p7_batch_query_SplicePrepare(P7_BATCH *bsearch, int k);
+extern void                p7_batch_query_SpliceGraph(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, int k, int g);
+extern void                p7_batch_query_SpliceMerge(P7_BATCH *bsearch, int k);
 
 #ifdef HMMER_THREADS
-extern void            p7_batch_query_Finish(P7_BATCH *bsearch, int k);
-extern void            p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li);
-extern int             p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern int             p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern int             p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern int             p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern int             p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern int             p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
-extern void           *p7_batch_worker_Tasks(void *arg);
+extern void                p7_batch_query_Finish(P7_BATCH *bsearch, int k);
+extern void                p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li);
+extern int                 p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int                 p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int                 p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int                 p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int                 p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern int                 p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk);
+extern void               *p7_batch_worker_Tasks(void *arg);
 
-extern int             p7_batch_Pass(P7_BATCH *bsearch);
+extern int                 p7_batch_Pass(P7_BATCH *bsearch);
 #endif
-extern int             p7_batch_PassSerial(P7_BATCH *bsearch);
+extern int                 p7_batch_PassSerial(P7_BATCH *bsearch);
 
-extern int             p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
-extern void            p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first);
+extern int                 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
+extern void                p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first);
 
 #endif /*P7_BATCH_INCLUDED*/

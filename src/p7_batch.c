@@ -135,8 +135,7 @@ p7_batch_Create(const P7_BATCH_GLOBALS *globals)
   bsearch->nq             = 0;
   bsearch->bquery         = NULL;
   bsearch->order          = NULL;
-  bsearch->lane           = NULL;
-  bsearch->lane_busy      = NULL;
+  bsearch->lanes          = NULL;
   bsearch->id_length_list = NULL;
 
   bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
@@ -218,25 +217,22 @@ void
 p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_LANE          *lane;
   int                     nq;
-  int                     j, k, l;
+  int                     max_lanes;
+  int                     j, k;
   int                     status;
 
   nq = bsearch->nq     = list->nq;
-  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                                 /* rounded up, so every worker has a lane */
-  bsearch->max_lanes   = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
+  bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                         /* rounded up, so every worker has a lane */
+  max_lanes            = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
 
   for (j = 0; j < bsearch->nslots; j++) {
     ESL_ALLOC(bsearch->slot[j].query_started, sizeof(unsigned char) * nq);
     memset(bsearch->slot[j].query_started, 0, nq);
   }
 
-  ESL_ALLOC(bsearch->order,       sizeof(int)           * nq);
-  ESL_ALLOC(bsearch->lane,        sizeof(P7_BATCH_LANE)    * nq * bsearch->max_lanes);
-  ESL_ALLOC(bsearch->lane_busy,   sizeof(unsigned char) * nq * bsearch->max_lanes);
-
-  memset(bsearch->lane_busy,   0, nq * bsearch->max_lanes);
+  ESL_ALLOC(bsearch->order, sizeof(int) * nq);
+  if ((bsearch->lanes = p7_batch_lanes_Create(nq, max_lanes)) == NULL) goto ERROR;
 
   bsearch->nbuild        = 0;
   bsearch->nbuilt        = 0;
@@ -250,22 +246,6 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 
   bsearch->bquery = list->bquery;
   for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
-
-  for (l = 0; l < nq * bsearch->max_lanes; l++) {   /* p7_batch_lane_Prepare() fills a lane when the query gets it */
-    lane = bsearch->lane + l;
-    lane->bg            = NULL;
-    lane->pli           = NULL;
-    lane->th            = NULL;
-    lane->om            = NULL;
-    lane->gm            = NULL;
-    lane->adata         = NULL;
-    lane->om_cdn5       = NULL;
-    lane->om_cdn3       = NULL;
-    lane->scoredata     = NULL;
-    lane->gcode         = NULL;
-    lane->hw            = NULL;
-    lane->nres_searched = 0;
-  }
 
   bsearch->fs_margin = 0;
   if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: p7_batch_Pass(), p7_batch_PassSerial() */
@@ -298,8 +278,7 @@ p7_batch_Free(P7_BATCH *bsearch)
   for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
   bsearch->bquery = NULL;   /* the array is its query list's */
   free(bsearch->order);       bsearch->order       = NULL;
-  free(bsearch->lane);        bsearch->lane        = NULL;
-  free(bsearch->lane_busy);   bsearch->lane_busy   = NULL;
+  p7_batch_lanes_Destroy(bsearch->lanes); bsearch->lanes = NULL;
   p7_id_length_Destroy(bsearch->id_length_list); bsearch->id_length_list = NULL;
   bsearch->nq = 0;
 }
@@ -632,6 +611,75 @@ p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *c
   return eslEMEM;
 }
 
+/* Function:  p7_batch_lanes_Create()
+ * Synopsis:  Create the lanes of a batch's queries.
+ *
+ * Purpose:   Create <max_lanes> lanes for each of <nq> queries, all
+ *            empty and not busy. <p7_batch_lane_Prepare()> fills a
+ *            lane when its query gets it.
+ *
+ * Returns:   a pointer to the new <P7_BATCH_LANE_LIST>.
+ *
+ * Throws:    <NULL> on allocation failure.
+ */
+P7_BATCH_LANE_LIST *
+p7_batch_lanes_Create(int nq, int max_lanes)
+{
+  P7_BATCH_LANE_LIST *lanes = NULL;
+  P7_BATCH_LANE      *lane;
+  int                 l;
+  int                 status;
+
+  ESL_ALLOC(lanes, sizeof(P7_BATCH_LANE_LIST));
+  lanes->lane      = NULL;
+  lanes->busy      = NULL;
+  lanes->nq        = nq;
+  lanes->max_lanes = max_lanes;
+
+  ESL_ALLOC(lanes->lane, sizeof(P7_BATCH_LANE) * nq * max_lanes);
+  ESL_ALLOC(lanes->busy, sizeof(unsigned char) * nq * max_lanes);
+  memset(lanes->busy, 0, nq * max_lanes);
+
+  for (l = 0; l < nq * max_lanes; l++) {
+    lane = lanes->lane + l;
+    lane->bg            = NULL;
+    lane->pli           = NULL;
+    lane->th            = NULL;
+    lane->om            = NULL;
+    lane->gm            = NULL;
+    lane->adata         = NULL;
+    lane->om_cdn5       = NULL;
+    lane->om_cdn3       = NULL;
+    lane->scoredata     = NULL;
+    lane->gcode         = NULL;
+    lane->hw            = NULL;
+    lane->nres_searched = 0;
+  }
+  return lanes;
+
+ ERROR:
+  p7_batch_lanes_Destroy(lanes);
+  return NULL;
+}
+
+/* Function:  p7_batch_lanes_Destroy()
+ * Synopsis:  Free the lanes of a batch's queries.
+ *
+ * Purpose:   Free <lanes>. What each lane owns must already be freed
+ *            (<p7_batch_lane_Free()>). <lanes> may be <NULL>.
+ *
+ * Returns:   (void)
+ */
+void
+p7_batch_lanes_Destroy(P7_BATCH_LANE_LIST *lanes)
+{
+  if (lanes == NULL) return;
+
+  free(lanes->lane);
+  free(lanes->busy);
+  free(lanes);
+}
+
 /* Function:  p7_batch_lane_Prepare()
  * Synopsis:  Prepare one lane of a query for searching.
  *
@@ -660,7 +708,7 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
-  P7_BATCH_LANE          *lane    = bsearch->lane + k * bsearch->max_lanes + l;
+  P7_BATCH_LANE          *lane    = bsearch->lanes->lane + k * bsearch->lanes->max_lanes + l;
   P7_PIPELINE            *tmp;
   int                     status;
 
@@ -711,14 +759,14 @@ p7_batch_lane_Prepare(P7_BATCH *bsearch, int k, int l)
  *            made of the query's generic profile, --fs profiles and
  *            score data. Lane 0's profiles are the query's own and stay.
  *            The lane's pointers are set to NULL; the lane itself stays
- *            in <bsearch->lane[]>, which <p7_batch_Free()> frees.
+ *            in <bsearch->lanes>, which <p7_batch_Free()> frees.
  *
  * Returns:   (void)
  */
 void
 p7_batch_lane_Free(P7_BATCH *bsearch, int k, int l)
 {
-  P7_BATCH_LANE *lane = bsearch->lane + k * bsearch->max_lanes + l;
+  P7_BATCH_LANE *lane = bsearch->lanes->lane + k * bsearch->lanes->max_lanes + l;
 
   p7_pipeline_Destroy_BATH(lane->pli); lane->pli = NULL;
   p7_tophits_Destroy(lane->th);        lane->th  = NULL;
@@ -1001,7 +1049,7 @@ p7_batch_slot_Translate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *s
 /* Function:  p7_batch_lane_Search()
  * Synopsis:  Search one slot with one lane of a query.
  *
- * Purpose:   Search slot <sl> with lane <li> of <bsearch->lane[]>: one
+ * Purpose:   Search slot <sl> with lane <li> of <bsearch->lanes>: one
  *            unit of work. The lane borrows worker <wk>'s DP workspace
  *            (DP matrices, domain definition, RNG) for the slot. For
  *            each window and strand searched, the pipeline gets a view
@@ -1022,7 +1070,7 @@ void
 p7_batch_lane_Search(P7_BATCH *bsearch, P7_BATCH_WORKER *wk, P7_BATCH_SLOT *sl, int li)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_LANE          *lane    = bsearch->lane + li;
+  P7_BATCH_LANE          *lane    = bsearch->lanes->lane + li;
   ESL_ORF_BLOCK           v       = { 0 };
   ESL_SQ                 *dna;
   int                     i, st, n, strand;
@@ -1080,7 +1128,7 @@ p7_batch_query_Merge(P7_BATCH *bsearch, int k)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   P7_BATCH_QUERY         *bquery  = bsearch->bquery[k];
-  P7_BATCH_LANE          *lanes   = bsearch->lane + k * bsearch->max_lanes;   /* this query's lanes */
+  P7_BATCH_LANE          *lanes   = bsearch->lanes->lane + k * bsearch->lanes->max_lanes;   /* this query's lanes */
   P7_TOPHITS             *th      = NULL;
   P7_PIPELINE            *pli     = NULL;
   int64_t                 searched = 0;
@@ -1332,7 +1380,7 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
 /* Function:  p7_batch_lane_Done()
  * Synopsis:  Finish one lane's run on a slot.
  *
- * Purpose:   Finish the run of lane <li> of <bsearch->lane[]> on slot
+ * Purpose:   Finish the run of lane <li> of <bsearch->lanes> on slot
  *            <sl>: give the lane back, free the slot once every query
  *            has run on it, and count the block for the lane's query.
  *            Once the reader is done and the query has run on every
@@ -1348,9 +1396,9 @@ p7_batch_query_Finish(P7_BATCH *bsearch, int k)
 void
 p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li)
 {
-  P7_BATCH_QUERY *bquery = bsearch->bquery[li / bsearch->max_lanes];
+  P7_BATCH_QUERY *bquery = bsearch->bquery[li / bsearch->lanes->max_lanes];
 
-  bsearch->lane_busy[li] = 0;
+  bsearch->lanes->busy[li] = 0;
 
   if (++sl->nquery_done == bsearch->nq) {
     sl->state = SLOT_FREE;
@@ -1469,15 +1517,15 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
       k = bsearch->order[i];
       if (sl->query_started[k] || ! bsearch->bquery[k]->built) continue;
       for (l = 0; l < bsearch->bquery[k]->nlanes; l++)
-        if (! bsearch->lane_busy[k * bsearch->max_lanes + l]) break;
-      if (l < bsearch->bquery[k]->nlanes) { best = j; pick_k = k; li = k * bsearch->max_lanes + l; break; }
+        if (! bsearch->lanes->busy[k * bsearch->lanes->max_lanes + l]) break;
+      if (l < bsearch->bquery[k]->nlanes) { best = j; pick_k = k; li = k * bsearch->lanes->max_lanes + l; break; }
     }
   }
   if (best < 0) return FALSE;
 
   /* Claim the lane and the slot for the query, and wake another worker. */
   sl = bsearch->slot + best;
-  bsearch->lane_busy[li]    = 1;
+  bsearch->lanes->busy[li]    = 1;
   sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
 
@@ -1518,7 +1566,7 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
-      if (! sl->query_started[k] && bsearch->bquery[k]->built && bsearch->bquery[k]->nlanes < bsearch->max_lanes) { best = j; pick_k = k; break; }
+      if (! sl->query_started[k] && bsearch->bquery[k]->built && bsearch->bquery[k]->nlanes < bsearch->lanes->max_lanes) { best = j; pick_k = k; break; }
     }
   }
   if (best < 0) return FALSE;
@@ -1527,8 +1575,8 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
    * worker. */
   sl = bsearch->slot + best;
   l  = bsearch->bquery[pick_k]->nlanes++;
-  li = pick_k * bsearch->max_lanes + l;
-  bsearch->lane_busy[li]    = 1;
+  li = pick_k * bsearch->lanes->max_lanes + l;
+  bsearch->lanes->busy[li]    = 1;
   sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
 
@@ -1855,7 +1903,7 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
       status = p7_batch_slot_Prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       p7_batch_slot_Translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->max_lanes);
+      for (k = 0; k < bsearch->nq; k++) p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->lanes->max_lanes);
     }
 
   bsearch->nseqs = carry->nseqs;   /* final: the merge counts the target's sequences */

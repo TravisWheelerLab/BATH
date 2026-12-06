@@ -146,30 +146,6 @@ p7_batch_Create(const P7_BATCH_GLOBALS *globals)
   return NULL;
 }
 
-/* Set bsearch->fs_margin: the DNA a window keeps past the end of the part it
- * is translated in, so a --fs alignment near that end can extend past it.
- * 0 without --fs. Needs every query's HMM.
- *
- * The --fs pipeline extends a DNA window past its hit by at most
- * 1.1 * max_length residues (p7_pli_BuildDNAWindows(): max_length times 0.1
- * plus a suffix fraction of at most 1). The margin is that reach for the
- * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
- * (two codons) of slack. */
-static void
-set_fs_margin(P7_BATCH *bsearch)
-{
-  int maxl;
-  int k;
-
-  bsearch->fs_margin = 0;
-  if (! bsearch->globals->use_fs) return;
-
-  for (k = 0; k < bsearch->nq; k++) {
-    maxl = bsearch->bquery[k]->hmm->max_length;   /* MAXL, in residues */
-    bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
-  }
-}
-
 /* esl_quicksort() comparison for bsearch->order, the order workers take
  * every task of a query in: longest query first, then file order. <data>
  * is the batch's array of queries. */
@@ -189,8 +165,8 @@ query_order_cmp(const void *data, int o1, int o2)
  *            lanes each query starts with and may grow to, each slot's
  *            record of the queries run on it, the per-query state and
  *            progress counters, the list of target sequence lengths
- *            the reader fills, the --fs DNA margin (once the HMMs are
- *            known), and the order the workers take the queries in.
+ *            the reader fills, and the order the workers take the
+ *            queries in.
  *            <p7_batch_Free()> frees this state.
  *
  * Returns:   (void)
@@ -230,9 +206,6 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 
   bsearch->bquery = list->bquery;
   for (k = 0; k < nq; k++) bsearch->bquery[k]->nlanes = bsearch->start_lanes;
-
-  bsearch->fs_margin = 0;
-  if (! globals->qbuild) set_fs_margin(bsearch);   /* otherwise set once the HMMs are built: p7_batch_Pass(), p7_batch_PassSerial() */
 
   esl_quicksort(list->bquery, nq, query_order_cmp, bsearch->order);   /* longest query first */
   return;
@@ -1794,6 +1767,30 @@ p7_batch_worker_Tasks(void *arg)
  * 6. The Pass Over the Target
  *****************************************************************/
 
+/* Set bsearch->fs_margin: the DNA a window keeps past the end of the part it
+ * is translated in, so a --fs alignment near that end can extend past it.
+ * 0 without --fs. Needs every query's HMM.
+ *
+ * The --fs pipeline extends a DNA window past its hit by at most
+ * 1.1 * max_length residues (p7_pli_BuildDNAWindows(): max_length times 0.1
+ * plus a suffix fraction of at most 1). The margin is that reach for the
+ * batch's longest query, in bases: 3 * ceil(1.1 * max_length), plus 6 bases
+ * (two codons) of slack. */
+static void
+set_fs_margin(P7_BATCH *bsearch)
+{
+  int maxl;
+  int k;
+
+  bsearch->fs_margin = 0;
+  if (! bsearch->globals->use_fs) return;
+
+  for (k = 0; k < bsearch->nq; k++) {
+    maxl = bsearch->bquery[k]->hmm->max_length;   /* MAXL, in residues */
+    bsearch->fs_margin = ESL_MAX(bsearch->fs_margin, 3 * (int) ceil(1.1 * maxl) + 6);
+  }
+}
+
 #ifdef HMMER_THREADS
 /* Function:  p7_batch_Pass()
  * Synopsis:  Make one pass over the target with worker threads.
@@ -1841,14 +1838,14 @@ p7_batch_Pass(P7_BATCH *bsearch)
     if (pthread_create(&tid[t], NULL, p7_batch_worker_Tasks, &wk[t]) != 0) p7_Fail("Failed to start worker thread %d of %d\n", t+1, ncpus);
   }
 
-  /* With --fs, the windows' DNA margin depends on every query's HMM, so when
+  /* Set the --fs DNA margin, which needs every query's HMM. With --fs, when
    * the workers build the HMMs, the reader waits for them all. */
   if (bsearch->globals->qbuild && bsearch->globals->use_fs) {
     pthread_mutex_lock(&bsearch->lock);
     while (bsearch->nbuilt < bsearch->nq) pthread_cond_wait(&bsearch->cv_rd, &bsearch->lock);
     pthread_mutex_unlock(&bsearch->lock);
-    set_fs_margin(bsearch);
   }
+  set_fs_margin(bsearch);
 
   /* Read the target a block at a time: wait for a free slot, read the next
    * block into it outside the lock, then hand it to the workers. */
@@ -1942,10 +1939,10 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
   if ((carry = esl_gencode_CarryCreate(globals->abcDNA)) == NULL || p7_batch_worker_Prepare(&wk, bsearch) != eslOK)
     p7_Fail("out of memory starting the pass");
 
-  /* Build every query's profiles, longest first. The --fs margin needs every
-   * HMM, so it is set once they are built. */
+  /* Build every query's profiles, longest first, then set the --fs DNA
+   * margin, which needs every query's HMM. */
   for (k = 0; k < bsearch->nq; k++) p7_batch_query_Prepare(bsearch, &wk, bsearch->order[k]);
-  if (globals->qbuild) set_fs_margin(bsearch);
+  set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and
    * search it with each query's one lane. */

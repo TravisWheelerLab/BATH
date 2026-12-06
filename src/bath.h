@@ -671,7 +671,6 @@ typedef struct p7_gmx_s {
 
   float **dp;           /* logically [0.1..L][0.1..M][0..p7G_NSCELLS-1]; indexed [i][k*p7G_NSCELLS+s] */
   float  *xmx;          /* logically [0.1..L][0..p7G_NXCELLS-1]; indexed [i*p7G_NXCELLS+s]            */
-  float  *spx;          /* logically [0.1..L][0..p7G_SPCELLS-1]; indexed [i*p7G_SPCELLS+s]            */
 
   float  *dp_mem;
 } P7_GMX;

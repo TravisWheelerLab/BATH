@@ -1857,14 +1857,13 @@ ERROR:
  * Purpose:   Print a standardized report of the internal statistics of
  *            a finished processing pipeline <pli> to stream <ofp>.
  *
- *            If stopped, non-<NULL> stopwatch <w> is provided for a
- *            stopwatch that was timing the pipeline, then the report
- *            includes timing information.
+ *            If <cpu> is not negative, the report ends with it as the
+ *            CPU time, in seconds, the search used.
  *
  * Returns:   <eslOK> on success.
  */
   int
-p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
+p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu)
 {
 
   fprintf(ofp, "Internal pipeline statistics summary:\n");
@@ -1903,11 +1902,8 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
       (int)pli->n_output,
       (double)pli->pos_output / (pli->nres*pli->nmodels) );
 
-  if (w != NULL) {
-    esl_stopwatch_Display(ofp, w, "# CPU time: ");
-    fprintf(ofp, "# Mc/sec: %.2f\n",
-        (double) pli->nres * (double) pli->nnodes / (w->elapsed * 1.0e6));
-  }
+  if (cpu >= 0.)
+    fprintf(ofp, "# CPU time: %02d:%02d:%05.2f\n", (int) (cpu / 3600.), (int) (fmod(cpu, 3600.) / 60.), fmod(cpu, 60.));
 
   return eslOK;
 }

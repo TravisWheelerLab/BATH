@@ -17,7 +17,6 @@
 #include "esl_msafile.h"
 #include "esl_sq.h"
 #include "esl_sqio.h"
-#include "esl_stopwatch.h"
 
 #include "bath.h"
 #include "p7_splice.h"
@@ -102,6 +101,7 @@ typedef struct {
   P7_PIPELINE     *pli;           /* merged pipeline counts                               */
   P7_HMM_WINDOWLIST *hw;          /* --splice: merged exon seeds                          */
   int64_t          searched;      /* residues the lanes searched                          */
+  double           cpu;           /* CPU seconds of the tasks run for the query           */
   int64_t          resCnt;        /* residue count the E-values use                       */
 
   /* --splice */
@@ -282,6 +282,6 @@ extern int                 p7_batch_Pass(P7_BATCH *bsearch);
 extern int                 p7_batch_PassSerial(P7_BATCH *bsearch);
 
 extern int                 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf);
-extern void                p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first);
+extern void                p7_batch_query_Write(P7_BATCH *bsearch, int k, int first);
 
 #endif /*P7_BATCH_INCLUDED*/

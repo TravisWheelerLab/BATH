@@ -73,6 +73,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "easel.h"
 #include "esl_alphabet.h"
@@ -83,7 +84,6 @@
 #include "esl_quicksort.h"
 #include "esl_sq.h"
 #include "esl_sqio.h"
-#include "esl_stopwatch.h"
 
 #include "bath.h"
 #include "p7_splice.h"
@@ -308,6 +308,7 @@ p7_batch_query_Create(void)
   bquery->pli           = NULL;
   bquery->hw            = NULL;
   bquery->searched      = 0;
+  bquery->cpu           = 0.;
   bquery->resCnt        = 0;
   bquery->gm_cdn1       = NULL;
   bquery->seed_hits     = NULL;
@@ -862,6 +863,18 @@ p7_batch_worker_Free(P7_BATCH_WORKER *wk)
 /*****************************************************************
  * 4. Tasks
  *****************************************************************/
+
+/* Return the CPU time, in seconds, the calling thread has used. Each task
+ * done for a query adds the difference to the query's CPU time; reading and
+ * translating the target is shared by every query and charged to none. */
+static double
+thread_cpu(void)
+{
+  struct timespec t;
+
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0) return 0.;
+  return (double) t.tv_sec + 1e-9 * (double) t.tv_nsec;
+}
 
 /* Function:  p7_batch_query_Prepare()
  * Synopsis:  Prepare one query of the batch for searching.
@@ -1458,7 +1471,8 @@ p7_batch_lane_Done(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, int li)
 int
 p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
-  int k;
+  double t0;
+  int    k;
 
   /* Take the next query in build order. */
   if (bsearch->nbuild == bsearch->nq) return FALSE;
@@ -1466,9 +1480,11 @@ p7_batch_worker_TryBuild(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_cond_signal(&bsearch->cv_wk);
 
   /* Prepare it, outside the lock. */
+  t0 = thread_cpu();
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_query_Prepare(bsearch, wk, k);
   pthread_mutex_lock(&bsearch->lock);
+  bsearch->bquery[k]->cpu += thread_cpu() - t0;
 
   /* Mark it built; once every query is built, wake a reader waiting for
    * every HMM (p7_batch_Pass()). */
@@ -1533,6 +1549,7 @@ int
 p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
+  double         t0;
   int            i, j, k, l;
   int            best   = -1;
   int            pick_k = -1;
@@ -1561,9 +1578,11 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_cond_signal(&bsearch->cv_wk);
 
   /* Run the query on the slot, outside the lock. */
+  t0 = thread_cpu();
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
+  bsearch->bquery[pick_k]->cpu += thread_cpu() - t0;
 
   p7_batch_lane_Done(bsearch, sl, li);
   return TRUE;
@@ -1584,6 +1603,7 @@ int
 p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_SLOT *sl;
+  double         t0;
   int            i, j, k, l, li;
   int            best   = -1;
   int            pick_k = -1;
@@ -1612,10 +1632,12 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_cond_signal(&bsearch->cv_wk);
 
   /* Prepare the lane and run the query on the slot, outside the lock. */
+  t0 = thread_cpu();
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_lane_Prepare(bsearch, pick_k, l);
   p7_batch_lane_Search(bsearch, wk, sl, li);
   pthread_mutex_lock(&bsearch->lock);
+  bsearch->bquery[pick_k]->cpu += thread_cpu() - t0;
 
   p7_batch_lane_Done(bsearch, sl, li);
   return TRUE;
@@ -1638,6 +1660,7 @@ int
 p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery;
+  double          t0;
   int             j;
   int             k = -1;
 
@@ -1655,6 +1678,7 @@ p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Merge it, and with --splice prepare it for splicing, outside the lock. A
    * query with no graphs to splice is merged at once. */
+  t0 = thread_cpu();
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_query_Merge(bsearch, k);
   if (bsearch->globals->splice && bquery->th->N) {
@@ -1662,6 +1686,7 @@ p7_batch_worker_TryMerge(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
     if (bquery->ngraphs == 0) p7_batch_query_SpliceMerge(bsearch, k);
   }
   pthread_mutex_lock(&bsearch->lock);
+  bquery->cpu += thread_cpu() - t0;
 
   /* Make its graphs ready to splice, or finish it. */
   if (bsearch->globals->splice && bquery->th->N && bquery->ngraphs > 0) {
@@ -1688,6 +1713,7 @@ int
 p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 {
   P7_BATCH_QUERY *bquery = NULL;
+  double          t0;
   int             j, g, last;
   int             k = -1;
 
@@ -1705,6 +1731,7 @@ p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   pthread_cond_signal(&bsearch->cv_wk);
 
   /* Splice it, outside the lock. */
+  t0 = thread_cpu();
   pthread_mutex_unlock(&bsearch->lock);
   p7_batch_query_SpliceGraph(bsearch, wk, k, g);
   pthread_mutex_lock(&bsearch->lock);
@@ -1714,9 +1741,12 @@ p7_batch_worker_TrySplice(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   bquery->nreported_dec += wk->sp->nreported_dec;
   bquery->nincluded_dec += wk->sp->nincluded_dec;
   last = (--bquery->graphs_left == 0);
-  pthread_mutex_unlock(&bsearch->lock);
-  if (last) p7_batch_query_SpliceMerge(bsearch, k);
-  pthread_mutex_lock(&bsearch->lock);
+  if (last) {
+    pthread_mutex_unlock(&bsearch->lock);
+    p7_batch_query_SpliceMerge(bsearch, k);
+    pthread_mutex_lock(&bsearch->lock);
+  }
+  bquery->cpu += thread_cpu() - t0;
   if (last) p7_batch_query_Finish(bsearch, k);
   return TRUE;
 }
@@ -1940,6 +1970,7 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
   P7_BATCH_QUERY         *bquery;
   P7_BATCH_WORKER         wk;
   ESL_GENCODE_CARRY      *carry   = NULL;
+  double                  t0;
   int                     k, g;
   int                     status  = eslOK;
 
@@ -1948,7 +1979,11 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
 
   /* Build every query's profiles, longest first, then set the --fs DNA
    * margin, which needs every query's HMM. */
-  for (k = 0; k < bsearch->nq; k++) p7_batch_query_Prepare(bsearch, &wk, bsearch->order[k]);
+  for (k = 0; k < bsearch->nq; k++) {
+    t0 = thread_cpu();
+    p7_batch_query_Prepare(bsearch, &wk, bsearch->order[k]);
+    bsearch->bquery[bsearch->order[k]]->cpu += thread_cpu() - t0;
+  }
   set_fs_margin(bsearch);
 
   /* Read the target a block at a time into the one slot, translate it, and
@@ -1958,7 +1993,11 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
       status = p7_batch_slot_Prepare(bsearch, sl, carry);
       if (status != eslOK || sl->block->count == 0) break;   /* end of the target, or a read error */
       p7_batch_slot_Translate(bsearch, &wk, sl);
-      for (k = 0; k < bsearch->nq; k++) p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->lanes->max_lanes);
+      for (k = 0; k < bsearch->nq; k++) {
+        t0 = thread_cpu();
+        p7_batch_lane_Search(bsearch, &wk, sl, k * bsearch->lanes->max_lanes);
+        bsearch->bquery[k]->cpu += thread_cpu() - t0;
+      }
     }
 
   bsearch->nseqs = carry->nseqs;   /* final: the merge counts the target's sequences */
@@ -1968,6 +2007,7 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
   if (status == eslEOF || status == eslOK) {
     for (k = 0; k < bsearch->nq; k++) {
       bquery = bsearch->bquery[k];
+      t0     = thread_cpu();
       p7_batch_query_Merge(bsearch, k);
       if (globals->splice && bquery->th->N) {
         p7_batch_query_SplicePrepare(bsearch, k);
@@ -1978,6 +2018,7 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
         }
         p7_batch_query_SpliceMerge(bsearch, k);
       }
+      bquery->cpu += thread_cpu() - t0;
     }
   }
 
@@ -2011,7 +2052,6 @@ int
 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 {
   ESL_GETOPTS        *go      = globals->go;
-  ESL_STOPWATCH      *watch   = esl_stopwatch_Create();
   int                 batch_size;        /* most queries in a batch                                   */
   int                 batches_done = 0;  /* batches finished so far                                   */
   int                 status;            /* status of the pass's target reads                         */
@@ -2052,7 +2092,6 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
        * every query before it returns. */
       if (batches_done > 0 && esl_sqfile_Position(globals->dbfp, 0) != eslOK)
         p7_Fail("Failed to rewind target file %s for the next batch of queries\n", globals->dbfile);
-      esl_stopwatch_Start(watch);
 #ifdef HMMER_THREADS
       if (globals->ncpus > 0) status = p7_batch_Pass(bsearch);
       else
@@ -2081,7 +2120,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
             pthread_mutex_unlock(&bsearch->lock);
           }
 #endif
-          p7_batch_query_Write(bsearch, k, watch, (batches_done == 0 && k == 0));
+          p7_batch_query_Write(bsearch, k, (batches_done == 0 && k == 0));
         }
 #ifdef HMMER_THREADS
       /* Wait for the workers to return, and free them. They return once the
@@ -2107,7 +2146,6 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   p7_batch_qfile_Check(qf);
   free(query_list.bquery);
   free(nxt_query_list.bquery);
-  esl_stopwatch_Destroy(watch);
   p7_batch_Destroy(bsearch);
   return eslOK;
 }
@@ -2118,16 +2156,17 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
  * Purpose:   Write query <k>'s results once the workers are done with
  *            it: the HMM built for it (--hmmout), its header, the
  *            target and domain lists, the tables, and the pipeline
- *            statistics, timed by <watch>. <first> is TRUE for the
- *            run's first query, which writes the tables' column
- *            headers and checks the SSI residue count.
+ *            statistics with the query's CPU time, writing included.
+ *            <first> is TRUE for the run's first query, which writes
+ *            the tables' column headers and checks the SSI residue
+ *            count.
  *
  * Returns:   (void)
  *
  *            Fails with <p7_Fail()> if a write fails.
  */
 void
-p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
+p7_batch_query_Write(P7_BATCH *bsearch, int k, int first)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
   ESL_GETOPTS            *go      = globals->go;
@@ -2136,6 +2175,7 @@ p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
   P7_TOPHITS             *th      = bquery->th;
   P7_PIPELINE            *pli     = bquery->pli;
   P7_DOMAIN              *dom;
+  double                  t0      = thread_cpu();
   int                     t, d;
 
   /* --hmmout: the HMM built for this query. */
@@ -2173,8 +2213,8 @@ p7_batch_query_Write(P7_BATCH *bsearch, int k, ESL_STOPWATCH *watch, int first)
   if (globals->tblfp     && p7_tophits_TabularTargets    (globals->tblfp,     qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
   if (globals->exontblfp && p7_tophits_TabularExons      (globals->exontblfp, qh->name, qh->acc, th, pli, first, esl_opt_IsUsed(go, "--nodeinfo")) != eslOK) goto ERROR;
   if (globals->fstblfp   && p7_tophits_TabularFrameshifts(globals->fstblfp,   qh->name, qh->acc, th, pli, first)                                  != eslOK) goto ERROR;
-  esl_stopwatch_Stop(watch);
-  if (p7_pli_Statistics(globals->ofp, pli, watch) != eslOK) goto ERROR;
+  bquery->cpu += thread_cpu() - t0;
+  if (p7_pli_Statistics(globals->ofp, pli, bquery->cpu) != eslOK) goto ERROR;
   if (fprintf(globals->ofp, "//\n") < 0)                    goto ERROR;
   return;
 

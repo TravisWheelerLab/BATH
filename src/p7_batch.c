@@ -330,8 +330,15 @@ p7_batch_query_Create(void)
   return NULL;
 }
 
-/* Free <bquery> and everything it holds, at whatever stage it is. Its
- * genetic code is the run's, and is not freed. */
+/* Function:  p7_batch_query_Destroy()
+ * Synopsis:  Free a query.
+ *
+ * Purpose:   Free <bquery> and everything it holds, at whatever stage
+ *            of the search it is. Its genetic code is the run's, and is
+ *            not freed. <bquery> may be <NULL>.
+ *
+ * Returns:   (void)
+ */
 void
 p7_batch_query_Destroy(P7_BATCH_QUERY *bquery)
 {

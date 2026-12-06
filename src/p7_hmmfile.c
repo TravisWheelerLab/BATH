@@ -1687,6 +1687,10 @@ if (*ret_abc == NULL) {
   return eslOK;
 
  ERROR:
+  if (status == eslEOF && hmm != NULL) {   /* the file ends partway through an HMM */
+    status = eslEFORMAT;
+    esl_fail(hfp->errbuf, "Premature end of file: last HMM is incomplete");
+  }
   if (*ret_abc == NULL && abc != NULL) esl_alphabet_Destroy(abc);
   if (hmm     != NULL) p7_hmm_Destroy(hmm);
   if (opt_hmm != NULL) *opt_hmm = NULL;
@@ -2075,6 +2079,10 @@ read_asc20hmm(P7_HMMFILE *hfp, ESL_ALPHABET **ret_abc, P7_HMM **opt_hmm)
   return eslOK;
 
  ERROR:
+  if (status == eslEOF && hmm != NULL) {   /* the file ends partway through an HMM */
+    status = eslEFORMAT;
+    esl_fail(hfp->errbuf, "Premature end of file: last HMM is incomplete");
+  }
   if (*ret_abc == NULL && abc != NULL) esl_alphabet_Destroy(abc);
   if (hmm     != NULL) p7_hmm_Destroy(hmm);
   if (bg      != NULL) p7_bg_Destroy(bg);

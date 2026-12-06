@@ -147,7 +147,8 @@ BENCHMARKS = \
 	generic_stotrace_benchmark\
     generic_stotrace_frameshift_benchmark\
 	generic_viterbi_benchmark\
-    generic_viterbi_spliced_benchmark
+    generic_viterbi_spliced_benchmark\
+	p7_alidisplay_benchmark
 
 UTESTS =\
 	bath_utest\

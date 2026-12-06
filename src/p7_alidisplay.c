@@ -4548,7 +4548,8 @@ main(int argc, char **argv)
   P7_BG          *bg      = NULL;
   P7_PROFILE     *gm      = NULL;
   P7_OPROFILE    *om      = NULL;
-  P7_CDN_PROFILE  *gm_cdn5   = NULL;
+  P7_CDN_PROFILE *gm_cdn5 = NULL;
+  P7_CDN_ALIDATA *adata   = NULL;
   P7_TRACE       *tr      = NULL;
   ESL_SQ         *sq      = NULL;
   ESL_SQ         *sqDNA   = NULL;
@@ -4575,7 +4576,8 @@ main(int argc, char **argv)
   gcode  = esl_gencode_Create(abcDNA, abcAA);
   ct     = p7_codontable_Create(gcode);
   gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, NULL, 0, p7_UNIGLOCAL);
+  adata   = p7_cdn_alidata_Create(hmm->M, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, adata, 0, p7_UNIGLOCAL);
 
 
   if (esl_opt_GetBoolean(go, "-p")) tr = p7_trace_fs_CreateWithPP();
@@ -4599,6 +4601,8 @@ main(int argc, char **argv)
         p7_codontable_GetCodon(ct, r, sq->dsq[x], sqDNA->dsq+y);
         y+=3;
       }
+      sqDNA->n = sq->n * 3;
+      sqDNA->dsq[0] = sqDNA->dsq[sqDNA->n+1] = eslDSQ_SENTINEL;
 
       p7_trace_fs_Convert(tr, 1, 1);
       if (! esl_opt_GetBoolean(go, "-b"))
@@ -4607,7 +4611,7 @@ main(int argc, char **argv)
         for (z = 0; z < tr->N; z++)
           if (tr->i[z] > 0) tr->pp[z] = esl_random(r);
 
-      ad = p7_alidisplay_fs_Create(tr, 0, gm_cdn5, sqDNA, gcode, FALSE);
+      ad = p7_alidisplay_fs_Create(tr, 0, gm, adata, sqDNA, FALSE);
       p7_alidisplay_Print_BATH(stdout, ad, 30, 40, 80, pli);
       p7_alidisplay_Destroy(ad);
     }
@@ -4623,6 +4627,7 @@ main(int argc, char **argv)
   p7_oprofile_Destroy(om);
   p7_profile_Destroy(gm);
   p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_alidata_Destroy(adata);
   p7_codontable_Destroy(ct);
   p7_bg_Destroy(bg);
   p7_hmm_Destroy(hmm);

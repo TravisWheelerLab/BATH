@@ -114,10 +114,9 @@ enum { SLOT_FREE = 0, SLOT_READING, SLOT_READ, SLOT_TRANSLATING, SLOT_READY };
 P7_BATCH *
 p7_batch_Create(const P7_BATCH_GLOBALS *globals)
 {
-  P7_BATCH      *bsearch = NULL;
-  P7_BATCH_SLOT *sl;
-  int            j;
-  int            status;
+  P7_BATCH *bsearch = NULL;
+  int       nslots;
+  int       status;
 
   ESL_ALLOC(bsearch, sizeof(P7_BATCH));
   bsearch->globals = globals;
@@ -138,23 +137,8 @@ p7_batch_Create(const P7_BATCH_GLOBALS *globals)
   bsearch->lanes          = NULL;
   bsearch->id_length_list = NULL;
 
-  bsearch->nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
-  ESL_ALLOC(bsearch->slot, sizeof(P7_BATCH_SLOT) * bsearch->nslots);
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
-    sl->block           = NULL;   /* created on first use: p7_batch_slot_Prepare() */
-    sl->revcomp         = NULL;
-    sl->bounds          = NULL;
-    sl->orf[0]          = NULL;
-    sl->orf[1]          = NULL;
-    sl->orf_start[0]    = NULL;
-    sl->orf_start[1]    = NULL;
-    sl->orf_start_alloc = 0;
-    sl->state           = SLOT_FREE;
-    sl->nquery_done     = 0;
-    sl->query_started   = NULL;
-    sl->block_idx       = 0;
-  }
+  nslots = (globals->ncpus > 0) ? ESL_MAX(4, 2*globals->ncpus) : 1;   /* two per worker: a slow query can have a lane on every worker, and the reader can read ahead */
+  if ((bsearch->slots = p7_batch_slots_Create(nslots)) == NULL) goto ERROR;
   return bsearch;
 
  ERROR:
@@ -224,11 +208,11 @@ p7_batch_Prepare(P7_BATCH *bsearch, const P7_BATCH_QUERY_LIST *list)
 
   nq = bsearch->nq     = list->nq;
   bsearch->start_lanes = ESL_MAX(1, (globals->ncpus + nq - 1) / nq);                         /* rounded up, so every worker has a lane */
-  max_lanes            = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
+  max_lanes            = ESL_MAX(bsearch->start_lanes, ESL_MIN(globals->ncpus, bsearch->slots->nslots));  /* up to one lane per worker; a query can run on one slot per lane */
 
-  for (j = 0; j < bsearch->nslots; j++) {
-    ESL_ALLOC(bsearch->slot[j].query_started, sizeof(unsigned char) * nq);
-    memset(bsearch->slot[j].query_started, 0, nq);
+  for (j = 0; j < bsearch->slots->nslots; j++) {
+    ESL_ALLOC(bsearch->slots->slot[j].query_started, sizeof(unsigned char) * nq);
+    memset(bsearch->slots->slot[j].query_started, 0, nq);
   }
 
   ESL_ALLOC(bsearch->order, sizeof(int) * nq);
@@ -273,7 +257,7 @@ p7_batch_Free(P7_BATCH *bsearch)
 {
   int j, k;
 
-  for (j = 0; j < bsearch->nslots; j++) { free(bsearch->slot[j].query_started); bsearch->slot[j].query_started = NULL; }
+  for (j = 0; j < bsearch->slots->nslots; j++) { free(bsearch->slots->slot[j].query_started); bsearch->slots->slot[j].query_started = NULL; }
 
   for (k = 0; k < bsearch->nq; k++) p7_batch_query_Destroy(bsearch->bquery[k]);
   bsearch->bquery = NULL;   /* the array is its query list's */
@@ -296,22 +280,9 @@ p7_batch_Free(P7_BATCH *bsearch)
 void
 p7_batch_Destroy(P7_BATCH *bsearch)
 {
-  P7_BATCH_SLOT *sl;
-  int            j;
-
   if (bsearch == NULL) return;
 
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
-    esl_sq_DestroyBlock(sl->block);
-    esl_sq_DestroyBlock(sl->revcomp);
-    free(sl->bounds);
-    esl_gencode_OrfBlockDestroy(sl->orf[0]);
-    esl_gencode_OrfBlockDestroy(sl->orf[1]);
-    free(sl->orf_start[0]);
-    free(sl->orf_start[1]);
-  }
-  free(bsearch->slot);
+  p7_batch_slots_Destroy(bsearch->slots);
 
 #ifdef HMMER_THREADS
   pthread_mutex_destroy(&bsearch->lock);
@@ -557,6 +528,86 @@ check_query_read(const P7_BATCH_QFILE *qf)
 /*****************************************************************
  * 3. Slots, Lanes and Workers
  *****************************************************************/
+
+/* Function:  p7_batch_slots_Create()
+ * Synopsis:  Create the ring of target slots.
+ *
+ * Purpose:   Create a ring of <nslots> empty, free slots. A slot's
+ *            block and translation buffers are created on first use
+ *            (<p7_batch_slot_Prepare()>), and its record of the
+ *            queries run on it for each batch (<p7_batch_Prepare()>).
+ *
+ * Returns:   a pointer to the new <P7_BATCH_SLOT_LIST>.
+ *
+ * Throws:    <NULL> on allocation failure.
+ */
+P7_BATCH_SLOT_LIST *
+p7_batch_slots_Create(int nslots)
+{
+  P7_BATCH_SLOT_LIST *slots = NULL;
+  P7_BATCH_SLOT      *sl;
+  int                 j;
+  int                 status;
+
+  ESL_ALLOC(slots, sizeof(P7_BATCH_SLOT_LIST));
+  slots->slot   = NULL;
+  slots->nslots = nslots;
+
+  ESL_ALLOC(slots->slot, sizeof(P7_BATCH_SLOT) * nslots);
+  for (j = 0; j < nslots; j++) {
+    sl = slots->slot + j;
+    sl->block           = NULL;
+    sl->revcomp         = NULL;
+    sl->bounds          = NULL;
+    sl->orf[0]          = NULL;
+    sl->orf[1]          = NULL;
+    sl->orf_start[0]    = NULL;
+    sl->orf_start[1]    = NULL;
+    sl->orf_start_alloc = 0;
+    sl->state           = SLOT_FREE;
+    sl->nquery_done     = 0;
+    sl->query_started   = NULL;
+    sl->block_idx       = 0;
+  }
+  return slots;
+
+ ERROR:
+  p7_batch_slots_Destroy(slots);
+  return NULL;
+}
+
+/* Function:  p7_batch_slots_Destroy()
+ * Synopsis:  Free the ring of target slots.
+ *
+ * Purpose:   Free <slots>: each slot's block and translation buffers,
+ *            and the ring. Each slot's record of the queries run on it
+ *            must already be freed (<p7_batch_Free()>). <slots> may be
+ *            <NULL>.
+ *
+ * Returns:   (void)
+ */
+void
+p7_batch_slots_Destroy(P7_BATCH_SLOT_LIST *slots)
+{
+  P7_BATCH_SLOT *sl;
+  int            j;
+
+  if (slots == NULL) return;
+
+  if (slots->slot != NULL)
+    for (j = 0; j < slots->nslots; j++) {
+      sl = slots->slot + j;
+      esl_sq_DestroyBlock(sl->block);
+      esl_sq_DestroyBlock(sl->revcomp);
+      free(sl->bounds);
+      esl_gencode_OrfBlockDestroy(sl->orf[0]);
+      esl_gencode_OrfBlockDestroy(sl->orf[1]);
+      free(sl->orf_start[0]);
+      free(sl->orf_start[1]);
+    }
+  free(slots->slot);
+  free(slots);
+}
 
 /* Function:  p7_batch_slot_Prepare()
  * Synopsis:  Read the next block of the target into a slot.
@@ -1466,13 +1517,13 @@ p7_batch_worker_TryTranslate(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   int            best = -1;
 
   /* Find the oldest slot the reader has filled. */
-  for (j = 0; j < bsearch->nslots; j++)
-    if (bsearch->slot[j].state == SLOT_READ && (best < 0 || bsearch->slot[j].block_idx < bsearch->slot[best].block_idx))
+  for (j = 0; j < bsearch->slots->nslots; j++)
+    if (bsearch->slots->slot[j].state == SLOT_READ && (best < 0 || bsearch->slots->slot[j].block_idx < bsearch->slots->slot[best].block_idx))
       best = j;
   if (best < 0) return FALSE;
 
   /* Claim it, and wake another worker. */
-  sl = bsearch->slot + best;
+  sl = bsearch->slots->slot + best;
   sl->state = SLOT_TRANSLATING;
   pthread_cond_signal(&bsearch->cv_wk);
 
@@ -1509,10 +1560,10 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Find the oldest translated slot that some query still has to run on and
    * has a free lane for, taking the longest such query. */
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
+  for (j = 0; j < bsearch->slots->nslots; j++) {
+    sl = bsearch->slots->slot + j;
     if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
-    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
+    if (best >= 0 && sl->block_idx > bsearch->slots->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
       if (sl->query_started[k] || ! bsearch->bquery[k]->built) continue;
@@ -1524,7 +1575,7 @@ p7_batch_worker_TrySearch(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   if (best < 0) return FALSE;
 
   /* Claim the lane and the slot for the query, and wake another worker. */
-  sl = bsearch->slot + best;
+  sl = bsearch->slots->slot + best;
   bsearch->lanes->busy[li]    = 1;
   sl->query_started[pick_k] = 1;
   pthread_cond_signal(&bsearch->cv_wk);
@@ -1560,10 +1611,10 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
   /* Find the oldest translated slot that some query still has to run on but
    * has no free lane for, and room for another lane, taking the longest such
    * query. */
-  for (j = 0; j < bsearch->nslots; j++) {
-    sl = bsearch->slot + j;
+  for (j = 0; j < bsearch->slots->nslots; j++) {
+    sl = bsearch->slots->slot + j;
     if (sl->state != SLOT_READY || sl->nquery_done == bsearch->nq) continue;
-    if (best >= 0 && sl->block_idx > bsearch->slot[best].block_idx) continue;
+    if (best >= 0 && sl->block_idx > bsearch->slots->slot[best].block_idx) continue;
     for (i = 0; i < bsearch->nq; i++) {
       k = bsearch->order[i];
       if (! sl->query_started[k] && bsearch->bquery[k]->built && bsearch->bquery[k]->nlanes < bsearch->lanes->max_lanes) { best = j; pick_k = k; break; }
@@ -1573,7 +1624,7 @@ p7_batch_worker_TryLane(P7_BATCH *bsearch, P7_BATCH_WORKER *wk)
 
   /* Give the query a new lane, claim it and the slot, and wake another
    * worker. */
-  sl = bsearch->slot + best;
+  sl = bsearch->slots->slot + best;
   l  = bsearch->bquery[pick_k]->nlanes++;
   li = pick_k * bsearch->lanes->max_lanes + l;
   bsearch->lanes->busy[li]    = 1;
@@ -1728,8 +1779,8 @@ p7_batch_worker_Tasks(void *arg)
       /* Nothing to do. Stop when the reader is done, every query is finished
        * and every slot is free; otherwise wait for work. */
       if (bsearch->reader_done && bsearch->nfinished == bsearch->nq) {
-        for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state != SLOT_FREE) break;
-        if (j == bsearch->nslots) { pthread_cond_broadcast(&bsearch->cv_wk); break; }
+        for (j = 0; j < bsearch->slots->nslots; j++) if (bsearch->slots->slot[j].state != SLOT_FREE) break;
+        if (j == bsearch->slots->nslots) { pthread_cond_broadcast(&bsearch->cv_wk); break; }
       }
       pthread_cond_wait(&bsearch->cv_wk, &bsearch->lock);
     }
@@ -1775,9 +1826,9 @@ p7_batch_Pass(P7_BATCH *bsearch)
   if ((carry = esl_gencode_CarryCreate(bsearch->globals->abcDNA)) == NULL) goto ERROR;
 
   /* Reset the slots and the reader for this pass. */
-  for (j = 0; j < bsearch->nslots; j++) {
-    bsearch->slot[j].state = SLOT_FREE;
-    bsearch->slot[j].nquery_done = 0;
+  for (j = 0; j < bsearch->slots->nslots; j++) {
+    bsearch->slots->slot[j].state = SLOT_FREE;
+    bsearch->slots->slot[j].nquery_done = 0;
   }
   bsearch->reader_done = FALSE;
 
@@ -1807,11 +1858,11 @@ p7_batch_Pass(P7_BATCH *bsearch)
        * when they free a slot. */
       pthread_mutex_lock(&bsearch->lock);
       while (1) {
-        for (j = 0; j < bsearch->nslots; j++) if (bsearch->slot[j].state == SLOT_FREE) break;
-        if (j < bsearch->nslots) break;
+        for (j = 0; j < bsearch->slots->nslots; j++) if (bsearch->slots->slot[j].state == SLOT_FREE) break;
+        if (j < bsearch->slots->nslots) break;
         pthread_cond_wait(&bsearch->cv_rd, &bsearch->lock);
       }
-      sl = bsearch->slot + j;
+      sl = bsearch->slots->slot + j;
       sl->state = SLOT_READING;
       pthread_mutex_unlock(&bsearch->lock);
 
@@ -1881,7 +1932,7 @@ int
 p7_batch_PassSerial(P7_BATCH *bsearch)
 {
   const P7_BATCH_GLOBALS *globals = bsearch->globals;
-  P7_BATCH_SLOT          *sl      = bsearch->slot;
+  P7_BATCH_SLOT          *sl      = bsearch->slots->slot;
   P7_BATCH_QUERY         *bquery;
   P7_BATCH_WORKER         wk;
   ESL_GENCODE_CARRY      *carry   = NULL;

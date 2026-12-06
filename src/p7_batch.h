@@ -177,6 +177,12 @@ typedef struct {
   int64_t             block_idx;        /* the block's number in the pass, in read order                       */
 } P7_BATCH_SLOT;
 
+/* P7_BATCH_SLOT_LIST: the ring of target slots. */
+typedef struct {
+  P7_BATCH_SLOT *slot;     /* [nslots] target blocks, each read and translated once */
+  int            nslots;   /* slots in the ring                                     */
+} P7_BATCH_SLOT_LIST;
+
 /* P7_BATCH: the state of the search, shared by the main thread, the
  * reader and the workers. */
 typedef struct {
@@ -210,8 +216,7 @@ typedef struct {
   P7_BATCH_LANE_LIST        *lanes;           /* the queries' lanes                                             */
 
   /* the reader and its slots */
-  int                        nslots;          /* slots in the ring                                              */
-  P7_BATCH_SLOT             *slot;            /* [nslots] target blocks, each read and translated once          */
+  P7_BATCH_SLOT_LIST        *slots;           /* the ring of target slots                                       */
   int64_t                    nblocks;         /* blocks the reader has handed to the workers                    */
   int                        reader_done;     /* the reader is done with the pass                               */
   int64_t                    nseqs;           /* target sequences in the pass, set when the reader is done      */
@@ -240,6 +245,8 @@ extern P7_BATCH_QUERY     *p7_batch_query_Create(void);
 extern void                p7_batch_query_Destroy(P7_BATCH_QUERY *bquery);
 extern void                p7_batch_queries_Read(P7_BATCH_QFILE *qf, P7_BATCH_QUERY_LIST *list, int batch_size);
 
+extern P7_BATCH_SLOT_LIST *p7_batch_slots_Create(int nslots);
+extern void                p7_batch_slots_Destroy(P7_BATCH_SLOT_LIST *slots);
 extern int                 p7_batch_slot_Prepare(P7_BATCH *bsearch, P7_BATCH_SLOT *sl, ESL_GENCODE_CARRY *carry);
 extern P7_BATCH_LANE_LIST *p7_batch_lanes_Create(int nq, int max_lanes);
 extern void                p7_batch_lanes_Destroy(P7_BATCH_LANE_LIST *lanes);

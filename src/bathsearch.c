@@ -298,7 +298,8 @@ bath_open_hmm_file(P7_BATCH_GLOBALS *globals,  P7_HMMFILE **hfp, char *errbuf, E
   } else if (status == eslOK) {
     //Successfully opened HMM file
     status = p7_hmmfile_Read(*hfp, abc, hmm);
-    if (status != eslOK) p7_Fail("Error reading hmm from file %s (%d)\n", globals->queryfile, status);
+    if      (status == eslEFORMAT) p7_Fail("Bad format in HMM file %s:\n%s\n", globals->queryfile, (*hfp)->errbuf);
+    else if (status != eslOK)      p7_Fail("Unexpected error %d reading HMMs from %s\n", status, globals->queryfile);
   }
     return status;
 }

@@ -94,11 +94,11 @@ donor_at(const ESL_DSQ *sub_dsq, int i_start, int min_intron, int iu)
  *            after the acceptor <C1>, or from the three after the
  *            acceptor <C0>.
  *
- *            Potential donor site scores are recorded in the <P_scores>
- *            matrix (33*M) via the SSX macro. Splice signal scores are
- *            stored in <signal_scores> array and <acceptor_..> and
- *            <donor_..> arrays return 0 for valid sites and -inf for
- *            all others.
+ *            Potential donor site scores are recorded in the <don_iv>
+ *            buffer, 33 per model position, via the SSX macros. Splice
+ *            signal scores are stored in <signal_scores> array and
+ *            <acceptor_..> and <donor_..> arrays return 0 for valid
+ *            sites and -inf for all others.
  *
  * Args:      sub_dsq       - nucleotide sequence
  *            gm_cdn1         - a codon profile.

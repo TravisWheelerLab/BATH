@@ -124,6 +124,40 @@ p7_chkomx_Destroy_Dispatcher(P7_CHKOMX *cx)
 #endif
 }
 
+/* Function:  p7_chkomx_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_chkomx_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_chkomx_Create     = p7_chkomx_Create_sse;
+    p7_chkomx_GrowTo     = p7_chkomx_GrowTo_sse;
+    p7_chkomx_StartBlock = p7_chkomx_StartBlock_sse;
+    p7_chkomx_LoadBlock  = p7_chkomx_LoadBlock_sse;
+    p7_chkomx_FGetMDI    = p7_chkomx_FGetMDI_sse;
+    p7_chkomx_Destroy    = p7_chkomx_Destroy_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_chkomx_Create     = p7_chkomx_Create_avx;
+    p7_chkomx_GrowTo     = p7_chkomx_GrowTo_avx;
+    p7_chkomx_StartBlock = p7_chkomx_StartBlock_avx;
+    p7_chkomx_LoadBlock  = p7_chkomx_LoadBlock_avx;
+    p7_chkomx_FGetMDI    = p7_chkomx_FGetMDI_avx;
+    p7_chkomx_Destroy    = p7_chkomx_Destroy_avx;
+  }
+#endif
+}
+
+
 
 /* Function:  p7_chkomx_SetDirection()
  * Synopsis:  Change the direction of a checkpointed matrix.

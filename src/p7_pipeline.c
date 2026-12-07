@@ -277,6 +277,72 @@ p7_pipeline_Destroy_BATH(P7_PIPELINE *pli)
   free(pli);
 }
 
+/* Function:  p7_pipeline_SwapWorkspace()
+ * Synopsis:  Swap the DP workspaces of two pipelines.
+ *
+ * Purpose:   Swap the DP workspace of pipeline <p1> with that of <p2>:
+ *            the DP matrices, the domain definition and the random
+ *            number generator. The workspace is only live during one
+ *            <p7_Pipeline_BATH()> call (the RNG is reseeded per region),
+ *            so a pipeline can borrow another's workspace for a call
+ *            and give it back afterwards. The batch search's query
+ *            lanes hold no workspace and borrow their worker's for each
+ *            unit of work.
+ *
+ *            Every workspace field of <P7_PIPELINE> is swapped. A
+ *            workspace field added to <P7_PIPELINE> must be added here,
+ *            or pipelines that borrow a workspace would share it.
+ */
+void
+p7_pipeline_SwapWorkspace(P7_PIPELINE *p1, P7_PIPELINE *p2)
+{
+  ESL_SWAP(p1->oxf,    p2->oxf,    P7_OMX *);
+  ESL_SWAP(p1->oxb,    p2->oxb,    P7_OMX *);
+  ESL_SWAP(p1->chk,    p2->chk,    P7_CHKOMX *);
+  ESL_SWAP(p1->oat,    p2->oat,    P7_OATMX *);
+  ESL_SWAP(p1->oxf_fs, p2->oxf_fs, P7_OMX *);
+  ESL_SWAP(p1->oxb_fs, p2->oxb_fs, P7_OMX *);
+  ESL_SWAP(p1->oat_fs, p2->oat_fs, P7_OATMX *);
+  ESL_SWAP(p1->ov3,    p2->ov3,    P7_OIVX *);
+  ESL_SWAP(p1->ov5,    p2->ov5,    P7_OIVX *);
+  ESL_SWAP(p1->r,      p2->r,      ESL_RANDOMNESS *);
+  ESL_SWAP(p1->ddef,   p2->ddef,   P7_DOMAINDEF *);
+}
+
+/* Function:  p7_pipeline_ResetWorkspace()
+ * Synopsis:  Shrink a pipeline's growing DP matrices back to their starting size.
+ *
+ * Purpose:   Free and recreate the three DP matrices of pipeline <pli>
+ *            that grow with the window: the checkpointed matrix, the OA
+ *            trace planes and, with --fs, the frameshift OA trace
+ *            planes, at the size for a 100-position model and a
+ *            100-residue window. They grow to the largest window
+ *            searched, and would otherwise stay that large for as long
+ *            as the pipeline is kept.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEMEM> on allocation failure.
+ */
+int
+p7_pipeline_ResetWorkspace(P7_PIPELINE *pli)
+{
+  p7_chkomx_Destroy(pli->chk);
+  if ((pli->chk = p7_chkomx_Create(100, 100, p7_chk_BlockRows(100, 100, 1, p7X_NSCELLS), 1, p7X_NSCELLS, p7_CHK_BACKWARD)) == NULL) goto ERROR;
+
+  p7_oatmx_Destroy(pli->oat);
+  if ((pli->oat = p7_oatmx_Create(100, 100, p7OAT_NPLANES, 1)) == NULL) goto ERROR;
+
+  if (pli->oat_fs) {
+    p7_oatmx_Destroy(pli->oat_fs);
+    if ((pli->oat_fs = p7_oatmx_Create(100, 100, p7OAT_NPLANES_FS, 1)) == NULL) goto ERROR;
+  }
+  return eslOK;
+
+ ERROR:
+  return eslEMEM;
+}
+
 /*---------------- end, P7_PIPELINE object ----------------------*/
 
 
@@ -726,7 +792,8 @@ p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq,
  * Synopsis:  Compute per-position scores for a frameshift-aware BATH alignment
  *
  * Purpose:   Compute per-position (Viterbi) scores for a BATH alignment
- *            against a frameshift-aware (codon-table) profile <gm_fs>,
+ *            using the query's emission and transition scores in <gm>
+ *            and the codon translations and indel positions in <adata>,
  *            for the repetitive-garbage <dom->aliscore> check and for
  *            use by the splicing algorithms.
  *
@@ -735,7 +802,7 @@ p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq,
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_FS_PROFILE *gm_fs)
+p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata)
 {
 
   int i, k, c, n;
@@ -795,7 +862,7 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
         else
           codon_idx    = p7P_DEGEN5_C;
 
-        indel = p7P_INDEL(gm_fs, k, codon_idx);
+        indel = p7P_INDEL(adata, k, codon_idx);
         /* record stop codon */
         if(indel == p7P_XXx || indel == p7P_XxX || indel == p7P_xXX) tr->fs++;
       }
@@ -821,18 +888,13 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
         tr->fs++;
       }
 
-      amino = p7P_AMINO(gm_fs, k, codon_idx);
-      if(gm_fs->codon_lengths == 5)
-        dom->scores_per_pos[n] = p7P_MSC_AMINO5(gm_fs, k, amino);
-      else if(gm_fs->codon_lengths == 3)
-        dom->scores_per_pos[n] = p7P_MSC_AMINO3(gm_fs, k, amino);
-      else if(gm_fs->codon_lengths == 1)
-        dom->scores_per_pos[n] = p7P_MSC_AMINO1(gm_fs, k, amino);
+      amino = p7P_AMINO(adata, k, codon_idx);
+      dom->scores_per_pos[n] = p7P_MSC(gm, k, amino);
 
       if (tr->st[z1-1] == p7T_I)
-        dom->scores_per_pos[n] += p7P_TSC(gm_fs, k-1, p7P_IM);
+        dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_IM);
       else if (tr->st[z1-1] == p7T_D)
-        dom->scores_per_pos[n] += p7P_TSC(gm_fs, k-1, p7P_DM);
+        dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_DM);
 
       dom->k_per_pos[n] = k;
 
@@ -864,7 +926,7 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
             codon_idx = p7P_CODON3_FS5(nuc_dsq[i-2], nuc_dsq[i-1], nuc_dsq[i]);
           else
             codon_idx    = p7P_DEGEN5_C;
-          indel = p7P_INDEL(gm_fs, k, codon_idx);
+          indel = p7P_INDEL(adata, k, codon_idx);
           if(indel == p7P_XXx || indel == p7P_XxX || indel == p7P_xXX) tr->fs++;
         }
         else if(c == 4) {
@@ -889,36 +951,31 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
           tr->fs++;
         }
 
-        amino = p7P_AMINO(gm_fs, k, codon_idx);
-        if(gm_fs->codon_lengths == 5)
-          dom->scores_per_pos[n] = p7P_MSC_AMINO5(gm_fs, k, amino);
-        else if(gm_fs->codon_lengths == 3)
-          dom->scores_per_pos[n] = p7P_MSC_AMINO3(gm_fs, k, amino);
-        else if(gm_fs->codon_lengths == 1)
-          dom->scores_per_pos[n] = p7P_MSC_AMINO1(gm_fs, k, amino);
+        amino = p7P_AMINO(adata, k, codon_idx);
+        dom->scores_per_pos[n] = p7P_MSC(gm, k, amino);
 
-        dom->scores_per_pos[n] += p7P_TSC(gm_fs, k-1, p7P_MM);
+        dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_MM);
         dom->k_per_pos[n] = k;
         k++; z1++; n++;
       }
     }
     else if (tr->st[z1] == p7T_I) {
 
-      dom->scores_per_pos[n] = p7P_TSC(gm_fs, k, p7P_MI);
+      dom->scores_per_pos[n] = p7P_TSC(gm, k, p7P_MI);
       dom->k_per_pos[n] = k;
       z1++; n++;
       while (z1 < z2 && tr->st[z1] == p7T_I) {
-        dom->scores_per_pos[n] = p7P_TSC(gm_fs, k, p7P_II);
+        dom->scores_per_pos[n] = p7P_TSC(gm, k, p7P_II);
         dom->k_per_pos[n] = k;
         z1++; n++;
       }
     }
     else if (tr->st[z1] == p7T_D) {
-      dom->scores_per_pos[n] = p7P_TSC(gm_fs, k-1, p7P_MD);
+      dom->scores_per_pos[n] = p7P_TSC(gm, k-1, p7P_MD);
       dom->k_per_pos[n] = k;
       k++; z1++; n++;
       while (z1 < z2 && tr->st[z1] == p7T_D)  {
-        dom->scores_per_pos[n] = p7P_TSC(gm_fs, k-1, p7P_DD);
+        dom->scores_per_pos[n] = p7P_TSC(gm, k-1, p7P_DD);
         dom->k_per_pos[n] = k;
         k++; z1++; n++;
       }
@@ -946,12 +1003,14 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
  *            running various bookkeeping and sanity checks on hits
  *
  * Args:      pli             - the main pipeline object
- *            gm_fs5           - fs-aware codon profile (query)
+ *            gm              - generic protein profile (query)
+ *            adata           - codon translations and indel positions for the alignment
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
  *            window_start    - the starting position of the DNA window
  *            dnasq           - the target dna sequence
+ *            windowsq        - the DNA window searched
  *            complementarity - boolean; is the passed window sourced from a complementary sequence block
  * Returns:   <eslOK> on success.
  *
@@ -959,7 +1018,7 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
  *
  */
 static int
-p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, int window_start, ESL_SQ *dnasq, ESL_SQ *windowsq, int complementarity)
+p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, int window_start, ESL_SQ *dnasq, ESL_SQ *windowsq, int complementarity)
 {
 
   int              d;
@@ -1012,9 +1071,9 @@ p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7
      * costs are calculated based on amino lengths but paid per nucleotide*/
     bitscore = dom->envsc;
     bitscore -= 2 * log(2. / ((env_len/3.)+2));
-    bitscore += 2 * log(2. / (gm_fs5->max_length+2));
+    bitscore += 2 * log(2. / (gm->max_length+2));
     bitscore -= ((env_len-ali_len)/3.)                              * log((float) (env_len/3.) / (float) ((env_len/3.)+2));
-    bitscore += ((ESL_MAX(env_len,gm_fs5->max_length*3)-ali_len)/3.) * log((float) gm_fs5->max_length / (float) (gm_fs5->max_length+2));
+    bitscore += ((ESL_MAX(env_len,gm->max_length*3)-ali_len)/3.) * log((float) gm->max_length / (float) (gm->max_length+2));
 
     /* Bias calculation and adjustments to Forward score */
     if (pli->do_null2)
@@ -1022,22 +1081,22 @@ p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7
     else
       dom_bias = 0.0;
 
-    p7_bg_SetLength(bg, ESL_MAX(env_len/3,gm_fs5->max_length));
-    p7_bg_fs_NullOne  (bg, dnasq->dsq, ESL_MAX(env_len/3,gm_fs5->max_length), &nullsc);
+    p7_bg_SetLength(bg, ESL_MAX(env_len/3,gm->max_length));
+    p7_bg_fs_NullOne  (bg, dnasq->dsq, ESL_MAX(env_len/3,gm->max_length), &nullsc);
     dom_score  = (bitscore - (nullsc + dom_bias))  / eslCONST_LOG2;
 
     /* P-value calculation */
-    dom_lnP   = esl_exp_logsurv(dom_score, gm_fs5->evparam[p7_FTAUFS5], gm_fs5->evparam[p7_FLAMBDA]);
+    dom_lnP   = esl_exp_logsurv(dom_score, gm->evparam[p7_FTAUFS5], gm->evparam[p7_FLAMBDA]);
 
     /* Check if hit passes the e-value cutoff based on the current
      * residue count. This prevents hits from accumulating and using
      * excessive memory. */
 
-    pli->Z = (float)pli->nres / (float)(gm_fs5->max_length*3);  /* nres counts nucleotides, as in p7_tophits_ComputeEvalues_BATH() */
+    pli->Z = (float)pli->nres / (float)(gm->max_length*3);  /* nres counts nucleotides, as in p7_tophits_ComputeEvalues_BATH() */
     if (pli->inc_by_E ? (exp(dom_lnP) * pli->Z <= pli->E) :  dom_score >= pli->T)
     {
 
-      dom->ad = p7_alidisplay_fs_Create(dom->tr, 0, gm_fs5, windowsq, pli->show_cigar);
+      dom->ad = p7_alidisplay_fs_Create(dom->tr, 0, gm, adata, windowsq, pli->show_cigar);
       dom->ad->sqfrom = dom->iali;
       dom->ad->sqto   = dom->jali;
       dom->ad->L      = dnasq->L;
@@ -1046,7 +1105,7 @@ p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7
       hit->ndom        = 1;
       hit->best_domain = 0;
 
-      hit->window_length = gm_fs5->max_length;
+      hit->window_length = gm->max_length;
       hit->target_len = dnasq->n;
 
       hit->seqidx = seqidx;
@@ -1059,7 +1118,7 @@ p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7
       hit->dcl[0] = pli->ddef->dcl[d];
 
       hit->pre_score = bitscore  / eslCONST_LOG2;
-      hit->pre_lnP   = esl_exp_logsurv (hit->pre_score,  gm_fs5->evparam[p7_FTAUFS5], gm_fs5->evparam[p7_FLAMBDA]);
+      hit->pre_lnP   = esl_exp_logsurv (hit->pre_score,  gm->evparam[p7_FTAUFS5], gm->evparam[p7_FLAMBDA]);
 
       hit->dcl[0].dombias  = dom_bias;
 
@@ -1075,9 +1134,9 @@ p7_pli_postDomainDef_Frameshift_BATH(P7_PIPELINE *pli, P7_FS_PROFILE *gm_fs5, P7
         if (dnasq->acc[0]  != '\0' && (status  = esl_strdup(dnasq->acc,  -1, &(hit->acc)))   != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
         if (dnasq->desc[0] != '\0' && (status  = esl_strdup(dnasq->desc, -1, &(hit->desc)))  != eslOK) ESL_EXCEPTION(eslEMEM, "allocation failure");
       } else {
-        if ((status  = esl_strdup(gm_fs5->name, -1, &(hit->name)))  != eslOK) esl_fatal("allocation failure");
-        if ((status  = esl_strdup(gm_fs5->acc,  -1, &(hit->acc)))   != eslOK) esl_fatal("allocation failure");
-        if ((status  = esl_strdup(gm_fs5->desc, -1, &(hit->desc)))  != eslOK) esl_fatal("allocation failure");
+        if ((status  = esl_strdup(gm->name, -1, &(hit->name)))  != eslOK) esl_fatal("allocation failure");
+        if ((status  = esl_strdup(gm->acc,  -1, &(hit->acc)))   != eslOK) esl_fatal("allocation failure");
+        if ((status  = esl_strdup(gm->desc, -1, &(hit->desc)))  != eslOK) esl_fatal("allocation failure");
       }
 
     }
@@ -1276,9 +1335,10 @@ ERROR:
  *
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile
- *            om_fs3          - optimized 3 codon length frameshift profile
- *            om_fs5          - optimized 5 codon length frameshift profile
- *            gm_fs5          - non-optimized 5 codon length frameshift profile
+ *            gm              - generic protein profile (query)
+ *            om_cdn3         - optimized 3 codon length frameshift profile
+ *            om_cdn5         - optimized 5 codon length frameshift profile
+ *            adata           - codon translations and indel positions for the alignment
  *            bg              - background model
  *            hitlist         - pointer to hit storage bin
  *            seqidx          - the id # of the DNA sequence
@@ -1295,7 +1355,7 @@ ERROR:
  *
  */
 static int
-p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, ESL_GENCODE *gcode, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
+p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, ESL_GENCODE *gcode, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
 {
 
   int              i, w, h;
@@ -1403,14 +1463,15 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
     else filtersc = nullsc;
 
     p7_omx_GrowTo_dpf(pli->oxf_fs, om->M, PARSER_ROWS_FWD, dna_window->length);
-    p7_oivx_GrowTo(pli->ov3, om_fs3->M, p7P_3CODONS);
-    p7_fs_oprofile_ReconfigLength(om_fs3, dna_window->length/3);
+    p7_oivx_GrowTo(pli->ov3, om_cdn3->M, p7P_3CODONS);
+    p7_oivx_GrowTo(pli->ov5, om_cdn5->M, p7P_5CODONS);  /* domain definition uses it; the pipeline may not have been created for this M */
+    p7_cdn_oprofile_ReconfigLength(om_cdn3, dna_window->length/3);
 
-    status = p7_ForwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_fs3, pli->oxf_fs, pli->ov3, &fwdsc);
+    status = p7_ForwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_cdn3, pli->oxf_fs, pli->ov3, &fwdsc);
 
     seqscore = (fwdsc-filtersc) / eslCONST_LOG2;
-    P_fs = esl_exp_surv(seqscore,  om_fs3->evparam[p7_FTAUFS3],  om_fs3->evparam[p7_FLAMBDA]);
-    P_null = esl_exp_surv((fwdsc-nullsc)/eslCONST_LOG2,  om_fs3->evparam[p7_FTAUFS3],  om_fs3->evparam[p7_FLAMBDA]);
+    P_fs = esl_exp_surv(seqscore,  om_cdn3->evparam[p7_FTAUFS3],  om_cdn3->evparam[p7_FLAMBDA]);
+    P_null = esl_exp_surv((fwdsc-nullsc)/eslCONST_LOG2,  om_cdn3->evparam[p7_FTAUFS3],  om_cdn3->evparam[p7_FLAMBDA]);
 
 
     if(!pli->std_pipe) P_tot = 1.0; // for --fsonly
@@ -1426,18 +1487,17 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
       /* Window p-value won - continue frameshift pipeline */
       pli->pos_past_fwd += dna_window->length;
       p7_omx_GrowTo_dpf(pli->oxb_fs, om->M, PARSER_ROWS_BWD, dna_window->length);
-      status = p7_BackwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_fs3, pli->oxf_fs, pli->oxb_fs, pli->ov3, NULL);
+      status = p7_BackwardParser_Frameshift_3Codons(pli_tmp->tmpseq->dsq, dna_window->length, om_cdn3, pli->oxf_fs, pli->oxb_fs, pli->ov3, NULL);
       if (status == eslERANGE) continue; /* backward underflow; skip domain definition for this window */
 
-      /* om_fs3's Forward/Backward just ran multihit at this window's length; match it in om_fs5/gm_fs5 before decoding */
-      p7_fs_ReconfigMultihit(gm_fs5, dna_window->length/3);
-      p7_fs_oprofile_ReconfigMultihit(om_fs5, dna_window->length/3);
+      /* om_cdn3's Forward/Backward just ran multihit at this window's length; match it in om_cdn5 before decoding */
+      p7_cdn_oprofile_ReconfigMultihit(om_cdn5, dna_window->length/3);
 
-      status = p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(pli, pli_tmp->tmpseq, om_fs5, gm_fs5, bg, gcode);
+      status = p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(pli, pli_tmp->tmpseq, om_cdn5, gm, adata, bg, gcode);
       if (pli->ddef->nregions == 0 || pli->ddef->nenvelopes == 0) continue;
 
       /* Send any hits from the Frameshift aware pipeline to be further processed */
-      p7_pli_postDomainDef_Frameshift_BATH(pli, gm_fs5, bg, hitlist, seqidx, dna_window->n, dnasq, pli_tmp->tmpseq, complementarity);
+      p7_pli_postDomainDef_Frameshift_BATH(pli, gm, adata, bg, hitlist, seqidx, dna_window->n, dnasq, pli_tmp->tmpseq, complementarity);
 
     }
     else if (pli->std_pipe) {
@@ -1498,7 +1558,8 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  *            all 3 frames and these are compared directly to an
  *            optimized protein profile <om>. For the forward filter
  *            an ORF is compared to <om> and a DNA window to the frameshift
- *            aware codon model <gm_fs5>, and the results are compared.
+ *            aware codon profiles <om_cdn3> and <om_cdn5>, and the results
+ *            are compared.
  *            Which ever Forward filter produces the lower p-value
  *            determines which target and query form are used for the
  *            remainder of the pipeline. If a significant hit is
@@ -1524,7 +1585,8 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  * Args:      pli             - the main pipeline object
  *            om              - optimized protein profile (query)
  *            gm              - generic protein profile (query)
- *            gm_fs5           - generic fs-aware codon profile (query)
+ *            om_cdn3, om_cdn5 - optimized 3 and 5 codon length frameshift profiles (query)
+ *            adata           - codon translations and indel positions for the alignment
  *            data            - for picking window edges based on
  *                              maximum prefix/suffix extensions
  *            bg              - background model
@@ -1544,7 +1606,7 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROF
  * Xref:      J4/25.
  */
 int
-p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode,P7_HMM_WINDOWLIST *hit_windows, int complementarity)
+p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode,P7_HMM_WINDOWLIST *hit_windows, int complementarity)
 {
 
   int     i, w;
@@ -1604,9 +1666,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFI
   for (i = 0; i < orf_block->count; ++i)
   {
     orfsq = &(orf_block->list[i]);
-    if (   (orfsq->start < orfsq->end    &&  orfsq->end < dnasq->C )  ||
-           (orfsq->end < orfsq->start    &&  orfsq->start < dnasq->C ) )
-        continue; /* don't bother with an orf that showed up completely within a previous window */
 
     if(orfsq->n > 0)
     {
@@ -1764,7 +1823,7 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFI
   }
 
   if(pli->fs_pipe)  {
-    p7_pli_Frameshift(pli, om, gm, om_fs3, om_fs5, gm_fs5, data, bg, hitlist, seqidx, orf_block, dnasq, gcode, pli_tmp, hit_windows, hit_windows_start, complementarity);
+    p7_pli_Frameshift(pli, om, gm, om_cdn3, om_cdn5, adata, data, bg, hitlist, seqidx, orf_block, dnasq, gcode, pli_tmp, hit_windows, hit_windows_start, complementarity);
   }
 
   /* clean up */
@@ -1803,57 +1862,36 @@ ERROR:
  * Purpose:   Print a standardized report of the internal statistics of
  *            a finished processing pipeline <pli> to stream <ofp>.
  *
- *            If stopped, non-<NULL> stopwatch <w> is provided for a
- *            stopwatch that was timing the pipeline, then the report
- *            includes timing information.
+ *            If <cpu> is not negative, the report ends with it as the
+ *            CPU time, in seconds, the search used.
  *
  * Returns:   <eslOK> on success.
+ *
+ * Throws:    <eslEWRITE> on a write error.
  */
   int
-p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
+p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu)
 {
+  double nsearched = (double) pli->nres * pli->nmodels;
 
-  fprintf(ofp, "Internal pipeline statistics summary:\n");
-  fprintf(ofp, "-------------------------------------\n");
+  if (fprintf(ofp, "Internal pipeline statistics summary:\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "-------------------------------------\n") < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+
   if (pli->mode == p7_SEARCH_SEQS) {
-    fprintf(ofp, "Query model(s):              %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes);
-    fprintf(ofp, "Target %-12s          %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs,   pli->nres);
-
+    if (fprintf(ofp, "Query model(s):              %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes)                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+    if (fprintf(ofp, "Target %-12s          %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs, pli->nres) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
   } else {
-    fprintf(ofp, "Query %-12s           %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs,   pli->nres);
-    fprintf(ofp, "Target model(s):             %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes);
-
+    if (fprintf(ofp, "Query %-12s           %15" PRId64 "  (%" PRId64 " residues searched)\n", "sequence(s):", pli->nseqs, pli->nres) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+    if (fprintf(ofp, "Target model(s):             %15" PRId64 "  (%" PRId64 " nodes)\n",     pli->nmodels, pli->nnodes)                 < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
   }
 
-  fprintf(ofp, "Residues passing SSV filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_msv,
-      (double)pli->pos_past_msv / (pli->nres*pli->nmodels) ,
-      pli->F1);
+  if (fprintf(ofp, "Residues passing SSV filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_msv,  (double) pli->pos_past_msv  / nsearched, pli->F1) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing bias filter:%15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_bias, (double) pli->pos_past_bias / nsearched, pli->F1) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing Vit filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_vit,  (double) pli->pos_past_vit  / nsearched, pli->F2) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Residues passing Fwd filter: %15" PRId64 "  (%.3g); expected (%.3g)\n", pli->pos_past_fwd,  (double) pli->pos_past_fwd  / nsearched, pli->F3) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
+  if (fprintf(ofp, "Total number of hits:        %15d  (%.3g)\n", (int) pli->n_output, (double) pli->pos_output / nsearched)                                      < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
 
-  fprintf(ofp, "Residues passing bias filter:%15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_bias,
-      (double)pli->pos_past_bias / (pli->nres*pli->nmodels) ,
-      pli->F1);
-
-  fprintf(ofp, "Residues passing Vit filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_vit,
-      (double)pli->pos_past_vit / (pli->nres*pli->nmodels) ,
-      pli->F2);
-
-  fprintf(ofp, "Residues passing Fwd filter: %15" PRId64 "  (%.3g); expected (%.3g)\n",
-      pli->pos_past_fwd,
-      (double)pli->pos_past_fwd / (pli->nres*pli->nmodels) ,
-      pli->F3);
-
-  fprintf(ofp, "Total number of hits:        %15d  (%.3g)\n",
-      (int)pli->n_output,
-      (double)pli->pos_output / (pli->nres*pli->nmodels) );
-
-  if (w != NULL) {
-    esl_stopwatch_Display(ofp, w, "# CPU time: ");
-    fprintf(ofp, "# Mc/sec: %.2f\n",
-        (double) pli->nres * (double) pli->nnodes / (w->elapsed * 1.0e6));
-  }
+  if (cpu >= 0. && fprintf(ofp, "# CPU time: %02d:%02d:%05.2f\n", (int) (cpu / 3600.), (int) (fmod(cpu, 3600.) / 60.), fmod(cpu, 60.)) < 0) ESL_EXCEPTION_SYS(eslEWRITE, "pipeline statistics: write failed");
 
   return eslOK;
 }
@@ -1869,11 +1907,10 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
 #include "esl_gencode.h"
 #include "esl_sq.h"
 
-/* p7_pli_computeAliScores_BATH() (gm) and
- * p7_pli_computeAliScores_Frameshift_BATH() (gm_fs5) both read
- * rsc/tsc computed from the same hmm->mat[k]/hmm->t[k], So for
- * the same alignment, the two functions should produce
- * identical per-position scores.
+/* p7_pli_computeAliScores_BATH() scores a protein trace and
+ * p7_pli_computeAliScores_Frameshift_BATH() scores the same trace in
+ * DNA coordinates; with no frameshifts, both should give identical
+ * per-position scores and the same total.
  *
  * This test emits a sequence from a randomly sampled HMM,
  * Viterbi-aligns it back to get a naturally varied trace,
@@ -1882,7 +1919,7 @@ p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w)
  * p7_trace_fs_Convert().
  */
 static void
-utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_FS_PROFILE *gm_fs5,
+utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PROFILE *gm, P7_CDN_ALIDATA *adata,
                                            P7_BG *bg, ESL_ALPHABET *abcDNA, P7_CODONTABLE *ct, int nseq, int L)
 {
   char      *msg = "p7_pipeline.c::p7_pli_computeAliScores_BATH() unit test failed";
@@ -1936,7 +1973,7 @@ utest_computeAliScores_matches_frameshift(ESL_RANDOMNESS *r, P7_HMM *hmm, P7_PRO
     orf.start = 0;
     orf.end   = 0;
     if (p7_pli_computeAliScores_BATH(&dom_new, tr_amino, &orf, gm)                  != eslOK) esl_fatal(msg);
-    if (p7_pli_computeAliScores_Frameshift_BATH(&dom_old, tr_dna, windowsq, gm_fs5) != eslOK) esl_fatal(msg);
+    if (p7_pli_computeAliScores_Frameshift_BATH(&dom_old, tr_dna, windowsq, gm, adata) != eslOK) esl_fatal(msg);
 
     if (dom_new.per_pos_len != dom_old.per_pos_len) esl_fatal(msg);
     for (n = 0; n < dom_new.per_pos_len; n++)
@@ -1993,7 +2030,8 @@ main(int argc, char **argv)
   P7_HMM         *hmm    = NULL;
   P7_BG          *bg     = NULL;
   P7_PROFILE     *gm     = NULL;
-  P7_FS_PROFILE  *gm_fs5 = NULL;
+  P7_CDN_PROFILE  *gm_cdn5 = NULL;
+  P7_CDN_ALIDATA  *adata  = NULL;
   int             M      = 20;
   int             L      = 100;
   int             nseq   = 10;
@@ -2002,13 +2040,15 @@ main(int argc, char **argv)
   if ((bg = p7_bg_Create(abcAA))                                == NULL)  esl_fatal("failed to create null model");
   if ((gm = p7_profile_Create(hmm->M, abcAA))                   == NULL)  esl_fatal("failed to create profile");
   if (p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL)                != eslOK) esl_fatal("failed to config profile");
-  if ((gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS)) == NULL)  esl_fatal("failed to create fs profile");
-  if (p7_ProfileConfig_fs(hmm, bg, gcode, gm_fs5, L, p7_LOCAL)  != eslOK) esl_fatal("failed to config fs profile");
+  if ((gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS)) == NULL)  esl_fatal("failed to create fs profile");
+  if ((adata = p7_cdn_alidata_Create(hmm->M, p7P_5CODONS))      == NULL)  esl_fatal("failed to create fs alignment data");
+  if (p7_ProfileConfig_cdn(hmm, bg, gcode, gm_cdn5, adata, L, p7_LOCAL) != eslOK) esl_fatal("failed to config fs profile");
 
-  utest_computeAliScores_matches_frameshift(r, hmm, gm, gm_fs5, bg, abcDNA, ct, nseq, L);
+  utest_computeAliScores_matches_frameshift(r, hmm, gm, adata, bg, abcDNA, ct, nseq, L);
 
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_alidata_Destroy(adata);
   p7_bg_Destroy(bg);
   p7_hmm_Destroy(hmm);
   p7_codontable_Destroy(ct);

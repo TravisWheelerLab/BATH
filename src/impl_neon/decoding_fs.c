@@ -43,18 +43,18 @@
  *            special states' posteriors overflow.
  */
 int
-p7_DecodingRow_Frameshift(const P7_FS_OPROFILE *om_fs, const float *bxmx, const float *fx3, const float *log_sfwd, const float *log_sbck,
+p7_DecodingRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const float *bxmx, const float *fx3, const float *log_sfwd, const float *log_sbck,
                          float log_inv_Z, const float32x4_t *fv, const float32x4_t *bv, float32x4_t *ppv, float *ppx, int i)
 {
-  int    Q = p7O_NQF(om_fs->M);
+  int    Q = p7O_NQF(om_cdn->M);
   int    q, c;
   float  factor_mdi, factor_njc;
   float32x4_t scv;
   float32x4_t zerov    = vdupq_n_f32(0.0f);
   float32x4_t  fI, fC[6], bM, bI;
-  float  N_odds = om_fs->xf[p7O_N][p7O_LOOP];
-  float  J_odds = om_fs->xf[p7O_J][p7O_LOOP];
-  float  C_odds = om_fs->xf[p7O_C][p7O_LOOP];
+  float  N_odds = om_cdn->xf[p7O_N][p7O_LOOP];
+  float  J_odds = om_cdn->xf[p7O_J][p7O_LOOP];
+  float  C_odds = om_cdn->xf[p7O_C][p7O_LOOP];
   float  bck_N, bck_J, bck_C;
   float  N_pp, J_pp, C_pp;
 
@@ -134,7 +134,7 @@ p7_DecodingRow_Frameshift(const P7_FS_OPROFILE *om_fs, const float *bxmx, const 
  *            (fwd[i-3] * bck[i]) are adjusted by factor_njc to bring them to the
  *            same scale as the same-row M/I products.
  *
- * Args:      om_fs - optimized frameshift profile (N/J/C transition odds ratios)
+ * Args:      om_cdn - optimized frameshift profile (N/J/C transition odds ratios)
  *            fwd   - filled Forward matrix (OVERWRITTEN with PP on return)
  *            bck   - filled Backward matrix (read-only)
  *
@@ -142,10 +142,10 @@ p7_DecodingRow_Frameshift(const P7_FS_OPROFILE *om_fs, const float *bxmx, const 
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *bck)
+p7_Decoding_Frameshift(const P7_CDN_OPROFILE *om_cdn, P7_OMX *fwd, const P7_OMX *bck)
 {
   int    L = fwd->L;
-  int    M = om_fs->M;
+  int    M = om_cdn->M;
   int    Q = p7O_NQF(M);
   int    i, q;
   float *log_sfwd = NULL;
@@ -188,7 +188,7 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
       memcpy(lagx[i % 4], fwd->xmx + i*p7X_NXCELLS, sizeof(float) * p7X_NXCELLS);
 
       /* fwd special states 3 rows back: (i-3+4)%4 == (i+1)%4 */
-      if ((status = p7_DecodingRow_Frameshift(om_fs, bck->xmx, lagx[(i + 1) % 4], log_sfwd, log_sbck, log_inv_Z,
+      if ((status = p7_DecodingRow_Frameshift(om_cdn, bck->xmx, lagx[(i + 1) % 4], log_sfwd, log_sbck, log_inv_Z,
                                               fwd->dpf[i], bck->dpf[i], fwd->dpf[i], fwd->xmx + i*p7X_NXCELLS, i)) != eslOK)
         { free(log_sfwd); free(log_sbck); return status; }
     }
@@ -207,7 +207,7 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
 /* Function:  p7_DomainDecoding_Frameshift()
  * Synopsis:  NEON posterior decoding of domain location for frameshift-aware alignments.
  *
- * Purpose:   Identical to <p7_GDomainDecoding_Frameshift()> except that <om_fs>,
+ * Purpose:   Identical to <p7_GDomainDecoding_Frameshift()> except that <om_cdn>,
  *            <oxf>, <oxb> are NEON optimized versions. See
  *            <p7_GDomainDecoding_Frameshift()> documentation for more info.
  *
@@ -236,7 +236,7 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
  *            both has_own_scales=FALSE (bck reuses fwd scale factors) and
  *            has_own_scales=TRUE (bck has its own scale factors).
  *
- * Args:      om_fs - optimized frameshift profile (for N/J/C transition odds ratios)
+ * Args:      om_cdn - optimized frameshift profile (for N/J/C transition odds ratios)
  *            oxf   - filled Forward DP matrix (parser mode, all xmx rows stored)
  *            oxb   - filled Backward DP matrix (parser mode, all xmx rows stored)
  *            ddef  - container for the results
@@ -246,7 +246,7 @@ p7_Decoding_Frameshift(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *b
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_DomainDecoding_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OMX *oxf, const P7_OMX *oxb,
+p7_DomainDecoding_Frameshift(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *oxf, const P7_OMX *oxb,
                                   P7_DOMAINDEF *ddef)
 {
   int    L   = oxf->L;
@@ -320,33 +320,33 @@ p7_DomainDecoding_Frameshift(const P7_FS_OPROFILE *om_fs, const P7_OMX *oxf, con
 
       /* N state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_N] * oxb->xmx[i*p7X_NXCELLS + p7X_N]
-              * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_N] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_N]
-                * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_N] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_N]
-                * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       /* J state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_J] * oxb->xmx[i*p7X_NXCELLS + p7X_J]
-              * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_J] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_J]
-                * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_J] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_J]
-                * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       /* C state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_C] * oxb->xmx[i*p7X_NXCELLS + p7X_C]
-              * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_C] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_C]
-                * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_C] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_C]
-                * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       ddef->mocc[i] = 1. - njcp;
     }
@@ -416,8 +416,8 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_OPROFILE *om_fs5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_OPROFILE *om_cdn5  = NULL;
   P7_OMX         *fwd     = NULL;
   P7_OMX         *bck     = NULL;
   int             L       = esl_opt_GetInteger(go, "-L");
@@ -435,12 +435,12 @@ main(int argc, char **argv)
   bgAA   = p7_bg_Create(abcAA);                 p7_bg_SetLength(bgAA, L/3);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
 
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
 
-  om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
-  p7_fs_oprofile_ReconfigLength(om_fs5, L/3);
+  om_cdn5 = p7_cdn_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
+  p7_cdn_oprofile_ReconfigLength(om_cdn5, L/3);
 
   fwd = p7_omx_Create_dpf(hmm->M, L, L, p7X_NSCELLS_FS);
   bck = p7_omx_Create_dpf(hmm->M, L, L, p7X_NSCELLS);
@@ -451,8 +451,8 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-      p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd,      ov5, &fsc);
-      p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
+      p7_Forward_Frameshift_5Codons (dsq, L, om_cdn5, fwd,      ov5, &fsc);
+      p7_Backward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, bck, ov5, &bsc);
     }
   esl_stopwatch_Stop(w);
   base_time = w->user;
@@ -462,9 +462,9 @@ main(int argc, char **argv)
   for (i = 0; i < N; i++)
     {
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-      p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd,      ov5, &fsc);
-      p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc);
-      p7_Decoding_Frameshift(om_fs5, fwd, bck);  /* overwrites fwd in-place */
+      p7_Forward_Frameshift_5Codons (dsq, L, om_cdn5, fwd,      ov5, &fsc);
+      p7_Backward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, bck, ov5, &bsc);
+      p7_Decoding_Frameshift(om_cdn5, fwd, bck);  /* overwrites fwd in-place */
     }
   esl_stopwatch_Stop(w);
   bench_time = w->user - base_time;
@@ -478,8 +478,8 @@ main(int argc, char **argv)
   p7_omx_Destroy(bck);
   p7_omx_Destroy(fwd);
   p7_oivx_Destroy(ov5);
-  p7_fs_oprofile_Destroy(om_fs5);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);
@@ -516,8 +516,8 @@ utest_decoding_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, 
 {
   char           *msg    = "decoding fs unit test failed";
   P7_HMM         *hmm    = NULL;
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_DSQ        *dsq    = malloc(sizeof(ESL_DSQ) * (L+2));
   P7_GMX         *gxf    = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
   P7_GMX         *gxb    = p7_gmx_Create(M, L, L, p7G_NSCELLS);
@@ -529,23 +529,23 @@ utest_decoding_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, 
   float           fsc, bsc;
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                                  != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL)      != eslOK) esl_fatal(msg);
-  if (p7_fs_oprofile_Convert(gm_fs5, om_fs5)                            != eslOK) esl_fatal(msg);
-  if (p7_fs_oprofile_ReconfigLength(om_fs5, L/3)                        != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL)      != eslOK) esl_fatal(msg);
+  if (p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5)                            != eslOK) esl_fatal(msg);
+  if (p7_cdn_oprofile_ReconfigLength(om_cdn5, L/3)                        != eslOK) esl_fatal(msg);
 
   while (N--)
     {
       if (esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq)                 != eslOK) esl_fatal(msg);
 
       /* generic: gxf becomes the posterior matrix */
-      if (p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, gxf, iv5, &fsc)       != eslOK) esl_fatal(msg);
-      if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gxb, iv5, &bsc)       != eslOK) esl_fatal(msg);
-      if (p7_GDecoding_Frameshift(gm_fs5, gxf, gxb)                     != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons (dsq, L, gm_cdn5, gxf, iv5, &fsc)       != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, gxb, iv5, &bsc)       != eslOK) esl_fatal(msg);
+      if (p7_GDecoding_Frameshift(gm_cdn5, gxf, gxb)                     != eslOK) esl_fatal(msg);
 
       /* NEON: fwd becomes the posterior matrix */
-      if (p7_Forward_Frameshift_5Codons (dsq, L, om_fs5, fwd, ov5, &fsc)        != eslOK) esl_fatal(msg);
-      if (p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, &bsc)   != eslOK) esl_fatal(msg);
-      if (p7_Decoding_Frameshift(om_fs5, fwd, bck)                      != eslOK) esl_fatal(msg);
+      if (p7_Forward_Frameshift_5Codons (dsq, L, om_cdn5, fwd, ov5, &fsc)        != eslOK) esl_fatal(msg);
+      if (p7_Backward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, bck, ov5, &bsc)   != eslOK) esl_fatal(msg);
+      if (p7_Decoding_Frameshift(om_cdn5, fwd, bck)                      != eslOK) esl_fatal(msg);
       if (p7_omx_FDeconvert(fwd, gxpp)                                  != eslOK) esl_fatal(msg);
 
       if (p7_gmx_Compare(gxpp, gxf, tolerance)                          != eslOK) esl_fatal(msg);
@@ -560,8 +560,8 @@ utest_decoding_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, 
   p7_oivx_Destroy(ov5);
   p7_omx_Destroy(fwd);
   p7_omx_Destroy(bck);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 static void
@@ -569,8 +569,8 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
 {
   char           *msg    = "domain def fs unit test failed";
   P7_HMM         *hmm    = NULL;
-  P7_FS_PROFILE  *gm_fs3 = p7_profile_fs_Create(M, abcAA, 3);
-  P7_FS_OPROFILE *om_fs3 = p7_fs_oprofile_Create(M, abcAA, 3);
+  P7_CDN_PROFILE  *gm_cdn3 = p7_cdn_profile_Create(M, abcAA, 3);
+  P7_CDN_OPROFILE *om_cdn3 = p7_cdn_oprofile_Create(M, abcAA, 3);
   ESL_DSQ        *dsq    = malloc(sizeof(ESL_DSQ) * (L+2));
   P7_OMX         *fwd    = p7_omx_Create(M, PARSER_ROWS_FWD, L);
   P7_OMX         *bwd    = p7_omx_Create(M, PARSER_ROWS_BWD, L);
@@ -593,21 +593,21 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
   gddef.etot = malloc(sizeof(float) * (L+1));
 
   if (p7_hmm_Sample(r, M, abcAA, &hmm)                             != eslOK) esl_fatal(msg);
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
-  if (p7_fs_oprofile_Convert(gm_fs3, om_fs3)                       != eslOK) esl_fatal(msg);
-  if (p7_fs_oprofile_ReconfigLength(om_fs3, L/3)                   != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_cdn_oprofile_Convert(gm_cdn3, om_cdn3)                       != eslOK) esl_fatal(msg);
+  if (p7_cdn_oprofile_ReconfigLength(om_cdn3, L/3)                   != eslOK) esl_fatal(msg);
 
   while (N--)
     {
       if (esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq)                      != eslOK) esl_fatal(msg);
 
-      if (p7_ForwardParser_Frameshift_3Codons (dsq, L, om_fs3, fwd,      ov3, NULL) != eslOK) esl_fatal(msg);
-      if (p7_BackwardParser_Frameshift_3Codons(dsq, L, om_fs3, fwd, bwd, ov3, NULL) != eslOK) esl_fatal(msg);
-      if (p7_DomainDecoding_Frameshift(om_fs3, fwd, bwd, &oddef)             != eslOK) esl_fatal(msg);
+      if (p7_ForwardParser_Frameshift_3Codons (dsq, L, om_cdn3, fwd,      ov3, NULL) != eslOK) esl_fatal(msg);
+      if (p7_BackwardParser_Frameshift_3Codons(dsq, L, om_cdn3, fwd, bwd, ov3, NULL) != eslOK) esl_fatal(msg);
+      if (p7_DomainDecoding_Frameshift(om_cdn3, fwd, bwd, &oddef)             != eslOK) esl_fatal(msg);
 
-      if (p7_GForward_Frameshift_3Codons (dsq, L, gm_fs3, fgx, iv, NULL) != eslOK) esl_fatal(msg);
-      if (p7_GBackward_Frameshift_3Codons(dsq, L, gm_fs3, bgx, iv, NULL) != eslOK) esl_fatal(msg);
-      if (p7_GDomainDecoding_Frameshift(gm_fs3, fgx, bgx, &gddef)            != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_3Codons (dsq, L, gm_cdn3, fgx, iv, NULL) != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_3Codons(dsq, L, gm_cdn3, bgx, iv, NULL) != eslOK) esl_fatal(msg);
+      if (p7_GDomainDecoding_Frameshift(gm_cdn3, fgx, bgx, &gddef)            != eslOK) esl_fatal(msg);
 
       for (i = 0; i <= L; i++)
         {
@@ -627,8 +627,8 @@ utest_domdef(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_G
   p7_gmx_Destroy(bgx);
   p7_ivx_Destroy(iv);
   p7_oivx_Destroy(ov3);
-  p7_profile_fs_Destroy(gm_fs3);
-  p7_fs_oprofile_Destroy(om_fs3);
+  p7_cdn_profile_Destroy(gm_cdn3);
+  p7_cdn_oprofile_Destroy(om_cdn3);
 }
 #endif /*p7DECODING_FS_TESTDRIVE*/
 

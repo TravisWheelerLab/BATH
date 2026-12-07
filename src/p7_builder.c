@@ -18,6 +18,7 @@
 #include "esl_msacluster.h"
 #include "esl_msaweight.h"
 #include "esl_random.h"
+#include "esl_sq.h"
 #include "esl_vectorops.h"
 
 #include "bath.h"
@@ -340,6 +341,61 @@ p7_builder_SetScoreSystem(P7_BUILDER *bld, const char *mxfile, const char *env, 
 }
 
 
+/* Function:  p7_builder_SetSharedOptions()
+ * Synopsis:  Set a builder from the options bathbuild and bathsearch share.
+ *
+ * Purpose:   Set builder <bld> and null model <bg> from the build
+ *            options in <go> that bathbuild and bathsearch both have.
+ *
+ *            With <single> (single sequences, or --singlemx), set the
+ *            substitution score system: --mxfile, or else --mx (DNA1 by
+ *            default for a nucleotide alphabet), with --popen and
+ *            --pextend or the alphabet's default gap probabilities
+ *            (protein 0.02 and 0.4, nucleotide 0.03125 and 0.75).
+ *            Otherwise record --popen and --pextend, if given, to
+ *            replace the gap parameters p7_builder_BuildOne() builds.
+ *
+ *            Also set the window length from --w_length and --w_beta.
+ *
+ *            The caller sets what differs between the programs, such
+ *            as <bld->fs>, <bld->nostats> and <bld->ct>.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ *            <eslENOTFOUND> or <eslEINVAL> if the score system can't be
+ *            set (see p7_builder_SetScoreSystem()), or <eslEINVAL> if
+ *            --w_beta is outside 0..1; <bld->errbuf> says why.
+ */
+int
+p7_builder_SetSharedOptions(P7_BUILDER *bld, P7_BG *bg, const ESL_GETOPTS *go, int single)
+{
+  int     is_nt = (bld->abc->type == eslDNA || bld->abc->type == eslRNA);
+  double  popen, pextend;
+  char   *mx;
+  int     status;
+
+  popen   = esl_opt_IsUsed(go, "--popen")   ? esl_opt_GetReal(go, "--popen")   : (is_nt ? 0.03125 : 0.02);
+  pextend = esl_opt_IsUsed(go, "--pextend") ? esl_opt_GetReal(go, "--pextend") : (is_nt ? 0.75    : 0.4);
+
+  /* The default matrix is stored in the --mx option, so it's always IsOn().
+   * Check --mxfile first; then go to the --mx option and the default. */
+  if (single) {
+    mx = (is_nt && ! esl_opt_IsUsed(go, "--mx")) ? "DNA1" : esl_opt_GetString(go, "--mx");
+    if (esl_opt_IsOn(go, "--mxfile")) status = p7_builder_SetScoreSystem (bld, esl_opt_GetString(go, "--mxfile"), NULL, popen, pextend, bg);
+    else                              status = p7_builder_LoadScoreSystem(bld, mx,                                      popen, pextend, bg);
+    if (status != eslOK) return status;
+  } else {
+    if (esl_opt_IsUsed(go, "--popen"))   bld->popen   = popen;
+    if (esl_opt_IsUsed(go, "--pextend")) bld->pextend = pextend;
+  }
+
+  bld->w_len  = esl_opt_IsOn(go, "--w_length") ? esl_opt_GetInteger(go, "--w_length") : -1;
+  bld->w_beta = esl_opt_IsOn(go, "--w_beta")   ? esl_opt_GetReal   (go, "--w_beta")   : p7_DEFAULT_WINDOW_BETA;
+  if (bld->w_beta < 0 || bld->w_beta > 1) ESL_FAIL(eslEINVAL, bld->errbuf, "Invalid window-length beta value");
+  return eslOK;
+}
+
+
 
 
 /* Function:  p7_builder_Destroy()
@@ -370,12 +426,13 @@ p7_builder_Destroy(P7_BUILDER *bld)
  *****************************************************************/
 
 static int    validate_msa         (P7_BUILDER *bld, ESL_MSA *msa);
+static void   fixed_gap_params     (P7_HMM *hmm, double popen, double pextend);
 static int    relative_weights     (P7_BUILDER *bld, ESL_MSA *msa);
 static int    build_model          (P7_BUILDER *bld, ESL_MSA *msa, P7_HMM **ret_hmm, P7_TRACE ***opt_tr);
 static int    effective_seqnumber  (P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm, const P7_BG *bg);
 static int    parameterize         (P7_BUILDER *bld, P7_HMM *hmm);
 static int    annotate             (P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm);
-static int    calibrate            (P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_FS_OPROFILE **opt_om_fs3, P7_FS_OPROFILE **opt_om_fs5);
+static int    calibrate            (P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5);
 static int    make_post_msa        (P7_BUILDER *bld, const ESL_MSA *premsa, const P7_HMM *hmm, P7_TRACE **tr, ESL_MSA **opt_postmsa);
 
 /* Function:  p7_Builder()
@@ -394,8 +451,8 @@ static int    make_post_msa        (P7_BUILDER *bld, const ESL_MSA *premsa, cons
  *            opt_trarr   - optRETURN: array of faux tracebacks, <0..nseq-1>
  *            opt_gm      - optRETURN: profile corresponding to <hmm>
  *            opt_om      - optRETURN: optimized profile corresponding to <gm>
- *            opt_om_fs3  - optRETURN: 3 codon length frameshift profile corresponding to <hmm>
- *            opt_om_fs5  - optRETURN: 5 codon length frameshift profile corresponding to <hmm>
+ *            opt_om_cdn3  - optRETURN: 3 codon length frameshift profile corresponding to <hmm>
+ *            opt_om_cdn5  - optRETURN: 5 codon length frameshift profile corresponding to <hmm>
  *            opt_postmsa - optRETURN: RF-annotated, possibly modified MSA
  *
  * Returns:   <eslOK> on success. The new HMM is optionally returned in
@@ -417,7 +474,7 @@ static int    make_post_msa        (P7_BUILDER *bld, const ESL_MSA *premsa, cons
  * Xref:      J4/30.
  */
 int
-p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_FS_OPROFILE **opt_om_fs3, P7_FS_OPROFILE **opt_om_fs5, ESL_MSA **opt_postmsa)
+p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5, ESL_MSA **opt_postmsa)
 {
 
   int i,j;
@@ -446,7 +503,7 @@ p7_Builder(P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE 
   if ((status =  effective_seqnumber  (bld, msa, hmm, bg))                                    != eslOK) goto ERROR;
   if ((status =  parameterize         (bld, hmm))                                             != eslOK) goto ERROR;
   if ((status =  annotate             (bld, msa, hmm))                                        != eslOK) goto ERROR;
-  if ((status =  calibrate            (bld, hmm, bg, opt_gm, opt_om, opt_om_fs3, opt_om_fs5)) != eslOK) goto ERROR;
+  if ((status =  calibrate            (bld, hmm, bg, opt_gm, opt_om, opt_om_cdn3, opt_om_cdn5)) != eslOK) goto ERROR;
   if ((status =  make_post_msa        (bld, msa, hmm, tr, opt_postmsa))                       != eslOK) goto ERROR;
 
   //force masked positions to background  (it'll be close already, so no relevant impact on weighting)
@@ -567,6 +624,49 @@ p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq, P7_BG *bg, P7_HMM **opt_hmm,
   if (opt_om    != NULL) p7_oprofile_Destroy(*opt_om);
   if(sq_cp      != NULL) esl_sq_Destroy(sq_cp);
   return status;
+}
+
+/* Function:  p7_builder_BuildOne()
+ * Synopsis:  Build one HMM from an alignment or a sequence.
+ *
+ * Purpose:   Build an HMM from sequence <sq>, or from alignment <msa>
+ *            (pass the other as NULL), as bathbuild and bathsearch do.
+ *
+ *            A sequence, or with <singlemx> an alignment of one
+ *            sequence, is built with p7_SingleBuilder() and the score
+ *            system set in <bld>, and its effective sequence number is
+ *            1. Any other alignment is built with p7_Builder(); if
+ *            --popen or --pextend were recorded in <bld>
+ *            (p7_builder_SetSharedOptions()), they then replace the
+ *            built gap parameters.
+ *
+ *            <opt_postmsa> is as for p7_Builder(); it is set to NULL
+ *            when the HMM is built from a single sequence.
+ *
+ * Returns:   <eslOK> on success, with the new HMM in <*ret_hmm>.
+ *            Otherwise the status of the failed step, with a message
+ *            in <bld->errbuf>.
+ */
+int
+p7_builder_BuildOne(P7_BUILDER *bld, P7_BG *bg, ESL_MSA *msa, ESL_SQ *sq, int singlemx, P7_HMM **ret_hmm, ESL_MSA **opt_postmsa)
+{
+  ESL_SQ *msasq = NULL;
+  int     status;
+
+  *ret_hmm = NULL;
+  if (sq != NULL || (msa->nseq == 1 && singlemx)) {
+    if (opt_postmsa) *opt_postmsa = NULL;
+    if (sq == NULL && (status = esl_sq_FetchFromMSA(msa, 0, &msasq)) != eslOK)
+      ESL_FAIL(status, bld->errbuf, "failed to take the sequence from one-sequence alignment %s", msa->name ? msa->name : "");
+    status = p7_SingleBuilder(bld, sq ? sq : msasq, bg, ret_hmm, NULL, NULL, NULL);
+    esl_sq_Destroy(msasq);
+    if (status != eslOK) return status;
+    (*ret_hmm)->eff_nseq = 1;
+  } else {
+    if ((status = p7_Builder(bld, msa, bg, ret_hmm, NULL, NULL, NULL, NULL, NULL, opt_postmsa)) != eslOK) return status;
+    if (bld->popen != -1 || bld->pextend != -1) fixed_gap_params(*ret_hmm, bld->popen, bld->pextend);
+  }
+  return eslOK;
 }
 
 
@@ -790,6 +890,72 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
   return status;
 }
 
+/* Function:  p7_builder_NameMSA()
+ * Synopsis:  Make sure an alignment has a name for its HMM.
+ *
+ * Purpose:   Make sure alignment <msa>, the <nali>'th read from its
+ *            file, has a name; the name is then transferred to the
+ *            HMM built from it.
+ *
+ *            The first alignment of a file is named, in order of
+ *            priority: <setname> if it is non-<NULL> (overriding any
+ *            name the alignment has), the alignment's own name, or
+ *            the tail of <filename> without its suffix (e.g.
+ *            "/usr/foo/globins.slx" is named "globins"). <filename>
+ *            may be <NULL>.
+ *
+ *            In a file of several alignments, every alignment must
+ *            have its own name, and <setname> can't be used. We can't
+ *            tell there are several until the second one, so if the
+ *            first was named from <setname> or <filename>, the error
+ *            comes then.
+ *
+ *            <*nnamed> counts the alignments that have their own name
+ *            or <setname>; the caller sets it to 0 before the first
+ *            alignment.
+ *
+ * Returns:   <eslOK> on success.
+ *
+ *            <eslEINVAL> if the alignment can't be named, with the
+ *            reason in <errbuf>.
+ *
+ * Throws:    <eslEMEM> on allocation failure, with a message in
+ *            <errbuf>.
+ */
+int
+p7_builder_NameMSA(ESL_MSA *msa, const char *filename, const char *setname, int nali, int *nnamed, char *errbuf)
+{
+  char *name = NULL;
+  int   status;
+
+  if (nali == 1) {
+    if (setname != NULL) {
+      if ((status = esl_msa_SetName(msa, setname, -1)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 from -n (out of memory?)");
+      (*nnamed)++;
+    }
+    else if (msa->name != NULL) (*nnamed)++;
+    else if (filename != NULL) {
+      if ((status = esl_FileTail(filename, TRUE, &name)) != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 of %s from its file name (out of memory?)", filename);   /* TRUE = no suffix */
+      if ((status = esl_msa_SetName(msa, name, -1))      != eslOK) ESL_XFAIL(status, errbuf, "Failed to name alignment 1 of %s from its file name (out of memory?)", filename);
+      free(name);
+    }
+    else ESL_FAIL(eslEINVAL, errbuf, "Failed to set model name: msa has no name and no msa filename");
+  }
+  else {
+    if      (setname   != NULL) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. You can't use -n with multiple alignments");
+    else if (msa->name != NULL) (*nnamed)++;
+    else                        ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; failed on #%d", nali);
+
+    /* the first alignment had no name and took the file's; with a second one, that was wrong */
+    if (*nnamed != nali) ESL_FAIL(eslEINVAL, errbuf, "Oops. Wait. I need name annotation on each alignment in a multi MSA file; first MSA didn't have one");
+  }
+  return eslOK;
+
+ ERROR:
+  free(name);
+  return status;
+}
+
 /*------------- end, model construction API ---------------------*/
 
 
@@ -798,6 +964,33 @@ p7_Builder_MaxLength (P7_HMM *hmm, double emit_thresh)
 /*****************************************************************
  * 3. Internal functions
  *****************************************************************/
+
+/* Replace the gap parameters of HMM <hmm> with <popen> and <pextend>
+ * (-1 for one not given). Node M has no next node, so its transitions are
+ * then set apart. */
+static void
+fixed_gap_params(P7_HMM *hmm, double popen, double pextend)
+{
+  int k;
+
+  for (k = 0; k <= hmm->M; k++) {
+    if (popen != -1) {
+      hmm->t[k][p7H_MM] = 1.0 - 2 * popen;
+      hmm->t[k][p7H_MI] = popen;
+      hmm->t[k][p7H_MD] = popen;
+    }
+    if (pextend != -1) {
+      hmm->t[k][p7H_IM] = 1.0 - pextend;
+      hmm->t[k][p7H_II] = pextend;
+      hmm->t[k][p7H_DM] = 1.0 - pextend;
+      hmm->t[k][p7H_DD] = pextend;
+    }
+  }
+  if (popen != -1) hmm->t[hmm->M][p7H_MM] = 1.0 - popen;
+  hmm->t[hmm->M][p7H_MD] = 0.;
+  hmm->t[hmm->M][p7H_DM] = 1.0;
+  hmm->t[hmm->M][p7H_DD] = 0.;
+}
 
 
 /* validate_msa:
@@ -1037,16 +1230,16 @@ annotate(P7_BUILDER *bld, const ESL_MSA *msa, P7_HMM *hmm)
  * of them, it can pass non-<NULL> <opt_gm>, <opt_om> pointers.
  */
 static int
-calibrate(P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_FS_OPROFILE **opt_om_fs3, P7_FS_OPROFILE **opt_om_fs5)
+calibrate(P7_BUILDER *bld, P7_HMM *hmm, P7_BG *bg, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5)
 {
   int status;
 
   if (opt_gm     != NULL) *opt_gm     = NULL;
   if (opt_om     != NULL) *opt_om     = NULL;
-  if (opt_om_fs3 != NULL) *opt_om_fs3 = NULL;
-  if (opt_om_fs5 != NULL) *opt_om_fs5 = NULL;
+  if (opt_om_cdn3 != NULL) *opt_om_cdn3 = NULL;
+  if (opt_om_cdn5 != NULL) *opt_om_cdn5 = NULL;
 
-  if ((status = p7_Calibrate(hmm, bld, &(bld->r), &bg, opt_gm, opt_om, opt_om_fs3, opt_om_fs5)) != eslOK) goto ERROR;
+  if ((status = p7_Calibrate(hmm, bld, &(bld->r), &bg, opt_gm, opt_om, opt_om_cdn3, opt_om_cdn5)) != eslOK) goto ERROR;
   return eslOK;
 
  ERROR:

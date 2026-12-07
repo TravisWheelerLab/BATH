@@ -59,7 +59,7 @@ nt_at_fs5(const ESL_DSQ *dsq, int j)
 /* Function:  p7_GForwardChkRow_Frameshift_5Codons()
  * Synopsis:  One row of the checkpointed frameshift Forward algorithm.
  *
- * Purpose:   Forward row <i> (0..L) of the 5-codon profile <gm_fs5>
+ * Purpose:   Forward row <i> (0..L) of the 5-codon profile <gm_cdn5>
  *            against <dsq>, in rows of <p7G_NSCELLS> cells per position
  *            holding only D, I and M (the C0 sum), with the codon-length
  *            terms of each position kept in temporaries. Otherwise the
@@ -75,17 +75,17 @@ nt_at_fs5(const ESL_DSQ *dsq, int j)
  *            a call to <p7_FLogsumInit()>.
  */
 void
-p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i)
+p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i)
 {
   float        mc[p7P_5CODONS+1];   /* M_C1..M_C5 of the current k */
-  float const *tsc  = gm_fs5->tsc;
+  float const *tsc  = gm_cdn5->tsc;
   float const *rsc1, *rsc2, *rsc3, *rsc4, *rsc5;
-  int          M    = gm_fs5->M;
+  int          M    = gm_cdn5->M;
   int          k;
   int          c1, c2, c3, c4, c5;
   int          t, u, v, w, x;
   int          ivx_1, ivx_2, ivx_3, ivx_4, ivx_5;
-  float        esc  = p7_fs_profile_IsLocal(gm_fs5) ? 0 : -eslINFINITY;
+  float        esc  = p7_cdn_profile_IsLocal(gm_cdn5) ? 0 : -eslINFINITY;
 
   if (i == 0)
     {
@@ -93,7 +93,7 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
         for (c1 = 0; c1 < p7P_5CODONS; c1++)
           IVX5(c1,k) = -eslINFINITY;
       XMX_FS(0,p7G_N) = 0.;
-      XMX_FS(0,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(0,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(0,p7G_E) = XMX_FS(0,p7G_J) = XMX_FS(0,p7G_C) = -eslINFINITY;
       for (k = 0; k <= M; k++) {
         MMX(0,k) = IMX(0,k) = DMX(0,k) = -eslINFINITY;
@@ -110,13 +110,13 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
   if (i == 1)
     {
       XMX_FS(1,p7G_N) = 0.;
-      XMX_FS(1,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(1,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(1,p7G_E) = -eslINFINITY;
       MMX(1,0) = IMX(1,0) = DMX(1,0) = -eslINFINITY;
 
       c1 = p7P_CODON1_FS5(x);
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
-      rsc1 = gm_fs5->rsc[c1];
+      rsc1 = gm_cdn5->rsc[c1];
       for (k = 1; k <= M; k++) {
         IVX5(1,k) = XMX_FS(0,p7G_B) + TSC(p7P_BM,k-1);
 
@@ -134,15 +134,15 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
                           p7_FLogsum(DMX(1,k) + esc,
                                      XMX_FS(1,p7G_E)));
       }
-      XMX_FS(1,p7G_J) = XMX_FS(1,p7G_E) + gm_fs5->xsc[p7P_E][p7P_LOOP];
-      XMX_FS(1,p7G_C) = XMX_FS(1,p7G_E) + gm_fs5->xsc[p7P_E][p7P_MOVE];
+      XMX_FS(1,p7G_J) = XMX_FS(1,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_LOOP];
+      XMX_FS(1,p7G_C) = XMX_FS(1,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_MOVE];
       return;
     }
 
   if (i == 2)
     {
       XMX_FS(2,p7G_N) = 0.;
-      XMX_FS(2,p7G_B) = gm_fs5->xsc[p7P_N][p7P_MOVE];
+      XMX_FS(2,p7G_B) = gm_cdn5->xsc[p7P_N][p7P_MOVE];
       XMX_FS(2,p7G_E) = -eslINFINITY;
       MMX(2,0) = IMX(2,0) = DMX(2,0) = -eslINFINITY;
 
@@ -150,8 +150,8 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
       c1 = p7P_MINIDX(c1, p7P_DEGEN5_QC2);
       c2 = p7P_CODON2_FS5(w, x);
       c2 = p7P_MINIDX(c2, p7P_DEGEN5_QC1);
-      rsc1 = gm_fs5->rsc[c1];
-      rsc2 = gm_fs5->rsc[c2];
+      rsc1 = gm_cdn5->rsc[c1];
+      rsc2 = gm_cdn5->rsc[c2];
 
       for (k = 1; k <= M; k++) {
         IVX5(2,k) = p7_FLogsum(MMX(1,k-1) + TSC(p7P_MM,k-1),
@@ -172,8 +172,8 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
                           p7_FLogsum(DMX(2,k)        + esc,
                                      XMX_FS(2,p7G_E)));
       }
-      XMX_FS(2,p7G_J) = XMX_FS(2,p7G_E) + gm_fs5->xsc[p7P_E][p7P_LOOP];
-      XMX_FS(2,p7G_C) = XMX_FS(2,p7G_E) + gm_fs5->xsc[p7P_E][p7P_MOVE];
+      XMX_FS(2,p7G_J) = XMX_FS(2,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_LOOP];
+      XMX_FS(2,p7G_C) = XMX_FS(2,p7G_E) + gm_cdn5->xsc[p7P_E][p7P_MOVE];
       return;
     }
 
@@ -185,10 +185,10 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
   c3 = p7P_MINIDX(c3, p7P_DEGEN5_C);
   c4 = p7P_CODON4_FS5(u, v, w, x);
   c4 = p7P_MINIDX(c4, p7P_DEGEN5_QC1);
-  rsc1 = gm_fs5->rsc[c1];
-  rsc2 = gm_fs5->rsc[c2];
-  rsc3 = gm_fs5->rsc[c3];
-  rsc4 = gm_fs5->rsc[c4];
+  rsc1 = gm_cdn5->rsc[c1];
+  rsc2 = gm_cdn5->rsc[c2];
+  rsc3 = gm_cdn5->rsc[c3];
+  rsc4 = gm_cdn5->rsc[c4];
 
   ivx_1 = i     % p7P_5CODONS;
   ivx_2 = (i-1) % p7P_5CODONS;
@@ -259,20 +259,20 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
                         p7_FLogsum(DMX(i,M),
                                    XMX_FS(i,p7G_E)));
 
-      XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                                   XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_LOOP]);
-      XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                                   XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_MOVE]);
-      XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP];
-      XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_fs5->xsc[p7P_N][p7P_MOVE],
-                                   XMX_FS(i,p7G_J) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
+      XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                                   XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_LOOP]);
+      XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                                   XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
+      XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP];
+      XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_MOVE],
+                                   XMX_FS(i,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
       return;
     }
 
   /* rows 5..L */
   c5 = p7P_CODON5_FS5(t, u, v, w, x);
   c5 = p7P_MINIDX(c5, p7P_DEGEN5_QC2);
-  rsc5 = gm_fs5->rsc[c5];
+  rsc5 = gm_cdn5->rsc[c5];
   ivx_5 = (i-4) % p7P_5CODONS;
 
   MMX(i,0) = IMX(i,0) = DMX(i,0) = -eslINFINITY;
@@ -331,13 +331,13 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
                                           DMX(i,M)),
                                           XMX_FS(i,p7G_E));
 
-  XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_fs5->xsc[p7P_J][p7P_LOOP],
-                               XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_LOOP]);
-  XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                               XMX_FS(i,p7G_E)   + gm_fs5->xsc[p7P_E][p7P_MOVE]);
-  XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_fs5->xsc[p7P_N][p7P_LOOP];
-  XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_fs5->xsc[p7P_N][p7P_MOVE],
-                               XMX_FS(i,p7G_J) + gm_fs5->xsc[p7P_J][p7P_MOVE]);
+  XMX_FS(i,p7G_J) = p7_FLogsum(XMX_FS(i-3,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_LOOP],
+                               XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_LOOP]);
+  XMX_FS(i,p7G_C) = p7_FLogsum(XMX_FS(i-3,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                               XMX_FS(i,p7G_E)   + gm_cdn5->xsc[p7P_E][p7P_MOVE]);
+  XMX_FS(i,p7G_N) =            XMX_FS(i-3,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_LOOP];
+  XMX_FS(i,p7G_B) = p7_FLogsum(XMX_FS(i,p7G_N) + gm_cdn5->xsc[p7P_N][p7P_MOVE],
+                               XMX_FS(i,p7G_J) + gm_cdn5->xsc[p7P_J][p7P_MOVE]);
 }
 
 
@@ -347,10 +347,10 @@ p7_GForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm
  * Same calculation as p7_GForwardChkRow_Frameshift_5Codons() does for row <r>.
  */
 static void
-forward_ivx_row(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, float *ivx, int r)
+forward_ivx_row(const P7_CDN_PROFILE *gm_cdn5, float **dp, const float *xmx, float *ivx, int r)
 {
-  float const *tsc  = gm_fs5->tsc;
-  int          M    = gm_fs5->M;
+  float const *tsc  = gm_cdn5->tsc;
+  int          M    = gm_cdn5->M;
   int          slot = r % p7P_5CODONS;
   int          k;
 
@@ -370,7 +370,7 @@ forward_ivx_row(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, float
  * Synopsis:  The frameshift Forward algorithm in a checkpointed matrix.
  *
  * Purpose:   The Forward algorithm of <p7_GForward_Frameshift_5Codons()>
- *            (5 codon lengths) for <gm_fs5> against <dsq> of length <L>,
+ *            (5 codon lengths) for <gm_cdn5> against <dsq> of length <L>,
  *            computed in the checkpointed matrix <cx>, with <iv> as
  *            workspace.
  *
@@ -391,7 +391,7 @@ forward_ivx_row(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, float
  *            The caller creates <cx> with <p7_CHK_FORWARD> (or sets that
  *            direction with <p7_chkgmx_SetDirection()>),
  *            <p7G_NSCELLS> cells per model position and at least 5
- *            saved rows, and grows it for <gm_fs5->M> by <L> with the
+ *            saved rows, and grows it for <gm_cdn5->M> by <L> with the
  *            block size it wants (<p7_chkgmx_GrowTo()>).
  *
  *            Caller must have initialized the log-sum calculation with
@@ -399,42 +399,42 @@ forward_ivx_row(const P7_FS_PROFILE *gm_fs5, float **dp, const float *xmx, float
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq (>= 1)
- *            gm_fs5 - frameshift aware codon profile, 5 codon lengths
+ *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            cx     - checkpointed DP matrix
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            opt_sc - optRETURN: Forward lod score in nats
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs5> isn't for 5 codon lengths, or if
+ * Throws:    <eslEINVAL> if <gm_cdn5> isn't for 5 codon lengths, or if
  *            <cx> isn't set up for a forward computation with at least
  *            5 saved rows.
  */
 int
-p7_GForwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc)
+p7_GForwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc)
 {
   float  *xmx = cx->xmx;
   int     b, i;
   int     status;
 
-  if (gm_fs5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (gm_cdn5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (cx->dir != p7_CHK_FORWARD || cx->saveR < 5 || cx->nscells != p7G_NSCELLS)
     ESL_EXCEPTION(eslEINVAL, "matrix not set up for the checkpointed frameshift Forward");
 
-  cx->M = gm_fs5->M;
+  cx->M = gm_cdn5->M;
   cx->L = L;
 
   for (b = 0; b <= L; b += cx->blockR)
     {
       if ((status = p7_chkgmx_StartBlock(cx, b)) != eslOK) return status;
       for (i = b; i <= ESL_MIN(L, b + cx->blockR - 1); i++)
-        p7_GForwardChkRow_Frameshift_5Codons(dsq, gm_fs5, cx->dp, cx->xmx, iv->ivx, i);
+        p7_GForwardChkRow_Frameshift_5Codons(dsq, gm_cdn5, cx->dp, cx->xmx, iv->ivx, i);
     }
 
   if (opt_sc != NULL) *opt_sc = p7_FLogsum( XMX_FS(L,p7G_C),
-                                p7_FLogsum( XMX_FS(L-1,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP],
-                                            (L >= 2 ? XMX_FS(L-2,p7G_C) + gm_fs5->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
-                                            gm_fs5->xsc[p7P_C][p7P_MOVE];
+                                p7_FLogsum( XMX_FS(L-1,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP],
+                                            (L >= 2 ? XMX_FS(L-2,p7G_C) + gm_cdn5->xsc[p7P_C][p7P_LOOP] : -eslINFINITY))) +
+                                            gm_cdn5->xsc[p7P_C][p7P_MOVE];
   return eslOK;
 }
 
@@ -444,7 +444,7 @@ p7_GForwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE
  *
  * Purpose:   Load block <b> (a multiple of <cx->blockR>) of the frameshift
  *            Forward matrix that <p7_GForwardChk_Frameshift_5Codons()> filled in
- *            <cx> for <gm_fs5> and <dsq>, computing its rows again from
+ *            <cx> for <gm_cdn5> and <dsq>, computing its rows again from
  *            the checkpoint before it, with <iv> as workspace: the codon
  *            partial sums of the 4 rows before the block are computed
  *            from the saved rows first. Afterwards rows <b> ..
@@ -460,7 +460,7 @@ p7_GForwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE
  * Throws:    <eslEINVAL> if block <b> can't be loaded.
  */
 int
-p7_GForwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b)
+p7_GForwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b)
 {
   float *ivx = iv->ivx;
   int    i, k, r;
@@ -470,15 +470,15 @@ p7_GForwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *g
 
   if (b > 0)
     {
-      for (k = 0; k <= gm_fs5->M; k++)
+      for (k = 0; k <= gm_cdn5->M; k++)
         for (r = 0; r < p7P_5CODONS; r++)
           IVX5(r,k) = -eslINFINITY;
       for (r = ESL_MAX(1, b-4); r < b; r++)
-        forward_ivx_row(gm_fs5, cx->dp, cx->xmx, ivx, r);
+        forward_ivx_row(gm_cdn5, cx->dp, cx->xmx, ivx, r);
     }
 
   for (i = b; i <= ESL_MIN(cx->L, b + cx->blockR - 1); i++)
-    p7_GForwardChkRow_Frameshift_5Codons(dsq, gm_fs5, cx->dp, cx->xmx, ivx, i);
+    p7_GForwardChkRow_Frameshift_5Codons(dsq, gm_cdn5, cx->dp, cx->xmx, ivx, i);
   return eslOK;
 }
 
@@ -500,42 +500,42 @@ p7_GForwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *g
  *
  *            The caller creates <cx> with <p7_CHK_BACKWARD>, <p7G_NSCELLS>
  *            cells per model position and at least 5 saved rows, and
- *            grows it for <gm_fs5->M> by <L> with the block size it wants
+ *            grows it for <gm_cdn5->M> by <L> with the block size it wants
  *            (<p7_chkgmx_GrowTo()>).
  *
  * Args:      dsq    - nucleotide sequence in digitized form, 1..L
  *            L      - length of dsq (>= 1)
- *            gm_fs5 - frameshift aware codon profile, 5 codon lengths
+ *            gm_cdn5 - frameshift aware codon profile, 5 codon lengths
  *            cx     - checkpointed DP matrix
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            opt_sc - optRETURN: Backward lod score in nats
  *
  * Returns:   <eslOK> on success.
  *
- * Throws:    <eslEINVAL> if <gm_fs5> isn't for 5 codon lengths, or if
+ * Throws:    <eslEINVAL> if <gm_cdn5> isn't for 5 codon lengths, or if
  *            <cx> isn't set up for a backward computation with at least
  *            5 saved rows.
  */
 int
-p7_GBackwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc)
+p7_GBackwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc)
 {
   float **dp  = cx->dp;
   float  *xmx = cx->xmx;
   int     b, i;
   int     status;
 
-  if (gm_fs5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
+  if (gm_cdn5->codon_lengths != 5) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 5 codon lengths");
   if (cx->dir != p7_CHK_BACKWARD || cx->saveR < 5 || cx->nscells != p7G_NSCELLS)
     ESL_EXCEPTION(eslEINVAL, "matrix not set up for the checkpointed frameshift Backward");
 
-  cx->M = gm_fs5->M;
+  cx->M = gm_cdn5->M;
   cx->L = L;
 
   for (b = (L / cx->blockR) * cx->blockR; b >= 0; b -= cx->blockR)
     {
       if ((status = p7_chkgmx_StartBlock(cx, b)) != eslOK) return status;
       for (i = ESL_MIN(L, b + cx->blockR - 1); i >= b; i--)
-        p7_GBackwardRow_Frameshift_5Codons(dsq, L, gm_fs5, dp, xmx, iv->ivx, i);
+        p7_GBackwardRow_Frameshift_5Codons(dsq, L, gm_cdn5, dp, xmx, iv->ivx, i);
     }
 
   if (opt_sc != NULL) *opt_sc =  p7_FLogsum( XMX(0,p7G_N),
@@ -550,7 +550,7 @@ p7_GBackwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  *
  * Purpose:   Load block <b> (a multiple of <cx->blockR>) of the frameshift
  *            Backward matrix that <p7_GBackwardChk_Frameshift_5Codons()> filled
- *            in <cx> for <gm_fs5> and <dsq>, computing its rows again
+ *            in <cx> for <gm_cdn5> and <dsq>, computing its rows again
  *            from the checkpoint after it, with <iv> as workspace.
  *            Afterwards rows <b> .. <b>+<blockR>-1 (up to <cx->L>) hold
  *            the same values as rows of the full matrix from
@@ -562,14 +562,14 @@ p7_GBackwardChk_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFIL
  * Throws:    <eslEINVAL> if <b> isn't the start of a block.
  */
 int
-p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b)
+p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b)
 {
   int i;
   int status;
 
   if ((status = p7_chkgmx_LoadBlock(cx, b)) != eslOK) return status;
   for (i = ESL_MIN(cx->L, b + cx->blockR - 1); i >= b; i--)
-    p7_GBackwardRow_Frameshift_5Codons(dsq, cx->L, gm_fs5, cx->dp, cx->xmx, iv->ivx, i);
+    p7_GBackwardRow_Frameshift_5Codons(dsq, cx->L, gm_cdn5, cx->dp, cx->xmx, iv->ivx, i);
   return eslOK;
 }
 
@@ -634,7 +634,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
   int            blocks[]  = { 5, 6, 7, 13, 64, 400 };
   int            nL       = sizeof(lengths) / sizeof(int);
   int            nB       = sizeof(blocks)  / sizeof(int);
-  P7_FS_PROFILE *gm_fs5   = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
+  P7_CDN_PROFILE *gm_cdn5   = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
   P7_GMX        *gx       = p7_gmx_Create(hmm->M, 301, 301, p7G_NSCELLS);
   P7_GMX        *fx       = p7_gmx_Create(hmm->M, 301, 301, p7G_NSCELLS_FS);
   P7_CHKGMX     *cx       = p7_chkgmx_Create(hmm->M, 301, 8, 5, p7G_NSCELLS, p7_CHK_BACKWARD);
@@ -644,7 +644,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
   float          sc, fsc, chk_sc;
   int            n, j, q, b, i, L;
 
-  if (gm_fs5 == NULL || gx == NULL || fx == NULL || cx == NULL || fcx == NULL || iv == NULL || dsq == NULL) esl_fatal("%s: allocation failed", msg);
+  if (gm_cdn5 == NULL || gx == NULL || fx == NULL || cx == NULL || fcx == NULL || iv == NULL || dsq == NULL) esl_fatal("%s: allocation failed", msg);
 
   for (n = 0; n < nseq; n++)
     for (j = 0; j < nL; j++)
@@ -653,33 +653,33 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
         if (esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq)   != eslOK) esl_fatal("%s: seq generation failed", msg);
         for (i = 1; i <= L; i++)
           if (esl_rnd_Roll(r, 40) == 0) dsq[i] = esl_abc_DigitizeSymbol(abcDNA, 'N');
-        if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, ESL_MAX(1, L/3), p7_UNILOCAL) != eslOK) esl_fatal(msg);
-        if (p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, fx, iv, &fsc)  != eslOK) esl_fatal(msg);
-        if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gx, iv, &sc)   != eslOK) esl_fatal(msg);
+        if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, ESL_MAX(1, L/3), p7_UNILOCAL) != eslOK) esl_fatal(msg);
+        if (p7_GForward_Frameshift_5Codons (dsq, L, gm_cdn5, fx, iv, &fsc)  != eslOK) esl_fatal(msg);
+        if (p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, gx, iv, &sc)   != eslOK) esl_fatal(msg);
 
         for (q = 0; q < nB; q++)
           {
             if (p7_chkgmx_GrowTo(cx, hmm->M, L, blocks[q])                 != eslOK) esl_fatal(msg);
-            if (p7_GBackwardChk_Frameshift_5Codons(dsq, L, gm_fs5, cx, iv, &chk_sc) != eslOK) esl_fatal(msg);
+            if (p7_GBackwardChk_Frameshift_5Codons(dsq, L, gm_cdn5, cx, iv, &chk_sc) != eslOK) esl_fatal(msg);
             if (chk_sc != sc) esl_fatal("%s: scores differ (%f %f), L %d, block size %d", msg, sc, chk_sc, L, blocks[q]);
             compare_specials(msg, "Backward", cx, gx);
             compare_block(msg, "Backward", cx, gx, 0);
 
             for (b = 0; b <= L; b += cx->blockR)
               {
-                if (p7_GBackwardChkLoad_Frameshift_5Codons(dsq, gm_fs5, cx, iv, b) != eslOK) esl_fatal(msg);
+                if (p7_GBackwardChkLoad_Frameshift_5Codons(dsq, gm_cdn5, cx, iv, b) != eslOK) esl_fatal(msg);
                 compare_block(msg, "Backward", cx, gx, b);
               }
 
             if (p7_chkgmx_GrowTo(fcx, hmm->M, L, blocks[q])                != eslOK) esl_fatal(msg);
-            if (p7_GForwardChk_Frameshift_5Codons(dsq, L, gm_fs5, fcx, iv, &chk_sc) != eslOK) esl_fatal(msg);
+            if (p7_GForwardChk_Frameshift_5Codons(dsq, L, gm_cdn5, fcx, iv, &chk_sc) != eslOK) esl_fatal(msg);
             if (chk_sc != fsc) esl_fatal("%s: Forward scores differ (%f %f), L %d, block size %d", msg, fsc, chk_sc, L, blocks[q]);
             compare_specials(msg, "Forward", fcx, fx);
             compare_block(msg, "Forward", fcx, fx, (L / fcx->blockR) * fcx->blockR);
 
             for (b = (L / fcx->blockR) * fcx->blockR; b >= 0; b -= fcx->blockR)
               {
-                if (p7_GForwardChkLoad_Frameshift_5Codons(dsq, gm_fs5, fcx, iv, b) != eslOK) esl_fatal(msg);
+                if (p7_GForwardChkLoad_Frameshift_5Codons(dsq, gm_cdn5, fcx, iv, b) != eslOK) esl_fatal(msg);
                 compare_block(msg, "Forward", fcx, fx, b);
               }
           }
@@ -691,7 +691,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
   p7_chkgmx_Destroy(fcx);
   p7_gmx_Destroy(gx);
   p7_gmx_Destroy(fx);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
 }
 
 /* utest_stotrace_chk_frameshift():
@@ -710,7 +710,7 @@ utest_stotrace_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHAB
   int              ntr    = 20;
   P7_HMM          *hmm    = NULL;
   P7_CODONTABLE   *ct     = p7_codontable_Create(gcode);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
   P7_CHKGMX       *cx1    = p7_chkgmx_Create(M, L, L+1, 5, p7G_NSCELLS, p7_CHK_FORWARD);
   P7_CHKGMX       *cx2    = p7_chkgmx_Create(M, L, 8,   5, p7G_NSCELLS, p7_CHK_FORWARD);
   P7_IVX          *iv     = p7_ivx_Create(M, p7P_5CODONS);
@@ -749,16 +749,16 @@ utest_stotrace_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHAB
         }
       blockR = 5 + esl_rnd_Roll(r, 8);
 
-      if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+      if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
       if (p7_chkgmx_GrowTo(cx1, M, Ln, Ln+1)                            != eslOK) esl_fatal(msg);
       if (p7_chkgmx_GrowTo(cx2, M, Ln, blockR)                          != eslOK) esl_fatal(msg);
-      if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_fs5, cx1, iv, NULL)     != eslOK) esl_fatal(msg);
-      if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_fs5, cx2, iv, NULL)     != eslOK) esl_fatal(msg);
+      if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_cdn5, cx1, iv, NULL)     != eslOK) esl_fatal(msg);
+      if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_cdn5, cx2, iv, NULL)     != eslOK) esl_fatal(msg);
 
       for (t = 0; t < ntr; t++) { seed[t] = 1 + esl_rnd_Roll(r, 1000000); esl_randomness_Init(rng[t], seed[t]); }
-      if (p7_GStochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, gm_fs5, cx1, iv, tr1) != eslOK) esl_fatal(msg);
+      if (p7_GStochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, gm_cdn5, cx1, iv, tr1) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++) esl_randomness_Init(rng[t], seed[t]);
-      if (p7_GStochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, gm_fs5, cx2, iv, tr2) != eslOK) esl_fatal(msg);
+      if (p7_GStochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, gm_cdn5, cx2, iv, tr2) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++)
         {
           if (p7_trace_fs_Validate(tr1[t], abcDNA, dsq, errbuf) != eslOK) esl_fatal("%s: invalid trace: %s", msg, errbuf);
@@ -777,7 +777,7 @@ utest_stotrace_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHAB
   p7_ivx_Destroy(iv);
   p7_chkgmx_Destroy(cx1);
   p7_chkgmx_Destroy(cx2);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_codontable_Destroy(ct);
   p7_hmm_Destroy(hmm);
 }
@@ -800,7 +800,7 @@ utest_stotrace_posterior_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_
   char           *msg    = "frameshift stochastic trace posterior unit test failed";
   P7_HMM         *hmm    = NULL;
   P7_CODONTABLE  *ct     = p7_codontable_Create(gcode);
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
   int             L      = 3*M + 120;
   P7_GMX         *fx     = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
   P7_GMX         *bx     = p7_gmx_Create(M, L, L, p7G_NSCELLS);
@@ -846,10 +846,10 @@ utest_stotrace_posterior_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_
     }
   Ln = j - 1;
 
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   if (p7_chkgmx_GrowTo(cx, M, Ln, 5 + esl_rnd_Roll(r, 8))                   != eslOK) esl_fatal(msg);
-  if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_fs5, cx, iv, NULL)              != eslOK) esl_fatal(msg);
-  if (p7_GStochasticTraceChk_Frameshift(rng, N, dsq, Ln, gm_fs5, cx, iv, tr) != eslOK) esl_fatal(msg);
+  if (p7_GForwardChk_Frameshift_5Codons(dsq, Ln, gm_cdn5, cx, iv, NULL)              != eslOK) esl_fatal(msg);
+  if (p7_GStochasticTraceChk_Frameshift(rng, N, dsq, Ln, gm_cdn5, cx, iv, tr) != eslOK) esl_fatal(msg);
 
   for (n = 0; n < 6; n++) { sum[n] = sumsq[n] = 0.; }
   for (n = 0; n < N; n++)
@@ -864,9 +864,9 @@ utest_stotrace_posterior_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_
       for (c = 0; c < 6; c++) { sum[c] += cnt[c]; sumsq[c] += (double) cnt[c] * cnt[c]; }
     }
 
-  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_fs5, fx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_fs5, bx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GDecoding_Frameshift(gm_fs5, fx, bx)               != eslOK) esl_fatal(msg);
+  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_cdn5, fx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_cdn5, bx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GDecoding_Frameshift(gm_cdn5, fx, bx)               != eslOK) esl_fatal(msg);
   for (c = 0; c < 6; c++) expct[c] = 0.;
   for (i = 1; i <= Ln; i++)
     for (k = 1; k <= M; k++)
@@ -891,7 +891,7 @@ utest_stotrace_posterior_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_
   p7_ivx_Destroy(iv);
   p7_gmx_Destroy(fx);
   p7_gmx_Destroy(bx);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_codontable_Destroy(ct);
   p7_hmm_Destroy(hmm);
 }

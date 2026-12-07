@@ -642,37 +642,153 @@ p7_oprofile_FGetEmission(const P7_OPROFILE *om, int k, int x)
 }
 
 
-/* Function:  p7_fs_oprofile_FGetEmission()
+/* Function:  p7_cdn_oprofile_FGetEmission()
  *
  * Purpose:   Retrieve float match emission score for model position <k>, codon index <c>
- *            from optimized FS profile <om_fs>.  Self-patching ISA dispatcher.
+ *            from optimized FS profile <om_cdn>.  Self-patching ISA dispatcher.
  *
  * Returns:   The float emission score.
  */
-static float p7_fs_oprofile_FGetEmission_Dispatcher(const P7_FS_OPROFILE *om_fs, int k, int c);
-float (*p7_fs_oprofile_FGetEmission_fn)(const P7_FS_OPROFILE *om_fs, int k, int c) = p7_fs_oprofile_FGetEmission_Dispatcher;
+static float p7_cdn_oprofile_FGetEmission_Dispatcher(const P7_CDN_OPROFILE *om_cdn, int k, int c);
+float (*p7_cdn_oprofile_FGetEmission_fn)(const P7_CDN_OPROFILE *om_cdn, int k, int c) = p7_cdn_oprofile_FGetEmission_Dispatcher;
 
 static float
-p7_fs_oprofile_FGetEmission_Dispatcher(const P7_FS_OPROFILE *om_fs, int k, int c)
+p7_cdn_oprofile_FGetEmission_Dispatcher(const P7_CDN_OPROFILE *om_cdn, int k, int c)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { extern float p7_fs_oprofile_FGetEmission_avx512(const P7_FS_OPROFILE *, int, int); p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_avx512; return p7_fs_oprofile_FGetEmission_avx512(om_fs, k, c); }
+  if (esl_cpu_has_avx512()) { extern float p7_cdn_oprofile_FGetEmission_avx512(const P7_CDN_OPROFILE *, int, int); p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_avx512; return p7_cdn_oprofile_FGetEmission_avx512(om_cdn, k, c); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { extern float p7_fs_oprofile_FGetEmission_avx(const P7_FS_OPROFILE *, int, int);    p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_avx;    return p7_fs_oprofile_FGetEmission_avx(om_fs, k, c); }
+  if (esl_cpu_has_avx())    { extern float p7_cdn_oprofile_FGetEmission_avx(const P7_CDN_OPROFILE *, int, int);    p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_avx;    return p7_cdn_oprofile_FGetEmission_avx(om_cdn, k, c); }
 #endif
 #ifdef eslENABLE_SSE
-  { extern float p7_fs_oprofile_FGetEmission_sse(const P7_FS_OPROFILE *, int, int); p7_fs_oprofile_FGetEmission_fn = p7_fs_oprofile_FGetEmission_sse; return p7_fs_oprofile_FGetEmission_sse(om_fs, k, c); }
+  { extern float p7_cdn_oprofile_FGetEmission_sse(const P7_CDN_OPROFILE *, int, int); p7_cdn_oprofile_FGetEmission_fn = p7_cdn_oprofile_FGetEmission_sse; return p7_cdn_oprofile_FGetEmission_sse(om_cdn, k, c); }
 #else
-  p7_Die("p7_fs_oprofile_FGetEmission: no SIMD implementation available");
+  p7_Die("p7_cdn_oprofile_FGetEmission: no SIMD implementation available");
   return 0.0f;
 #endif
 }
 
-float
-p7_fs_oprofile_FGetEmission(const P7_FS_OPROFILE *om_fs, int k, int c)
+/* Function:  p7_oprofile_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_oprofile_Resolve(void)
 {
-  return (*p7_fs_oprofile_FGetEmission_fn)(om_fs, k, c);
+#ifdef eslENABLE_SSE
+  {
+    extern int p7_oprofile_Logify_sse(P7_OPROFILE *om);
+    extern int p7_oprofile_GetFwdTransitionArray_sse(const P7_OPROFILE *om, int type, float *arr);
+    extern int p7_oprofile_GetSSVEmissionScoreArray_sse(const P7_OPROFILE *om, uint8_t *arr);
+    extern int p7_oprofile_GetFwdEmissionScoreArray_sse(const P7_OPROFILE *om, float *arr);
+    extern int p7_oprofile_GetFwdEmissionArray_sse(const P7_OPROFILE *om, P7_BG *bg, float *arr);
+    extern float p7_oprofile_FGetEmission_sse(const P7_OPROFILE *, int, int);
+    extern float p7_cdn_oprofile_FGetEmission_sse(const P7_CDN_OPROFILE *, int, int);
+    p7_oprofile_Create                      = p7_oprofile_Create_sse;
+    p7_oprofile_Destroy                     = p7_oprofile_Destroy_sse;
+    p7_oprofile_Clone                       = p7_oprofile_Clone_sse;
+    p7_oprofile_Convert                     = p7_oprofile_Convert_sse;
+    p7_oprofile_Convert_Log                 = p7_oprofile_Convert_Log_sse;
+    p7_oprofile_ReconfigLength              = p7_oprofile_ReconfigLength_sse;
+    p7_oprofile_ReconfigLength_Log          = p7_oprofile_ReconfigLength_Log_sse;
+    p7_oprofile_ReconfigMSVLength           = p7_oprofile_ReconfigMSVLength_sse;
+    p7_oprofile_ReconfigRestLength          = p7_oprofile_ReconfigRestLength_sse;
+    p7_oprofile_ReconfigMultihit            = p7_oprofile_ReconfigMultihit_sse;
+    p7_oprofile_ReconfigMultihit_Log        = p7_oprofile_ReconfigMultihit_Log_sse;
+    p7_oprofile_ReconfigUnihit              = p7_oprofile_ReconfigUnihit_sse;
+    p7_oprofile_ReconfigUnihit_Log          = p7_oprofile_ReconfigUnihit_Log_sse;
+    p7_oprofile_UpdateFwdEmissionScores     = p7_oprofile_UpdateFwdEmissionScores_sse;
+    p7_oprofile_UpdateVitEmissionScores     = p7_oprofile_UpdateVitEmissionScores_sse;
+    p7_oprofile_UpdateMSVEmissionScores     = p7_oprofile_UpdateMSVEmissionScores_sse;
+    p7_oprofile_Logify_fn                   = p7_oprofile_Logify_sse;
+    p7_oprofile_GetFwdTransitionArray_fn    = p7_oprofile_GetFwdTransitionArray_sse;
+    p7_oprofile_GetSSVEmissionScoreArray_fn = p7_oprofile_GetSSVEmissionScoreArray_sse;
+    p7_oprofile_GetFwdEmissionScoreArray_fn = p7_oprofile_GetFwdEmissionScoreArray_sse;
+    p7_oprofile_GetFwdEmissionArray_fn      = p7_oprofile_GetFwdEmissionArray_sse;
+    p7_oprofile_FGetEmission_fn             = p7_oprofile_FGetEmission_sse;
+    p7_cdn_oprofile_FGetEmission_fn         = p7_cdn_oprofile_FGetEmission_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    extern int p7_oprofile_Logify_avx(P7_OPROFILE *om);
+    extern int p7_oprofile_GetFwdTransitionArray_avx(const P7_OPROFILE *om, int type, float *arr);
+    extern int p7_oprofile_GetSSVEmissionScoreArray_avx(const P7_OPROFILE *om, uint8_t *arr);
+    extern int p7_oprofile_GetFwdEmissionScoreArray_avx(const P7_OPROFILE *om, float *arr);
+    extern int p7_oprofile_GetFwdEmissionArray_avx(const P7_OPROFILE *om, P7_BG *bg, float *arr);
+    extern float p7_oprofile_FGetEmission_avx(const P7_OPROFILE *, int, int);
+    extern float p7_cdn_oprofile_FGetEmission_avx(const P7_CDN_OPROFILE *, int, int);
+    p7_oprofile_Create                      = p7_oprofile_Create_avx;
+    p7_oprofile_Destroy                     = p7_oprofile_Destroy_avx;
+    p7_oprofile_Clone                       = p7_oprofile_Clone_avx;
+    p7_oprofile_Convert                     = p7_oprofile_Convert_avx;
+    p7_oprofile_Convert_Log                 = p7_oprofile_Convert_Log_avx;
+    p7_oprofile_ReconfigLength              = p7_oprofile_ReconfigLength_avx;
+    p7_oprofile_ReconfigLength_Log          = p7_oprofile_ReconfigLength_Log_avx;
+    p7_oprofile_ReconfigMSVLength           = p7_oprofile_ReconfigMSVLength_avx;
+    p7_oprofile_ReconfigRestLength          = p7_oprofile_ReconfigRestLength_avx;
+    p7_oprofile_ReconfigMultihit            = p7_oprofile_ReconfigMultihit_avx;
+    p7_oprofile_ReconfigMultihit_Log        = p7_oprofile_ReconfigMultihit_Log_avx;
+    p7_oprofile_ReconfigUnihit              = p7_oprofile_ReconfigUnihit_avx;
+    p7_oprofile_ReconfigUnihit_Log          = p7_oprofile_ReconfigUnihit_Log_avx;
+    p7_oprofile_UpdateFwdEmissionScores     = p7_oprofile_UpdateFwdEmissionScores_avx;
+    p7_oprofile_UpdateVitEmissionScores     = p7_oprofile_UpdateVitEmissionScores_avx;
+    p7_oprofile_UpdateMSVEmissionScores     = p7_oprofile_UpdateMSVEmissionScores_avx;
+    p7_oprofile_Logify_fn                   = p7_oprofile_Logify_avx;
+    p7_oprofile_GetFwdTransitionArray_fn    = p7_oprofile_GetFwdTransitionArray_avx;
+    p7_oprofile_GetSSVEmissionScoreArray_fn = p7_oprofile_GetSSVEmissionScoreArray_avx;
+    p7_oprofile_GetFwdEmissionScoreArray_fn = p7_oprofile_GetFwdEmissionScoreArray_avx;
+    p7_oprofile_GetFwdEmissionArray_fn      = p7_oprofile_GetFwdEmissionArray_avx;
+    p7_oprofile_FGetEmission_fn             = p7_oprofile_FGetEmission_avx;
+    p7_cdn_oprofile_FGetEmission_fn         = p7_cdn_oprofile_FGetEmission_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    extern int p7_oprofile_Logify_avx512(P7_OPROFILE *om);
+    extern int p7_oprofile_GetFwdTransitionArray_avx512(const P7_OPROFILE *om, int type, float *arr);
+    extern int p7_oprofile_GetSSVEmissionScoreArray_avx512(const P7_OPROFILE *om, uint8_t *arr);
+    extern int p7_oprofile_GetFwdEmissionScoreArray_avx512(const P7_OPROFILE *om, float *arr);
+    extern int p7_oprofile_GetFwdEmissionArray_avx512(const P7_OPROFILE *om, P7_BG *bg, float *arr);
+    extern float p7_oprofile_FGetEmission_avx512(const P7_OPROFILE *, int, int);
+    extern float p7_cdn_oprofile_FGetEmission_avx512(const P7_CDN_OPROFILE *, int, int);
+    p7_oprofile_Create                      = p7_oprofile_Create_avx512;
+    p7_oprofile_Destroy                     = p7_oprofile_Destroy_avx512;
+    p7_oprofile_Clone                       = p7_oprofile_Clone_avx512;
+    p7_oprofile_Convert                     = p7_oprofile_Convert_avx512;
+    p7_oprofile_Convert_Log                 = p7_oprofile_Convert_Log_avx512;
+    p7_oprofile_ReconfigLength              = p7_oprofile_ReconfigLength_avx512;
+    p7_oprofile_ReconfigLength_Log          = p7_oprofile_ReconfigLength_Log_avx512;
+    p7_oprofile_ReconfigMSVLength           = p7_oprofile_ReconfigMSVLength_avx512;
+    p7_oprofile_ReconfigRestLength          = p7_oprofile_ReconfigRestLength_avx512;
+    p7_oprofile_ReconfigMultihit            = p7_oprofile_ReconfigMultihit_avx512;
+    p7_oprofile_ReconfigMultihit_Log        = p7_oprofile_ReconfigMultihit_Log_avx512;
+    p7_oprofile_ReconfigUnihit              = p7_oprofile_ReconfigUnihit_avx512;
+    p7_oprofile_ReconfigUnihit_Log          = p7_oprofile_ReconfigUnihit_Log_avx512;
+    p7_oprofile_UpdateFwdEmissionScores     = p7_oprofile_UpdateFwdEmissionScores_avx512;
+    p7_oprofile_UpdateVitEmissionScores     = p7_oprofile_UpdateVitEmissionScores_avx512;
+    p7_oprofile_UpdateMSVEmissionScores     = p7_oprofile_UpdateMSVEmissionScores_avx512;
+    p7_oprofile_Logify_fn                   = p7_oprofile_Logify_avx512;
+    p7_oprofile_GetFwdTransitionArray_fn    = p7_oprofile_GetFwdTransitionArray_avx512;
+    p7_oprofile_GetSSVEmissionScoreArray_fn = p7_oprofile_GetSSVEmissionScoreArray_avx512;
+    p7_oprofile_GetFwdEmissionScoreArray_fn = p7_oprofile_GetFwdEmissionScoreArray_avx512;
+    p7_oprofile_GetFwdEmissionArray_fn      = p7_oprofile_GetFwdEmissionArray_avx512;
+    p7_oprofile_FGetEmission_fn             = p7_oprofile_FGetEmission_avx512;
+    p7_cdn_oprofile_FGetEmission_fn         = p7_cdn_oprofile_FGetEmission_avx512;
+  }
+#endif
+}
+
+
+float
+p7_cdn_oprofile_FGetEmission(const P7_CDN_OPROFILE *om_cdn, int k, int c)
+{
+  return (*p7_cdn_oprofile_FGetEmission_fn)(om_cdn, k, c);
 }
 
 

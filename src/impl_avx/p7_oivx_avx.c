@@ -24,7 +24,7 @@
 /* Function:  p7_oivx_Create_avx()
  *
  * Purpose:   Allocate a <P7_OIVX> for a model of up to <M_hint> nodes
- *            and <C> channels using AVX2 (256-bit) vectors.  Storage
+ *            and <C> values per model position using AVX2 (256-bit) vectors.  Storage
  *            layout is [C][Q] where Q = p7O_NQF_AVX(M_hint).  SSE and
  *            AVX-512 pointer fields are initialized to NULL so the
  *            object can be safely destroyed by any ISA path.
@@ -83,7 +83,7 @@ p7_oivx_Create_avx(int M_hint, int C)
 /* Function:  p7_oivx_GrowTo_avx()
  *
  * Purpose:   Ensure that <ov> (an AVX2-allocated <P7_OIVX>) has storage
- *            for at least <M> model nodes and <C> channels.  Returns
+ *            for at least <M> model nodes and <C> values per model position.  Returns
  *            immediately if the existing allocation is sufficient.
  *            Otherwise frees and re-allocates the AVX backing memory
  *            and re-establishes the pointer array.

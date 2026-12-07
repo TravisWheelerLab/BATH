@@ -14,10 +14,10 @@
 
 
 /* Forward declaration of dispatcher */
-static int p7_Viterbi_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_OMX *ox, P7_OIVX *ov, float *opt_sc);
+static int p7_Viterbi_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_Viterbi_Frameshift)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_OMX *ox, P7_OIVX *ov, float *opt_sc) = p7_Viterbi_Frameshift_Dispatcher;
+int (*p7_Viterbi_Frameshift)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, P7_OIVX *ov, float *opt_sc) = p7_Viterbi_Frameshift_Dispatcher;
 
 /* Function:  p7_Viterbi_Frameshift_Dispatcher()
  *
@@ -27,17 +27,17 @@ int (*p7_Viterbi_Frameshift)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om
  * Throws:    <eslEINVAL>, <eslERANGE> as documented in the _sse implementation.
  */
 static int
-p7_Viterbi_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
+p7_Viterbi_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_Viterbi_Frameshift = p7_Viterbi_Frameshift_avx512; return p7_Viterbi_Frameshift_avx512(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_Viterbi_Frameshift = p7_Viterbi_Frameshift_avx512; return p7_Viterbi_Frameshift_avx512(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_Viterbi_Frameshift = p7_Viterbi_Frameshift_avx;    return p7_Viterbi_Frameshift_avx(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_Viterbi_Frameshift = p7_Viterbi_Frameshift_avx;    return p7_Viterbi_Frameshift_avx(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_Viterbi_Frameshift = p7_Viterbi_Frameshift_sse;
-  return p7_Viterbi_Frameshift_sse(dsq, L, om_fs, ox, ov, opt_sc);
+  return p7_Viterbi_Frameshift_sse(dsq, L, om_cdn, ox, ov, opt_sc);
 #else
   p7_Die("p7_Viterbi_Frameshift: no SIMD implementation available");
   return eslENORESULT;
@@ -47,12 +47,12 @@ p7_Viterbi_Frameshift_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE
 
 /* Forward declaration of dispatcher */
 static int p7_Viterbi_Frameshift_Trace_Dispatcher(const ESL_DSQ *dsq, int L,
-                                                   const P7_FS_OPROFILE *om_fs, const P7_OMX *ox,
+                                                   const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox,
                                                    P7_TRACE *tr);
 
 /* Global function pointer, initially pointing at the dispatcher */
 int (*p7_Viterbi_Frameshift_Trace)(const ESL_DSQ *dsq, int L,
-                                   const P7_FS_OPROFILE *om_fs, const P7_OMX *ox,
+                                   const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox,
                                    P7_TRACE *tr) = p7_Viterbi_Frameshift_Trace_Dispatcher;
 
 /* Function:  p7_Viterbi_Frameshift_Trace_Dispatcher()
@@ -64,23 +64,55 @@ int (*p7_Viterbi_Frameshift_Trace)(const ESL_DSQ *dsq, int L,
  */
 static int
 p7_Viterbi_Frameshift_Trace_Dispatcher(const ESL_DSQ *dsq, int L,
-                                        const P7_FS_OPROFILE *om_fs, const P7_OMX *ox,
+                                        const P7_CDN_OPROFILE *om_cdn, const P7_OMX *ox,
                                         P7_TRACE *tr)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx512; return p7_Viterbi_Frameshift_Trace_avx512(dsq, L, om_fs, ox, tr); }
+  if (esl_cpu_has_avx512()) { p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx512; return p7_Viterbi_Frameshift_Trace_avx512(dsq, L, om_cdn, ox, tr); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx;    return p7_Viterbi_Frameshift_Trace_avx(dsq, L, om_fs, ox, tr); }
+  if (esl_cpu_has_avx())    { p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx;    return p7_Viterbi_Frameshift_Trace_avx(dsq, L, om_cdn, ox, tr); }
 #endif
 #ifdef eslENABLE_SSE
   p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_sse;
-  return p7_Viterbi_Frameshift_Trace_sse(dsq, L, om_fs, ox, tr);
+  return p7_Viterbi_Frameshift_Trace_sse(dsq, L, om_cdn, ox, tr);
 #else
   p7_Die("p7_Viterbi_Frameshift_Trace: no SIMD implementation available");
   return eslENORESULT;
 #endif
 }
+
+/* Function:  p7_viterbi_fs_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_viterbi_fs_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_sse;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_avx;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_Viterbi_Frameshift       = p7_Viterbi_Frameshift_avx512;
+    p7_Viterbi_Frameshift_Trace = p7_Viterbi_Frameshift_Trace_avx512;
+  }
+#endif
+}
+
 
 
 /*****************************************************************
@@ -99,8 +131,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   char           *msg    = "utest_viterbi_fs failed";
   P7_HMM         *hmm    = NULL;
   P7_PROFILE     *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = NULL;
   P7_TRACE       *tr     = p7_trace_fs_Create();
@@ -113,12 +145,12 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   float           gsc, osc;
   int             curr_L, i, j;
 
-  if (!gm || !gm_fs5 || !om_fs5 || !sq || !tr || !trg || !iv5 || !ov5 || !gx || !ox) esl_fatal(msg);
+  if (!gm || !gm_cdn5 || !om_cdn5 || !sq || !tr || !trg || !iv5 || !ov5 || !gx || !ox) esl_fatal(msg);
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
-  p7_fs_oprofile_Convert_Log(gm_fs5, om_fs5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert_Log(gm_cdn5, om_cdn5);
 
   while (N--)
     {
@@ -133,25 +165,25 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength_Log(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength_Log(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       p7_gmx_GrowTo(gx, M, curr_L, curr_L);
       p7_ivx_GrowTo(iv5, M, p7P_5CODONS);
       p7_oivx_GrowTo(ov5, M, p7P_5CODONS);
       p7_omx_GrowTo_dpf(ox, M, curr_L, curr_L);
 
-      if (p7_GViterbi_Frameshift(dsq, curr_L, gm_fs5, gx, iv5, &gsc) != eslOK) esl_fatal(msg);
+      if (p7_GViterbi_Frameshift(dsq, curr_L, gm_cdn5, gx, iv5, &gsc) != eslOK) esl_fatal(msg);
 
-      { int s = p7_Viterbi_Frameshift(dsq, curr_L, om_fs5, ox, ov5, &osc);
+      { int s = p7_Viterbi_Frameshift(dsq, curr_L, om_cdn5, ox, ov5, &osc);
         if (s == eslERANGE) continue;
         if (s != eslOK)     esl_fatal(msg); }
 
       if (fabs(gsc - osc) > 0.001)
         esl_fatal("%s: generic vit %.4f != SSE vit %.4f", msg, gsc, osc);
 
-      if (p7_GVTrace_Frameshift(dsq, curr_L, gm_fs5, gx, trg)           != eslOK) esl_fatal(msg);
-      if (p7_Viterbi_Frameshift_Trace(dsq, curr_L, om_fs5, ox, tr)       != eslOK) esl_fatal(msg);
+      if (p7_GVTrace_Frameshift(dsq, curr_L, gm_cdn5, gx, trg)           != eslOK) esl_fatal(msg);
+      if (p7_Viterbi_Frameshift_Trace(dsq, curr_L, om_cdn5, ox, tr)       != eslOK) esl_fatal(msg);
 
       if (p7_trace_fs_Validate(tr,  abcDNA, dsq, errbuf) != eslOK)
         esl_fatal("%s: SSE trace invalid: %s",     msg, errbuf);
@@ -172,8 +204,8 @@ utest_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 #if defined(eslENABLE_SSE) && defined(eslENABLE_AVX)
@@ -192,9 +224,9 @@ utest_sse_vs_avx_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   char           *msg       = "utest_sse_vs_avx_viterbi_fs failed";
   P7_HMM         *hmm       = NULL;
   P7_PROFILE     *gm        = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs5    = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs_sse = NULL;
-  P7_FS_OPROFILE *om_fs_avx = NULL;
+  P7_CDN_PROFILE  *gm_cdn5    = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn_sse = NULL;
+  P7_CDN_OPROFILE *om_cdn_avx = NULL;
   ESL_SQ         *sq        = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq       = NULL;
   P7_OIVX        *ov_sse    = NULL;
@@ -209,12 +241,12 @@ utest_sse_vs_avx_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
 
-  om_fs_sse = p7_fs_oprofile_Create_sse(M, abcAA, 5);
-  om_fs_avx = p7_fs_oprofile_Create_avx(M, abcAA, 5);
-  p7_fs_oprofile_Convert_Log_sse(gm_fs5, om_fs_sse);
-  p7_fs_oprofile_Convert_Log_avx(gm_fs5, om_fs_avx);
+  om_cdn_sse = p7_cdn_oprofile_Create_sse(M, abcAA, 5);
+  om_cdn_avx = p7_cdn_oprofile_Create_avx(M, abcAA, 5);
+  p7_cdn_oprofile_Convert_Log_sse(gm_cdn5, om_cdn_sse);
+  p7_cdn_oprofile_Convert_Log_avx(gm_cdn5, om_cdn_avx);
 
   ov_sse = p7_oivx_Create_sse(M, p7P_5CODONS);
   ov_avx = p7_oivx_Create_avx(M, p7P_5CODONS);
@@ -234,15 +266,15 @@ utest_sse_vs_avx_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength_Log_sse(om_fs_sse, sq->n);
-      p7_fs_oprofile_ReconfigLength_Log_avx(om_fs_avx, sq->n);
+      p7_cdn_oprofile_ReconfigLength_Log_sse(om_cdn_sse, sq->n);
+      p7_cdn_oprofile_ReconfigLength_Log_avx(om_cdn_avx, sq->n);
       p7_omx_GrowTo_dpf_sse(ox_sse, M, curr_L, curr_L);
       p7_omx_GrowTo_dpf_avx(ox_avx, M, curr_L, curr_L);
       p7_oivx_GrowTo_sse(ov_sse, M, p7P_5CODONS);
       p7_oivx_GrowTo_avx(ov_avx, M, p7P_5CODONS);
 
-      { int s_sse = p7_Viterbi_Frameshift_sse(dsq, curr_L, om_fs_sse, ox_sse, ov_sse, &sc_sse);
-        int s_avx = p7_Viterbi_Frameshift_avx(dsq, curr_L, om_fs_avx, ox_avx, ov_avx, &sc_avx);
+      { int s_sse = p7_Viterbi_Frameshift_sse(dsq, curr_L, om_cdn_sse, ox_sse, ov_sse, &sc_sse);
+        int s_avx = p7_Viterbi_Frameshift_avx(dsq, curr_L, om_cdn_avx, ox_avx, ov_avx, &sc_avx);
         if (s_sse == eslERANGE || s_avx == eslERANGE) continue;
         if (s_sse != eslOK || s_avx != eslOK) esl_fatal(msg); }
 
@@ -256,12 +288,12 @@ utest_sse_vs_avx_viterbi_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   if (ox_avx)    p7_omx_Destroy_avx(ox_avx);
   if (ov_sse)    p7_oivx_Destroy_sse(ov_sse);
   if (ov_avx)    p7_oivx_Destroy_avx(ov_avx);
-  if (om_fs_sse) p7_fs_oprofile_Destroy_sse(om_fs_sse);
-  if (om_fs_avx) p7_fs_oprofile_Destroy_avx(om_fs_avx);
+  if (om_cdn_sse) p7_cdn_oprofile_Destroy_sse(om_cdn_sse);
+  if (om_cdn_avx) p7_cdn_oprofile_Destroy_avx(om_cdn_avx);
   if (hmm)       p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
 }
 #endif /* eslENABLE_SSE && eslENABLE_AVX */
 

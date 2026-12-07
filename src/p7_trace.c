@@ -1675,7 +1675,7 @@ p7_trace_Dump(FILE *fp, const P7_TRACE *tr, const P7_PROFILE *gm, const ESL_DSQ 
  *
  * Args:      fp    - stream to dump to (often stdout)
  *            tr    - trace to dump
- *            gm_fs - NULL, or score profile corresponding to trace
+ *            gm_cdn - NULL, or score profile corresponding to trace
  *            dsq   - NULL, or digitized seq corresponding to trace
  *            abc   - NULL, or alphabet of dsq
  *
@@ -1686,12 +1686,12 @@ p7_trace_Dump(FILE *fp, const P7_TRACE *tr, const P7_PROFILE *gm, const ESL_DSQ 
  *            output.
  */
 int
-p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const ESL_DSQ *dsq, const ESL_ALPHABET *abc)
+p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_CDN_PROFILE *gm_cdn, const P7_CDN_ALIDATA *adata, const ESL_DSQ *dsq, const ESL_ALPHABET *abc)
 {
   int z;                /* counter for trace position */
   if (tr == NULL) { fprintf(fp, " [ trace is NULL ]\n"); return eslOK; }
 
-  if (gm_fs == NULL)
+  if (gm_cdn == NULL)
     {           /* Yes, this does get used: during model construction. */
       fprintf(fp, " z    st   k      i      c   - traceback len %d\n", tr->N);
       fprintf(fp, "----- --  ----   ----   ----\n");
@@ -1720,7 +1720,7 @@ p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const
         {
           if (z < tr->N-1)
             {
-              status = p7_profile_fs_GetT(gm_fs, tr->st[z], tr->k[z], tr->st[z+1], tr->k[z+1], &tsc);
+              status = p7_cdn_profile_GetT(gm_cdn, tr->st[z], tr->k[z], tr->st[z+1], tr->k[z+1], &tsc);
               if (status != eslOK) return status;
             }
           else tsc = 0.0f;
@@ -1785,13 +1785,13 @@ p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const
             default: break;
           }
 
-              fprintf(fp, " %8.4f", p7P_MSC_CODON(gm_fs, tr->k[z], codon_idx));
-              sc += p7P_MSC_CODON(gm_fs, tr->k[z], codon_idx);
+              fprintf(fp, " %8.4f", p7P_MSC_CODON(gm_cdn, tr->k[z], codon_idx));
+              sc += p7P_MSC_CODON(gm_cdn, tr->k[z], codon_idx);
               if (tr->pp != NULL) {
                     fprintf(fp, " %8.4f", tr->pp[z]);
                     accuracy += tr->pp[z];
               }
-              fprintf(fp, " %c%c%c%c%c  %c", abc->sym[c5],abc->sym[c4], abc->sym[c3], abc->sym[c2], abc->sym[c1] , gm_fs->abc->sym[p7P_AMINO(gm_fs, tr->k[z], codon_idx)]);
+              fprintf(fp, " %c%c%c%c%c  %c", abc->sym[c5],abc->sym[c4], abc->sym[c3], abc->sym[c2], abc->sym[c1] , (adata ? gm_cdn->abc->sym[p7P_AMINO(adata, tr->k[z], codon_idx)] : ' '));
             }
             else if (tr->st[z] == p7T_I) {
           c1 = dsq[tr->i[z]];

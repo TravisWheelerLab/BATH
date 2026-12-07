@@ -21,7 +21,7 @@
  *
  * Purpose:   Calculate the "null2" model for the envelope encompassed
  *            by a posterior probability calculation <pp> for frameshift
- *            aware model <gm_fs5>. Return the null2 odds amino acid
+ *            aware model <gm_cdn5>. Return the null2 odds amino acid
  *            emission probabilities $\frac{f'{x}}{f{x}}$ in <null2>,
  *            which caller provides as space for at least <alphabet->Kp>
  *            residues.
@@ -37,8 +37,8 @@
  *            emissions. The state weights are each state's share of
  *            that total.
  *
- * Args:      gm_fs5 - profile, in any mode, target length model set to <L>
- *            pp    - posterior prob matrix, for <gm_fs5> against domain envelope <dsq+i-1> (offset)
+ * Args:      gm_cdn5 - profile, in any mode, target length model set to <L>
+ *            pp    - posterior prob matrix, for <gm_cdn5> against domain envelope <dsq+i-1> (offset)
  *            null2 - RETURN: null2 odds ratios per residue; <0..Kp-1>; caller allocated space
  *
  * Returns:   <eslOK> on success; <null2> contains the null2 scores. The 0
@@ -49,9 +49,9 @@
  * Throws:    (no abnormal error conditions)
  */
 int
-p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2)
+p7_GNull2_fs_ByExpectation(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *pp, float *null2)
 {
-  int      M      = gm_fs5->M;
+  int      M      = gm_cdn5->M;
   int      Ld     = pp->L;
   int      i;                   /* over offset envelope dsq positions 1..Ld  */
 
@@ -66,7 +66,7 @@ p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2
       esl_vec_FAdd(pp->dp[0], pp->dp[i],             (M+1)*p7G_NSCELLS_FS);
       esl_vec_FAdd(pp->xmx,   pp->xmx+i*p7G_NXCELLS,       p7G_NXCELLS);
   }
-  return p7_GNull2_fs_FromCounts(gm_fs5, pp->dp[0], pp->xmx, null2);
+  return p7_GNull2_fs_FromCounts(gm_cdn5, pp->dp[0], pp->xmx, null2);
 }
 
 
@@ -84,9 +84,9 @@ p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2
  * Returns:   <eslOK> on success.
  */
 int
-p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, float *null2)
+p7_GNull2_fs_FromCounts(const P7_CDN_PROFILE *gm_cdn5, float *cnt, float *cntx, float *null2)
 {
-  int      M      = gm_fs5->M;
+  int      M      = gm_cdn5->M;
   float    xfactor;
   float    nemit;               /* expected number of emissions in the envelope */
   int      k;                   /* over model M states 1..M, I states 1..M-1 */
@@ -115,30 +115,30 @@ p7_GNull2_fs_FromCounts(const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, fl
   xfactor = p7_FLogsum(xfactor, cntx[p7G_C]);
   xfactor = p7_FLogsum(xfactor, cntx[p7G_J]);
 
-  esl_vec_FSet(null2, gm_fs5->abc->K, -eslINFINITY);
+  esl_vec_FSet(null2, gm_cdn5->abc->K, -eslINFINITY);
 
-  for (x = 0; x < gm_fs5->abc->K; x++)
+  for (x = 0; x < gm_cdn5->abc->K; x++)
   {
       for (k = 1; k < M; k++)
         {
-          null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS_FS + p7G_M + p7G_C0] + p7P_MSC_AMINO5(gm_fs5, k, x));
+          null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS_FS + p7G_M + p7G_C0] + p7P_MSC_AMINO5(gm_cdn5, k, x));
           null2[x] = p7_FLogsum(null2[x], cnt[k*p7G_NSCELLS_FS + p7G_I]);
         }
-      null2[x] = p7_FLogsum(null2[x], cnt[M*p7G_NSCELLS_FS + p7G_M + p7G_C0] + p7P_MSC_AMINO5(gm_fs5, M, x));
+      null2[x] = p7_FLogsum(null2[x], cnt[M*p7G_NSCELLS_FS + p7G_M + p7G_C0] + p7P_MSC_AMINO5(gm_cdn5, M, x));
       null2[x] = p7_FLogsum(null2[x], xfactor);
     }
 
-  esl_vec_FExp (null2, gm_fs5->abc->K);
+  esl_vec_FExp (null2, gm_cdn5->abc->K);
   /* now null2[x] = \frac{f_d(x)}{f_0(x)} for all x in alphabet,
    * 0..K-1, where f_d(x) are the ad hoc "null2" residue frequencies
    * for this envelope.
    */
 
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
-  esl_abc_FAvgScVec(gm_fs5->abc, null2); /* does not set gap, nonres, missing  */
-  null2[gm_fs5->abc->K]    = 1.0;        /* gap character    */
-  null2[gm_fs5->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
-  null2[gm_fs5->abc->Kp-1] = 1.0;        /* missing data "~" */
+  esl_abc_FAvgScVec(gm_cdn5->abc, null2); /* does not set gap, nonres, missing  */
+  null2[gm_cdn5->abc->K]    = 1.0;        /* gap character    */
+  null2[gm_cdn5->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[gm_cdn5->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }
@@ -188,7 +188,7 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5   = NULL;
+  P7_CDN_PROFILE  *gm_cdn5   = NULL;
   P7_GMX         *gx1     = NULL;
   P7_GMX         *gx2     = NULL;
   P7_IVX         *iv      = NULL;
@@ -207,31 +207,31 @@ main(int argc, char **argv)
   gcode  = esl_gencode_Create(abcDNA, abcAA);
   bgDNA  = p7_bg_Create(abcDNA);                p7_bg_SetLength(bgDNA, L);
   bgAA   = p7_bg_Create(abcAA);                 p7_bg_SetLength(bgAA, L/3);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS); p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL);
-  gx1    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS_FS);
-  gx2    = p7_gmx_Create(gm_fs5->M, L, L, p7G_NSCELLS);
-  iv     = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS); p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL);
+  gx1    = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS_FS);
+  gx2    = p7_gmx_Create(gm_cdn5->M, L, L, p7G_NSCELLS);
+  iv     = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS);
 
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
-  p7_GForward_Frameshift_5Codons (dsq, L, gm_fs5, gx1, iv, &fsc);
-  p7_GBackward_Frameshift_5Codons(dsq, L, gm_fs5, gx2, iv, &bsc);
-  p7_GDecoding_Frameshift(gm_fs5, gx1, gx2);
+  p7_GForward_Frameshift_5Codons (dsq, L, gm_cdn5, gx1, iv, &fsc);
+  p7_GBackward_Frameshift_5Codons(dsq, L, gm_cdn5, gx2, iv, &bsc);
+  p7_GDecoding_Frameshift(gm_cdn5, gx1, gx2);
 
   esl_stopwatch_Start(w);
   for (i = 0; i < N; i++)
-    p7_GNull2_fs_ByExpectation(gm_fs5, gx1, null2);
+    p7_GNull2_fs_ByExpectation(gm_cdn5, gx1, null2);
   esl_stopwatch_Stop(w);
 
-  Mcs  = (double) N * (double) L * (double) gm_fs5->M * 1e-6 / w->user;
+  Mcs  = (double) N * (double) L * (double) gm_cdn5->M * 1e-6 / w->user;
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
-  printf("# M    = %d\n", gm_fs5->M);
+  printf("# M    = %d\n", gm_cdn5->M);
   printf("# %.1f Mc/s\n", Mcs);
 
   free(dsq);
   p7_gmx_Destroy(gx1);
   p7_gmx_Destroy(gx2);
   p7_ivx_Destroy(iv);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgAA);
   p7_bg_Destroy(bgDNA);
   p7_hmm_Destroy(hmm);

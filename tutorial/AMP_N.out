@@ -59,7 +59,6 @@ Residues passing bias filter:            537  (0.653); expected (0.02)
 Residues passing Vit filter:             393  (0.478); expected (0.001)
 Residues passing Fwd filter:             237  (0.288); expected (1e-05)
 Total number of hits:                      1  (0.277)
-# CPU time: 0.00u 0.00s 00:00:00.00 Elapsed: 00:00:00.00
-# Mc/sec: 37.15
+# CPU time: 00:00:00.04
 //
 [ok]

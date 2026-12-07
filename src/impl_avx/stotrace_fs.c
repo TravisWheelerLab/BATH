@@ -15,11 +15,11 @@
 
 
 /* Forward declaration of dispatcher */
-static int p7_StochasticTraceChk_Frameshift_Dispatcher(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_StochasticTraceChk_Frameshift_Dispatcher(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                         P7_CHKOMX *cx, P7_OIVX *ov, P7_TRACE **tr);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_StochasticTraceChk_Frameshift)(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_StochasticTraceChk_Frameshift)(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                         P7_CHKOMX *cx, P7_OIVX *ov, P7_TRACE **tr) = p7_StochasticTraceChk_Frameshift_Dispatcher;
 
 /* Function:  p7_StochasticTraceChk_Frameshift_Dispatcher()
@@ -28,20 +28,44 @@ int (*p7_StochasticTraceChk_Frameshift)(ESL_RANDOMNESS **rng, int ntr, const ESL
  *            from a checkpointed Forward matrix.
  */
 static int
-p7_StochasticTraceChk_Frameshift_Dispatcher(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_StochasticTraceChk_Frameshift_Dispatcher(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                              P7_CHKOMX *cx, P7_OIVX *ov, P7_TRACE **tr)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_StochasticTraceChk_Frameshift = p7_StochasticTraceChk_Frameshift_avx; return p7_StochasticTraceChk_Frameshift_avx(rng, ntr, dsq, L, om_fs, cx, ov, tr); }
+  if (esl_cpu_has_avx()) { p7_StochasticTraceChk_Frameshift = p7_StochasticTraceChk_Frameshift_avx; return p7_StochasticTraceChk_Frameshift_avx(rng, ntr, dsq, L, om_cdn, cx, ov, tr); }
 #endif
 #ifdef eslENABLE_SSE
   p7_StochasticTraceChk_Frameshift = p7_StochasticTraceChk_Frameshift_sse;
-  return p7_StochasticTraceChk_Frameshift_sse(rng, ntr, dsq, L, om_fs, cx, ov, tr);
+  return p7_StochasticTraceChk_Frameshift_sse(rng, ntr, dsq, L, om_cdn, cx, ov, tr);
 #else
   p7_Die("p7_StochasticTraceChk_Frameshift: no SIMD implementation available");
   return eslENORESULT;
 #endif
 }
+
+/* Function:  p7_stotrace_fs_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_stotrace_fs_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_StochasticTraceChk_Frameshift = p7_StochasticTraceChk_Frameshift_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_StochasticTraceChk_Frameshift = p7_StochasticTraceChk_Frameshift_avx;
+  }
+#endif
+}
+
 
 
 /*****************************************************************
@@ -70,8 +94,8 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   int              ntr    = 10;
   P7_HMM          *hmm    = NULL;
   P7_PROFILE      *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE  *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE  *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ          *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ         *dsq    = NULL;
   ESL_RANDOMNESS **rng    = malloc(sizeof(ESL_RANDOMNESS *) * ntr);
@@ -88,13 +112,13 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   tolerance = (p7_FLogsumError(-0.4, -0.5) > 0.0001) ? 0.1f : 0.001f;   /* nats; the generic Forward's logsum table rounds */
 
-  if (!gm || !gm_fs5 || !om_fs5 || !sq || !rng || !tr || !iv5 || !gxf || !fwd || !cx) esl_fatal(msg);
+  if (!gm || !gm_cdn5 || !om_cdn5 || !sq || !rng || !tr || !iv5 || !gxf || !fwd || !cx) esl_fatal(msg);
   for (t = 0; t < ntr; t++) { rng[t] = esl_randomness_Create(1); tr[t] = p7_trace_fs_Create(); }
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
 
   while (N--)
     {
@@ -109,17 +133,17 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       /* Generic forward */
       p7_gmx_GrowTo(gxf, M, curr_L, curr_L);
       p7_ivx_GrowTo(iv5, M, p7P_5CODONS);
-      if (p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_fs5, gxf, iv5, &gfsc) != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_cdn5, gxf, iv5, &gfsc) != eslOK) esl_fatal(msg);
 
       /* SIMD forward */
       p7_omx_GrowTo_dpf(fwd, M, curr_L, curr_L);
-      { int s = p7_Forward_Frameshift_5Codons(dsq, curr_L, om_fs5, fwd, ov5, &ofsc);
+      { int s = p7_Forward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, ov5, &ofsc);
         if (s == eslERANGE) continue;
         if (s != eslOK)     esl_fatal(msg); }
 
@@ -129,9 +153,9 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       /* traces from the checkpointed Forward matrix must be valid */
       if (p7_chkomx_GrowTo(cx, M, curr_L, 5 + esl_rnd_Roll(r, 8))      != eslOK) esl_fatal(msg);
-      if (p7_ForwardChk_Frameshift_5Codons(dsq, curr_L, om_fs5, cx, ov5, NULL) != eslOK) esl_fatal(msg);
+      if (p7_ForwardChk_Frameshift_5Codons(dsq, curr_L, om_cdn5, cx, ov5, NULL) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++) esl_randomness_Init(rng[t], 1 + esl_rnd_Roll(r, 1000000));
-      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, curr_L, om_fs5, cx, ov5, tr) != eslOK)
+      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, curr_L, om_cdn5, cx, ov5, tr) != eslOK)
         esl_fatal("%s: SIMD stochastic trace failed", msg);
       for (t = 0; t < ntr; t++)
         {
@@ -152,8 +176,8 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 
@@ -175,8 +199,8 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   char            *msg    = "frameshift stochastic trace posterior unit test failed";
   P7_HMM          *hmm    = NULL;
   P7_BG           *bgDNA  = p7_bg_Create(abcDNA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
-  P7_FS_OPROFILE  *om_fs5 = NULL;
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_OPROFILE  *om_cdn5 = NULL;
   int              L      = 3*M + 120;
   P7_GMX          *fx     = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
   P7_GMX          *bx     = p7_gmx_Create(M, L, L, p7G_NSCELLS);
@@ -192,9 +216,9 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   char             errbuf[eslERRBUFSIZE];
   int              cnt[6];
   int              i, j, k, x, n, z, c, Ln, start, del1, del2, ins1, ins2;
-  int            (*fwd_chk)   (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *)  = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse : p7_ForwardChk_Frameshift_5Codons;
+  int            (*fwd_chk)   (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *)  = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse : p7_ForwardChk_Frameshift_5Codons;
   int            (*chk_growto)(P7_CHKOMX *, int, int, int)                                                     = use_sse ? p7_chkomx_GrowTo_sse : p7_chkomx_GrowTo;
-  int            (*sto_chk)   (ESL_RANDOMNESS **, int, const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, P7_TRACE **) = use_sse ? p7_StochasticTraceChk_Frameshift_sse : p7_StochasticTraceChk_Frameshift;
+  int            (*sto_chk)   (ESL_RANDOMNESS **, int, const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, P7_TRACE **) = use_sse ? p7_StochasticTraceChk_Frameshift_sse : p7_StochasticTraceChk_Frameshift;
 
   for (n = 0; n < N; n++) { rng[n] = esl_randomness_Create(1 + esl_rnd_Roll(r, 1000000)); tr[n] = p7_trace_fs_Create(); }
 
@@ -225,24 +249,24 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
     }
   Ln = j - 1;
 
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   if (use_sse)
     {
-    om_fs5 = p7_fs_oprofile_Create_sse(M, abcAA, 5);
-    p7_fs_oprofile_Convert_sse(gm_fs5, om_fs5);
+    om_cdn5 = p7_cdn_oprofile_Create_sse(M, abcAA, 5);
+    p7_cdn_oprofile_Convert_sse(gm_cdn5, om_cdn5);
     cx     = p7_chkomx_Create_sse(M, L, 5 + esl_rnd_Roll(r, 8), 5, p7X_NSCELLS, p7_CHK_FORWARD);
     ov     = p7_oivx_Create_sse(M, p7P_5CODONS);
     }
   else
     {
-    om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
-    p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+    om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
+    p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
     cx     = p7_chkomx_Create(M, L, 5 + esl_rnd_Roll(r, 8), 5, p7X_NSCELLS, p7_CHK_FORWARD);
     ov     = p7_oivx_Create(M, p7P_5CODONS);
     }
   if (chk_growto(cx, M, Ln, cx->blockR)                        != eslOK) esl_fatal(msg);
-  if (fwd_chk(dsq, Ln, om_fs5, cx, ov, NULL)    != eslOK) esl_fatal(msg);
-  if (sto_chk(rng, N, dsq, Ln, om_fs5, cx, ov, tr) != eslOK) esl_fatal(msg);
+  if (fwd_chk(dsq, Ln, om_cdn5, cx, ov, NULL)    != eslOK) esl_fatal(msg);
+  if (sto_chk(rng, N, dsq, Ln, om_cdn5, cx, ov, tr) != eslOK) esl_fatal(msg);
 
   for (n = 0; n < 6; n++) { sum[n] = sumsq[n] = 0.; }
   for (n = 0; n < N; n++)
@@ -257,9 +281,9 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
       for (c = 0; c < 6; c++) { sum[c] += cnt[c]; sumsq[c] += (double) cnt[c] * cnt[c]; }
     }
 
-  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_fs5, fx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_fs5, bx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GDecoding_Frameshift(gm_fs5, fx, bx)               != eslOK) esl_fatal(msg);
+  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_cdn5, fx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_cdn5, bx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GDecoding_Frameshift(gm_cdn5, fx, bx)               != eslOK) esl_fatal(msg);
   for (c = 0; c < 6; c++) expct[c] = 0.;
   for (i = 1; i <= Ln; i++)
     for (k = 1; k <= M; k++)
@@ -282,20 +306,20 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   p7_ivx_Destroy(iv);
   p7_gmx_Destroy(fx);
   p7_gmx_Destroy(bx);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_hmm_Destroy(hmm);
   p7_bg_Destroy(bgDNA);
   if (use_sse)
     {
     p7_chkomx_Destroy_sse(cx);
     p7_oivx_Destroy_sse(ov);
-    p7_fs_oprofile_Destroy_sse(om_fs5);
+    p7_cdn_oprofile_Destroy_sse(om_cdn5);
     }
   else
     {
     p7_chkomx_Destroy(cx);
     p7_oivx_Destroy(ov);
-    p7_fs_oprofile_Destroy(om_fs5);
+    p7_cdn_oprofile_Destroy(om_cdn5);
     }
 }
 
@@ -316,8 +340,8 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
   int              ntr    = 20;
   P7_HMM          *hmm    = NULL;
   P7_BG           *bgDNA  = p7_bg_Create(abcDNA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE  *om_fs5 = NULL;
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE  *om_cdn5 = NULL;
   P7_OIVX         *ov5    = NULL;
   P7_CHKOMX       *cx1    = NULL;
   P7_CHKOMX       *cx2    = NULL;
@@ -330,10 +354,10 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
   char             errbuf[eslERRBUFSIZE];
   int              ntested = 0;
   int              n, Ln, blockR, start, i, j, t, z, k, x;
-  int            (*reconfig)  (P7_FS_OPROFILE *, int)                                                         = use_sse ? p7_fs_oprofile_ReconfigLength_sse : p7_fs_oprofile_ReconfigLength;
-  int            (*fwd_chk)   (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *)  = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse : p7_ForwardChk_Frameshift_5Codons;
+  int            (*reconfig)  (P7_CDN_OPROFILE *, int)                                                         = use_sse ? p7_cdn_oprofile_ReconfigLength_sse : p7_cdn_oprofile_ReconfigLength;
+  int            (*fwd_chk)   (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *)  = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse : p7_ForwardChk_Frameshift_5Codons;
   int            (*chk_growto)(P7_CHKOMX *, int, int, int)                                                     = use_sse ? p7_chkomx_GrowTo_sse : p7_chkomx_GrowTo;
-  int            (*sto_chk)   (ESL_RANDOMNESS **, int, const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, P7_TRACE **) = use_sse ? p7_StochasticTraceChk_Frameshift_sse : p7_StochasticTraceChk_Frameshift;
+  int            (*sto_chk)   (ESL_RANDOMNESS **, int, const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, P7_TRACE **) = use_sse ? p7_StochasticTraceChk_Frameshift_sse : p7_StochasticTraceChk_Frameshift;
 
   for (t = 0; t < ntr; t++) { rng[t] = esl_randomness_Create(1); tr1[t] = p7_trace_fs_Create(); tr2[t] = p7_trace_fs_Create(); }
 
@@ -345,20 +369,20 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
   if (use_sse)
     {
-    om_fs5 = p7_fs_oprofile_Create_sse(M, abcAA, 5);
-    p7_fs_oprofile_Convert_sse(gm_fs5, om_fs5);
+    om_cdn5 = p7_cdn_oprofile_Create_sse(M, abcAA, 5);
+    p7_cdn_oprofile_Convert_sse(gm_cdn5, om_cdn5);
     ov5    = p7_oivx_Create_sse(M, p7P_5CODONS);
     cx1    = p7_chkomx_Create_sse(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_FORWARD);
     cx2    = p7_chkomx_Create_sse(M, L, 8,   5, p7X_NSCELLS, p7_CHK_FORWARD);
     }
   else
     {
-    om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
-    p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+    om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
+    p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
     ov5    = p7_oivx_Create(M, p7P_5CODONS);
     cx1    = p7_chkomx_Create(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_FORWARD);
     cx2    = p7_chkomx_Create(M, L, 8,   5, p7X_NSCELLS, p7_CHK_FORWARD);
@@ -378,16 +402,16 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
         }
       blockR = 5 + esl_rnd_Roll(r, 8);
 
-      reconfig(om_fs5, Ln/3);
+      reconfig(om_cdn5, Ln/3);
       if (chk_growto(cx1, M, Ln, Ln+1)                    != eslOK) esl_fatal(msg);
       if (chk_growto(cx2, M, Ln, blockR)                  != eslOK) esl_fatal(msg);
-      if (fwd_chk(dsq, Ln, om_fs5, cx1, ov5, NULL) != eslOK) continue;
-      if (fwd_chk(dsq, Ln, om_fs5, cx2, ov5, NULL) != eslOK) esl_fatal(msg);
+      if (fwd_chk(dsq, Ln, om_cdn5, cx1, ov5, NULL) != eslOK) continue;
+      if (fwd_chk(dsq, Ln, om_cdn5, cx2, ov5, NULL) != eslOK) esl_fatal(msg);
 
       for (t = 0; t < ntr; t++) { seed[t] = 1 + esl_rnd_Roll(r, 1000000); esl_randomness_Init(rng[t], seed[t]); }
-      if (sto_chk(rng, ntr, dsq, Ln, om_fs5, cx1, ov5, tr1) != eslOK) esl_fatal(msg);
+      if (sto_chk(rng, ntr, dsq, Ln, om_cdn5, cx1, ov5, tr1) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++) esl_randomness_Init(rng[t], seed[t]);
-      if (sto_chk(rng, ntr, dsq, Ln, om_fs5, cx2, ov5, tr2) != eslOK) esl_fatal(msg);
+      if (sto_chk(rng, ntr, dsq, Ln, om_cdn5, cx2, ov5, tr2) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++)
         {
           if (p7_trace_fs_Validate(tr1[t], abcDNA, dsq, errbuf) != eslOK) esl_fatal("%s: invalid trace: %s", msg, errbuf);
@@ -407,20 +431,20 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
   esl_sq_Destroy(sq);
   p7_hmm_Destroy(hmm);
   p7_bg_Destroy(bgDNA);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   if (use_sse)
     {
     p7_oivx_Destroy_sse(ov5);
     p7_chkomx_Destroy_sse(cx1);
     p7_chkomx_Destroy_sse(cx2);
-    p7_fs_oprofile_Destroy_sse(om_fs5);
+    p7_cdn_oprofile_Destroy_sse(om_cdn5);
     }
   else
     {
     p7_oivx_Destroy(ov5);
     p7_chkomx_Destroy(cx1);
     p7_chkomx_Destroy(cx2);
-    p7_fs_oprofile_Destroy(om_fs5);
+    p7_cdn_oprofile_Destroy(om_cdn5);
     }
 }
 #endif /*p7STOTRACE_FS_TESTDRIVE*/

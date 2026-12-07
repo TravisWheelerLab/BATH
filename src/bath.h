@@ -3,31 +3,36 @@
  * Derived from HMMER3's hmmer.h.
  *
  * Contents:
- *    1. P7_HMM:         a core model
- *    2. P7_PROFILE:     a scoring profile; P7_FS_PROFILE, its frameshift version
- *    3. P7_BG:          a null (background) model
- *    4. P7_TRACE:       a traceback path (alignment of seq to profile)
- *    5. P7_HMMFILE:     an HMM save file or database, open for reading
- *    6. P7_GMX:         a generic dynamic programming matrix; P7_IVX
- *    7. P7_CHKGMX:      a checkpointed generic matrix; P7_CHKIVX
- *    8. P7_OATMX:       what the optimal accuracy trace reads
- *    9. P7_CODONTABLE:  codons of each amino acid, for reverse translation
- *   10. P7_PRIOR:       mixture Dirichlet prior for profile HMMs
- *   11. P7_SPENSEMBLE:  segment pair ensembles for domain locations
- *   12. P7_ALIDISPLAY:  an alignment formatted for printing
- *   13. P7_DOMAINDEF:   reusable workspace for defining domains; P7_DOMAIN
- *   14. P7_TOPHITS:     ranked list of hits; P7_HIT
- *   15. P7_SCOREDATA:   data used in diagonal recovery and extension
- *   16. P7_HMM_WINDOW:  sequence windows; P7_HMM_WINDOWLIST
- *   17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
- *   18. Choice of vector implementation
- *   19. P7_PIPELINE:    the accelerated seq/profile comparison pipeline
- *   20. P7_BUILDER:     configuration options for new HMM construction
- *   21. ID_LENGTH_LIST: sequence lengths by internal ID; ID_LENGTH
- *   22. Function declarations
+ *    1. P7_HMM:            a core model
+ *    2. P7_PROFILE:        a scoring profile
+ *    3. P7_CDN_PROFILE:    a codon profile, scoring codons and quasicodons
+ *    4. P7_CDN_ALIDATA:    codon translations and indel positions for codon alignments
+ *    5. P7_BG:             a null (background) model
+ *    6. P7_TRACE:          a traceback path (alignment of seq to profile)
+ *    7. P7_HMMFILE:        an HMM save file or database, open for reading
+ *    8. P7_GMX:            a generic dynamic programming matrix
+ *    9. P7_IVX:            an array of intermediate values for frameshift and spliced dynamic programming
+ *   10. P7_CHKGMX:         a checkpointed generic matrix
+ *   11. P7_DONORS:         the checkpointed spliced Viterbi's donor state
+ *   12. P7_OATMX:          what the optimal accuracy trace reads
+ *   13. P7_CODONTABLE:     codons of each amino acid, for reverse translation
+ *   14. P7_PRIOR:          mixture Dirichlet prior for profile HMMs
+ *   15. P7_SPENSEMBLE:     segment pair ensembles for domain locations
+ *   16. P7_ALIDISPLAY:     an alignment formatted for printing
+ *   17. P7_DOMAIN:         one domain of a hit
+ *   18. P7_DOMAINDEF:      reusable workspace for defining domains
+ *   19. P7_HIT, P7_TOPHITS: ranked list of hits
+ *   20. P7_SCOREDATA:      data used in diagonal recovery and extension
+ *   21. P7_HMM_WINDOW, P7_HMM_WINDOWLIST: sequence windows
+ *   22. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ *   23. Choice of vector implementation
+ *   24. P7_PIPELINE:       the accelerated seq/profile comparison pipeline
+ *   25. P7_BUILDER:        configuration options for new HMM construction
+ *   26. P7_ID_LENGTH, P7_ID_LENGTH_LIST: sequence lengths by internal ID
+ *   27. Function declarations
  *
- * The optimized profiles (P7_OPROFILE, P7_FS_OPROFILE) and the SIMD
- * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_CHKOIVX) are declared in
+ * The optimized profiles (P7_OPROFILE, P7_CDN_OPROFILE) and the SIMD
+ * matrices (P7_OMX, P7_CHKOMX, P7_OIVX, P7_ODONORS) are declared in
  * impl_neon/impl_neon.h, impl_avx/impl_avx.h and impl_sse/impl_sse.h.
  */
 #ifndef P7_BATHH_INCLUDED
@@ -244,6 +249,52 @@ enum p7p_rsc_e {
 };
 #define p7P_NR 2
 
+/* Accessing transition, emission scores */
+/* _BM is specially stored off-by-one: [k-1][p7P_BM] is score for entering at Mk */
+#define p7P_TSC(gm, k, s)        ((gm)->tsc[(k) * p7P_NTRANS + (s)])
+#define p7P_MSC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_MSC])
+#define p7P_ISC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_ISC])
+typedef struct p7_profile_s {
+  float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed  */
+  float **rsc;                            /* emissions [0..Kp-1][0.1..M][p7P_NR], hand-indexed       */
+  float   xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [NECJ][LOOP,MOVE] */
+
+  int     mode;                           /* configured algorithm mode (e.g. p7_LOCAL)               */
+  int     L;                              /* current configured target seq length                    */
+  int     allocM;                         /* max # of nodes allocated in this structure              */
+  int     M;                              /* number of nodes in the model                            */
+  int     max_length;                     /* calculated upper bound on emitted seq length            */
+  float   nj;                             /* expected # of uses of J; precalculated from loop config */
+
+  /* Info, most of which is a copy from parent HMM:                                                 */
+  char  *name;                            /* unique name of model                                   */
+  char  *acc;                             /* unique accession of model, or NULL                     */
+  char  *desc;                            /* brief (1-line) description of model, or NULL           */
+  char  *rf;                              /* reference line from alignment 1..M; *rf=0 means unused */
+  char  *mm;                              /* modelmask line           1..M; *mm=0: unused           */
+  char  *cs;                              /* consensus structure line      1..M, *cs=0 means unused */
+  char  *consensus;                       /* consensus residues to display in alignments, 1..M      */
+  float  evparam[p7_NEVPARAM];            /* parameters for determining E-values, or UNSET          */
+  float  cutoff[p7_NCUTOFFS];             /* per-seq/per-domain bit score cutoffs, or UNSET         */
+  float  compo[p7_MAXABET];               /* per-model HMM filter composition, or UNSET             */
+
+  /* Disk offset information for hmmpfam's fast model retrieval                                     */
+  off_t  offs[p7_NOFFSETS];               /* p7_{MFP}OFFSET, or -1                                  */
+
+  off_t  roff;                            /* record offset (start of record); -1 if none            */
+  off_t  eoff;                            /* offset to last byte of record; -1 if unknown           */
+
+  const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                */
+
+  int    clone;                           /* TRUE if a shallow p7_profile_Clone(): arrays and
+                                           * annotation belong to the original                      */
+} P7_PROFILE;
+
+
+/*****************************************************************
+ * 3. P7_CDN_PROFILE: a codon profile, scoring codons and quasicodons.
+ *****************************************************************/
+
 /* Out of order to allow either 3 or 5 codon lengths */
 enum p7p_rsc_codon {
   p7P_C1 = 0,
@@ -254,34 +305,6 @@ enum p7p_rsc_codon {
 };
 #define p7P_5CODONS 5
 #define p7P_3CODONS 3
-
-enum p7p_rsc_indels {
-  p7P___X   = 0,  // two deletes then one nucleotide
-  p7P_X__   = 1,  // one nucleotide then two deletes
-  p7P_XX_   = 2,  // two nucleotides then one delete
-  p7P_X_X   = 3,  // one nucleotide, one delete, one nucleotide
-  p7P__XX   = 4,  // one delete then two nucleotides
-  p7P_XXX   = 5,  // standard codon
-  p7P_XXx   = 6,  // stop codon with substitution at last nucleotide
-  p7P_XxX   = 7,  // stop codon with substitution at middle nucleotide
-  p7P_xXX   = 8,  // stop codon with substitution at first nucleotide
-  p7P_xxx   = 9,  // degenerate codon
-  p7P_XXxX  = 10, // two nucleotides, one insert, one nucleotide
-  p7P_XxXX  = 11, // one nucleotide, one insert, two nucleotides
-  p7P_xXXX  = 12, // one insert then three nucleotides
-  p7P_XXxxX = 13, // two nucleotides, two inserts, one nucleotide
-  p7P_XxxXX = 14, // one nucleotide, two inserts, two nucleotides
-  p7P_xxXXX = 15, // two inserts then three nucleotides
-};
-
-enum p7p_ivx_codon {
-  p7P_V1 = 0,
-  p7P_V2 = 1,
-  p7P_V3 = 2,
-  p7P_V4 = 3,
-  p7P_V5 = 4,
-};
-
 
 /* Indexing variables for codons and quasicodons */
 #define p7P_MAXNUC         4
@@ -323,17 +346,7 @@ enum p7p_ivx_codon {
 
 #define p7P_MINIDX(a,b)           ((b) ^ (((a) ^ (b)) & -((a) < (b))))
 
-/* Accessing codon translations */
-#define p7P_AMINO(gm, k, x)       ((gm)->codons[(k)][(x)])
-
-/* Accessing codon indel positions */
-#define p7P_INDEL(gm, k, x)      ((gm)->indel_pos[(k)][(x)])
-
-/* Accessing transition, emission scores */
-/* _BM is specially stored off-by-one: [k-1][p7P_BM] is score for entering at Mk */
-#define p7P_TSC(gm, k, s)        ((gm)->tsc[(k) * p7P_NTRANS + (s)])
-#define p7P_MSC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_MSC])
-#define p7P_ISC(gm, k, x)        ((gm)->rsc[x][(k) * p7P_NR + p7P_ISC])
+/* Accessing codon and quasicodon emission scores; transitions use p7P_TSC() */
 #define p7P_MSC_CODON(gm, k ,x)   ((gm)->rsc[(x)][(k)])
 #define p7P_MSC_AMINO5(gm, k ,x)  ((gm)->rsc[p7P_MAXCODONS5 + (x)][(k)])
 #define p7P_MSC_AMINO3(gm, k ,x)  ((gm)->rsc[p7P_MAXCODONS3 + (x)][(k)])
@@ -341,41 +354,7 @@ enum p7p_ivx_codon {
 
 #define p7P_FSPROB      0.01
 
-typedef struct p7_profile_s {
-  float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed  */
-  float **rsc;                            /* emissions [0..Kp-1][0.1..M][p7P_NR], hand-indexed       */
-  float   xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [NECJ][LOOP,MOVE] */
-
-  int     mode;                           /* configured algorithm mode (e.g. p7_LOCAL)               */
-  int     L;                              /* current configured target seq length                    */
-  int     allocM;                         /* max # of nodes allocated in this structure              */
-  int     M;                              /* number of nodes in the model                            */
-  int     max_length;                     /* calculated upper bound on emitted seq length            */
-  float   nj;                             /* expected # of uses of J; precalculated from loop config */
-
-  /* Info, most of which is a copy from parent HMM:                                                 */
-  char  *name;                            /* unique name of model                                   */
-  char  *acc;                             /* unique accession of model, or NULL                     */
-  char  *desc;                            /* brief (1-line) description of model, or NULL           */
-  char  *rf;                              /* reference line from alignment 1..M; *rf=0 means unused */
-  char  *mm;                              /* modelmask line           1..M; *mm=0: unused           */
-  char  *cs;                              /* consensus structure line      1..M, *cs=0 means unused */
-  char  *consensus;                       /* consensus residues to display in alignments, 1..M      */
-  float  evparam[p7_NEVPARAM];            /* parameters for determining E-values, or UNSET          */
-  float  cutoff[p7_NCUTOFFS];             /* per-seq/per-domain bit score cutoffs, or UNSET         */
-  float  compo[p7_MAXABET];               /* per-model HMM filter composition, or UNSET             */
-
-  /* Disk offset information for hmmpfam's fast model retrieval                                     */
-  off_t  offs[p7_NOFFSETS];               /* p7_{MFP}OFFSET, or -1                                  */
-
-  off_t  roff;                            /* record offset (start of record); -1 if none            */
-  off_t  eoff;                            /* offset to last byte of record; -1 if unknown           */
-
-  const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                */
-
-} P7_PROFILE;
-
-typedef struct p7_fs_profile_s {
+typedef struct p7_cdn_profile_s {
   float  *tsc;                            /* transitions  [0.1..M-1][0..p7P_NTRANS-1], hand-indexed           */
   float **rsc;                            /* codon emissions [0..p7P_MAXCODONS+Kp-1][0..M], hand-indexed      */
 
@@ -410,14 +389,61 @@ typedef struct p7_fs_profile_s {
   off_t  roff;                            /* record offset (start of record); -1 if none                      */
   off_t  eoff;                            /* offset to last byte of record; -1 if unknown                     */
 
-  ESL_DSQ **codons;                       /* maximum scoring Amino Acid translations [p7P_MAXCODONS][0.1..M]  */
-  ESL_DSQ **indel_pos;                    /* maximum scoring indel positions [p7P_MAXCODONS][0.1..M]          */
   const ESL_ALPHABET *abc;                /* copy of pointer to appropriate alphabet                          */
 
-} P7_FS_PROFILE;
+  int    clone;                           /* TRUE if a shallow p7_cdn_profile_Clone(): arrays and
+                                           * annotation belong to the original                                */
+} P7_CDN_PROFILE;
+
 
 /*****************************************************************
- * 3. P7_BG: a null (background) model.
+ * 4. P7_CDN_ALIDATA: codon translations and indel positions for codon alignments.
+ *****************************************************************/
+
+/* Indel position codes, P7_CDN_ALIDATA indel_pos[][] */
+enum p7p_rsc_indels {
+  p7P___X   = 0,  // two deletes then one nucleotide
+  p7P_X__   = 1,  // one nucleotide then two deletes
+  p7P_XX_   = 2,  // two nucleotides then one delete
+  p7P_X_X   = 3,  // one nucleotide, one delete, one nucleotide
+  p7P__XX   = 4,  // one delete then two nucleotides
+  p7P_XXX   = 5,  // standard codon
+  p7P_XXx   = 6,  // stop codon with substitution at last nucleotide
+  p7P_XxX   = 7,  // stop codon with substitution at middle nucleotide
+  p7P_xXX   = 8,  // stop codon with substitution at first nucleotide
+  p7P_xxx   = 9,  // degenerate codon
+  p7P_XXxX  = 10, // two nucleotides, one insert, one nucleotide
+  p7P_XxXX  = 11, // one nucleotide, one insert, two nucleotides
+  p7P_xXXX  = 12, // one insert then three nucleotides
+  p7P_XXxxX = 13, // two nucleotides, two inserts, one nucleotide
+  p7P_XxxXX = 14, // one nucleotide, two inserts, two nucleotides
+  p7P_xxXXX = 15, // two inserts then three nucleotides
+};
+
+/* Accessing codon translations */
+#define p7P_AMINO(gm, k, x)       ((gm)->codons[(k)][(x)])
+
+/* Accessing codon indel positions */
+#define p7P_INDEL(gm, k, x)      ((gm)->indel_pos[(k)][(x)])
+
+/* For each model position and codon or quasicodon, the amino acid whose
+ * match emission gives that codon its score in a frameshift profile, and
+ * where the codon's inserted or deleted nucleotides are. Frameshift
+ * alignments need these to be scored and displayed after the profile's
+ * codon scores have been converted to an optimized profile. Read with
+ * p7P_AMINO() and p7P_INDEL().
+ */
+typedef struct p7_cdn_alidata_s {
+  ESL_DSQ **codons;                       /* amino acid for each codon [0.1..M][0..maxcodons-1]               */
+  ESL_DSQ **indel_pos;                    /* indel position code for each codon [0.1..M][0..maxcodons-1]      */
+  int       codon_lengths;                /* codon lengths it was allocated for: 1, 3 or 5                    */
+  int       M;                            /* number of model positions                                        */
+  int       allocM;                       /* model positions allocated                                        */
+} P7_CDN_ALIDATA;
+
+
+/*****************************************************************
+ * 5. P7_BG: a null (background) model.
  *****************************************************************/
 
 /* This really contains three different things:
@@ -450,7 +476,7 @@ typedef struct p7_bg_s {
 } P7_BG;
 
 /*****************************************************************
- * 4. P7_TRACE:  a traceback (alignment of seq to profile).
+ * 6. P7_TRACE:  a traceback (alignment of seq to profile).
  *****************************************************************/
 
 /* Traceback structure for alignment of a model to a sequence.
@@ -548,7 +574,7 @@ typedef struct p7_trace_s {
 
 
 /*****************************************************************
- * 5. P7_HMMFILE:  an HMM save file or database, open for reading.
+ * 7. P7_HMMFILE:  an HMM save file or database, open for reading.
  *****************************************************************/
 
 /* These tags need to be in temporal order, so we can do tests
@@ -605,7 +631,7 @@ typedef struct p7_hmmfile_s {
 
 
 /*****************************************************************
- * 6. P7_GMX: a generic dynamic programming matrix
+ * 8. P7_GMX: a generic dynamic programming matrix
  *****************************************************************/
 enum p7g_scells_e {
   p7G_D = 0,
@@ -645,17 +671,10 @@ typedef struct p7_gmx_s {
 
   float **dp;           /* logically [0.1..L][0.1..M][0..p7G_NSCELLS-1]; indexed [i][k*p7G_NSCELLS+s] */
   float  *xmx;          /* logically [0.1..L][0..p7G_NXCELLS-1]; indexed [i*p7G_NXCELLS+s]            */
-  float  *spx;          /* logically [0.1..L][0..p7G_SPCELLS-1]; indexed [i*p7G_SPCELLS+s]            */
 
   float  *dp_mem;
 } P7_GMX;
 
-typedef struct p7_ivx_s {
-  int   allocM;
-  int   allocC;
-  float *ivx;
-
-} P7_IVX;
 
 /* Macros below implement indexing idioms for generic DP routines.
  * They require the following setup, for profile <gm> and matrix <gx>:
@@ -687,7 +706,24 @@ typedef struct p7_ivx_s {
 
 
 /*****************************************************************
- * 7. P7_CHKGMX: a checkpointed generic dynamic programming matrix
+ * 9. P7_IVX: an array of intermediate values for frameshift and spliced dynamic programming
+ *****************************************************************/
+
+/* P7_IVX: <allocC> float values for each model position 0..allocM,
+ * value c of position k at ivx[k*allocC + c]. What the values are is
+ * up to the code using it, through its own macros: the frameshift
+ * codon sums (IVX5, IVX3), the spliced Viterbi's acceptor P values
+ * (PVX4) and the full-matrix spliced Viterbi's donor scores (SSX0..2).
+ */
+typedef struct p7_ivx_s {
+  int    allocM;        /* largest model length ivx fits     */
+  int    allocC;        /* float values per model position   */
+  float *ivx;           /* (allocM+1) * allocC values        */
+} P7_IVX;
+
+
+/*****************************************************************
+ * 10. P7_CHKGMX: a checkpointed generic dynamic programming matrix
  *****************************************************************/
 /* A checkpointed matrix whose rows all fit in this many bytes is filled in one block */
 #define p7_CHK_ONEBLOCK_BYTES (32.0 * 1024.0 * 1024.0)
@@ -738,26 +774,40 @@ typedef struct p7_chkgmx_s {
   int       allocXR;
 } P7_CHKGMX;
 
-/* P7_CHKIVX: values saved at each checkpoint of a P7_CHKGMX.
+
+/*****************************************************************
+ * 11. P7_DONORS: the checkpointed spliced Viterbi's donor state
+ *****************************************************************/
+/* P7_DONORS: the checkpointed spliced Viterbi's donor state.
  *
- * Holds <allocCI> working int channels, and for each of <allocK>
- * checkpoints a copy of <allocCF> float channels (taken from a
- * P7_IVX) and of the <allocCI> int channels. Channels use the same
- * layout as P7_IVX: value c of model position k is at [k*C + c].
+ * For each model position k the spliced Viterbi keeps <ndonor>
+ * (SIGNAL_MEM_SIZE) donor scores: the best score so far of an
+ * alignment that has reached k and stops just before a possible donor
+ * site, one for each kind of half-finished splice codon (by splice
+ * signal and by the nucleotides the codon has or still needs; see the
+ * SSX macros in p7_splice.h). With each score goes the row it came
+ * from, so the traceback can jump from an acceptor straight to its
+ * donor without computing the blocks in between again.
+ *
+ * The scores are a best over every earlier row, so they can't be
+ * computed again from the rows a checkpoint of the P7_CHKGMX saves.
+ * Each checkpoint therefore keeps a copy of the scores and their rows
+ * (p7_donors_Save()), and computing a block again starts from that
+ * copy (p7_donors_Load()).
  */
-typedef struct p7_chkivx_s {
-  int    allocM;
-  int    allocCF;       /* float channels saved per checkpoint                     */
-  int    allocCI;       /* int channels, working and saved per checkpoint          */
-  int    allocK;        /* number of checkpoints                                   */
-  int   *ivx;           /* [(allocM+1)*allocCI] working ints; [k*allocCI + c]      */
-  float *ckf;           /* [allocK][(allocM+1)*allocCF] saved floats               */
-  int   *cki;           /* [allocK][(allocM+1)*allocCI] saved ints                 */
-} P7_CHKIVX;
+typedef struct p7_donors_s {
+  int    allocM;        /* largest model length the arrays fit                         */
+  int    ndonor;        /* donor scores per model position                             */
+  int    allocK;        /* checkpoints the saved copies fit                            */
+  float *score;         /* current donor scores, (allocM+1) * ndonor: [k*ndonor + d]   */
+  int   *pos;           /* row each current donor score came from, same layout         */
+  float *ck_score;      /* donor scores saved at each checkpoint: allocK copies of score */
+  int   *ck_pos;        /* their rows saved at each checkpoint: allocK copies of pos   */
+} P7_DONORS;
 
 
 /*****************************************************************
- * 8. P7_OATMX: what the optimal accuracy trace reads
+ * 12. P7_OATMX: what the optimal accuracy trace reads
  *****************************************************************/
 /* P7_OATMX: everything the optimal accuracy (OA) trace reads.
  *
@@ -880,7 +930,7 @@ p7_oatmx_SetField(P7_OATMX *ox, int i, int b, int p0, int nbits, int v)
 
 
 /*****************************************************************
- * 9. P7_CODONTABLE: codons of each amino acid, for reverse translation
+ * 13. P7_CODONTABLE: codons of each amino acid, for reverse translation
  *****************************************************************/
 typedef struct p7_codon_table {
 
@@ -893,7 +943,7 @@ typedef struct p7_codon_table {
 
 
 /*****************************************************************
- * 10. P7_PRIOR: mixture Dirichlet prior for profile HMMs
+ * 14. P7_PRIOR: mixture Dirichlet prior for profile HMMs
  *****************************************************************/
 
 typedef struct p7_prior_s {
@@ -908,7 +958,7 @@ typedef struct p7_prior_s {
 
 
 /*****************************************************************
- * 11. P7_SPENSEMBLE: segment pair ensembles for domain locations
+ * 15. P7_SPENSEMBLE: segment pair ensembles for domain locations
  *****************************************************************/
 
 /* struct p7_spcoord_s:
@@ -952,7 +1002,7 @@ typedef struct p7_spensemble_s {
 
 
 /*****************************************************************
- * 12. P7_ALIDISPLAY: an alignment formatted for printing
+ * 16. P7_ALIDISPLAY: an alignment formatted for printing
  *****************************************************************/
 
 /* Structure: P7_ALIDISPLAY
@@ -1014,7 +1064,7 @@ typedef struct p7_alidisplay_s {
 
 
 /*****************************************************************
- * 13. P7_DOMAINDEF: reusably managing workflow in defining domains
+ * 17. P7_DOMAIN: one domain of a hit
  *****************************************************************/
 
 typedef struct p7_dom_s {
@@ -1041,6 +1091,10 @@ typedef struct p7_dom_s {
   P7_TRACE      *tr;  /*used by bathsearch when --fstblout flag is used */
 } P7_DOMAIN;
 
+
+/*****************************************************************
+ * 18. P7_DOMAINDEF: reusably managing workflow in defining domains
+ *****************************************************************/
 /* Structure: P7_DOMAINDEF
  *
  * This is a container for all the necessary information for domain
@@ -1108,7 +1162,7 @@ typedef struct p7_domaindef_s {
 
 
 /*****************************************************************
- * 14. P7_TOPHITS: ranking lists of top-scoring hits
+ * 19. P7_HIT, P7_TOPHITS: ranking lists of top-scoring hits
  *****************************************************************/
 
 #define p7_HITFLAGS_DEFAULT 0
@@ -1185,7 +1239,7 @@ typedef struct p7_tophits_s {
 
 
 /*****************************************************************
- * 15. P7_SCOREDATA: data used in diagonal recovery and extension
+ * 20. P7_SCOREDATA: data used in diagonal recovery and extension
  *****************************************************************/
 
 enum p7_scoredatatype_e {
@@ -1216,7 +1270,7 @@ typedef struct p7_scoredata_s {
 
 
 /*****************************************************************
- * 16. P7_HMM_WINDOW: data used to track lists of sequence windows
+ * 21. P7_HMM_WINDOW, P7_HMM_WINDOWLIST: lists of sequence windows
  *****************************************************************/
 
 
@@ -1242,7 +1296,7 @@ typedef struct p7_hmm_window_list_s {
 
 
 /*****************************************************************
- * 17. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
+ * 22. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
  *****************************************************************/
 #define PARSER_ROWS_FWD 4
 
@@ -1272,7 +1326,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 18. Choice of vector implementation.
+ * 23. Choice of vector implementation.
  *****************************************************************/
 #if   defined (eslENABLE_NEON)
 #include "impl_neon/impl_neon.h"
@@ -1286,7 +1340,7 @@ typedef struct {
 
 
 /*****************************************************************
- * 19. P7_PIPELINE: the accelerated seq/profile comparison pipeline
+ * 24. P7_PIPELINE: the accelerated seq/profile comparison pipeline
  *****************************************************************/
 
 enum p7_pipemodes_e { p7_SEARCH_SEQS = 0, p7_SCAN_MODELS = 1 };
@@ -1366,7 +1420,6 @@ typedef struct p7_pipeline_s {
   int           std_pipe;        /* TRUE if bathsearch is allowed to use the standard translation pipeline (do not use --fsonly flag)  */
   int           strands;         /*  p7_STRAND_TOPONLY  | p7_STRAND_BOTTOMONLY |  p7_STRAND_BOTH */
   int           W;               /* window length for nhmmer scan - essentially maximum length of model that we expect to find*/
-  int           block_length;    /* length of overlapping blocks read in the multi-threaded variant (default MAX_RESIDUE_COUNT) */
   int           show_accessions;          /* TRUE to output accessions not names      */
   int           show_alignments;          /* TRUE to output alignments (default)      */
   int           show_translated_sequence; /* TRUE to display translated DNA sequence in domain display for hmmscant */
@@ -1381,7 +1434,7 @@ typedef struct p7_pipeline_s {
 
 
 /*****************************************************************
- * 20. P7_BUILDER: configuration options for new HMM construction
+ * 25. P7_BUILDER: configuration options for new HMM construction
  *****************************************************************/
 
 #define p7_DEFAULT_WINDOW_BETA  1e-7
@@ -1448,23 +1501,23 @@ typedef struct p7_builder_s {
 
 
 /*****************************************************************
- * 21. ID_LENGTH_LIST: sequence lengths by internal ID
+ * 26. P7_ID_LENGTH, P7_ID_LENGTH_LIST: sequence lengths by internal ID
  *****************************************************************/
-/* ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
+/* P7_ID_LENGTH_LIST: tracks sequence lengths by internal ID, used in bathsearch and splicing */
 typedef struct {
   int      id;
   int64_t  length;
-} ID_LENGTH;
+} P7_ID_LENGTH;
 
 typedef struct {
-  ID_LENGTH *id_lengths;
-  int        count;
-  int        size;
-} ID_LENGTH_LIST;
+  P7_ID_LENGTH *id_lengths;
+  int           count;
+  int           size;
+} P7_ID_LENGTH_LIST;
 
 
 /*****************************************************************
- * 22. Function declarations
+ * 27. Function declarations
  *****************************************************************/
 
 /* build.c */
@@ -1482,13 +1535,13 @@ extern void p7_Die (char *format, ...);
 extern void p7_Fail(char *format, ...);
 
 /* evalues.c */
-extern int p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_FS_OPROFILE **byp_om_fs3, P7_FS_OPROFILE **byp_om_fs5);
+extern int p7_Calibrate(P7_HMM *hmm, P7_BUILDER *cfg_b, ESL_RANDOMNESS **byp_rng, P7_BG **byp_bg, P7_PROFILE **byp_gm, P7_OPROFILE **byp_om, P7_CDN_OPROFILE **byp_om_cdn3, P7_CDN_OPROFILE **byp_om_cdn5);
 extern int p7_Lambda(P7_HMM *hmm, P7_BG *bg, double *ret_lambda);
 extern int p7_MSVMu     (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda,               double *ret_mmu);
 extern int p7_ViterbiMu (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda,               double *ret_vmu);
 extern int p7_Tau       (ESL_RANDOMNESS *r, P7_OPROFILE *om, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
-extern int p7_fs_Tau_3codons (ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
-extern int p7_fs_Tau_5codons (ESL_RANDOMNESS *r, P7_FS_OPROFILE *om_fs5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
+extern int p7_fs_Tau_3codons (ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn3, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
+extern int p7_fs_Tau_5codons (ESL_RANDOMNESS *r, P7_CDN_OPROFILE *om_cdn5, P7_CODONTABLE *ct, P7_BG *bg, int L, int N, double lambda, double tailp, double *ret_tau);
 
 
 /* eweight.c */
@@ -1501,10 +1554,10 @@ extern int p7_GDecoding      (const P7_PROFILE *gm, const P7_GMX *fwd,       P7_
 extern int p7_GDomainDecoding(const P7_PROFILE *gm, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_decoding_frameshift.c */
-extern void p7_GDecodingRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
+extern void p7_GDecodingRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *fdp, const float *fx3, const float *bdp, const float *bxp,
                                        float overall_sc, float *pp, float *ppx, int i);
-extern int p7_GDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, P7_GMX *fwd, P7_GMX *bck);
-extern int p7_GDomainDecoding_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
+extern int p7_GDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *fwd, P7_GMX *bck);
+extern int p7_GDomainDecoding_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *fwd, const P7_GMX *bck, P7_DOMAINDEF *ddef);
 
 /* generic_fwdback.c */
 extern void p7_GForwardRow (const ESL_DSQ *dsq, const P7_PROFILE *gm, float **dp, float *xmx, int i);
@@ -1513,14 +1566,14 @@ extern void p7_GBackwardRow(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, flo
 extern int p7_GBackward    (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
 
 /* generic_fwdback_frameshift.c */
-extern void p7_GForwardRow_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForward_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GForwardRow_Frameshift_3Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForward_Frameshift_3Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GBackward_Frameshift_5Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern void p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GBackward_Frameshift_3Codons   (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GForwardRow_Frameshift_3Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForward_Frameshift_3Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_5Codons   (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern void p7_GBackwardRow_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GBackward_Frameshift_3Codons   (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn3, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
 
 /* generic_msv.c */
 extern int p7_GMSV           (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float nu, float *ret_sc);
@@ -1530,8 +1583,8 @@ extern int p7_GNull2_ByExpectation(const P7_PROFILE *gm, P7_GMX *pp, float *null
 extern int p7_GNull2_FromCounts   (const P7_PROFILE *gm, float *cnt, float *cntx, int Ld, float *null2);
 
 /* generic_null2_frameshift.c */
-extern int p7_GNull2_fs_ByExpectation(const P7_FS_PROFILE *gm_fs5, P7_GMX *pp, float *null2);
-extern int p7_GNull2_fs_FromCounts   (const P7_FS_PROFILE *gm_fs5, float *cnt, float *cntx, float *null2);
+extern int p7_GNull2_fs_ByExpectation(const P7_CDN_PROFILE *gm_cdn5, P7_GMX *pp, float *null2);
+extern int p7_GNull2_fs_FromCounts   (const P7_CDN_PROFILE *gm_cdn5, float *cnt, float *cntx, float *null2);
 
 /* generic_optacc.c */
 extern void p7_GOptimalAccuracyRow(const P7_PROFILE *gm, const float *pp, const float *ppx, float **dp, float *xmx, int i);
@@ -1539,16 +1592,16 @@ extern int p7_GOptimalAccuracy(const P7_PROFILE *gm, const P7_GMX *pp,       P7_
 extern int p7_GOATrace        (const P7_PROFILE *gm,                   const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_optacc_frameshift.c */
-extern void p7_GOptimalAccuracyRow_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *pp, const float *ppx, float **dp, float *xmx, int i);
-extern int p7_GOptimalAccuracy_Frameshift(const P7_FS_PROFILE *gm_fs5, const P7_GMX *pp, P7_GMX *gx, float *ret_e);
-extern int p7_GOATrace_Frameshift(const P7_FS_PROFILE *gm_fs5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr);
+extern void p7_GOptimalAccuracyRow_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *pp, const float *ppx, float **dp, float *xmx, int i);
+extern int p7_GOptimalAccuracy_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *pp, P7_GMX *gx, float *ret_e);
+extern int p7_GOATrace_Frameshift(const P7_CDN_PROFILE *gm_cdn5, const float *ppx, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_stotrace.c */
 extern int p7_GStochasticTrace(ESL_RANDOMNESS *r, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
 extern int p7_GStochasticTraceChk(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_TRACE **tr);
 
 /*generic_stotrace_frameshift.c */
-extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr);
+extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr);
 
 /* generic_viterbi.c */
 extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
@@ -1557,8 +1610,8 @@ extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,    
 extern int p7_GTrace       (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_viterbi_frameshift.c */
-extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
-extern int p7_GVTrace_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
+extern int p7_GVTrace_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, const P7_GMX *gx, P7_TRACE *tr);
 
 /* heatmap.c (evolving now, intend to move this to Easel in the future) */
 extern double dmx_upper_max(ESL_DMATRIX *D);
@@ -1586,14 +1639,14 @@ extern float p7_FLogsumError(float a, float b);
 
 /* modelconfig.c */
 extern int p7_ProfileConfig(const P7_HMM *hmm, const P7_BG *bg, P7_PROFILE *gm, int L, int mode);
-extern int p7_ProfileConfig_fs(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_FS_PROFILE *gm_fs, int L_amino, int mode);
+extern int p7_ProfileConfig_cdn(const P7_HMM *hmm, const P7_BG *bg, const ESL_GENCODE *gcode, P7_CDN_PROFILE *gm_cdn, P7_CDN_ALIDATA *adata, int L_amino, int mode);
 extern int p7_ReconfigLength  (P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigLength  (P7_FS_PROFILE *gm_fs, int L_amino);
+extern int p7_cdn_ReconfigLength  (P7_CDN_PROFILE *gm_cdn, int L_amino);
 extern int p7_ReconfigMultihit(P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigMultihit(P7_FS_PROFILE *gm_fs, int L_amino);
+extern int p7_cdn_ReconfigMultihit(P7_CDN_PROFILE *gm_cdn, int L_amino);
 extern int p7_ReconfigUnihit  (P7_PROFILE *gm, int L);
-extern int p7_fs_ReconfigUnihit (P7_FS_PROFILE *gm_fs, int L_amnio);
-extern int p7_fs_UpdateEmissionScores(P7_FS_PROFILE *gm_fs, P7_BG *bg, const P7_HMM *hmm);
+extern int p7_cdn_ReconfigUnihit (P7_CDN_PROFILE *gm_cdn, int L_amnio);
+extern int p7_cdn_UpdateEmissionScores(P7_CDN_PROFILE *gm_cdn, P7_BG *bg, const P7_HMM *hmm);
 
 /* modelstats.c */
 extern double p7_MeanMatchInfo           (const P7_HMM *hmm, const P7_BG *bg);
@@ -1613,10 +1666,10 @@ extern int p7_tracealign_getMSAandStats(P7_HMM *hmm, ESL_SQ  **sq, int N, ESL_MS
 
 /* p7_alidisplay.c */
 extern P7_ALIDISPLAY *p7_alidisplay_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *sq, const ESL_SQ *ntsq);
-extern P7_ALIDISPLAY *p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_fs5, const ESL_SQ *sq, int show_cigar);
+extern P7_ALIDISPLAY *p7_alidisplay_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_nonfs_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *sq, const ESL_ORF *orfsq, int orf_pos, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_splice_Create(const P7_TRACE *tr, int which, const P7_OPROFILE *om, const ESL_SQ *target_seq, const ESL_SQ *amino_sq, int amino_pos, int splice_cnt, int show_cigar);
-extern P7_ALIDISPLAY *p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_FS_PROFILE *gm_fs, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar);
+extern P7_ALIDISPLAY *p7_alidisplay_splice_fs_Create(const P7_TRACE *tr, int which, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, const ESL_SQ *sq, ESL_DSQ *nuc_dsq, int64_t *nuc_index, int nuc_pos, int splice_cnt, int show_cigar);
 extern P7_ALIDISPLAY *p7_alidisplay_Create_empty();
 
 extern P7_ALIDISPLAY *p7_alidisplay_Clone(const P7_ALIDISPLAY *ad);
@@ -1656,10 +1709,13 @@ extern int    p7_bg_fs_FilterScore(P7_BG *bg, ESL_DSQ *dna_dsq, int L, const ESL
 extern P7_BUILDER *p7_builder_Create(const ESL_GETOPTS *go, const ESL_ALPHABET *abc);
 extern int         p7_builder_LoadScoreSystem(P7_BUILDER *bld, const char *matrix,                  double popen, double pextend, P7_BG *bg);
 extern int         p7_builder_SetScoreSystem (P7_BUILDER *bld, const char *mxfile, const char *env, double popen, double pextend, P7_BG *bg);
+extern int         p7_builder_SetSharedOptions(P7_BUILDER *bld, P7_BG *bg, const ESL_GETOPTS *go, int single);
 extern void        p7_builder_Destroy(P7_BUILDER *bld);
 
-extern int p7_Builder      (P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_FS_OPROFILE **opt_om_fs3, P7_FS_OPROFILE **opt_om_fs5, ESL_MSA **opt_postmsa);
+extern int p7_Builder      (P7_BUILDER *bld, ESL_MSA *msa, P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE ***opt_trarr, P7_PROFILE **opt_gm, P7_OPROFILE **opt_om, P7_CDN_OPROFILE **opt_om_cdn3, P7_CDN_OPROFILE **opt_om_cdn5, ESL_MSA **opt_postmsa);
 extern int p7_SingleBuilder(P7_BUILDER *bld, ESL_SQ *sq,   P7_BG *bg, P7_HMM **opt_hmm, P7_TRACE  **opt_tr,    P7_PROFILE **opt_gm, P7_OPROFILE **opt_om);
+extern int p7_builder_BuildOne(P7_BUILDER *bld, P7_BG *bg, ESL_MSA *msa, ESL_SQ *sq, int singlemx, P7_HMM **ret_hmm, ESL_MSA **opt_postmsa);
+extern int p7_builder_NameMSA(ESL_MSA *msa, const char *filename, const char *setname, int nali, int *nnamed, char *errbuf);
 extern int p7_Builder_MaxLength      (P7_HMM *hmm, double emit_thresh);
 
 /* p7_domain.c */
@@ -1677,7 +1733,7 @@ extern int           p7_domaindef_Reuse  (P7_DOMAINDEF *ddef);
 extern int           p7_domaindef_DumpPosteriors(FILE *ofp, P7_DOMAINDEF *ddef);
 extern void          p7_domaindef_Destroy_BATH(P7_DOMAINDEF *ddef);
 
-extern int p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *windowsq, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, P7_BG *bg, const ESL_GENCODE *gcode);
+extern int p7_domaindef_ByPosteriorHeuristics_Frameshift_BATH(P7_PIPELINE *pli, ESL_SQ *windowsq, P7_CDN_OPROFILE *om_cdn5, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata, P7_BG *bg, const ESL_GENCODE *gcode);
 extern int p7_domaindef_ByPosteriorHeuristics_BATH(const ESL_ORF *orfsq, const ESL_SQ *sq, const int64_t ntsqlen, P7_OPROFILE *om, P7_PROFILE *gm, P7_OMX *oxf, P7_OMX *oxb, P7_CHKOMX *chk, P7_OATMX *oat, P7_DOMAINDEF *ddef);
 
 /* p7_gmx.c */
@@ -1697,19 +1753,19 @@ extern int p7_GBackwardChk              (const ESL_DSQ *dsq, int L, const P7_PRO
 extern int p7_GBackwardChkLoad          (const ESL_DSQ *dsq, const P7_PROFILE *gm, P7_CHKGMX *cx, int b);
 
 /* generic_fwdback_chk_frameshift.c */
-extern void p7_GForwardChkRow_Frameshift_5Codons  (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, float **dp, float *xmx, float *ivx, int i);
-extern int  p7_GForwardChk_Frameshift_5Codons     (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
-extern int  p7_GForwardChkLoad_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
-extern int  p7_GBackwardChk_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
-extern int  p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq,        const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+extern void p7_GForwardChkRow_Frameshift_5Codons  (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, float **dp, float *xmx, float *ivx, int i);
+extern int  p7_GForwardChk_Frameshift_5Codons     (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GForwardChkLoad_Frameshift_5Codons (const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b);
+extern int  p7_GBackwardChk_Frameshift_5Codons    (const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, float *opt_sc);
+extern int  p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq,        const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, int b);
 
 /* generic_optacc_sweep.c */
 extern int p7_GOptimalAccuracySweep(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_CHKGMX *cx, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
 extern int p7_GOATraceSweep        (const P7_PROFILE *gm, const P7_OATMX *ox, P7_TRACE *tr);
 
 /* generic_optacc_sweep_frameshift.c */
-extern int p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5, P7_CHKGMX *cx, P7_IVX *iv, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
-extern int p7_GOATraceSweep_Frameshift        (const P7_FS_PROFILE *gm_fs5, const P7_OATMX *ox, P7_TRACE *tr);
+extern int p7_GOptimalAccuracySweep_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_CHKGMX *cx, P7_IVX *iv, P7_OATMX *ox, float *opt_null2, float *opt_fsc, float *ret_oasc);
+extern int p7_GOATraceSweep_Frameshift        (const P7_CDN_PROFILE *gm_cdn5, const P7_OATMX *ox, P7_TRACE *tr);
 
 /* p7_chkgmx.c */
 extern P7_CHKGMX *p7_chkgmx_Create    (int allocM, int allocL, int blockR, int saveR, int nscells, int dir);
@@ -1731,12 +1787,12 @@ extern P7_IVX *p7_ivx_Create(int allocM, int allocC);
 extern int     p7_ivx_GrowTo(P7_IVX *iv, int M, int C);
 extern void    p7_ivx_Destroy(P7_IVX *iv);
 
-/* p7_chkivx.c */
-extern P7_CHKIVX *p7_chkivx_Create (int allocM, int CF, int CI, int K);
-extern int        p7_chkivx_GrowTo (P7_CHKIVX *cv, int M, int CF, int CI, int K);
-extern int        p7_chkivx_Save   (P7_CHKIVX *cv, const P7_IVX *iv, int M, int k);
-extern int        p7_chkivx_Load   (P7_CHKIVX *cv, P7_IVX *iv, int M, int k);
-extern void       p7_chkivx_Destroy(P7_CHKIVX *cv);
+/* p7_donors.c */
+extern P7_DONORS *p7_donors_Create (int allocM, int ndonor, int K);
+extern int        p7_donors_GrowTo (P7_DONORS *dn, int M, int ndonor, int K);
+extern int        p7_donors_Save   (P7_DONORS *dn, int M, int k);
+extern int        p7_donors_Load   (P7_DONORS *dn, int M, int k);
+extern void       p7_donors_Destroy(P7_DONORS *dn);
 
 /* p7_hit.c */
 extern P7_HIT *p7_hit_Create_empty();
@@ -1812,7 +1868,14 @@ extern int p7_hmmwindow_SortByStart(P7_HMM_WINDOWLIST *w);
 extern int p7_hmmwindow_SortBySeq(P7_HMM_WINDOWLIST *w);
 extern int p7_hmmwindow_RemoveDuplicates(P7_HMM_WINDOWLIST *hw, P7_TOPHITS *th, double F3);
 extern P7_TOPHITS* p7_hmmwindow_GetSeedHits(P7_HMM_WINDOWLIST *hw, const P7_TOPHITS *th, P7_HMM *hmm, P7_PROFILE *gm, ESL_SQFILE *seq_file, ESL_GENCODE *gcode, double F3, int max_intron);
+extern void p7_hmmwindow_DestroySeedHits(P7_TOPHITS *seed_hits);
 extern void p7_hmwwindow_Dump(FILE *fp, P7_HMM_WINDOWLIST *hw);
+
+/* p7_id_length.c */
+extern P7_ID_LENGTH_LIST *p7_id_length_Create(int size);
+extern void               p7_id_length_Destroy(P7_ID_LENGTH_LIST *list);
+extern int                p7_id_length_Add(P7_ID_LENGTH_LIST *list, int id, int64_t L);
+extern int                p7_id_length_AssignLengths(const P7_ID_LENGTH_LIST *list, P7_TOPHITS *th);
 
 /* p7_msvdata.c */
 extern P7_SCOREDATA   *p7_hmm_ScoreDataCreate(P7_OPROFILE *om, P7_PROFILE *gm );
@@ -1824,6 +1887,8 @@ extern void           p7_hmm_ScoreDataDestroy( P7_SCOREDATA *data );
 extern P7_PIPELINE* p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemodes_e mode);
 extern int          p7_pipeline_Reuse_BATH  (P7_PIPELINE *pli);
 extern void         p7_pipeline_Destroy_BATH(P7_PIPELINE *pli);
+extern void         p7_pipeline_SwapWorkspace (P7_PIPELINE *p1, P7_PIPELINE *p2);
+extern int          p7_pipeline_ResetWorkspace(P7_PIPELINE *pli);
 extern int          p7_pipeline_Merge  (P7_PIPELINE *p1, P7_PIPELINE *p2);
 
 extern int p7_pli_TargetReportable  (P7_PIPELINE *pli, float score,     double lnP);
@@ -1833,10 +1898,10 @@ extern int p7_pli_NewModel          (P7_PIPELINE *pli, const P7_OPROFILE *om, P7
 extern int p7_pli_NewModelThresholds(P7_PIPELINE *pli, const P7_OPROFILE *om);
 extern int p7_pli_NewSeq            (P7_PIPELINE *pli, const ESL_SQ *sq);
 extern int p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq, const P7_PROFILE *gm);
-extern int p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_FS_PROFILE *gm_fs);
-extern int p7_Pipeline_BATH   (P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_OPROFILE *om_fs3, P7_FS_OPROFILE *om_fs5, P7_FS_PROFILE *gm_fs5, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode, P7_HMM_WINDOWLIST *splcing_windows, int complementarity);
+extern int p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_SQ *seq, const P7_PROFILE *gm, const P7_CDN_ALIDATA *adata);
+extern int p7_Pipeline_BATH   (P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_SQ *dnasq, ESL_ORF_BLOCK *orf_block, ESL_GENCODE *gcode, P7_HMM_WINDOWLIST *splcing_windows, int complementarity);
 
-extern int p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, ESL_STOPWATCH *w);
+extern int p7_pli_Statistics(FILE *ofp, P7_PIPELINE *pli, double cpu);
 
 
 /* p7_prior.c */
@@ -1850,29 +1915,31 @@ extern int        p7_ParameterEstimation_MatchOnly(P7_HMM *hmm, const P7_PRIOR *
 
 /* p7_profile.c */
 extern P7_PROFILE    *p7_profile_Create(int M, const ESL_ALPHABET *abc);
-extern P7_FS_PROFILE *p7_profile_fs_Create(int M, const ESL_ALPHABET *abc, int codon_lengths);
 extern P7_PROFILE    *p7_profile_Clone(const P7_PROFILE *gm);
-extern P7_FS_PROFILE *p7_profile_fs_Clone(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_Copy(const P7_PROFILE *src, P7_PROFILE *dst);
-extern int         p7_profile_fs_Copy(const P7_FS_PROFILE *src, P7_FS_PROFILE *dst);
 extern int         p7_profile_GetFwdEmissionArray(const P7_PROFILE *gm, P7_BG *bg, float *arr);
 extern int         p7_profile_SetNullEmissions(P7_PROFILE *gm);
 extern int         p7_profile_Reuse(P7_PROFILE *gm);
 extern size_t      p7_profile_Sizeof(P7_PROFILE *gm);
 extern void        p7_profile_Destroy(P7_PROFILE *gm);
-extern void        p7_profile_fs_Destroy(P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_IsLocal(const P7_PROFILE *gm);
-extern int         p7_fs_profile_IsLocal(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_IsMultihit(const P7_PROFILE *gm);
-extern int         p7_fs_profile_IsMultihit(const P7_FS_PROFILE *gm_fs);
 extern int         p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float *ret_tsc);
-extern int         p7_profile_fs_GetT(const P7_FS_PROFILE *gm_fs, char st1, int k1, char st2, int k2, float *ret_tsc);
 extern int         p7_profile_Validate(const P7_PROFILE *gm, char *errbuf, float tol);
-extern int         p7_profile_fs_Validate(const P7_FS_PROFILE *gm_fs, char *errbuf, float tol);
 extern int         p7_profile_Compare(P7_PROFILE *gm1, P7_PROFILE *gm2, float tol);
 
-/* p7_search_builder.c */
-extern int p7_search_builder(const ESL_GETOPTS *go, ESL_ALPHABET *abc, char *infile, char *hmmfile, int fmt);
+/* p7_cdn_profile.c */
+extern P7_CDN_PROFILE *p7_cdn_profile_Create(int M, const ESL_ALPHABET *abc, int codon_lengths);
+extern P7_CDN_PROFILE *p7_cdn_profile_Clone(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_Copy(const P7_CDN_PROFILE *src, P7_CDN_PROFILE *dst);
+extern void        p7_cdn_profile_Destroy(P7_CDN_PROFILE *gm_cdn);
+extern P7_CDN_ALIDATA *p7_cdn_alidata_Create(int allocM, int codon_lengths);
+extern void        p7_cdn_alidata_Destroy(P7_CDN_ALIDATA *adata);
+extern int         p7_cdn_profile_IsLocal(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_IsMultihit(const P7_CDN_PROFILE *gm_cdn);
+extern int         p7_cdn_profile_GetT(const P7_CDN_PROFILE *gm_cdn, char st1, int k1, char st2, int k2, float *ret_tsc);
+extern int         p7_cdn_profile_Validate(const P7_CDN_PROFILE *gm_cdn, char *errbuf, float tol);
+
 
 /* p7_spensemble.c */
 P7_SPENSEMBLE *p7_spensemble_Create(int init_n, int init_epc, int init_sigc);
@@ -1888,9 +1955,6 @@ extern int     p7_spensemble_fs_Cluster(P7_SPENSEMBLE *sp,
 extern int     p7_spensemble_GetClusterCoords(P7_SPENSEMBLE *sp, int which,
                 int *ret_i, int *ret_j, int *ret_k, int *ret_m, float *ret_p);
 extern void    p7_spensemble_Destroy(P7_SPENSEMBLE *sp);
-
-/* p7_splice.c */
-extern int p7_splice_SpliceHits(P7_TOPHITS *tophits, P7_TOPHITS *seed_hits, P7_OPROFILE *om, P7_PROFILE *gm, P7_FS_PROFILE *gm_tr, ESL_GETOPTS *go, ESL_GENCODE *gcode, ESL_SQFILE *seq_file, ID_LENGTH_LIST *id_length_list, int64_t db_nuc_cnt);
 
 /* p7_tophits.c */
 extern P7_TOPHITS *p7_tophits_Create(void);
@@ -1963,7 +2027,7 @@ extern int  p7_trace_GetDomainCoords  (const P7_TRACE *tr, int which, int *ret_i
 extern int   p7_trace_Validate   (const P7_TRACE *tr, const ESL_ALPHABET *abc, const ESL_DSQ *dsq, char *errbuf);
 extern int   p7_trace_fs_Validate(const P7_TRACE *tr, const ESL_ALPHABET *abc, const ESL_DSQ *dsq, char *errbuf);
 extern int   p7_trace_Dump(FILE *fp, const P7_TRACE *tr, const P7_PROFILE *gm, const ESL_DSQ *dsq);
-extern int   p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_FS_PROFILE *gm_fs, const ESL_DSQ *dsq, const ESL_ALPHABET *abc);
+extern int   p7_trace_fs_Dump(FILE *fp, const P7_TRACE *tr, const P7_CDN_PROFILE *gm_cdn, const P7_CDN_ALIDATA *adata, const ESL_DSQ *dsq, const ESL_ALPHABET *abc);
 extern int   p7_trace_fs_scores_Dump(FILE *fp, const P7_TRACE *tr, const float *scores_per_pos);
 extern int   p7_trace_Compare(P7_TRACE *tr1, P7_TRACE *tr2, float pptol);
 extern int   p7_trace_Score(P7_TRACE *tr, ESL_DSQ *dsq, P7_PROFILE *gm, float *ret_sc);

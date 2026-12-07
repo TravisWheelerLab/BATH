@@ -38,10 +38,10 @@ nt_at(const ESL_DSQ *dsq, int j)
  * and <*ret_prv>. <sc> is workspace for 20 scores.
  */
 static void
-select_m_joint_fs(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, const float *xmx, const ESL_DSQ *dsq,
+select_m_joint_fs(ESL_RANDOMNESS *r, const P7_CDN_PROFILE *gm_cdn, float * const *dp, const float *xmx, const ESL_DSQ *dsq,
                   float *sc, int i, int k, int *ret_c, int *ret_prv)
 {
-  float const *tsc = gm_fs->tsc;
+  float const *tsc = gm_cdn->tsc;
   int          st[4] = { p7T_B, p7T_M, p7T_I, p7T_D };
   int          cidx[6];
   int          t, u, v, w, x;
@@ -61,7 +61,7 @@ select_m_joint_fs(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *
       p = i - c;
       for (z = 0; z < 4; z++) sc[(c-1)*4 + z] = -eslINFINITY;
       if (p < 0) continue;
-      e = gm_fs->rsc[cidx[c]][k];
+      e = gm_cdn->rsc[cidx[c]][k];
       sc[(c-1)*4 + 0] = XMX_FS(p,p7G_B)      + TSC(p7P_BM,k-1) + e;
       sc[(c-1)*4 + 1] = MMX(p,k-1) + TSC(p7P_MM,k-1) + e;
       sc[(c-1)*4 + 2] = IMX(p,k-1)        + TSC(p7P_IM,k-1) + e;
@@ -87,11 +87,11 @@ select_m_joint_fs(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *
  * rows <*ret_i>-5..<*ret_i>.
  */
 static int
-gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, const float *xmx, const ESL_DSQ *dsq, float *sc, P7_TRACE *tr,
+gsto_fs_step(ESL_RANDOMNESS *r, const P7_CDN_PROFILE *gm_cdn, float * const *dp, const float *xmx, const ESL_DSQ *dsq, float *sc, P7_TRACE *tr,
              int *ret_sprv, int *ret_i, int *ret_k)
 {
-  float const *tsc  = gm_fs->tsc;
-  int          M    = gm_fs->M;
+  float const *tsc  = gm_cdn->tsc;
+  int          M    = gm_cdn->M;
   int          i    = *ret_i;
   int          k    = *ret_k;
   int          sprv = *ret_sprv;
@@ -108,16 +108,16 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
       if (tr->N == 2)
         {
           sc[0] = XMX_FS(i, p7G_C);
-          sc[1] = (i >= 1) ? XMX_FS(i-1, p7G_C) + gm_fs->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
-          sc[2] = (i >= 2) ? XMX_FS(i-2, p7G_C) + gm_fs->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
+          sc[1] = (i >= 1) ? XMX_FS(i-1, p7G_C) + gm_cdn->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
+          sc[2] = (i >= 2) ? XMX_FS(i-2, p7G_C) + gm_cdn->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
           esl_vec_FLogNorm(sc, 3);
           for (z = esl_rnd_FChoose(r, sc, 3); z > 0; z--)
             { if ((status = p7_trace_fs_Append(tr, p7T_C, k, i, 0)) != eslOK) return status; i--; }
         }
       if (XMX_FS(i,p7G_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at i=%d", i);
 
-      sc[0] = (i >= 3) ? XMX_FS(i-3, p7G_C) + gm_fs->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
-      sc[1] = XMX_FS(i, p7G_E) + gm_fs->xsc[p7P_E][p7P_MOVE];
+      sc[0] = (i >= 3) ? XMX_FS(i-3, p7G_C) + gm_cdn->xsc[p7P_C][p7P_LOOP] : -eslINFINITY;
+      sc[1] = XMX_FS(i, p7G_E) + gm_cdn->xsc[p7P_E][p7P_MOVE];
       esl_vec_FLogNorm(sc, 2);
       if (esl_rnd_FChoose(r, sc, 2) == 0)
         {
@@ -131,7 +131,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
     /* E connects from any M or D state. k set here */
     case p7T_E:
       if (XMX_FS(i, p7G_E) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible E reached at i=%d", i);
-    if (p7_fs_profile_IsLocal(gm_fs))
+    if (p7_cdn_profile_IsLocal(gm_cdn))
     { /* local models come from any M, D */
       sc[0] = sc[M+1] = -eslINFINITY;
       for (k = 1; k <= M; k++) sc[k]   = MMX(i,k);
@@ -154,7 +154,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
     /* M at row i: its codon length c and the state before it, at row
      * i-c and k-1, are chosen together */
     case p7T_M:
-     select_m_joint_fs(r, gm_fs, dp, xmx, dsq, sc, i, k, &c, &scur);
+     select_m_joint_fs(r, gm_cdn, dp, xmx, dsq, sc, i, k, &c, &scur);
      tr->c[tr->N-1] = c;
      i -= c;
      k--;
@@ -191,8 +191,8 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
     case p7T_B:
       if (XMX_FS(i,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at i=%d", i);
 
-      sc[0] = XMX_FS(i, p7G_N) + gm_fs->xsc[p7P_N][p7P_MOVE];
-      sc[1] = XMX_FS(i, p7G_J) + gm_fs->xsc[p7P_J][p7P_MOVE];
+      sc[0] = XMX_FS(i, p7G_N) + gm_cdn->xsc[p7P_N][p7P_MOVE];
+      sc[1] = XMX_FS(i, p7G_J) + gm_cdn->xsc[p7P_J][p7P_MOVE];
       esl_vec_FLogNorm(sc, 2);
       scur = (esl_rnd_FChoose(r, sc, 2) == 0) ? p7T_N : p7T_J;
       break;
@@ -201,8 +201,8 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
     case p7T_J:
       if (XMX_FS(i,p7G_J) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible J reached at i=%d", i);
 
-      sc[0] = (i >= 3) ? XMX_FS(i-3,p7G_J) + gm_fs->xsc[p7P_J][p7P_LOOP] : -eslINFINITY;
-      sc[1] = XMX_FS(i,  p7G_E) + gm_fs->xsc[p7P_E][p7P_LOOP];
+      sc[0] = (i >= 3) ? XMX_FS(i-3,p7G_J) + gm_cdn->xsc[p7P_J][p7P_LOOP] : -eslINFINITY;
+      sc[1] = XMX_FS(i,  p7G_E) + gm_cdn->xsc[p7P_E][p7P_LOOP];
       esl_vec_FLogNorm(sc, 2);
       if (esl_rnd_FChoose(r, sc, 2) == 0)
         {
@@ -234,7 +234,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
  * Synopsis:  Sample tracebacks from a checkpointed frameshift Forward matrix.
  *
  * Purpose:   Sample <ntr> stochastic tracebacks of the 5-codon profile
- *            <gm_fs5> against <dsq> of length <L> from the checkpointed
+ *            <gm_cdn5> against <dsq> of length <L> from the checkpointed
  *            Forward matrix <cx> that <p7_GForwardChk_Frameshift_5Codons()>
  *            filled: trace <t> into <tr[t]>, with its own random number
  *            generator <r[t]>.
@@ -251,9 +251,9 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
  *            ntr    - number of traces
  *            dsq    - digital sequence, 1..L
  *            L      - length of dsq
- *            gm_fs5 - 5-codon frameshift profile
+ *            gm_cdn5 - 5-codon frameshift profile
  *            cx     - checkpointed Forward matrix from p7_GForwardChk_Frameshift_5Codons()
- *            iv     - intermediate value matrix, workspace
+ *            iv     - intermediate values, workspace
  *            tr     - <ntr> traces; RETURN: the sampled traces
  *
  * Returns:   <eslOK> on success.
@@ -263,7 +263,7 @@ gsto_fs_step(ESL_RANDOMNESS *r, const P7_FS_PROFILE *gm_fs, float * const *dp, c
  *            <eslFAIL> if a trace reaches an impossible state.
  */
 int
-p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_PROFILE *gm_fs5,
+p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5,
                                   P7_CHKGMX *cx, P7_IVX *iv, P7_TRACE **tr)
 {
   float *sc   = NULL;
@@ -273,10 +273,10 @@ p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *ds
   int    b, t;
   int    status;
 
-  if (cx->dir != p7_CHK_FORWARD || cx->nscells != p7G_NSCELLS || cx->L != L || cx->M != gm_fs5->M)
+  if (cx->dir != p7_CHK_FORWARD || cx->nscells != p7G_NSCELLS || cx->L != L || cx->M != gm_cdn5->M)
     ESL_EXCEPTION(eslEINVAL, "checkpointed frameshift Forward matrix doesn't match");
 
-  ESL_ALLOC(sc,   sizeof(float) * ESL_MAX(2*gm_fs5->M+1, 20));
+  ESL_ALLOC(sc,   sizeof(float) * ESL_MAX(2*gm_cdn5->M+1, 20));
   ESL_ALLOC(sprv, sizeof(int)   * ESL_MAX(1, ntr));
   ESL_ALLOC(i,    sizeof(int)   * ESL_MAX(1, ntr));
   ESL_ALLOC(k,    sizeof(int)   * ESL_MAX(1, ntr));
@@ -293,16 +293,16 @@ p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const ESL_DSQ *ds
    * block holding row i and the 5 rows saved before it */
   for (b = (L / cx->blockR) * cx->blockR; b >= 0; b -= cx->blockR)
     {
-      if (b != cx->b && (status = p7_GForwardChkLoad_Frameshift_5Codons(dsq, gm_fs5, cx, iv, b)) != eslOK) goto ERROR;
+      if (b != cx->b && (status = p7_GForwardChkLoad_Frameshift_5Codons(dsq, gm_cdn5, cx, iv, b)) != eslOK) goto ERROR;
       for (t = 0; t < ntr; t++)
         while (sprv[t] != p7T_S && i[t] >= b)
-          if ((status = gsto_fs_step(r[t], gm_fs5, cx->dp, cx->xmx, dsq, sc, tr[t], &sprv[t], &i[t], &k[t])) != eslOK) goto ERROR;
+          if ((status = gsto_fs_step(r[t], gm_cdn5, cx->dp, cx->xmx, dsq, sc, tr[t], &sprv[t], &i[t], &k[t])) != eslOK) goto ERROR;
     }
 
   for (t = 0; t < ntr; t++)
     {
       if ((status = p7_trace_fs_Reverse(tr[t])) != eslOK) goto ERROR;
-      tr[t]->M = gm_fs5->M;
+      tr[t]->M = gm_cdn5->M;
       tr[t]->L = L;
     }
   free(sc);
@@ -372,7 +372,7 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgAA    = NULL;
   P7_BG          *bgDNA   = NULL;
-  P7_FS_PROFILE  *gm_fs5   = NULL;
+  P7_CDN_PROFILE  *gm_cdn5   = NULL;
   P7_CHKGMX      *cx      = NULL;
   P7_IVX         *iv      = NULL;
   ESL_RANDOMNESS **rng    = NULL;
@@ -393,20 +393,20 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);
   p7_bg_SetLength(bgAA, L/3);
   p7_bg_SetLength(bgDNA, L/3);
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, 5);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
-  cx  = p7_chkgmx_Create(gm_fs5->M, L, L+1, 5, p7G_NSCELLS, p7_CHK_FORWARD);
-  iv  = p7_ivx_Create(gm_fs5->M, p7P_5CODONS);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, 5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
+  cx  = p7_chkgmx_Create(gm_cdn5->M, L, L+1, 5, p7G_NSCELLS, p7_CHK_FORWARD);
+  iv  = p7_ivx_Create(gm_cdn5->M, p7P_5CODONS);
   rng = malloc(sizeof(ESL_RANDOMNESS *) * N);
   tr  = malloc(sizeof(P7_TRACE *) * N);
   for (t = 0; t < N; t++) { rng[t] = esl_randomness_Create(1 + esl_rnd_Roll(r, 1000000)); tr[t] = p7_trace_fs_Create(); }
   esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
 
-  p7_chkgmx_GrowTo(cx, gm_fs5->M, L, L+1);
-  p7_GForwardChk_Frameshift_5Codons(dsq, L, gm_fs5, cx, iv, &fsc);
+  p7_chkgmx_GrowTo(cx, gm_cdn5->M, L, L+1);
+  p7_GForwardChk_Frameshift_5Codons(dsq, L, gm_cdn5, cx, iv, &fsc);
 
   esl_stopwatch_Start(w);
-  p7_GStochasticTraceChk_Frameshift(rng, N, dsq, L, gm_fs5, cx, iv, tr);
+  p7_GStochasticTraceChk_Frameshift(rng, N, dsq, L, gm_cdn5, cx, iv, tr);
   esl_stopwatch_Stop(w);
   esl_stopwatch_Display(stdout, w, "# CPU time: ");
 
@@ -415,7 +415,7 @@ main(int argc, char **argv)
   free(rng); free(tr);
   p7_chkgmx_Destroy(cx);
   p7_ivx_Destroy(iv);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_bg_Destroy(bgAA);
   p7_bg_Destroy(bgDNA);
   p7_hmm_Destroy(hmm);

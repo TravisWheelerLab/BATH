@@ -24,15 +24,15 @@
 #include "bath.h"
 #include "impl_neon.h"
 
-static inline void select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, const ESL_DSQ *dsq, int i, int k, int *ret_c, int *ret_prv);
-static inline int select_d_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int k);
-static inline int select_i_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int k);
+static inline void select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, const ESL_DSQ *dsq, int i, int k, int *ret_c, int *ret_prv);
+static inline int select_d_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int k);
+static inline int select_i_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int k);
 static inline int select_n_fs(int i);
-static inline int select_c_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i);
-static inline int select_c_end_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int L);
-static inline int select_j_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i);
-static inline int select_e_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int *ret_k);
-static inline int select_b_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i);
+static inline int select_c_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i);
+static inline int select_c_end_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int L);
+static inline int select_j_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i);
+static inline int select_e_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int *ret_k);
+static inline int select_b_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i);
 
 
 /*****************************************************************
@@ -50,33 +50,33 @@ static inline int select_b_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, 
  * <tr>. Reads rows <*i>-5 .. <*i> of <cx>.
  */
 static int
-sto_fs_step(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, const ESL_DSQ *dsq, P7_TRACE *tr, int *s0, int *i, int *k)
+sto_fs_step(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, const ESL_DSQ *dsq, P7_TRACE *tr, int *s0, int *i, int *k)
 {
   int c, s1, z;
   int status;
 
   switch (*s0) {
-  case p7T_M: select_m_joint_fs(rng, om_fs, cx, dsq, *i, *k, &c, &s1);  tr->c[tr->N-1] = c;  (*i) -= c;  (*k)--;  break;
-  case p7T_D: s1 = select_d_fs(rng, om_fs, cx, *i, *k);  (*k)--;    break;
-  case p7T_I: s1 = select_i_fs(rng, om_fs, cx, *i, *k);  (*i) -= 3; break;
+  case p7T_M: select_m_joint_fs(rng, om_cdn, cx, dsq, *i, *k, &c, &s1);  tr->c[tr->N-1] = c;  (*i) -= c;  (*k)--;  break;
+  case p7T_D: s1 = select_d_fs(rng, om_cdn, cx, *i, *k);  (*k)--;    break;
+  case p7T_I: s1 = select_i_fs(rng, om_cdn, cx, *i, *k);  (*i) -= 3; break;
   case p7T_N: s1 = select_n_fs(*i);                                 break;
   case p7T_C:   /* first C step: the row the alignment ends at; a C loop appends its three nucleotides */
     if (tr->N == 2)
-      for (z = select_c_end_fs(rng, om_fs, cx, *i); z > 0; z--)
+      for (z = select_c_end_fs(rng, om_cdn, cx, *i); z > 0; z--)
         { if ((status = p7_trace_fs_Append(tr, p7T_C, *k, *i, 0)) != eslOK) return status; (*i)--; }
-    s1 = select_c_fs(rng, om_fs, cx, *i);
+    s1 = select_c_fs(rng, om_cdn, cx, *i);
     if (s1 == p7T_C)
       for (z = 0; z < 2; z++)
         { if ((status = p7_trace_fs_Append(tr, p7T_C, *k, *i, 0)) != eslOK) return status; (*i)--; }
     break;
   case p7T_J:   /* a J loop appends its three nucleotides */
-    s1 = select_j_fs(rng, om_fs, cx, *i);
+    s1 = select_j_fs(rng, om_cdn, cx, *i);
     if (s1 == p7T_J)
       for (z = 0; z < 2; z++)
         { if ((status = p7_trace_fs_Append(tr, p7T_J, *k, *i, 0)) != eslOK) return status; (*i)--; }
     break;
-  case p7T_E: s1 = select_e_fs(rng, om_fs, cx, *i, k);              break;
-  case p7T_B: s1 = select_b_fs(rng, om_fs, cx, *i);                 break;
+  case p7T_E: s1 = select_e_fs(rng, om_cdn, cx, *i, k);              break;
+  case p7T_B: s1 = select_b_fs(rng, om_cdn, cx, *i);                 break;
   default: ESL_EXCEPTION(eslEINVAL, "bogus state in traceback");
   }
   if (s1 == -1) ESL_EXCEPTION(eslEINVAL, "Stochastic traceback choice failed");
@@ -93,7 +93,7 @@ sto_fs_step(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
  * Synopsis:  Sample tracebacks from a checkpointed frameshift Forward matrix.
  *
  * Purpose:   Sample <ntr> stochastic tracebacks of the 5-codon profile
- *            <om_fs> against <dsq> of length <L> from the checkpointed
+ *            <om_cdn> against <dsq> of length <L> from the checkpointed
  *            Forward matrix <cx> that <p7_ForwardChk_Frameshift_5Codons()>
  *            filled: trace <t> into <tr[t]>, with its own random number
  *            generator <rng[t]>.
@@ -110,7 +110,7 @@ sto_fs_step(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
  *            ntr   - number of traces
  *            dsq   - digital sequence, 1..L
  *            L     - length of dsq
- *            om_fs - 5-codon frameshift profile
+ *            om_cdn - 5-codon frameshift profile
  *            cx    - checkpointed Forward matrix from p7_ForwardChk_Frameshift_5Codons()
  *            ov    - workspace for the profile's M
  *            tr    - <ntr> empty traces; RETURN: the sampled traces
@@ -122,7 +122,7 @@ sto_fs_step(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
  *            this comparison, or a choice fails.
  */
 int
-p7_StochasticTraceChk_Frameshift(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_StochasticTraceChk_Frameshift(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                      P7_CHKOMX *cx, P7_OIVX *ov, P7_TRACE **tr)
 {
   int        *s0 = NULL;
@@ -131,7 +131,7 @@ p7_StochasticTraceChk_Frameshift(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *d
   int         b, t;
   int         status;
 
-  if (cx->dir != p7_CHK_FORWARD || cx->nscells != p7X_NSCELLS || cx->L != L || cx->M != om_fs->M)
+  if (cx->dir != p7_CHK_FORWARD || cx->nscells != p7X_NSCELLS || cx->L != L || cx->M != om_cdn->M)
     ESL_EXCEPTION(eslEINVAL, "checkpointed frameshift Forward matrix doesn't match");
   for (t = 0; t < ntr; t++)
     if (tr[t]->N != 0) ESL_EXCEPTION(eslEINVAL, "trace not empty; needs to be Reuse()'d?");
@@ -152,15 +152,15 @@ p7_StochasticTraceChk_Frameshift(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *d
    * block holding row i and the 5 rows saved before it */
   for (b = (L / cx->blockR) * cx->blockR; b >= 0; b -= cx->blockR)
     {
-      if (b != cx->b && (status = p7_ForwardChkLoad_Frameshift_5Codons(dsq, om_fs, cx, ov, b)) != eslOK) goto ERROR;
+      if (b != cx->b && (status = p7_ForwardChkLoad_Frameshift_5Codons(dsq, om_cdn, cx, ov, b)) != eslOK) goto ERROR;
       for (t = 0; t < ntr; t++)
         while (s0[t] != p7T_S && i[t] >= b)
-          if ((status = sto_fs_step(rng[t], om_fs, cx, dsq, tr[t], &s0[t], &i[t], &k[t])) != eslOK) goto ERROR;
+          if ((status = sto_fs_step(rng[t], om_cdn, cx, dsq, tr[t], &s0[t], &i[t], &k[t])) != eslOK) goto ERROR;
     }
 
   for (t = 0; t < ntr; t++)
     {
-      tr[t]->M = om_fs->M;
+      tr[t]->M = om_cdn->M;
       tr[t]->L = L;
       if ((status = p7_trace_fs_Reverse(tr[t])) != eslOK) goto ERROR;
     }
@@ -209,13 +209,13 @@ p7_StochasticTraceChk_Frameshift(ESL_RANDOMNESS **rng, int ntr, const ESL_DSQ *d
  * and <*ret_prv>.
  */
 static inline void
-select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, const ESL_DSQ *dsq, int i, int k, int *ret_c, int *ret_prv)
+select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, const ESL_DSQ *dsq, int i, int k, int *ret_c, int *ret_prv)
 {
   int     Q     = p7O_NQF(cx->M);
   int     q     = (k-1) % Q;
   int     r     = (k-1) / Q;
   int     st[4] = { p7T_B, p7T_M, p7T_I, p7T_D };
-  float32x4_t  *tp    = om_fs->tfv + 7*q;   /* transitions into M_k: BM, MM, IM, DM */
+  float32x4_t  *tp    = om_cdn->tfv + 7*q;   /* transitions into M_k: BM, MM, IM, DM */
   float32x4_t  zerov = vdupq_n_f32(0.0f);
   float32x4_t   mpv, dpv, ipv, xBv;
   union { float32x4_t v; float p[4]; } u;
@@ -262,7 +262,7 @@ select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHK
       u.v = vmulq_f32(mpv, tp[1]); tw[1] = u.p[r];
       u.v = vmulq_f32(ipv, tp[2]); tw[2] = u.p[r];
       u.v = vmulq_f32(dpv, tp[3]); tw[3] = u.p[r];
-      u.v = om_fs->rfv[cidx[c]][q];
+      u.v = om_cdn->rfv[cidx[c]][q];
       e   = u.p[r];
       for (z = 0; z < 4; z++)
         if (tw[z] > 0. && e > 0.) w[(c-1)*4 + z] = log(tw[z]) + log(e) + lsc[c];
@@ -280,7 +280,7 @@ select_m_joint_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHK
 
 /* D(i,k) is reached from M(i,k-1) or D(i,k-1). Same row i. */
 static inline int
-select_d_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int k)
+select_d_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int k)
 {
   int          Q     = p7O_NQF(cx->M);
   int          q     = (k-1) % Q;
@@ -295,13 +295,13 @@ select_d_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
   if (q > 0) {
     mpv  = MMO(cx->dpf[i], q-1);
     dpv  = DMO(cx->dpf[i], q-1);
-    tmdv = om_fs->tfv[7*(q-1) + p7O_MD];
-    tddv = om_fs->tfv[7*Q + (q-1)];       /* DD transitions follow 7*Q block */
+    tmdv = om_cdn->tfv[7*(q-1) + p7O_MD];
+    tddv = om_cdn->tfv[7*Q + (q-1)];       /* DD transitions follow 7*Q block */
   } else {
     mpv  = vextq_f32(zerov, MMO(cx->dpf[i], Q-1), 3);
     dpv  = vextq_f32(zerov, DMO(cx->dpf[i], Q-1), 3);
-    tmdv = vextq_f32(zerov, om_fs->tfv[7*(Q-1) + p7O_MD], 3);
-    tddv = vextq_f32(zerov, om_fs->tfv[8*Q-1], 3);
+    tmdv = vextq_f32(zerov, om_cdn->tfv[7*(Q-1) + p7O_MD], 3);
+    tddv = vextq_f32(zerov, om_cdn->tfv[8*Q-1], 3);
   }
 
   u.v = vmulq_f32(mpv, tmdv); path[0] = u.p[r];
@@ -312,14 +312,14 @@ select_d_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
 
 /* I(i,k) is reached from M(i-3,k) or I(i-3,k). Inserts emit 3-nucleotide codons. */
 static inline int
-select_i_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int k)
+select_i_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int k)
 {
   int          Q    = p7O_NQF(cx->M);
   int          q    = (k-1) % Q;
   int          r    = (k-1) / Q;
   float32x4_t  mpv  = MMO(cx->dpf[i-3], q);
   float32x4_t  ipv  = IMO(cx->dpf[i-3], q);
-  float32x4_t *tp   = om_fs->tfv + 7*q + p7O_MI;
+  float32x4_t *tp   = om_cdn->tfv + 7*q + p7O_MI;
   union { float32x4_t v; float p[4]; } u;
   float   path[2];
   int     state[2] = { p7T_M, p7T_I };
@@ -340,13 +340,13 @@ select_n_fs(int i)
 /* C(i) is reached from C(i-3) or E(i). Values of rows i-2..i are put on
  * the scale of row i-3 with their scale factors. */
 static inline int
-select_c_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i)
+select_c_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i)
 {
   float path[2];
 
   if (i < 3) return p7T_E;
-  path[0] = cx->xmx[(i-3)*p7X_NXCELLS + p7X_C] * om_fs->xf[p7O_C][p7O_LOOP];
-  path[1] = cx->xmx[ i   *p7X_NXCELLS + p7X_E] * om_fs->xf[p7O_E][p7O_MOVE]
+  path[0] = cx->xmx[(i-3)*p7X_NXCELLS + p7X_C] * om_cdn->xf[p7O_C][p7O_LOOP];
+  path[1] = cx->xmx[ i   *p7X_NXCELLS + p7X_E] * om_cdn->xf[p7O_E][p7O_MOVE]
           * cx->xmx[(i-2)*p7X_NXCELLS + p7X_SCALE] * cx->xmx[(i-1)*p7X_NXCELLS + p7X_SCALE] * cx->xmx[i*p7X_NXCELLS + p7X_SCALE];
   esl_vec_FNorm(path, 2);
   return (esl_rnd_FChoose(rng, path, 2) == 0) ? p7T_C : p7T_E;
@@ -355,9 +355,9 @@ select_c_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
 /* The row the alignment ends at, as an offset 0, 1 or 2 back from row <L>:
  * the Forward score sums C(L) + C(L-1) tCC + C(L-2) tCC. */
 static inline int
-select_c_end_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int L)
+select_c_end_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int L)
 {
-  float loop = om_fs->xf[p7O_C][p7O_LOOP];
+  float loop = om_cdn->xf[p7O_C][p7O_LOOP];
   float path[3];
 
   path[2] = (L >= 2) ? cx->xmx[(L-2)*p7X_NXCELLS + p7X_C] * loop : 0.;
@@ -371,13 +371,13 @@ select_c_end_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOM
 
 /* J(i) is reached from J(i-3) or E(i), with the scale handling of select_c_fs(). */
 static inline int
-select_j_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i)
+select_j_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i)
 {
   float path[2];
 
   if (i < 3) return p7T_E;
-  path[0] = cx->xmx[(i-3)*p7X_NXCELLS + p7X_J] * om_fs->xf[p7O_J][p7O_LOOP];
-  path[1] = cx->xmx[ i   *p7X_NXCELLS + p7X_E] * om_fs->xf[p7O_E][p7O_LOOP]
+  path[0] = cx->xmx[(i-3)*p7X_NXCELLS + p7X_J] * om_cdn->xf[p7O_J][p7O_LOOP];
+  path[1] = cx->xmx[ i   *p7X_NXCELLS + p7X_E] * om_cdn->xf[p7O_E][p7O_LOOP]
           * cx->xmx[(i-2)*p7X_NXCELLS + p7X_SCALE] * cx->xmx[(i-1)*p7X_NXCELLS + p7X_SCALE] * cx->xmx[i*p7X_NXCELLS + p7X_SCALE];
   esl_vec_FNorm(path, 2);
   return (esl_rnd_FChoose(rng, path, 2) == 0) ? p7T_J : p7T_E;
@@ -388,7 +388,7 @@ select_j_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
  * Uses the on-the-fly FChoose algorithm (avoids 2M-1 allocation) with E(i) as normalizer.
  */
 static inline int
-select_e_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i, int *ret_k)
+select_e_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i, int *ret_k)
 {
   int          Q    = p7O_NQF(cx->M);
   double       sum  = 0.0;
@@ -421,13 +421,13 @@ select_e_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *c
 
 /* B(i) is reached from N(i) or J(i). Same row, no scale adjustment needed. */
 static inline int
-select_b_fs(ESL_RANDOMNESS *rng, const P7_FS_OPROFILE *om_fs, const P7_CHKOMX *cx, int i)
+select_b_fs(ESL_RANDOMNESS *rng, const P7_CDN_OPROFILE *om_cdn, const P7_CHKOMX *cx, int i)
 {
   float path[2];
   int   state[2] = { p7T_N, p7T_J };
 
-  path[0] = cx->xmx[i*p7X_NXCELLS + p7X_N] * om_fs->xf[p7O_N][p7O_MOVE];
-  path[1] = cx->xmx[i*p7X_NXCELLS + p7X_J] * om_fs->xf[p7O_J][p7O_MOVE];
+  path[0] = cx->xmx[i*p7X_NXCELLS + p7X_N] * om_cdn->xf[p7O_N][p7O_MOVE];
+  path[1] = cx->xmx[i*p7X_NXCELLS + p7X_J] * om_cdn->xf[p7O_J][p7O_MOVE];
   esl_vec_FNorm(path, 2);
   return state[esl_rnd_FChoose(rng, path, 2)];
 }
@@ -465,8 +465,8 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   int              ntr    = 10;
   P7_HMM          *hmm    = NULL;
   P7_PROFILE      *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE  *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE  *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ          *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ         *dsq    = NULL;
   ESL_RANDOMNESS **rng    = malloc(sizeof(ESL_RANDOMNESS *) * ntr);
@@ -483,13 +483,13 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
   tolerance = (p7_FLogsumError(-0.4, -0.5) > 0.0001) ? 0.1f : 0.001f;   /* nats; the generic Forward's logsum table rounds */
 
-  if (!gm || !gm_fs5 || !om_fs5 || !sq || !rng || !tr || !iv5 || !gxf || !fwd || !cx) esl_fatal(msg);
+  if (!gm || !gm_cdn5 || !om_cdn5 || !sq || !rng || !tr || !iv5 || !gxf || !fwd || !cx) esl_fatal(msg);
   for (t = 0; t < ntr; t++) { rng[t] = esl_randomness_Create(1); tr[t] = p7_trace_fs_Create(); }
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
 
   while (N--)
     {
@@ -504,17 +504,17 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       /* Generic forward */
       p7_gmx_GrowTo(gxf, M, curr_L, curr_L);
       p7_ivx_GrowTo(iv5, M, p7P_5CODONS);
-      if (p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_fs5, gxf, iv5, &gfsc) != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_cdn5, gxf, iv5, &gfsc) != eslOK) esl_fatal(msg);
 
       /* NEON forward */
       p7_omx_GrowTo_dpf(fwd, M, curr_L, curr_L);
-      { int s = p7_Forward_Frameshift_5Codons(dsq, curr_L, om_fs5, fwd, ov5, &ofsc);
+      { int s = p7_Forward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, ov5, &ofsc);
         if (s == eslERANGE) continue;
         if (s != eslOK)     esl_fatal(msg); }
 
@@ -524,9 +524,9 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
 
       /* traces from the checkpointed Forward matrix must be valid */
       if (p7_chkomx_GrowTo(cx, M, curr_L, 5 + esl_rnd_Roll(r, 8))      != eslOK) esl_fatal(msg);
-      if (p7_ForwardChk_Frameshift_5Codons(dsq, curr_L, om_fs5, cx, ov5, NULL) != eslOK) esl_fatal(msg);
+      if (p7_ForwardChk_Frameshift_5Codons(dsq, curr_L, om_cdn5, cx, ov5, NULL) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++) esl_randomness_Init(rng[t], 1 + esl_rnd_Roll(r, 1000000));
-      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, curr_L, om_fs5, cx, ov5, tr) != eslOK)
+      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, curr_L, om_cdn5, cx, ov5, tr) != eslOK)
         esl_fatal("%s: NEON stochastic trace failed", msg);
       for (t = 0; t < ntr; t++)
         {
@@ -547,8 +547,8 @@ utest_stotrace_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA,
   p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 
@@ -570,8 +570,8 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   char            *msg    = "frameshift stochastic trace posterior unit test failed";
   P7_HMM          *hmm    = NULL;
   P7_BG           *bgDNA  = p7_bg_Create(abcDNA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
-  P7_FS_OPROFILE  *om_fs5 = NULL;
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_OPROFILE  *om_cdn5 = NULL;
   int              L      = 3*M + 120;
   P7_GMX          *fx     = p7_gmx_Create(M, L, L, p7G_NSCELLS_FS);
   P7_GMX          *bx     = p7_gmx_Create(M, L, L, p7G_NSCELLS);
@@ -617,14 +617,14 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
     }
   Ln = j - 1;
 
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
-  om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, Ln/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
   cx     = p7_chkomx_Create(M, L, 5 + esl_rnd_Roll(r, 8), 5, p7X_NSCELLS, p7_CHK_FORWARD);
   ov     = p7_oivx_Create(M, p7P_5CODONS);
   if (p7_chkomx_GrowTo(cx, M, Ln, cx->blockR)                  != eslOK) esl_fatal(msg);
-  if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_fs5, cx, ov, NULL)    != eslOK) esl_fatal(msg);
-  if (p7_StochasticTraceChk_Frameshift(rng, N, dsq, Ln, om_fs5, cx, ov, tr) != eslOK) esl_fatal(msg);
+  if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_cdn5, cx, ov, NULL)    != eslOK) esl_fatal(msg);
+  if (p7_StochasticTraceChk_Frameshift(rng, N, dsq, Ln, om_cdn5, cx, ov, tr) != eslOK) esl_fatal(msg);
 
   for (n = 0; n < 6; n++) { sum[n] = sumsq[n] = 0.; }
   for (n = 0; n < N; n++)
@@ -639,9 +639,9 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
       for (c = 0; c < 6; c++) { sum[c] += cnt[c]; sumsq[c] += (double) cnt[c] * cnt[c]; }
     }
 
-  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_fs5, fx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_fs5, bx, iv, NULL) != eslOK) esl_fatal(msg);
-  if (p7_GDecoding_Frameshift(gm_fs5, fx, bx)               != eslOK) esl_fatal(msg);
+  if (p7_GForward_Frameshift_5Codons (dsq, Ln, gm_cdn5, fx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GBackward_Frameshift_5Codons(dsq, Ln, gm_cdn5, bx, iv, NULL) != eslOK) esl_fatal(msg);
+  if (p7_GDecoding_Frameshift(gm_cdn5, fx, bx)               != eslOK) esl_fatal(msg);
   for (c = 0; c < 6; c++) expct[c] = 0.;
   for (i = 1; i <= Ln; i++)
     for (k = 1; k <= M; k++)
@@ -664,12 +664,12 @@ utest_stotrace_posterior_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET
   p7_ivx_Destroy(iv);
   p7_gmx_Destroy(fx);
   p7_gmx_Destroy(bx);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_hmm_Destroy(hmm);
   p7_bg_Destroy(bgDNA);
   p7_chkomx_Destroy(cx);
   p7_oivx_Destroy(ov);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 /* utest_stotrace_chk_fs()
@@ -689,8 +689,8 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
   int              ntr    = 20;
   P7_HMM          *hmm    = NULL;
   P7_BG           *bgDNA  = p7_bg_Create(abcDNA);
-  P7_FS_PROFILE   *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE  *om_fs5 = NULL;
+  P7_CDN_PROFILE   *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE  *om_cdn5 = NULL;
   P7_OIVX         *ov5    = NULL;
   P7_CHKOMX       *cx1    = NULL;
   P7_CHKOMX       *cx2    = NULL;
@@ -714,10 +714,10 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
-  om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+  om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
   ov5    = p7_oivx_Create(M, p7P_5CODONS);
   cx1    = p7_chkomx_Create(M, L, L+1, 5, p7X_NSCELLS, p7_CHK_FORWARD);
   cx2    = p7_chkomx_Create(M, L, 8,   5, p7X_NSCELLS, p7_CHK_FORWARD);
@@ -736,16 +736,16 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
         }
       blockR = 5 + esl_rnd_Roll(r, 8);
 
-      p7_fs_oprofile_ReconfigLength(om_fs5, Ln/3);
+      p7_cdn_oprofile_ReconfigLength(om_cdn5, Ln/3);
       if (p7_chkomx_GrowTo(cx1, M, Ln, Ln+1)                    != eslOK) esl_fatal(msg);
       if (p7_chkomx_GrowTo(cx2, M, Ln, blockR)                  != eslOK) esl_fatal(msg);
-      if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_fs5, cx1, ov5, NULL) != eslOK) continue;
-      if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_fs5, cx2, ov5, NULL) != eslOK) esl_fatal(msg);
+      if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_cdn5, cx1, ov5, NULL) != eslOK) continue;
+      if (p7_ForwardChk_Frameshift_5Codons(dsq, Ln, om_cdn5, cx2, ov5, NULL) != eslOK) esl_fatal(msg);
 
       for (t = 0; t < ntr; t++) { seed[t] = 1 + esl_rnd_Roll(r, 1000000); esl_randomness_Init(rng[t], seed[t]); }
-      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, om_fs5, cx1, ov5, tr1) != eslOK) esl_fatal(msg);
+      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, om_cdn5, cx1, ov5, tr1) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++) esl_randomness_Init(rng[t], seed[t]);
-      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, om_fs5, cx2, ov5, tr2) != eslOK) esl_fatal(msg);
+      if (p7_StochasticTraceChk_Frameshift(rng, ntr, dsq, Ln, om_cdn5, cx2, ov5, tr2) != eslOK) esl_fatal(msg);
       for (t = 0; t < ntr; t++)
         {
           if (p7_trace_fs_Validate(tr1[t], abcDNA, dsq, errbuf) != eslOK) esl_fatal("%s: invalid trace: %s", msg, errbuf);
@@ -765,11 +765,11 @@ utest_stotrace_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcD
   esl_sq_Destroy(sq);
   p7_hmm_Destroy(hmm);
   p7_bg_Destroy(bgDNA);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   p7_oivx_Destroy(ov5);
   p7_chkomx_Destroy(cx1);
   p7_chkomx_Destroy(cx2);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 #endif /*p7STOTRACE_FS_TESTDRIVE*/
 /*----------------- end, unit tests -----------------------------*/

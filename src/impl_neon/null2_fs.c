@@ -29,7 +29,7 @@
  * Synopsis:  Calculate null2 model from posterior probabilities; frameshift NEON version.
  *
  * Purpose:   Identical to <p7_GNull2_fs_ByExpectation()> except that
- *            <om_fs>, <pp> are NEON optimized versions of the frameshift
+ *            <om_cdn>, <pp> are NEON optimized versions of the frameshift
  *            profile and the residue posterior probability matrix. See
  *            <p7_GNull2_fs_ByExpectation()> documentation.
  *
@@ -38,7 +38,7 @@
  *            layout (p7X_NSCELLS_FS=8: D, I, M_C0..M_C5 per stripe).
  *            Only the M_C0 (total match) and I cells are used here.
  *
- * Args:      om_fs - frameshift optimized profile
+ * Args:      om_cdn - frameshift optimized profile
  *            pp    - posterior prob matrix (FS full-matrix layout, 8-cell)
  *            null2 - RETURN: null2 odds ratios per residue; <0..Kp-1>; caller allocated space
  *
@@ -46,12 +46,12 @@
  *            temp space, and contains expected per-state frequencies
  *            on return.
  *
- * Throws:    <eslEINVAL> if <om_fs->codon_lengths> is not 1, 3, or 5.
+ * Throws:    <eslEINVAL> if <om_cdn->codon_lengths> is not 1, 3, or 5.
  */
 int
-p7_Null2_fs_ByExpectation(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *null2)
+p7_Null2_fs_ByExpectation(const P7_CDN_OPROFILE *om_cdn, P7_OMX *pp, float *null2)
 {
-  int      Q    = p7O_NQF(om_fs->M);
+  int      Q    = p7O_NQF(om_cdn->M);
   int      Ld   = pp->L;
   float   *xmx  = pp->xmx;   /* enables use of XMXo(i,s) macro */
   int      i, q;
@@ -80,7 +80,7 @@ p7_Null2_fs_ByExpectation(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *null2)
       XMXo(0, p7X_J) += XMXo(i, p7X_J);
     }
 
-  return p7_Null2_fs_FromCounts(om_fs, pp->dpf[0], pp->xmx, null2);
+  return p7_Null2_fs_FromCounts(om_cdn, pp->dpf[0], pp->xmx, null2);
 }
 
 
@@ -96,12 +96,12 @@ p7_Null2_fs_ByExpectation(const P7_FS_OPROFILE *om_fs, P7_OMX *pp, float *null2)
  *            overwritten.
  *
  * Returns:   <eslOK> on success.
- * Throws:    <eslEINVAL> if <om_fs> has an unsupported number of codon lengths.
+ * Throws:    <eslEINVAL> if <om_cdn> has an unsupported number of codon lengths.
  */
 int
-p7_Null2_fs_FromCounts(const P7_FS_OPROFILE *om_fs, float32x4_t *cnt, float *cntx, float *null2)
+p7_Null2_fs_FromCounts(const P7_CDN_OPROFILE *om_cdn, float32x4_t *cnt, float *cntx, float *null2)
 {
-  int           M    = om_fs->M;
+  int           M    = om_cdn->M;
   int           Q    = p7O_NQF(M);
   float         norm;
   float         nemit;   /* expected number of emissions in the envelope */
@@ -113,9 +113,9 @@ p7_Null2_fs_FromCounts(const P7_FS_OPROFILE *om_fs, float32x4_t *cnt, float *cnt
   union { float32x4_t v; float p[4]; } u;
 
   /* Determine the amino acid emission row offset in rfv[] */
-  if      (om_fs->codon_lengths == 5) amino_offset = p7P_MAXCODONS5;
-  else if (om_fs->codon_lengths == 3) amino_offset = p7P_MAXCODONS3;
-  else if (om_fs->codon_lengths == 1) amino_offset = p7P_MAXCODONS1;
+  if      (om_cdn->codon_lengths == 5) amino_offset = p7P_MAXCODONS5;
+  else if (om_cdn->codon_lengths == 3) amino_offset = p7P_MAXCODONS3;
+  else if (om_cdn->codon_lengths == 1) amino_offset = p7P_MAXCODONS1;
   else    ESL_EXCEPTION(eslEINVAL, "codon_lengths must be 1, 3, or 5");
 
   /* Convert those expected #'s to frequencies, to use as posterior weights.
@@ -146,10 +146,10 @@ p7_Null2_fs_FromCounts(const P7_FS_OPROFILE *om_fs, float32x4_t *cnt, float *cnt
    * Insert emission odds are implicitly 1.0.
    */
   xfactor = cntx[p7X_N] + cntx[p7X_C] + cntx[p7X_J];
-  for (x = 0; x < om_fs->abc->K; x++)
+  for (x = 0; x < om_cdn->abc->K; x++)
     {
       sv = vdupq_n_f32(0.0f);
-      rp = om_fs->rfv[amino_offset + x];
+      rp = om_cdn->rfv[amino_offset + x];
       for (q = 0; q < Q; q++)
         {
           sv = vaddq_f32(sv, vmulq_f32(MMO_FS(cnt, q, p7X_FS_C0), *rp)); rp++;
@@ -164,10 +164,10 @@ p7_Null2_fs_FromCounts(const P7_FS_OPROFILE *om_fs, float32x4_t *cnt, float *cnt
    */
 
   /* make valid scores for all degeneracies, by averaging the odds ratios. */
-  esl_abc_FAvgScVec(om_fs->abc, null2);
-  null2[om_fs->abc->K]    = 1.0;        /* gap character    */
-  null2[om_fs->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
-  null2[om_fs->abc->Kp-1] = 1.0;        /* missing data "~" */
+  esl_abc_FAvgScVec(om_cdn->abc, null2);
+  null2[om_cdn->abc->K]    = 1.0;        /* gap character    */
+  null2[om_cdn->abc->Kp-2] = 1.0;        /* nonresidue "*"   */
+  null2[om_cdn->abc->Kp-1] = 1.0;        /* missing data "~" */
 
   return eslOK;
 }
@@ -207,8 +207,8 @@ utest_null2_fs_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
   char           *msg    = "null2_fs_expectation unit test failed";
   P7_HMM         *hmm    = NULL;
   P7_PROFILE     *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = NULL;
   P7_TRACE       *tr     = p7_trace_Create();
@@ -230,8 +230,8 @@ utest_null2_fs_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
 
   while (N--)
     {
@@ -247,27 +247,27 @@ utest_null2_fs_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       /* Generic reference: forward -> backward -> decoding -> null2_fs */
       p7_gmx_GrowTo(gxf, M, curr_L, curr_L);
       p7_gmx_GrowTo(gxb, M, curr_L, curr_L);
       p7_ivx_GrowTo(iv5, M, p7P_5CODONS);
 
-      if (p7_GForward_Frameshift_5Codons (dsq, curr_L, gm_fs5, gxf, iv5, &fsc) != eslOK) esl_fatal(msg);
-      if (p7_GBackward_Frameshift_5Codons(dsq, curr_L, gm_fs5, gxb, iv5, &bsc) != eslOK) esl_fatal(msg);
-      if (p7_GDecoding_Frameshift(gm_fs5, gxf, gxb)                    != eslOK) esl_fatal(msg);
-      if (p7_GNull2_fs_ByExpectation(gm_fs5, gxf, gn2)                  != eslOK) esl_fatal(msg);
+      if (p7_GForward_Frameshift_5Codons (dsq, curr_L, gm_cdn5, gxf, iv5, &fsc) != eslOK) esl_fatal(msg);
+      if (p7_GBackward_Frameshift_5Codons(dsq, curr_L, gm_cdn5, gxb, iv5, &bsc) != eslOK) esl_fatal(msg);
+      if (p7_GDecoding_Frameshift(gm_cdn5, gxf, gxb)                    != eslOK) esl_fatal(msg);
+      if (p7_GNull2_fs_ByExpectation(gm_cdn5, gxf, gn2)                  != eslOK) esl_fatal(msg);
 
       /* NEON path under test: forward -> backward -> decoding -> null2_fs */
       p7_omx_GrowTo_dpf(fwd, M, curr_L, curr_L);
       p7_omx_GrowTo_dpf(bck, M, curr_L, curr_L);
 
-      if (p7_Forward_Frameshift_5Codons (dsq, curr_L, om_fs5, fwd,           ov5, &fsc) == eslERANGE) continue;
-      if (p7_Backward_Frameshift_5Codons(dsq, curr_L, om_fs5, fwd, bck, ov5, &bsc) == eslERANGE) continue;
-      if (p7_Decoding_Frameshift(om_fs5, fwd, bck)                    != eslOK) esl_fatal(msg);
-      if (p7_Null2_fs_ByExpectation(om_fs5, fwd, on2)                 != eslOK) esl_fatal(msg);
+      if (p7_Forward_Frameshift_5Codons (dsq, curr_L, om_cdn5, fwd,           ov5, &fsc) == eslERANGE) continue;
+      if (p7_Backward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, bck, ov5, &bsc) == eslERANGE) continue;
+      if (p7_Decoding_Frameshift(om_cdn5, fwd, bck)                    != eslOK) esl_fatal(msg);
+      if (p7_Null2_fs_ByExpectation(om_cdn5, fwd, on2)                 != eslOK) esl_fatal(msg);
 
       if (esl_vec_FCompare(gn2, on2, abcAA->Kp, tolerance) != eslOK) esl_fatal(msg);
     }
@@ -285,8 +285,8 @@ utest_null2_fs_expectation(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
   p7_omx_Destroy(bck);
   p7_trace_Destroy(tr);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 #endif /*p7NULL2_FS_TESTDRIVE*/
 /*--------------------- end, unit tests -------------------------*/

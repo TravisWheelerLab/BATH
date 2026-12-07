@@ -63,6 +63,7 @@ PROGOBJS = bathsearch.o\
            bathstat.o
 
 HDRS =  bath.h \
+	p7_batch.h \
 	p7_splice.h
 
 OBJS =  bath.o\
@@ -94,6 +95,7 @@ OBJS =  bath.o\
 	tracealign.o\
 	p7_alidisplay.o\
 	p7_bg.o\
+	p7_batch.o\
 	p7_builder.o\
 	p7_domain.o\
 	p7_domaindef.o\
@@ -101,15 +103,16 @@ OBJS =  bath.o\
 	p7_chkgmx.o\
 	p7_oatmx.o\
     p7_ivx.o\
-	p7_chkivx.o\
+	p7_donors.o\
 	p7_hit.o\
 	p7_hmm.o\
 	p7_hmmfile.o\
 	p7_hmmwindow.o\
+	p7_id_length.o\
 	p7_pipeline.o\
 	p7_prior.o\
 	p7_profile.o\
-    p7_search_builder.o\
+	p7_cdn_profile.o\
 	p7_spensemble.o\
 	p7_splice.o\
     p7_splicebounds.o\
@@ -144,7 +147,8 @@ BENCHMARKS = \
 	generic_stotrace_benchmark\
     generic_stotrace_frameshift_benchmark\
 	generic_viterbi_benchmark\
-    generic_viterbi_spliced_benchmark
+    generic_viterbi_spliced_benchmark\
+	p7_alidisplay_benchmark
 
 UTESTS =\
 	bath_utest\
@@ -171,7 +175,7 @@ UTESTS =\
 	p7_gmx_utest\
 	p7_chkgmx_utest\
 	p7_oatmx_utest\
-	p7_chkivx_utest\
+	p7_donors_utest\
 	p7_hit_utest\
 	p7_hmm_utest\
 	p7_hmmfile_utest\

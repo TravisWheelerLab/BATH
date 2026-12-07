@@ -41,18 +41,18 @@
  *            special states' posteriors overflow.
  */
 int
-p7_DecodingRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *bxmx, const float *fx3, const float *log_sfwd, const float *log_sbck,
+p7_DecodingRow_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, const float *bxmx, const float *fx3, const float *log_sfwd, const float *log_sbck,
                          float log_inv_Z, const __m128 *fv, const __m128 *bv, __m128 *ppv, float *ppx, int i)
 {
-  int    Q = p7O_NQF(om_fs->M);
+  int    Q = p7O_NQF(om_cdn->M);
   int    q, c;
   float  factor_mdi, factor_njc;
   __m128 scv;
   __m128 zerov    = _mm_setzero_ps();
   __m128  fI, fC[6], bM, bI;
-  float  N_odds = om_fs->xf[p7O_N][p7O_LOOP];
-  float  J_odds = om_fs->xf[p7O_J][p7O_LOOP];
-  float  C_odds = om_fs->xf[p7O_C][p7O_LOOP];
+  float  N_odds = om_cdn->xf[p7O_N][p7O_LOOP];
+  float  J_odds = om_cdn->xf[p7O_J][p7O_LOOP];
+  float  C_odds = om_cdn->xf[p7O_C][p7O_LOOP];
   float  bck_N, bck_J, bck_C;
   float  N_pp, J_pp, C_pp;
 
@@ -129,10 +129,10 @@ p7_DecodingRow_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const float *bxmx, co
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_Decoding_Frameshift_sse(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OMX *bck)
+p7_Decoding_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, P7_OMX *fwd, const P7_OMX *bck)
 {
   int    L = fwd->L;
-  int    M = om_fs->M;
+  int    M = om_cdn->M;
   int    Q = p7O_NQF(M);
   int    i, q;
   float *log_sfwd = NULL;
@@ -175,7 +175,7 @@ p7_Decoding_Frameshift_sse(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OM
       memcpy(lagx[i % 4], fwd->xmx + i*p7X_NXCELLS, sizeof(float) * p7X_NXCELLS);
 
       /* fwd special states 3 rows back: (i-3+4)%4 == (i+1)%4 */
-      if ((status = p7_DecodingRow_Frameshift_sse(om_fs, bck->xmx, lagx[(i + 1) % 4], log_sfwd, log_sbck, log_inv_Z,
+      if ((status = p7_DecodingRow_Frameshift_sse(om_cdn, bck->xmx, lagx[(i + 1) % 4], log_sfwd, log_sbck, log_inv_Z,
                                               fwd->dpf[i], bck->dpf[i], fwd->dpf[i], fwd->xmx + i*p7X_NXCELLS, i)) != eslOK)
         { free(log_sfwd); free(log_sbck); return status; }
     }
@@ -201,7 +201,7 @@ p7_Decoding_Frameshift_sse(const P7_FS_OPROFILE *om_fs, P7_OMX *fwd, const P7_OM
  * Throws:    <eslEMEM> on allocation failure.
  */
 int
-p7_DomainDecoding_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *oxf, const P7_OMX *oxb,
+p7_DomainDecoding_Frameshift_sse(const P7_CDN_OPROFILE *om_cdn, const P7_OMX *oxf, const P7_OMX *oxb,
                                   P7_DOMAINDEF *ddef)
 {
   int    L   = oxf->L;
@@ -256,33 +256,33 @@ p7_DomainDecoding_Frameshift_sse(const P7_FS_OPROFILE *om_fs, const P7_OMX *oxf,
 
       /* N state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_N] * oxb->xmx[i*p7X_NXCELLS + p7X_N]
-              * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_N] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_N]
-                * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_N] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_N]
-                * om_fs->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_N][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       /* J state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_J] * oxb->xmx[i*p7X_NXCELLS + p7X_J]
-              * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_J] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_J]
-                * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_J] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_J]
-                * om_fs->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_J][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       /* C state */
       njcp += oxf->xmx[(i-3)*p7X_NXCELLS + p7X_C] * oxb->xmx[i*p7X_NXCELLS + p7X_C]
-              * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
+              * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-3] + log_sbck[i] + log_inv_Z);
       if (i < L)
         njcp += oxf->xmx[(i-2)*p7X_NXCELLS + p7X_C] * oxb->xmx[(i+1)*p7X_NXCELLS + p7X_C]
-                * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
+                * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-2] + log_sbck[i+1] + log_inv_Z);
       if (i < L-1)
         njcp += oxf->xmx[(i-1)*p7X_NXCELLS + p7X_C] * oxb->xmx[(i+2)*p7X_NXCELLS + p7X_C]
-                * om_fs->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
+                * om_cdn->xf[p7O_C][p7O_LOOP] * expf(log_sfwd[i-1] + log_sbck[i+2] + log_inv_Z);
 
       ddef->mocc[i] = 1. - njcp;
     }

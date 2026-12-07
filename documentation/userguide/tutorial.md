@@ -437,7 +437,7 @@ Scores for complete hits:
                    8    9    9    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *    *     PP
 ```
       
-   5) Query Footer - each query's output will conclude with a footer that provides information about the hit filtering process inside bathsearch.  The average user can ignore this data.  For those who are interested, more information on these data can be found on page 54 of the [HMMER user guide](http://eddylab.org/software/hmmer/Userguide.pdf).  There will also be a couple of lines listing run times and a line with '//', indicating the end of the output for the current query.
+   5) Query Footer - each query's output will conclude with a footer that provides information about the hit filtering process inside bathsearch.  The average user can ignore this data.  For those who are interested, more information on these data can be found on page 54 of the [HMMER user guide](http://eddylab.org/software/hmmer/Userguide.pdf).  There will also be a line with the query's CPU time and a line with '//', indicating the end of the output for the current query.
    
        Below is the query footer from PTH2.out.
 
@@ -451,8 +451,7 @@ Residues passing bias filter:           1503  (0.251); expected (0.02)
 Residues passing Vit filter:            1401  (0.234); expected (0.001)
 Residues passing Fwd filter:            1287  (0.214); expected (1e-05)
 Total number of hits:                      4  (0.135)
-# CPU time: 0.05u 0.01s 00:00:00.06 Elapsed: 00:00:00.04
-# Mc/sec: 14.21
+# CPU time: 00:00:00.01
 //
 ```  
     

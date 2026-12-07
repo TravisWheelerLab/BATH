@@ -16,11 +16,11 @@
 
 
 /* Forward declaration of dispatcher */
-static int p7_ForwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_ForwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                           P7_OMX *ox, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_ForwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_ForwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                            P7_OMX *ox, P7_OIVX *ov, float *opt_sc) = p7_ForwardParser_Frameshift_3Codons_Dispatcher;
 
 /* Function:  p7_ForwardParser_Frameshift_3Codons_Dispatcher()
@@ -32,18 +32,18 @@ int (*p7_ForwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_F
  *            <eslEMEM> on reallocation failure.
  */
 static int
-p7_ForwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_ForwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_ForwardParser_Frameshift_3Codons = p7_ForwardParser_Frameshift_3Codons_avx512; return p7_ForwardParser_Frameshift_3Codons_avx512(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_ForwardParser_Frameshift_3Codons = p7_ForwardParser_Frameshift_3Codons_avx512; return p7_ForwardParser_Frameshift_3Codons_avx512(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_ForwardParser_Frameshift_3Codons = p7_ForwardParser_Frameshift_3Codons_avx;    return p7_ForwardParser_Frameshift_3Codons_avx(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_ForwardParser_Frameshift_3Codons = p7_ForwardParser_Frameshift_3Codons_avx;    return p7_ForwardParser_Frameshift_3Codons_avx(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_ForwardParser_Frameshift_3Codons = p7_ForwardParser_Frameshift_3Codons_sse;
-  return p7_ForwardParser_Frameshift_3Codons_sse(dsq, L, om_fs, ox, ov, opt_sc);
+  return p7_ForwardParser_Frameshift_3Codons_sse(dsq, L, om_cdn, ox, ov, opt_sc);
 #else
   p7_Die("p7_ForwardParser_Frameshift_3Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -52,11 +52,11 @@ p7_ForwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const 
 
 
 /* Forward declaration of dispatcher */
-static int p7_BackwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_BackwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                            const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_BackwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_BackwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                             const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc) = p7_BackwardParser_Frameshift_3Codons_Dispatcher;
 
 /* Function:  p7_BackwardParser_Frameshift_3Codons_Dispatcher()
@@ -67,18 +67,18 @@ int (*p7_BackwardParser_Frameshift_3Codons)(const ESL_DSQ *dsq, int L, const P7_
  * Throws:    <eslEINVAL>, <eslEMEM> as above.
  */
 static int
-p7_BackwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_BackwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                 const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_BackwardParser_Frameshift_3Codons = p7_BackwardParser_Frameshift_3Codons_avx512; return p7_BackwardParser_Frameshift_3Codons_avx512(dsq, L, om_fs, fwd, bck, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_BackwardParser_Frameshift_3Codons = p7_BackwardParser_Frameshift_3Codons_avx512; return p7_BackwardParser_Frameshift_3Codons_avx512(dsq, L, om_cdn, fwd, bck, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_BackwardParser_Frameshift_3Codons = p7_BackwardParser_Frameshift_3Codons_avx;    return p7_BackwardParser_Frameshift_3Codons_avx(dsq, L, om_fs, fwd, bck, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_BackwardParser_Frameshift_3Codons = p7_BackwardParser_Frameshift_3Codons_avx;    return p7_BackwardParser_Frameshift_3Codons_avx(dsq, L, om_cdn, fwd, bck, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_BackwardParser_Frameshift_3Codons = p7_BackwardParser_Frameshift_3Codons_sse;
-  return p7_BackwardParser_Frameshift_3Codons_sse(dsq, L, om_fs, fwd, bck, ov, opt_sc);
+  return p7_BackwardParser_Frameshift_3Codons_sse(dsq, L, om_cdn, fwd, bck, ov, opt_sc);
 #else
   p7_Die("p7_BackwardParser_Frameshift_3Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -87,11 +87,11 @@ p7_BackwardParser_Frameshift_3Codons_Dispatcher(const ESL_DSQ *dsq, int L, const
 
 
 /* Forward declaration of dispatcher */
-static int p7_ForwardParser_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_ForwardParser_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                           P7_OMX *ox, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_ForwardParser_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_ForwardParser_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                            P7_OMX *ox, P7_OIVX *ov, float *opt_sc) = p7_ForwardParser_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_ForwardParser_Frameshift_5Codons_Dispatcher()
@@ -102,18 +102,18 @@ int (*p7_ForwardParser_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_F
  * Throws:    <eslEINVAL>, <eslEMEM> as above.
  */
 static int
-p7_ForwardParser_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_ForwardParser_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                                P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_ForwardParser_Frameshift_5Codons = p7_ForwardParser_Frameshift_5Codons_avx512; return p7_ForwardParser_Frameshift_5Codons_avx512(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_ForwardParser_Frameshift_5Codons = p7_ForwardParser_Frameshift_5Codons_avx512; return p7_ForwardParser_Frameshift_5Codons_avx512(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_ForwardParser_Frameshift_5Codons = p7_ForwardParser_Frameshift_5Codons_avx;    return p7_ForwardParser_Frameshift_5Codons_avx(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_ForwardParser_Frameshift_5Codons = p7_ForwardParser_Frameshift_5Codons_avx;    return p7_ForwardParser_Frameshift_5Codons_avx(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_ForwardParser_Frameshift_5Codons = p7_ForwardParser_Frameshift_5Codons_sse;
-  return p7_ForwardParser_Frameshift_5Codons_sse(dsq, L, om_fs, ox, ov, opt_sc);
+  return p7_ForwardParser_Frameshift_5Codons_sse(dsq, L, om_cdn, ox, ov, opt_sc);
 #else
   p7_Die("p7_ForwardParser_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -122,11 +122,11 @@ p7_ForwardParser_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const 
 
 
 /* Forward declaration of dispatcher */
-static int p7_Forward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_Forward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                             P7_OMX *ox, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_Forward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_Forward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                              P7_OMX *ox, P7_OIVX *ov, float *opt_sc) = p7_Forward_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_Forward_Frameshift_5Codons_Dispatcher()
@@ -137,18 +137,18 @@ int (*p7_Forward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPRO
  * Throws:    <eslEINVAL>, <eslEMEM> as above.
  */
 static int
-p7_Forward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_Forward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                  P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_Forward_Frameshift_5Codons = p7_Forward_Frameshift_5Codons_avx512; return p7_Forward_Frameshift_5Codons_avx512(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_Forward_Frameshift_5Codons = p7_Forward_Frameshift_5Codons_avx512; return p7_Forward_Frameshift_5Codons_avx512(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_Forward_Frameshift_5Codons = p7_Forward_Frameshift_5Codons_avx;    return p7_Forward_Frameshift_5Codons_avx(dsq, L, om_fs, ox, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_Forward_Frameshift_5Codons = p7_Forward_Frameshift_5Codons_avx;    return p7_Forward_Frameshift_5Codons_avx(dsq, L, om_cdn, ox, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_Forward_Frameshift_5Codons = p7_Forward_Frameshift_5Codons_sse;
-  return p7_Forward_Frameshift_5Codons_sse(dsq, L, om_fs, ox, ov, opt_sc);
+  return p7_Forward_Frameshift_5Codons_sse(dsq, L, om_cdn, ox, ov, opt_sc);
 #else
   p7_Die("p7_Forward_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -157,11 +157,11 @@ p7_Forward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_
 
 
 /* Forward declaration of dispatcher */
-static int p7_Backward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+static int p7_Backward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                              const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_Backward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+int (*p7_Backward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                               const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc) = p7_Backward_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_Backward_Frameshift_5Codons_Dispatcher()
@@ -172,18 +172,18 @@ int (*p7_Backward_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPR
  * Throws:    <eslEINVAL>, <eslEMEM> as above.
  */
 static int
-p7_Backward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs,
+p7_Backward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn,
                                   const P7_OMX *fwd, P7_OMX *bck, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX512
-  if (esl_cpu_has_avx512()) { p7_Backward_Frameshift_5Codons = p7_Backward_Frameshift_5Codons_avx512; return p7_Backward_Frameshift_5Codons_avx512(dsq, L, om_fs, fwd, bck, ov, opt_sc); }
+  if (esl_cpu_has_avx512()) { p7_Backward_Frameshift_5Codons = p7_Backward_Frameshift_5Codons_avx512; return p7_Backward_Frameshift_5Codons_avx512(dsq, L, om_cdn, fwd, bck, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx())    { p7_Backward_Frameshift_5Codons = p7_Backward_Frameshift_5Codons_avx;    return p7_Backward_Frameshift_5Codons_avx(dsq, L, om_fs, fwd, bck, ov, opt_sc); }
+  if (esl_cpu_has_avx())    { p7_Backward_Frameshift_5Codons = p7_Backward_Frameshift_5Codons_avx;    return p7_Backward_Frameshift_5Codons_avx(dsq, L, om_cdn, fwd, bck, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_Backward_Frameshift_5Codons = p7_Backward_Frameshift_5Codons_sse;
-  return p7_Backward_Frameshift_5Codons_sse(dsq, L, om_fs, fwd, bck, ov, opt_sc);
+  return p7_Backward_Frameshift_5Codons_sse(dsq, L, om_cdn, fwd, bck, ov, opt_sc);
 #else
   p7_Die("p7_Backward_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -192,24 +192,24 @@ p7_Backward_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS
 
 
 /* Forward declaration of dispatcher */
-static int p7_ForwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc);
+static int p7_ForwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_ForwardChk_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc) = p7_ForwardChk_Frameshift_5Codons_Dispatcher;
+int (*p7_ForwardChk_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc) = p7_ForwardChk_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_ForwardChk_Frameshift_5Codons_Dispatcher()
  *
  * Purpose:   Self-patching dispatcher for the checkpointed 5-codon frameshift Forward.
  */
 static int
-p7_ForwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
+p7_ForwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_ForwardChk_Frameshift_5Codons = p7_ForwardChk_Frameshift_5Codons_avx; return p7_ForwardChk_Frameshift_5Codons_avx(dsq, L, om_fs, cx, ov, opt_sc); }
+  if (esl_cpu_has_avx()) { p7_ForwardChk_Frameshift_5Codons = p7_ForwardChk_Frameshift_5Codons_avx; return p7_ForwardChk_Frameshift_5Codons_avx(dsq, L, om_cdn, cx, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_ForwardChk_Frameshift_5Codons = p7_ForwardChk_Frameshift_5Codons_sse;
-  return p7_ForwardChk_Frameshift_5Codons_sse(dsq, L, om_fs, cx, ov, opt_sc);
+  return p7_ForwardChk_Frameshift_5Codons_sse(dsq, L, om_cdn, cx, ov, opt_sc);
 #else
   p7_Die("p7_ForwardChk_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -218,24 +218,24 @@ p7_ForwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_
 
 
 /* Forward declaration of dispatcher */
-static int p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b);
+static int p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_ForwardChkLoad_Frameshift_5Codons)(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b) = p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher;
+int (*p7_ForwardChkLoad_Frameshift_5Codons)(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b) = p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher()
  *
  * Purpose:   Self-patching dispatcher for loading one block of the checkpointed frameshift Forward again.
  */
 static int
-p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b)
+p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_ForwardChkLoad_Frameshift_5Codons = p7_ForwardChkLoad_Frameshift_5Codons_avx; return p7_ForwardChkLoad_Frameshift_5Codons_avx(dsq, om_fs, cx, ov, b); }
+  if (esl_cpu_has_avx()) { p7_ForwardChkLoad_Frameshift_5Codons = p7_ForwardChkLoad_Frameshift_5Codons_avx; return p7_ForwardChkLoad_Frameshift_5Codons_avx(dsq, om_cdn, cx, ov, b); }
 #endif
 #ifdef eslENABLE_SSE
   p7_ForwardChkLoad_Frameshift_5Codons = p7_ForwardChkLoad_Frameshift_5Codons_sse;
-  return p7_ForwardChkLoad_Frameshift_5Codons_sse(dsq, om_fs, cx, ov, b);
+  return p7_ForwardChkLoad_Frameshift_5Codons_sse(dsq, om_cdn, cx, ov, b);
 #else
   p7_Die("p7_ForwardChkLoad_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -244,24 +244,24 @@ p7_ForwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS_
 
 
 /* Forward declaration of dispatcher */
-static int p7_BackwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc);
+static int p7_BackwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_BackwardChk_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc) = p7_BackwardChk_Frameshift_5Codons_Dispatcher;
+int (*p7_BackwardChk_Frameshift_5Codons)(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc) = p7_BackwardChk_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_BackwardChk_Frameshift_5Codons_Dispatcher()
  *
  * Purpose:   Self-patching dispatcher for the checkpointed 5-codon frameshift Backward with its own scale factors.
  */
 static int
-p7_BackwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
+p7_BackwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, float *opt_sc)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_BackwardChk_Frameshift_5Codons = p7_BackwardChk_Frameshift_5Codons_avx; return p7_BackwardChk_Frameshift_5Codons_avx(dsq, L, om_fs, cx, ov, opt_sc); }
+  if (esl_cpu_has_avx()) { p7_BackwardChk_Frameshift_5Codons = p7_BackwardChk_Frameshift_5Codons_avx; return p7_BackwardChk_Frameshift_5Codons_avx(dsq, L, om_cdn, cx, ov, opt_sc); }
 #endif
 #ifdef eslENABLE_SSE
   p7_BackwardChk_Frameshift_5Codons = p7_BackwardChk_Frameshift_5Codons_sse;
-  return p7_BackwardChk_Frameshift_5Codons_sse(dsq, L, om_fs, cx, ov, opt_sc);
+  return p7_BackwardChk_Frameshift_5Codons_sse(dsq, L, om_cdn, cx, ov, opt_sc);
 #else
   p7_Die("p7_BackwardChk_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
@@ -270,29 +270,78 @@ p7_BackwardChk_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, int L, const P7
 
 
 /* Forward declaration of dispatcher */
-static int p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b);
+static int p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b);
 
 /* Global function pointer, initially pointing at the dispatcher */
-int (*p7_BackwardChkLoad_Frameshift_5Codons)(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b) = p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher;
+int (*p7_BackwardChkLoad_Frameshift_5Codons)(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b) = p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher;
 
 /* Function:  p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher()
  *
  * Purpose:   Self-patching dispatcher for loading one block of the checkpointed frameshift Backward again.
  */
 static int
-p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_FS_OPROFILE *om_fs, P7_CHKOMX *cx, P7_OIVX *ov, int b)
+p7_BackwardChkLoad_Frameshift_5Codons_Dispatcher(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_CHKOMX *cx, P7_OIVX *ov, int b)
 {
 #ifdef eslENABLE_AVX
-  if (esl_cpu_has_avx()) { p7_BackwardChkLoad_Frameshift_5Codons = p7_BackwardChkLoad_Frameshift_5Codons_avx; return p7_BackwardChkLoad_Frameshift_5Codons_avx(dsq, om_fs, cx, ov, b); }
+  if (esl_cpu_has_avx()) { p7_BackwardChkLoad_Frameshift_5Codons = p7_BackwardChkLoad_Frameshift_5Codons_avx; return p7_BackwardChkLoad_Frameshift_5Codons_avx(dsq, om_cdn, cx, ov, b); }
 #endif
 #ifdef eslENABLE_SSE
   p7_BackwardChkLoad_Frameshift_5Codons = p7_BackwardChkLoad_Frameshift_5Codons_sse;
-  return p7_BackwardChkLoad_Frameshift_5Codons_sse(dsq, om_fs, cx, ov, b);
+  return p7_BackwardChkLoad_Frameshift_5Codons_sse(dsq, om_cdn, cx, ov, b);
 #else
   p7_Die("p7_BackwardChkLoad_Frameshift_5Codons: no SIMD implementation available");
   return eslENORESULT;
 #endif
 }
+
+/* Function:  p7_fwdback_fs_Resolve()
+ * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
+ *
+ * Purpose:   Make the choice the dispatchers above make, for all of
+ *            them at once: the AVX-512 version where there is one and
+ *            the CPU has AVX-512, else the AVX version if the CPU has
+ *            AVX, else the SSE version. Called by p7_impl_Resolve().
+ */
+void
+p7_fwdback_fs_Resolve(void)
+{
+#ifdef eslENABLE_SSE
+  {
+    p7_ForwardParser_Frameshift_3Codons   = p7_ForwardParser_Frameshift_3Codons_sse;
+    p7_BackwardParser_Frameshift_3Codons  = p7_BackwardParser_Frameshift_3Codons_sse;
+    p7_ForwardParser_Frameshift_5Codons   = p7_ForwardParser_Frameshift_5Codons_sse;
+    p7_Forward_Frameshift_5Codons         = p7_Forward_Frameshift_5Codons_sse;
+    p7_Backward_Frameshift_5Codons        = p7_Backward_Frameshift_5Codons_sse;
+    p7_ForwardChk_Frameshift_5Codons      = p7_ForwardChk_Frameshift_5Codons_sse;
+    p7_ForwardChkLoad_Frameshift_5Codons  = p7_ForwardChkLoad_Frameshift_5Codons_sse;
+    p7_BackwardChk_Frameshift_5Codons     = p7_BackwardChk_Frameshift_5Codons_sse;
+    p7_BackwardChkLoad_Frameshift_5Codons = p7_BackwardChkLoad_Frameshift_5Codons_sse;
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) {
+    p7_ForwardParser_Frameshift_3Codons   = p7_ForwardParser_Frameshift_3Codons_avx;
+    p7_BackwardParser_Frameshift_3Codons  = p7_BackwardParser_Frameshift_3Codons_avx;
+    p7_ForwardParser_Frameshift_5Codons   = p7_ForwardParser_Frameshift_5Codons_avx;
+    p7_Forward_Frameshift_5Codons         = p7_Forward_Frameshift_5Codons_avx;
+    p7_Backward_Frameshift_5Codons        = p7_Backward_Frameshift_5Codons_avx;
+    p7_ForwardChk_Frameshift_5Codons      = p7_ForwardChk_Frameshift_5Codons_avx;
+    p7_ForwardChkLoad_Frameshift_5Codons  = p7_ForwardChkLoad_Frameshift_5Codons_avx;
+    p7_BackwardChk_Frameshift_5Codons     = p7_BackwardChk_Frameshift_5Codons_avx;
+    p7_BackwardChkLoad_Frameshift_5Codons = p7_BackwardChkLoad_Frameshift_5Codons_avx;
+  }
+#endif
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) {
+    p7_ForwardParser_Frameshift_3Codons   = p7_ForwardParser_Frameshift_3Codons_avx512;
+    p7_BackwardParser_Frameshift_3Codons  = p7_BackwardParser_Frameshift_3Codons_avx512;
+    p7_ForwardParser_Frameshift_5Codons   = p7_ForwardParser_Frameshift_5Codons_avx512;
+    p7_Forward_Frameshift_5Codons         = p7_Forward_Frameshift_5Codons_avx512;
+    p7_Backward_Frameshift_5Codons        = p7_Backward_Frameshift_5Codons_avx512;
+  }
+#endif
+}
+
 /*****************************************************************
  * 2. Benchmark driver.
  *****************************************************************/
@@ -344,10 +393,10 @@ main(int argc, char **argv)
   P7_HMM         *hmm     = NULL;
   P7_BG          *bgDNA   = NULL;
   P7_BG          *bgAA    = NULL;
-  P7_FS_PROFILE  *gm_fs5  = NULL;
-  P7_FS_PROFILE  *gm_fs3  = NULL;
-  P7_FS_OPROFILE *om_fs5  = NULL;
-  P7_FS_OPROFILE *om_fs3  = NULL;
+  P7_CDN_PROFILE  *gm_cdn5  = NULL;
+  P7_CDN_PROFILE  *gm_cdn3  = NULL;
+  P7_CDN_OPROFILE *om_cdn5  = NULL;
+  P7_CDN_OPROFILE *om_cdn3  = NULL;
   P7_OMX         *fwd_p   = NULL;  /* parser fwd: linear memory, 3-cell layout  */
   P7_OMX         *bck_p   = NULL;  /* parser bck: linear memory, 3-cell layout  */
   P7_OMX         *fwd     = NULL;  /* full fwd: O(ML), 8-cell FS layout          */
@@ -368,17 +417,17 @@ main(int argc, char **argv)
   bgDNA  = p7_bg_Create(abcDNA);
   bgAA   = p7_bg_Create(abcAA);
 
-  gm_fs5 = p7_profile_fs_Create(hmm->M, abcAA, p7P_5CODONS);
-  gm_fs3 = p7_profile_fs_Create(hmm->M, abcAA, p7P_3CODONS);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_UNILOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, L/3, p7_UNILOCAL);
+  gm_cdn5 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_5CODONS);
+  gm_cdn3 = p7_cdn_profile_Create(hmm->M, abcAA, p7P_3CODONS);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_UNILOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, L/3, p7_UNILOCAL);
 
-  om_fs5 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
-  om_fs3 = p7_fs_oprofile_Create(hmm->M, abcAA, p7P_3CODONS);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
-  p7_fs_oprofile_Convert(gm_fs3, om_fs3);
-  p7_fs_oprofile_ReconfigLength(om_fs5, L/3);
-  p7_fs_oprofile_ReconfigLength(om_fs3, L/3);
+  om_cdn5 = p7_cdn_oprofile_Create(hmm->M, abcAA, p7P_5CODONS);
+  om_cdn3 = p7_cdn_oprofile_Create(hmm->M, abcAA, p7P_3CODONS);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
+  p7_cdn_oprofile_Convert(gm_cdn3, om_cdn3);
+  p7_cdn_oprofile_ReconfigLength(om_cdn5, L/3);
+  p7_cdn_oprofile_ReconfigLength(om_cdn3, L/3);
 
   fwd_p = p7_omx_Create(hmm->M, PARSER_ROWS_FWD, L);
   bck_p = p7_omx_Create(hmm->M, PARSER_ROWS_BWD, L);
@@ -393,11 +442,11 @@ main(int argc, char **argv)
     esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
     if(esl_opt_GetBoolean(go, "-B")) {
       if (! esl_opt_GetBoolean(go, "-U") && ! esl_opt_GetBoolean(go, "-V"))
-        p7_ForwardParser_Frameshift_3Codons(dsq, L, om_fs3, fwd_p, ov3, &sc);
+        p7_ForwardParser_Frameshift_3Codons(dsq, L, om_cdn3, fwd_p, ov3, &sc);
       if (! esl_opt_GetBoolean(go, "-U") && ! esl_opt_GetBoolean(go, "-T"))
-        p7_ForwardParser_Frameshift_5Codons(dsq, L, om_fs5, fwd_p, ov5, &sc);
+        p7_ForwardParser_Frameshift_5Codons(dsq, L, om_cdn5, fwd_p, ov5, &sc);
       if (! esl_opt_GetBoolean(go, "-P"))
-        p7_Forward_Frameshift_5Codons(dsq, L, om_fs5, fwd, ov5, &sc);
+        p7_Forward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, ov5, &sc);
         }
   }
   esl_stopwatch_Stop(w);
@@ -410,17 +459,17 @@ main(int argc, char **argv)
       esl_rsq_xfIID(r, bgDNA->f, abcDNA->K, L, dsq);
 
       if (! esl_opt_GetBoolean(go, "-U") && ! esl_opt_GetBoolean(go, "-V"))
-        p7_ForwardParser_Frameshift_3Codons(dsq, L, om_fs3, fwd_p, ov3, &sc);
+        p7_ForwardParser_Frameshift_3Codons(dsq, L, om_cdn3, fwd_p, ov3, &sc);
       if (! esl_opt_GetBoolean(go, "-U") && ! esl_opt_GetBoolean(go, "-T"))
-        p7_ForwardParser_Frameshift_5Codons(dsq, L, om_fs5, fwd_p, ov5, &sc);
+        p7_ForwardParser_Frameshift_5Codons(dsq, L, om_cdn5, fwd_p, ov5, &sc);
       if (! esl_opt_GetBoolean(go, "-P"))
-        p7_Forward_Frameshift_5Codons(dsq, L, om_fs5, fwd, ov5, &sc);
+        p7_Forward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, ov5, &sc);
 
       if (! esl_opt_GetBoolean(go, "-F")) {
         if (! esl_opt_GetBoolean(go, "-U") && ! esl_opt_GetBoolean(go, "-V"))
-          p7_BackwardParser_Frameshift_3Codons(dsq, L, om_fs3, fwd_p, bck_p, ov3, NULL);
+          p7_BackwardParser_Frameshift_3Codons(dsq, L, om_cdn3, fwd_p, bck_p, ov3, NULL);
         if (! esl_opt_GetBoolean(go, "-P"))
-          p7_Backward_Frameshift_5Codons(dsq, L, om_fs5, fwd, bck, ov5, NULL);
+          p7_Backward_Frameshift_5Codons(dsq, L, om_cdn5, fwd, bck, ov5, NULL);
       }
     }
   esl_stopwatch_Stop(w);
@@ -437,10 +486,10 @@ main(int argc, char **argv)
   p7_omx_Destroy(fwd_p);
   p7_oivx_Destroy(ov3);
   p7_oivx_Destroy(ov5);
-  p7_fs_oprofile_Destroy(om_fs5);
-  p7_fs_oprofile_Destroy(om_fs3);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_profile_fs_Destroy(gm_fs3);
+  p7_cdn_oprofile_Destroy(om_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_profile_Destroy(gm_cdn3);
   p7_bg_Destroy(bgDNA);
   p7_bg_Destroy(bgAA);
   p7_hmm_Destroy(hmm);
@@ -476,10 +525,10 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   char           *msg    = "forward/backward fs unit test failed";
   P7_HMM         *hmm    = NULL;
   P7_PROFILE     *gm     = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs3 = p7_profile_fs_Create(M, abcAA, 3);
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs3 = p7_fs_oprofile_Create(M, abcAA, 3);
-  P7_FS_OPROFILE *om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
+  P7_CDN_PROFILE  *gm_cdn3 = p7_cdn_profile_Create(M, abcAA, 3);
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn3 = p7_cdn_oprofile_Create(M, abcAA, 3);
+  P7_CDN_OPROFILE *om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = NULL;
   P7_TRACE       *tr     = p7_trace_Create();
@@ -507,12 +556,12 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
-  p7_fs_oprofile_Convert(gm_fs3, om_fs3);
-  p7_fs_oprofile_ReconfigLength(om_fs3, M);
-  p7_fs_oprofile_Convert(gm_fs5, om_fs5);
-  p7_fs_oprofile_ReconfigLength(om_fs5, M);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, M, p7_LOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
+  p7_cdn_oprofile_Convert(gm_cdn3, om_cdn3);
+  p7_cdn_oprofile_ReconfigLength(om_cdn3, M);
+  p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
+  p7_cdn_oprofile_ReconfigLength(om_cdn5, M);
 
   while (N--)
     {
@@ -529,22 +578,22 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
         j+=3;
       }
 
-      p7_fs_oprofile_ReconfigLength(om_fs3, sq->n);
-      p7_fs_ReconfigLength(gm_fs3, sq->n);
-      p7_fs_oprofile_ReconfigLength(om_fs5, sq->n);
-      p7_fs_ReconfigLength(gm_fs5, sq->n);
+      p7_cdn_oprofile_ReconfigLength(om_cdn3, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn3, sq->n);
+      p7_cdn_oprofile_ReconfigLength(om_cdn5, sq->n);
+      p7_cdn_ReconfigLength(gm_cdn5, sq->n);
 
       p7_omx_GrowTo(oxf, M, PARSER_ROWS_FWD, curr_L);
       p7_gmx_GrowTo(fgx3, M, curr_L, curr_L);
 
       /* 3-codon SSE vs scalar */
-      if (p7_ForwardParser_Frameshift_3Codons(dsq, curr_L, om_fs3, oxf, ov3, &fsc3) == eslERANGE) continue;
-          p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_fs3, fgx3, iv3, &generic_fsc3);
+      if (p7_ForwardParser_Frameshift_3Codons(dsq, curr_L, om_cdn3, oxf, ov3, &fsc3) == eslERANGE) continue;
+          p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_cdn3, fgx3, iv3, &generic_fsc3);
 
       if (fabs(fsc3-generic_fsc3) > generic_tolerance) esl_fatal(msg);
 
       p7_omx_GrowTo(oxb, M, PARSER_ROWS_BWD, curr_L);
-      if (p7_BackwardParser_Frameshift_3Codons(dsq, curr_L, om_fs3, oxf, oxb, ov3, &bsc3) == eslERANGE) continue;
+      if (p7_BackwardParser_Frameshift_3Codons(dsq, curr_L, om_cdn3, oxf, oxb, ov3, &bsc3) == eslERANGE) continue;
 
       if (fabs(fsc3-bsc3) > tolerance) esl_fatal(msg);
 
@@ -552,18 +601,18 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
       p7_omx_GrowTo(oxf, M, PARSER_ROWS_FWD, curr_L);
       p7_gmx_GrowTo(fgx5, M, curr_L, curr_L);
 
-      if (p7_ForwardParser_Frameshift_5Codons(dsq, curr_L, om_fs5, oxf, ov5, &fsc5) == eslERANGE) continue;
-      p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_fs5, fgx5, iv5, &generic_fsc5);
+      if (p7_ForwardParser_Frameshift_5Codons(dsq, curr_L, om_cdn5, oxf, ov5, &fsc5) == eslERANGE) continue;
+      p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_cdn5, fgx5, iv5, &generic_fsc5);
 
       if (fabs(fsc5-generic_fsc5) > generic_tolerance) esl_fatal(msg);
 
       p7_omx_GrowTo_dpf(fwd, M, curr_L, curr_L);
-      if (p7_Forward_Frameshift_5Codons(dsq, curr_L, om_fs5, fwd, ov5, &full_fsc)            == eslERANGE) continue;
+      if (p7_Forward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, ov5, &full_fsc)            == eslERANGE) continue;
 
       if (fabs(fsc5-full_fsc) > tolerance) esl_fatal(msg);
 
       p7_omx_GrowTo_dpf(bck, M, curr_L, curr_L);
-      if (p7_Backward_Frameshift_5Codons(dsq, curr_L, om_fs5, fwd, bck, ov5, &full_bsc)      == eslERANGE) continue;
+      if (p7_Backward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, bck, ov5, &full_bsc)      == eslERANGE) continue;
 
       if (fabs(fsc5-full_bsc) > tolerance) esl_fatal(msg);
     }
@@ -583,10 +632,10 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   p7_oivx_Destroy(ov5);
   p7_trace_Destroy(tr);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs3);
-  p7_profile_fs_Destroy(gm_fs5);
-  p7_fs_oprofile_Destroy(om_fs3);
-  p7_fs_oprofile_Destroy(om_fs5);
+  p7_cdn_profile_Destroy(gm_cdn3);
+  p7_cdn_profile_Destroy(gm_cdn5);
+  p7_cdn_oprofile_Destroy(om_cdn3);
+  p7_cdn_oprofile_Destroy(om_cdn5);
 }
 
 /* rowL_compare_specials()
@@ -635,25 +684,25 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
                              P7_CODONTABLE *codon_table, int M, int nmodels, int use_sse)
 {
   char            *msg    = "frameshift backward last-row scaling unit test failed";
-  P7_FS_OPROFILE *(*om_create) (int, const ESL_ALPHABET *, int)            = use_sse ? p7_fs_oprofile_Create_sse         : p7_fs_oprofile_Create;
-  int             (*om_convert)(const P7_FS_PROFILE *, P7_FS_OPROFILE *)    = use_sse ? p7_fs_oprofile_Convert_sse        : p7_fs_oprofile_Convert;
-  int             (*om_reconf) (P7_FS_OPROFILE *, int)                     = use_sse ? p7_fs_oprofile_ReconfigLength_sse : p7_fs_oprofile_ReconfigLength;
-  void            (*om_destroy)(P7_FS_OPROFILE *)                          = use_sse ? p7_fs_oprofile_Destroy_sse        : p7_fs_oprofile_Destroy;
+  P7_CDN_OPROFILE *(*om_create) (int, const ESL_ALPHABET *, int)            = use_sse ? p7_cdn_oprofile_Create_sse         : p7_cdn_oprofile_Create;
+  int             (*om_convert)(const P7_CDN_PROFILE *, P7_CDN_OPROFILE *)    = use_sse ? p7_cdn_oprofile_Convert_sse        : p7_cdn_oprofile_Convert;
+  int             (*om_reconf) (P7_CDN_OPROFILE *, int)                     = use_sse ? p7_cdn_oprofile_ReconfigLength_sse : p7_cdn_oprofile_ReconfigLength;
+  void            (*om_destroy)(P7_CDN_OPROFILE *)                          = use_sse ? p7_cdn_oprofile_Destroy_sse        : p7_cdn_oprofile_Destroy;
   P7_OMX         *(*ox_create) (int, int, int, int)                        = use_sse ? p7_omx_Create_dpf_sse             : p7_omx_Create_dpf;
   void            (*ox_destroy)(P7_OMX *)                                  = use_sse ? p7_omx_Destroy_sse                : p7_omx_Destroy;
   P7_OIVX        *(*ov_create) (int, int)                                  = use_sse ? p7_oivx_Create_sse                : p7_oivx_Create;
   void            (*ov_destroy)(P7_OIVX *)                                 = use_sse ? p7_oivx_Destroy_sse               : p7_oivx_Destroy;
-  int (*fwd_full)(const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_OMX *, P7_OIVX *, float *)                 = use_sse ? p7_Forward_Frameshift_5Codons_sse                : p7_Forward_Frameshift_5Codons;
-  int (*bck_full)(const ESL_DSQ *, int, const P7_FS_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = use_sse ? p7_Backward_Frameshift_5Codons_sse               : p7_Backward_Frameshift_5Codons;
-  int (*fwd_p3)  (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_OMX *, P7_OIVX *, float *)                 = use_sse ? p7_ForwardParser_Frameshift_3Codons_sse  : p7_ForwardParser_Frameshift_3Codons;
-  int (*bck_p3)  (const ESL_DSQ *, int, const P7_FS_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = use_sse ? p7_BackwardParser_Frameshift_3Codons_sse : p7_BackwardParser_Frameshift_3Codons;
+  int (*fwd_full)(const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_OMX *, P7_OIVX *, float *)                 = use_sse ? p7_Forward_Frameshift_5Codons_sse                : p7_Forward_Frameshift_5Codons;
+  int (*bck_full)(const ESL_DSQ *, int, const P7_CDN_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = use_sse ? p7_Backward_Frameshift_5Codons_sse               : p7_Backward_Frameshift_5Codons;
+  int (*fwd_p3)  (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_OMX *, P7_OIVX *, float *)                 = use_sse ? p7_ForwardParser_Frameshift_3Codons_sse  : p7_ForwardParser_Frameshift_3Codons;
+  int (*bck_p3)  (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, const P7_OMX *, P7_OMX *, P7_OIVX *, float *) = use_sse ? p7_BackwardParser_Frameshift_3Codons_sse : p7_BackwardParser_Frameshift_3Codons;
   int             Lmax   = 3*M + 1;
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = malloc(sizeof(ESL_DSQ) * (Lmax+2));
-  P7_FS_PROFILE  *gm5    = p7_profile_fs_Create(M, abcAA, p7P_5CODONS);
-  P7_FS_PROFILE  *gm3    = p7_profile_fs_Create(M, abcAA, p7P_3CODONS);
-  P7_FS_OPROFILE *om5    = om_create(M, abcAA, p7P_5CODONS);
-  P7_FS_OPROFILE *om3    = om_create(M, abcAA, p7P_3CODONS);
+  P7_CDN_PROFILE  *gm5    = p7_cdn_profile_Create(M, abcAA, p7P_5CODONS);
+  P7_CDN_PROFILE  *gm3    = p7_cdn_profile_Create(M, abcAA, p7P_3CODONS);
+  P7_CDN_OPROFILE *om5    = om_create(M, abcAA, p7P_5CODONS);
+  P7_CDN_OPROFILE *om3    = om_create(M, abcAA, p7P_3CODONS);
   P7_OMX         *fwd    = ox_create(M, Lmax, Lmax, p7X_NSCELLS_FS);
   P7_OMX         *bck    = ox_create(M, Lmax, Lmax, p7X_NSCELLS);
   P7_OMX         *pf     = ox_create(M, PARSER_ROWS_FWD, Lmax, p7G_NSCELLS);
@@ -692,8 +741,8 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
           for (i = 1, j = 1; i <= M; i++, j += 3)
             p7_codontable_GetCodon(codon_table, r, sq->dsq[i], dsq+j);
 
-          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
-          if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm3, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+          if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+          if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm3, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
           om_convert(gm5, om5);  om_reconf(om5, L/3);
           om_convert(gm3, om3);  om_reconf(om3, L/3);
 
@@ -715,8 +764,8 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
 
   free(dsq);
   esl_sq_Destroy(sq);
-  p7_profile_fs_Destroy(gm5);
-  p7_profile_fs_Destroy(gm3);
+  p7_cdn_profile_Destroy(gm5);
+  p7_cdn_profile_Destroy(gm3);
   om_destroy(om5);
   om_destroy(om3);
   ox_destroy(fwd);
@@ -777,8 +826,8 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
 {
   char           *msg    = "checkpointed frameshift forward/backward unit test failed";
   P7_HMM         *hmm    = NULL;
-  P7_FS_PROFILE  *gm_fs5 = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs5 = NULL;
+  P7_CDN_PROFILE  *gm_cdn5 = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn5 = NULL;
   ESL_SQ         *sq     = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq    = malloc(sizeof(ESL_DSQ) * (L+2));
   double         *lsf1   = malloc(sizeof(double) * (L+2));
@@ -794,11 +843,11 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
   int           (*chk_growto)(P7_CHKOMX *, int, int, int)       = use_sse ? p7_chkomx_GrowTo_sse  : p7_chkomx_GrowTo;
   float         (*chk_get)   (const P7_CHKOMX *, int, int, int) = use_sse ? p7_chkomx_FGetMDI_sse : p7_chkomx_FGetMDI;
   float         (*omx_get)   (const P7_OMX *, int, int, int)    = use_sse ? p7_omx_FGetMDI_sse    : p7_omx_FGetMDI;
-  int           (*bck_chk)   (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *) = use_sse ? p7_BackwardChk_Frameshift_5Codons_sse     : p7_BackwardChk_Frameshift_5Codons;
-  int           (*bck_load)  (const ESL_DSQ *, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, int)          = use_sse ? p7_BackwardChkLoad_Frameshift_5Codons_sse : p7_BackwardChkLoad_Frameshift_5Codons;
-  int           (*fwd_chk)   (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *) = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse      : p7_ForwardChk_Frameshift_5Codons;
-  int           (*fwd_load)  (const ESL_DSQ *, const P7_FS_OPROFILE *, P7_CHKOMX *, P7_OIVX *, int)          = use_sse ? p7_ForwardChkLoad_Frameshift_5Codons_sse  : p7_ForwardChkLoad_Frameshift_5Codons;
-  int           (*fwd_p5)    (const ESL_DSQ *, int, const P7_FS_OPROFILE *, P7_OMX *, P7_OIVX *, float *)    = use_sse ? p7_ForwardParser_Frameshift_5Codons_sse : p7_ForwardParser_Frameshift_5Codons;
+  int           (*bck_chk)   (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *) = use_sse ? p7_BackwardChk_Frameshift_5Codons_sse     : p7_BackwardChk_Frameshift_5Codons;
+  int           (*bck_load)  (const ESL_DSQ *, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, int)          = use_sse ? p7_BackwardChkLoad_Frameshift_5Codons_sse : p7_BackwardChkLoad_Frameshift_5Codons;
+  int           (*fwd_chk)   (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, float *) = use_sse ? p7_ForwardChk_Frameshift_5Codons_sse      : p7_ForwardChk_Frameshift_5Codons;
+  int           (*fwd_load)  (const ESL_DSQ *, const P7_CDN_OPROFILE *, P7_CHKOMX *, P7_OIVX *, int)          = use_sse ? p7_ForwardChkLoad_Frameshift_5Codons_sse  : p7_ForwardChkLoad_Frameshift_5Codons;
+  int           (*fwd_p5)    (const ESL_DSQ *, int, const P7_CDN_OPROFILE *, P7_OMX *, P7_OIVX *, float *)    = use_sse ? p7_ForwardParser_Frameshift_5Codons_sse : p7_ForwardParser_Frameshift_5Codons;
   int             Q        = use_sse ? p7O_NQF(M) : p7O_NQF_AVX(M);
   size_t          vbytes   = use_sse ? sizeof(__m128) : sizeof(__m256);
   float           bsc, fsc, psc, sc1, sc2;
@@ -818,13 +867,13 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       hmm->mat[k][x] = 0.85;
       if (k < M) { hmm->t[k][p7H_MM] = 0.9; hmm->t[k][p7H_MI] = 0.05; hmm->t[k][p7H_MD] = 0.05; }
     }
-  if (p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
+  if (p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, L/3, p7_LOCAL) != eslOK) esl_fatal(msg);
   p7_emit_SimpleConsensus(hmm, sq);
 
   if (use_sse)
     {
-      om_fs5 = p7_fs_oprofile_Create_sse(M, abcAA, 5);
-      p7_fs_oprofile_Convert_sse(gm_fs5, om_fs5);
+      om_cdn5 = p7_cdn_oprofile_Create_sse(M, abcAA, 5);
+      p7_cdn_oprofile_Convert_sse(gm_cdn5, om_cdn5);
       fwd = p7_omx_Create_dpf_sse(M, L, L, p7X_NSCELLS_FS);
       bck = p7_omx_Create_dpf_sse(M, L, L, p7X_NSCELLS);
       pfx = p7_omx_Create_dpf_sse(M, PARSER_ROWS_FWD, L, p7X_NSCELLS);
@@ -836,8 +885,8 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
     }
   else
     {
-      om_fs5 = p7_fs_oprofile_Create(M, abcAA, 5);
-      p7_fs_oprofile_Convert(gm_fs5, om_fs5);
+      om_cdn5 = p7_cdn_oprofile_Create(M, abcAA, 5);
+      p7_cdn_oprofile_Convert(gm_cdn5, om_cdn5);
       fwd = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS_FS);
       bck = p7_omx_Create_dpf(M, L, L, p7X_NSCELLS);
       pfx = p7_omx_Create_dpf(M, PARSER_ROWS_FWD, L, p7X_NSCELLS);
@@ -865,22 +914,22 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
 
       if (use_sse)
         {
-          p7_fs_oprofile_ReconfigLength_sse(om_fs5, Ln/3);
-          if (p7_Forward_Frameshift_5Codons_sse (dsq, Ln, om_fs5, fwd,      ov5, &fsc) != eslOK) esl_fatal(msg);
-          if (p7_Backward_Frameshift_5Codons_sse(dsq, Ln, om_fs5, fwd, bck, ov5, &bsc) != eslOK) esl_fatal(msg);
+          p7_cdn_oprofile_ReconfigLength_sse(om_cdn5, Ln/3);
+          if (p7_Forward_Frameshift_5Codons_sse (dsq, Ln, om_cdn5, fwd,      ov5, &fsc) != eslOK) esl_fatal(msg);
+          if (p7_Backward_Frameshift_5Codons_sse(dsq, Ln, om_cdn5, fwd, bck, ov5, &bsc) != eslOK) esl_fatal(msg);
         }
       else
         {
-          p7_fs_oprofile_ReconfigLength(om_fs5, Ln/3);
-          if (p7_Forward_Frameshift_5Codons (dsq, Ln, om_fs5, fwd,      ov5, &fsc) != eslOK) esl_fatal(msg);
-          if (p7_Backward_Frameshift_5Codons(dsq, Ln, om_fs5, fwd, bck, ov5, &bsc) != eslOK) esl_fatal(msg);
+          p7_cdn_oprofile_ReconfigLength(om_cdn5, Ln/3);
+          if (p7_Forward_Frameshift_5Codons (dsq, Ln, om_cdn5, fwd,      ov5, &fsc) != eslOK) esl_fatal(msg);
+          if (p7_Backward_Frameshift_5Codons(dsq, Ln, om_cdn5, fwd, bck, ov5, &bsc) != eslOK) esl_fatal(msg);
         }
 
       blockR = 5 + esl_rnd_Roll(r, 8);
       if (chk_growto(cx1, M, Ln, Ln+1)  != eslOK) esl_fatal(msg);
       if (chk_growto(cx2, M, Ln, blockR) != eslOK) esl_fatal(msg);
-      if (bck_chk(dsq, Ln, om_fs5, cx1, ov5, &sc1) != eslOK) esl_fatal(msg);
-      if (bck_chk(dsq, Ln, om_fs5, cx2, ov5, &sc2) != eslOK) esl_fatal(msg);
+      if (bck_chk(dsq, Ln, om_cdn5, cx1, ov5, &sc1) != eslOK) esl_fatal(msg);
+      if (bck_chk(dsq, Ln, om_cdn5, cx2, ov5, &sc2) != eslOK) esl_fatal(msg);
 
       if (sc1 != sc2)                                  esl_fatal("%s: one-block and blocked scores differ (%f %f)", msg, sc1, sc2);
       if (fabs(sc1 - bsc) > 0.0001 + 1e-5 * fabs(bsc)) esl_fatal("%s: score %f, p7_Backward_Frameshift_5Codons() %f", msg, sc1, bsc);
@@ -890,7 +939,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
 
       for (b = 0; b <= Ln; b += blockR)
         {
-          if (bck_load(dsq, om_fs5, cx2, ov5, b) != eslOK) esl_fatal(msg);
+          if (bck_load(dsq, om_cdn5, cx2, ov5, b) != eslOK) esl_fatal(msg);
           for (i = b; i <= ESL_MIN(Ln, b + blockR - 1); i++)
             for (k = 1; k <= M; k++)
               for (s = 0; s < p7X_NSCELLS; s++)
@@ -904,8 +953,8 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       /* checkpointed Forward, one block and blocked: identical to the full matrix */
       if (chk_growto(fcx1, M, Ln, Ln+1)   != eslOK) esl_fatal(msg);
       if (chk_growto(fcx2, M, Ln, blockR) != eslOK) esl_fatal(msg);
-      if (fwd_chk(dsq, Ln, om_fs5, fcx1, ov5, &sc1) != eslOK) esl_fatal(msg);
-      if (fwd_chk(dsq, Ln, om_fs5, fcx2, ov5, &sc2) != eslOK) esl_fatal(msg);
+      if (fwd_chk(dsq, Ln, om_cdn5, fcx1, ov5, &sc1) != eslOK) esl_fatal(msg);
+      if (fwd_chk(dsq, Ln, om_cdn5, fcx2, ov5, &sc2) != eslOK) esl_fatal(msg);
       if (sc1 != fsc || sc2 != fsc) esl_fatal("%s: Forward scores differ (%f %f %f)", msg, fsc, sc1, sc2);
       for (i = 0; i <= Ln; i++)
         {
@@ -917,7 +966,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
         }
       for (b = (Ln / blockR) * blockR; b >= 0; b -= blockR)
         {
-          if (fwd_load(dsq, om_fs5, fcx2, ov5, b) != eslOK) esl_fatal(msg);
+          if (fwd_load(dsq, om_cdn5, fcx2, ov5, b) != eslOK) esl_fatal(msg);
           for (i = b; i <= ESL_MIN(Ln, b + blockR - 1); i++)
             if (fs_row_mdi_differs((use_sse ? (void *) fcx2->dpf[i] : (void *) fcx2->dpf_avx[i]), (use_sse ? (void *) fwd->dpf[i] : (void *) fwd->dpf_avx[i]), Q, vbytes)) esl_fatal("%s: loaded Forward block %d differs at row %d", msg, b, i);
         }
@@ -926,7 +975,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
           if (fcx2->xmx[i*p7X_NXCELLS+x] != fwd->xmx[i*p7X_NXCELLS+x]) esl_fatal("%s: Forward special states changed by loading", msg);
 
       /* 5-codon Forward parser: identical score, special states and scale factors */
-      if (fwd_p5(dsq, Ln, om_fs5, pfx, ov5, &psc) != eslOK) esl_fatal(msg);
+      if (fwd_p5(dsq, Ln, om_cdn5, pfx, ov5, &psc) != eslOK) esl_fatal(msg);
       if (psc != fsc) esl_fatal("%s: Forward parser score %f, p7_Forward_Frameshift_5Codons() %f", msg, psc, fsc);
       for (i = 0; i <= Ln; i++)
         for (x = 0; x < p7X_NXCELLS; x++)
@@ -962,7 +1011,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
   free(lsf2);
   esl_sq_Destroy(sq);
   p7_hmm_Destroy(hmm);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn5);
   if (use_sse)
     {
       p7_omx_Destroy_sse(fwd);
@@ -973,7 +1022,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       p7_chkomx_Destroy_sse(cx2);
       p7_chkomx_Destroy_sse(fcx1);
       p7_chkomx_Destroy_sse(fcx2);
-      p7_fs_oprofile_Destroy_sse(om_fs5);
+      p7_cdn_oprofile_Destroy_sse(om_cdn5);
     }
   else
     {
@@ -985,7 +1034,7 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       p7_chkomx_Destroy(cx2);
       p7_chkomx_Destroy(fcx1);
       p7_chkomx_Destroy(fcx2);
-      p7_fs_oprofile_Destroy(om_fs5);
+      p7_cdn_oprofile_Destroy(om_cdn5);
     }
 }
 
@@ -1005,12 +1054,12 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
   char            msg[]       = "utest_sse_vs_avx_fwdbackfs failed";
   P7_HMM         *hmm         = NULL;
   P7_PROFILE     *gm          = p7_profile_Create(M, abcAA);
-  P7_FS_PROFILE  *gm_fs3      = p7_profile_fs_Create(M, abcAA, 3);
-  P7_FS_PROFILE  *gm_fs5      = p7_profile_fs_Create(M, abcAA, 5);
-  P7_FS_OPROFILE *om_fs3_sse  = NULL;
-  P7_FS_OPROFILE *om_fs3_avx  = NULL;
-  P7_FS_OPROFILE *om_fs5_sse  = NULL;
-  P7_FS_OPROFILE *om_fs5_avx  = NULL;
+  P7_CDN_PROFILE  *gm_cdn3      = p7_cdn_profile_Create(M, abcAA, 3);
+  P7_CDN_PROFILE  *gm_cdn5      = p7_cdn_profile_Create(M, abcAA, 5);
+  P7_CDN_OPROFILE *om_cdn3_sse  = NULL;
+  P7_CDN_OPROFILE *om_cdn3_avx  = NULL;
+  P7_CDN_OPROFILE *om_cdn5_sse  = NULL;
+  P7_CDN_OPROFILE *om_cdn5_avx  = NULL;
   ESL_SQ         *sq          = esl_sq_CreateDigital(abcAA);
   ESL_DSQ        *dsq         = NULL;
   P7_OMX         *oxf_sse     = NULL;
@@ -1039,17 +1088,17 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs3, M, p7_LOCAL);
-  p7_ProfileConfig_fs(hmm, bgAA, gcode, gm_fs5, M, p7_LOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn3, NULL, M, p7_LOCAL);
+  p7_ProfileConfig_cdn(hmm, bgAA, gcode, gm_cdn5, NULL, M, p7_LOCAL);
 
-  om_fs3_sse = p7_fs_oprofile_Create_sse(M, abcAA, 3);
-  om_fs3_avx = p7_fs_oprofile_Create_avx(M, abcAA, 3);
-  om_fs5_sse = p7_fs_oprofile_Create_sse(M, abcAA, 5);
-  om_fs5_avx = p7_fs_oprofile_Create_avx(M, abcAA, 5);
-  p7_fs_oprofile_Convert_sse(gm_fs3, om_fs3_sse);  p7_fs_oprofile_ReconfigLength_sse(om_fs3_sse, M);
-  p7_fs_oprofile_Convert_avx(gm_fs3, om_fs3_avx);  p7_fs_oprofile_ReconfigLength_avx(om_fs3_avx, M);
-  p7_fs_oprofile_Convert_sse(gm_fs5, om_fs5_sse);  p7_fs_oprofile_ReconfigLength_sse(om_fs5_sse, M);
-  p7_fs_oprofile_Convert_avx(gm_fs5, om_fs5_avx);  p7_fs_oprofile_ReconfigLength_avx(om_fs5_avx, M);
+  om_cdn3_sse = p7_cdn_oprofile_Create_sse(M, abcAA, 3);
+  om_cdn3_avx = p7_cdn_oprofile_Create_avx(M, abcAA, 3);
+  om_cdn5_sse = p7_cdn_oprofile_Create_sse(M, abcAA, 5);
+  om_cdn5_avx = p7_cdn_oprofile_Create_avx(M, abcAA, 5);
+  p7_cdn_oprofile_Convert_sse(gm_cdn3, om_cdn3_sse);  p7_cdn_oprofile_ReconfigLength_sse(om_cdn3_sse, M);
+  p7_cdn_oprofile_Convert_avx(gm_cdn3, om_cdn3_avx);  p7_cdn_oprofile_ReconfigLength_avx(om_cdn3_avx, M);
+  p7_cdn_oprofile_Convert_sse(gm_cdn5, om_cdn5_sse);  p7_cdn_oprofile_ReconfigLength_sse(om_cdn5_sse, M);
+  p7_cdn_oprofile_Convert_avx(gm_cdn5, om_cdn5_avx);  p7_cdn_oprofile_ReconfigLength_avx(om_cdn5_avx, M);
 
   ov3_sse = p7_oivx_Create_sse(M, p7P_3CODONS);
   ov3_avx = p7_oivx_Create_avx(M, p7P_3CODONS);
@@ -1078,10 +1127,10 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
         j += 3;
       }
 
-      p7_fs_oprofile_ReconfigLength_sse(om_fs3_sse, sq->n);
-      p7_fs_oprofile_ReconfigLength_avx(om_fs3_avx, sq->n);
-      p7_fs_oprofile_ReconfigLength_sse(om_fs5_sse, sq->n);
-      p7_fs_oprofile_ReconfigLength_avx(om_fs5_avx, sq->n);
+      p7_cdn_oprofile_ReconfigLength_sse(om_cdn3_sse, sq->n);
+      p7_cdn_oprofile_ReconfigLength_avx(om_cdn3_avx, sq->n);
+      p7_cdn_oprofile_ReconfigLength_sse(om_cdn5_sse, sq->n);
+      p7_cdn_oprofile_ReconfigLength_avx(om_cdn5_avx, sq->n);
 
       p7_omx_GrowTo_sse(oxf_sse, M, PARSER_ROWS_FWD, curr_L);
       p7_omx_GrowTo_avx(oxf_avx, M, PARSER_ROWS_FWD, curr_L);
@@ -1089,32 +1138,32 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
       p7_omx_GrowTo_avx(oxb_avx, M, PARSER_ROWS_BWD, curr_L);
 
       /* 3-codon parser */
-      if (p7_ForwardParser_Frameshift_3Codons_sse(dsq, curr_L, om_fs3_sse, oxf_sse, ov3_sse, &fsc3_sse) == eslERANGE) continue;
-      if (p7_ForwardParser_Frameshift_3Codons_avx(dsq, curr_L, om_fs3_avx, oxf_avx, ov3_avx, &fsc3_avx) == eslERANGE) continue;
+      if (p7_ForwardParser_Frameshift_3Codons_sse(dsq, curr_L, om_cdn3_sse, oxf_sse, ov3_sse, &fsc3_sse) == eslERANGE) continue;
+      if (p7_ForwardParser_Frameshift_3Codons_avx(dsq, curr_L, om_cdn3_avx, oxf_avx, ov3_avx, &fsc3_avx) == eslERANGE) continue;
       if (fabs(fsc3_sse - fsc3_avx) > 0.01) esl_fatal("%s: 3cod Fwd sse=%.4f avx=%.4f", msg, fsc3_sse, fsc3_avx);
 
-      if (p7_BackwardParser_Frameshift_3Codons_sse(dsq, curr_L, om_fs3_sse, oxf_sse, oxb_sse, ov3_sse, &bsc3_sse) == eslERANGE) continue;
-      if (p7_BackwardParser_Frameshift_3Codons_avx(dsq, curr_L, om_fs3_avx, oxf_avx, oxb_avx, ov3_avx, &bsc3_avx) == eslERANGE) continue;
+      if (p7_BackwardParser_Frameshift_3Codons_sse(dsq, curr_L, om_cdn3_sse, oxf_sse, oxb_sse, ov3_sse, &bsc3_sse) == eslERANGE) continue;
+      if (p7_BackwardParser_Frameshift_3Codons_avx(dsq, curr_L, om_cdn3_avx, oxf_avx, oxb_avx, ov3_avx, &bsc3_avx) == eslERANGE) continue;
       if (fabs(bsc3_sse - bsc3_avx) > 0.01) esl_fatal("%s: 3cod Bck sse=%.4f avx=%.4f", msg, bsc3_sse, bsc3_avx);
 
       /* 5-codon Forward parser */
       p7_omx_GrowTo_sse(oxf_sse, M, PARSER_ROWS_FWD, curr_L);
       p7_omx_GrowTo_avx(oxf_avx, M, PARSER_ROWS_FWD, curr_L);
-      if (p7_ForwardParser_Frameshift_5Codons_sse(dsq, curr_L, om_fs5_sse, oxf_sse, ov5_sse, &fsc5_sse) == eslERANGE) continue;
-      if (p7_ForwardParser_Frameshift_5Codons_avx(dsq, curr_L, om_fs5_avx, oxf_avx, ov5_avx, &fsc5_avx) == eslERANGE) continue;
+      if (p7_ForwardParser_Frameshift_5Codons_sse(dsq, curr_L, om_cdn5_sse, oxf_sse, ov5_sse, &fsc5_sse) == eslERANGE) continue;
+      if (p7_ForwardParser_Frameshift_5Codons_avx(dsq, curr_L, om_cdn5_avx, oxf_avx, ov5_avx, &fsc5_avx) == eslERANGE) continue;
       if (fabs(fsc5_sse - fsc5_avx) > 0.01) esl_fatal("%s: 5cod Fwd sse=%.4f avx=%.4f", msg, fsc5_sse, fsc5_avx);
 
       /* Full 5-codon Forward/Backward */
       p7_omx_GrowTo_dpf_sse(fwd_sse, M, curr_L, curr_L);
       p7_omx_GrowTo_dpf_avx(fwd_avx, M, curr_L, curr_L);
-      if (p7_Forward_Frameshift_5Codons_sse(dsq, curr_L, om_fs5_sse, fwd_sse, ov5_sse, &full_fsc_sse) == eslERANGE) continue;
-      if (p7_Forward_Frameshift_5Codons_avx(dsq, curr_L, om_fs5_avx, fwd_avx, ov5_avx, &full_fsc_avx) == eslERANGE) continue;
+      if (p7_Forward_Frameshift_5Codons_sse(dsq, curr_L, om_cdn5_sse, fwd_sse, ov5_sse, &full_fsc_sse) == eslERANGE) continue;
+      if (p7_Forward_Frameshift_5Codons_avx(dsq, curr_L, om_cdn5_avx, fwd_avx, ov5_avx, &full_fsc_avx) == eslERANGE) continue;
       if (fabs(full_fsc_sse - full_fsc_avx) > 0.01) esl_fatal("%s: full Fwd sse=%.4f avx=%.4f", msg, full_fsc_sse, full_fsc_avx);
 
       p7_omx_GrowTo_dpf_sse(bck_sse, M, curr_L, curr_L);
       p7_omx_GrowTo_dpf_avx(bck_avx, M, curr_L, curr_L);
-      if (p7_Backward_Frameshift_5Codons_sse(dsq, curr_L, om_fs5_sse, fwd_sse, bck_sse, ov5_sse, &full_bsc_sse) == eslERANGE) continue;
-      if (p7_Backward_Frameshift_5Codons_avx(dsq, curr_L, om_fs5_avx, fwd_avx, bck_avx, ov5_avx, &full_bsc_avx) == eslERANGE) continue;
+      if (p7_Backward_Frameshift_5Codons_sse(dsq, curr_L, om_cdn5_sse, fwd_sse, bck_sse, ov5_sse, &full_bsc_sse) == eslERANGE) continue;
+      if (p7_Backward_Frameshift_5Codons_avx(dsq, curr_L, om_cdn5_avx, fwd_avx, bck_avx, ov5_avx, &full_bsc_avx) == eslERANGE) continue;
       if (fabs(full_bsc_sse - full_bsc_avx) > 0.01) esl_fatal("%s: full Bck sse=%.4f avx=%.4f", msg, full_bsc_sse, full_bsc_avx);
     }
 
@@ -1132,15 +1181,15 @@ utest_sse_vs_avx_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET 
   if (ov3_avx)    p7_oivx_Destroy_avx(ov3_avx);
   if (ov5_sse)    p7_oivx_Destroy_sse(ov5_sse);
   if (ov5_avx)    p7_oivx_Destroy_avx(ov5_avx);
-  if (om_fs3_sse) p7_fs_oprofile_Destroy_sse(om_fs3_sse);
-  if (om_fs3_avx) p7_fs_oprofile_Destroy_avx(om_fs3_avx);
-  if (om_fs5_sse) p7_fs_oprofile_Destroy_sse(om_fs5_sse);
-  if (om_fs5_avx) p7_fs_oprofile_Destroy_avx(om_fs5_avx);
+  if (om_cdn3_sse) p7_cdn_oprofile_Destroy_sse(om_cdn3_sse);
+  if (om_cdn3_avx) p7_cdn_oprofile_Destroy_avx(om_cdn3_avx);
+  if (om_cdn5_sse) p7_cdn_oprofile_Destroy_sse(om_cdn5_sse);
+  if (om_cdn5_avx) p7_cdn_oprofile_Destroy_avx(om_cdn5_avx);
   if (hmm)        p7_hmm_Destroy(hmm);
   esl_sq_Destroy(sq);
   p7_profile_Destroy(gm);
-  p7_profile_fs_Destroy(gm_fs3);
-  p7_profile_fs_Destroy(gm_fs5);
+  p7_cdn_profile_Destroy(gm_cdn3);
+  p7_cdn_profile_Destroy(gm_cdn5);
 }
 #endif /* eslENABLE_SSE && eslENABLE_AVX */
 

@@ -1,5 +1,6 @@
 /* P7_OIVX SSE implementations.
- * Vectorized intermediate-value matrix for the spliced Viterbi.
+ * Striped intermediate values for the frameshift and spliced
+ * dynamic programming.
  * Ported from impl_sse/p7_oivx.c with _sse suffix for runtime dispatch.
  *
  * Contents:
@@ -19,7 +20,7 @@
 /* Function:  p7_oivx_Create_sse()
  *
  * Purpose:   Allocate a <P7_OIVX> for a model of up to <M_hint> nodes
- *            and <C> channels using SSE (128-bit) vectors.  Storage
+ *            and <C> values per model position using SSE (128-bit) vectors.  Storage
  *            layout is [C][Q] where Q = p7O_NQF(M_hint).  AVX and
  *            AVX-512 pointer fields are initialized to NULL so the
  *            object can be safely destroyed by any ISA path.
@@ -78,7 +79,7 @@ p7_oivx_Create_sse(int M_hint, int C)
 /* Function:  p7_oivx_GrowTo_sse()
  *
  * Purpose:   Ensure that <ov> (an SSE-allocated <P7_OIVX>) has storage
- *            for at least <M> model nodes and <C> channels.  Returns
+ *            for at least <M> model nodes and <C> values per model position.  Returns
  *            immediately if the existing allocation is sufficient.
  *            Otherwise frees and re-allocates the SSE backing memory
  *            and re-establishes the pointer array.

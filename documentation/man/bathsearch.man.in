@@ -63,7 +63,23 @@ or the target
 .I seqdb
 may be '\-' (a dash character), in which case that input is read from
 stdin rather than a file. Only one input may come through stdin at a
-time.
+time. Alignment or sequence queries read from stdin need
+.BR \-\-qformat .
+A target read from stdin can only be searched in one pass, so all the
+queries must fit in one batch (see
+.BR \-\-qbatch ).
+With
+.BR \-\-splice ,
+the target requires an SSI index and can't be read from stdin.
+
+.PP
+Either file may also be compressed with gzip: a file whose name ends in
+.I .gz
+is decompressed as it is read. This works for HMM, alignment and
+sequence query files. A compressed target is decompressed again for each
+batch of queries. With
+.BR \-\-splice ,
+the target requires an SSI index and can't be compressed.
 
 .PP
 The output format is designed to be human-readable. The
@@ -103,7 +119,10 @@ frameshift errors and premature stop codons. Incompatible with
 .B \-\-splice
 Use the spliced alignment pipeline. Standard translation search is
 followed by splice-site detection, allowing alignments to span introns
-in eukaryotic genomes. Incompatible with
+in eukaryotic genomes. Requires an SSI index of the target, made with
+.BR "esl-sfetch \-\-index" ,
+so the target can't be read from stdin or a compressed file.
+Incompatible with
 .BR \-\-fs .
 
 

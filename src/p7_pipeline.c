@@ -75,7 +75,6 @@ typedef struct {
  *            | --F3         |  Stage 3 (Fwd) thresh: promote hits P <= F3    |    1e-5   |
  *            | --F4         |  Stage 3 (FS-Fwd) thresh: promote hits P <= F4 |    5e-4   |
  *            | --nobias     |  turn OFF composition bias filter HMM          |   FALSE   |
- *            | --nolocalbias|  turn OFF local composition bias filter        |   FALSE   |
  *            | --nonull2    |  turn OFF biased comp score correction         |   FALSE   |
  *            | --seed       |  RNG seed (0=use arbitrary seed)               |      42   |
  *            | --acc        |  prefer accessions over names in output        |   FALSE   |
@@ -187,7 +186,6 @@ p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemod
    /* Configure acceleration pipeline thresholds */
    pli->do_max        = FALSE;
    pli->do_biasfilter = TRUE;
-   pli->do_localbias  = (go && esl_opt_IsOn(go, "--fs")) ? FALSE : TRUE;
    pli->do_null2      = TRUE;
 
    pli->F1     = ((go && esl_opt_IsOn(go, "--F1")) ? ESL_MIN(1.0, esl_opt_GetReal(go, "--F1")) : 0.02);
@@ -199,14 +197,12 @@ p7_pipeline_Create_BATH(ESL_GETOPTS *go, int M_hint, int L_hint, enum p7_pipemod
    {
     pli->do_max        = TRUE;
     pli->do_biasfilter = FALSE;
-    pli->do_localbias  = FALSE;
 
     pli->F1 = pli->F2 = pli->F3 = pli->F4 = 1.0;
 
    }
    if (go && esl_opt_GetBoolean(go, "--nonull2")) pli->do_null2      = FALSE;
-   if (go && esl_opt_GetBoolean(go, "--nobias"))  { pli->do_biasfilter = FALSE; pli->do_localbias = FALSE; }
-   if (go && esl_opt_GetBoolean(go, "--nolocalbias")) pli->do_localbias = FALSE;
+   if (go && esl_opt_GetBoolean(go, "--nobias"))  pli->do_biasfilter = FALSE;
 
    /* Accounting as we collect results */
    pli->nmodels         = 0;
@@ -349,41 +345,6 @@ p7_pipeline_ResetWorkspace(P7_PIPELINE *pli)
 /*****************************************************************
  * 2. The pipeline API.
  *****************************************************************/
-
-static int
-p7_pli_ComputeLocalCompo(const P7_SCOREDATA *data, const P7_OPROFILE *om, const P7_BG *bg, int k_start, int k_end, float *compo)
-{
-  int   k, x;
-  int   k_len;
-  float log_odds;
-
-  /* Enforce minimum window length of 20 */
-  k_len = k_end - k_start + 1;
-  if(k_len < 20) {
-    k_start -= (20-k_len)/2;
-    k_end   += (20-k_len)/2;
-  }
-
-  /* Clamp to valid model range */
-  k_start = ESL_MAX(1,     k_start);
-  k_end   = ESL_MIN(om->M, k_end);
-
-  /* Accumulate emission probabilities over the merged, padded span */
-  esl_vec_FSet(compo, om->abc->K, 0.0f);
-  for (k = k_start; k <= k_end; k++) {
-    for (x = 0; x < om->abc->K; x++) {
-      /* ssv_scores[k*Kp+x] is a byte emission cost: lower = more favored.
-       * (base_b - cost) / scale_b recovers the log-odds emission score.
-       * Multiplying by bg->f[x] gives the approximate emission probability. */
-      log_odds = ((float)om->base_b - (float)data->ssv_scores[k * om->abc->Kp + x]) / om->scale_b;
-      compo[x] += bg->f[x] * expf(log_odds);
-    }
-  }
-
-  esl_vec_FNorm(compo, om->abc->K);
-  return eslOK;
-}
-
 
 int
 p7_pli_BuildDNAWindows(P7_PIPELINE *pli, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, P7_OPROFILE *om, P7_BG *bg, const P7_SCOREDATA *data, P7_HMM_WINDOWLIST *windowlist, float pct_overlap, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
@@ -1358,20 +1319,16 @@ static int
 p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROFILE *om_cdn3, P7_CDN_OPROFILE *om_cdn5, const P7_CDN_ALIDATA *adata, P7_SCOREDATA *data, P7_BG *bg, P7_TOPHITS *hitlist, int64_t seqidx, ESL_ORF_BLOCK *orf_block, ESL_SQ *dnasq, ESL_GENCODE *gcode, P7_PIPELINE_OBJS *pli_tmp, P7_HMM_WINDOWLIST *hit_windows, int hit_windows_start, int complementarity)
 {
 
-  int              i, w, h;
+  int              i, w;
   int              status;
-  int              k_min, k_max;
-  int              last_window_cnt;
   int              orf_cnt;
   int64_t          orf_start, orf_end;
   int64_t          window_start, window_end;
   float            fwdsc;                      /* frameshift forward scores                               */
   float            nullsc;                     /* null score for DNA window            */
   float            filtersc;                   /* global filtersc for DNA window          */
-  float            local_filtersc;             /* local filtersc for DNA window          */
   float            seqscore;                   /* the corrected per-seq bit score              */
   float            tot_orfsc;                  /* summed score for all ORFs in current DNA window */
-  float            local_compo[p7_MAXABET];    /* Local model composition from windows    */
   double           P_fs;                       /* P-value of frameshift forward for window*/
   double           P_null;                     /* P-value of frameshift forward for window w/o bias adjustments*/
   double           P_tot;                      /* P-value of summed forward score for all ORFs */
@@ -1403,10 +1360,6 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
     P_tot     = eslINFINITY;
     P_min     = eslINFINITY;
 
-    k_min = om->M;
-    k_max = 0;
-    last_window_cnt = hit_windows_start;
-
     /* Get ORF P values for comparison */
     for(i = 0; i < orf_block->count; i++) {
       if(!pli_tmp->orf_passed_f2[i] || pli_tmp->P_orf[i] > pli->F4) continue;
@@ -1427,17 +1380,6 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
         P_min      = ESL_MIN(P_min, pli_tmp->P_orf[i]);
         tot_orfsc  = p7_FLogsum(tot_orfsc, pli_tmp->fwdsc[i]);
         orf_cnt++;
-
-        h = last_window_cnt;
-        while(h < hit_windows->count && hit_windows->windows[h].id != i) h++;
-        if (h < hit_windows->count) {
-          while(h < hit_windows->count && hit_windows->windows[h].id == i) {
-            k_min = ESL_MIN(k_min, hit_windows->windows[h].k - hit_windows->windows[h].length + 1);
-            k_max = ESL_MAX(k_max, hit_windows->windows[h].k);
-            h++;
-          }
-          last_window_cnt = h;
-        }
       }
     }
 
@@ -1448,18 +1390,7 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
     p7_bg_SetLength(bg, dna_window->length/3);
     p7_bg_fs_NullOne(bg, pli_tmp->tmpseq->dsq, dna_window->length/3, &nullsc);
 
-    if (pli->do_biasfilter) {
-      p7_bg_fs_FilterScore(bg, pli_tmp->tmpseq->dsq, pli_tmp->tmpseq->n, gcode, &filtersc);
-      if(pli->do_localbias && k_min <= k_max) { // We have ORf windows for this DNA window
-        p7_pli_ComputeLocalCompo(data, om, bg, k_min, k_max, local_compo);
-        p7_bg_SetFilter(bg, om->M, local_compo);
-        p7_bg_SetLength(bg, dna_window->length/3);
-        p7_bg_fs_FilterScore(bg, pli_tmp->tmpseq->dsq, pli_tmp->tmpseq->n, gcode, &local_filtersc);
-        if(local_filtersc > filtersc) filtersc = local_filtersc;
-        p7_bg_SetFilter(bg, om->M, om->compo);
-        p7_bg_SetLength(bg, dna_window->length/3);
-      }
-    }
+    if (pli->do_biasfilter) p7_bg_fs_FilterScore(bg, pli_tmp->tmpseq->dsq, pli_tmp->tmpseq->n, gcode, &filtersc);
     else filtersc = nullsc;
 
     p7_omx_GrowTo_dpf(pli->oxf_fs, om->M, PARSER_ROWS_FWD, dna_window->length);
@@ -1611,18 +1542,15 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
 
   int     i, w;
   int     status;
-  int     k_min, k_max;
   int     old_window_cnt;
   int     hit_windows_start;
   int64_t orf_start, orf_end;
-  float   local_compo[p7_MAXABET]; /* Local model composition from windows    */
   float   nullsc;                  /* null model score                        */
   float   usc;                     /* msv score                               */
   float   vfsc;                    /* viterbi score                           */
   float   fwdsc;                   /* forward score                           */
   float   seqsc;                   /* null corrected bit score                */
   float   filtersc;                /* bias and null score                     */
-  float   local_filtersc;          /* bias and null score using local_compo   */
   double  P;                       /* p-value holder                          */
   ESL_ORF           *orfsq;         /* ORF sequence                            */
   P7_HMM_WINDOW    *window;
@@ -1669,8 +1597,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
 
     if(orfsq->n > 0)
     {
-      vfsc = -eslINFINITY;
-
       p7_bg_SetLength(bg, orfsq->n);
       p7_oprofile_ReconfigLength(om, orfsq->n);
       p7_bg_NullOne  (bg, orfsq->dsq, orfsq->n, &nullsc);
@@ -1711,42 +1637,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
         hit_windows->windows[w].id = i; // record ORF index for DNA windows
 
       pli->pos_past_vit  += orfsq->n * 3;
-
-      if (pli->do_biasfilter && pli->do_localbias && old_window_cnt < hit_windows->count) {
-        /* Find the min and max hmm positions for all the windows from this ORF  */
-        k_max  = hit_windows->windows[old_window_cnt].k;
-        k_min  = k_max - hit_windows->windows[old_window_cnt].length + 1;
-        for (w = old_window_cnt + 1; w < hit_windows->count; w++) {
-          k_max = ESL_MAX(k_max,   hit_windows->windows[w].k);
-          k_min = ESL_MIN(k_min, hit_windows->windows[w].k - hit_windows->windows[w].length + 1);
-        }
-
-        p7_pli_ComputeLocalCompo(data, om, bg, k_min, k_max, local_compo);
-        p7_bg_SetFilter(bg, om->M, local_compo);
-        p7_bg_SetLength(bg, orfsq->n);
-        p7_bg_FilterScore(bg, orfsq->dsq, orfsq->n, &local_filtersc);
-
-        if(local_filtersc > filtersc) {
-          filtersc = local_filtersc;
-          if(vfsc == -eslINFINITY) { // Viterbi not run
-            seqsc = (usc - filtersc) / eslCONST_LOG2;
-            P = esl_gumbel_surv(seqsc, om->evparam[p7_MMU], om->evparam[p7_MLAMBDA]);
-            if (P > pli->F2) {
-              p7_ViterbiFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &vfsc);
-              seqsc = (vfsc - filtersc) / eslCONST_LOG2;
-              P = esl_gumbel_surv(seqsc, om->evparam[p7_VMU], om->evparam[p7_VLAMBDA]);
-              if (P > pli->F2) { hit_windows->count = old_window_cnt; p7_bg_SetFilter(bg, om->M, om->compo); continue; }
-            }
-          }
-          else {
-            seqsc = (vfsc - filtersc) / eslCONST_LOG2;
-            P = esl_gumbel_surv(seqsc, om->evparam[p7_VMU], om->evparam[p7_VLAMBDA]);
-            if (P > pli->F2) { hit_windows->count = old_window_cnt; p7_bg_SetFilter(bg, om->M, om->compo); continue; }
-          }
-        }
-        p7_bg_SetFilter(bg, om->M, om->compo);
-        p7_bg_SetLength(bg, orfsq->n);
-      }
 
       if(!pli->fs_pipe) {
         if(pli->spliced) {

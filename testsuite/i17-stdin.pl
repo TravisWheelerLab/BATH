@@ -162,6 +162,10 @@ if ($output !~ /can't be searched with multiple query batches/) { die "FAIL: $pr
 `cat $arg2 | $prog --qbatch all $arg1b - | grep -v "^#" > $tmppfx.out3`;  if ($?) { die "FAIL: $tag --qbatch all multiquery $tag1 -\n"; }
 `diff -b $tmppfx.out1 $tmppfx.out3 2>&1 > /dev/null`;  if ($?) { die "FAIL: $prog --qbatch all results differ if $tag2 comes through stdin\n"; }
 
+# --splice needs an SSI index, so it rejects a <seqdb> on stdin
+$output = `cat $arg2 | $prog --splice $arg1 - 2>&1`;    if (! $?) { die "FAIL: $prog --splice should have failed with $tag2 on stdin\n"; }
+if ($output !~ /--splice requires an SSI index, which cannot be built from stdin/) { die "FAIL: $prog --splice didn't give expected error message with $tag2 on stdin.\n"; }
+
 
 ################################################################
 # bathstat

@@ -617,6 +617,13 @@ search_main(P7_BATCH_GLOBALS *globals)
    * pipeline holds it from the start and its running E-value check uses the
    * final count. Default and --fs searches sum the count while searching. */
   if (esl_opt_IsUsed(go, "--splice")) {
+    size_t n = strlen(globals->dbfile);
+
+    if (strcmp(globals->dbfile, "-") == 0)
+      p7_Fail("--splice requires an SSI index, which cannot be built from stdin. Please write the target to a file and run 'esl-sfetch --index <file name>'.\n");
+    if (n > 3 && strcmp(globals->dbfile + n - 3, ".gz") == 0)
+      p7_Fail("--splice requires an SSI index, which cannot be built from a compressed file. Please decompress the target and run 'esl-sfetch --index <file name>'.\n");
+
     ssistatus = esl_sqfile_OpenSSI(globals->dbfp, NULL);
     if (ssistatus != eslOK) p7_Fail("An SSI file is required for splicing. Create SSI using 'esl-sfetch --index %s' \n", globals->dbfile);
 

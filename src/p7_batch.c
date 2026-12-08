@@ -21,7 +21,8 @@
  *   query         one profile HMM searched against the target.
  *
  *   batch         the queries searched together: up to --qbatch of them, or
- *                 all of them if the target can't be rewound (stdin, .gz).
+ *                 all of them with --qbatch all. A target read from stdin
+ *                 can't be rewound, so all its queries must fit in one batch.
  *
  *   pass          one read of the target from start to end, for one batch.
  *
@@ -2033,24 +2034,25 @@ p7_batch_PassSerial(P7_BATCH *bsearch)
 /* Function:  p7_batch_Search()
  * Synopsis:  Search the queries in <qf> against the target, a batch at a time.
  *
- * Purpose:   Read the queries from <qf> a batch at a time (--qbatch, or all
- *            of them if the target can't be rewound) and search each batch
- *            against the target <globals->dbfp> in one pass over it, with
- *            <globals->ncpus> worker threads, or in the main thread alone if
- *            that is 0. Write each query's results to the outputs in
- *            <globals>, in query order, and free its profiles and hits once
- *            they are written. Queries given as alignments or sequences
- *            have their HMMs built during the search.
+ * Purpose:   Read the queries from <qf> a batch at a time (--qbatch) and
+ *            search each batch against the target <globals->dbfp> in one
+ *            pass over it, with <globals->ncpus> worker threads, or in the
+ *            main thread alone if that is 0. Write each query's results to
+ *            the outputs in <globals>, in query order, and free its
+ *            profiles and hits once they are written. Queries given as
+ *            alignments or sequences have their HMMs built during the
+ *            search.
  *
  * Returns:   <eslOK> on success.
  *
  * Throws:    Exits through p7_Fail() or esl_fatal() on a query or target
- *            read error, a write error, or an allocation failure.
+ *            read error, a write error, or an allocation failure, and
+ *            through p7_Fail() before any search if the target can't be
+ *            rewound (stdin) and the queries don't fit in one batch.
  */
 int
 p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
 {
-  ESL_GETOPTS        *go      = globals->go;
   int                 batch_size;        /* most queries in a batch                                   */
   int                 batches_done = 0;  /* batches finished so far                                   */
   int                 status;            /* status of the pass's target reads                         */
@@ -2062,8 +2064,7 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
   P7_BATCH_QUERY_LIST query_list     = { NULL, 0, 0 };   /* the batch's queries                   */
   P7_BATCH_QUERY_LIST nxt_query_list = { NULL, 0, 0 };   /* the next batch's queries, read ahead  */
 
-  batch_size = esl_opt_GetInteger(go, "--qbatch");
-  if (! esl_sqfile_IsRewindable(globals->dbfp)) batch_size = INT_MAX;   /* a target that can't be read again gets every query in its one pass */
+  batch_size = globals->qbatch;
 
   bsearch = p7_batch_Create(globals);
 
@@ -2073,6 +2074,18 @@ p7_batch_Search(const P7_BATCH_GLOBALS *globals, P7_BATCH_QFILE *qf)
    * next batch's queries while the workers finish the current one. Queries that
    * come as alignments or sequences have their HMMs built during the search. */
   p7_batch_queries_Read(qf, &query_list, batch_size);
+
+  /* A target that can't be rewound (stdin) is read in one pass, so every query
+   * has to be in the first batch. Stop before searching if one more query
+   * follows it. */
+  if (! esl_sqfile_IsRewindable(globals->dbfp) && batch_size < INT_MAX)
+    {
+      p7_batch_queries_Read(qf, &nxt_query_list, 1);
+      if (nxt_query_list.nq > 0)
+        p7_Fail("A target read from stdin can't be searched with multiple query batches and\n"
+                "requires --qbatch >= the number of queries. Use --qbatch all (loads all queries\n"
+                "into memory at once) or save the target to a file.\n");
+    }
 
   while (query_list.nq > 0)
     {

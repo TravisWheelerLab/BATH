@@ -151,10 +151,16 @@ if ($verbose) { print "$tag...\n"; }
 $output = `cat $arg1 $arg2 | $prog - - 2>&1`;    if (! $?) { die "FAIL: $prog should have failed on double - -\n"; }
 if ($output !~ /^Either <hmmfile> or <seqdb>/) { die "FAIL: $prog didn't give expected error message for the - - case.\n"; }
 
-# the target is read once for all queries, so a multiquery <hmmfile> works with <seqdb> on stdin
+# a multiquery <hmmfile> that fits in one batch (--qbatch) works with <seqdb> on stdin
 `$prog $arg1b $arg2         | grep -v "^#" > $tmppfx.out1`;  if ($?) { die "FAIL: $tag multiquery $tag1 $tag2\n"; }
 `cat $arg2 | $prog $arg1b - | grep -v "^#" > $tmppfx.out2`;  if ($?) { die "FAIL: $tag multiquery $tag1 -\n"; }
 `diff -b $tmppfx.out1 $tmppfx.out2 2>&1 > /dev/null`;  if ($?) { die "FAIL: $prog multiquery results differ if $tag2 comes through stdin\n"; }
+
+# a <seqdb> on stdin is searched in one pass: more queries than --qbatch stops before searching, --qbatch all searches them all
+$output = `cat $arg2 | $prog --qbatch 1 $arg1b - 2>&1`;    if (! $?) { die "FAIL: $prog should have failed on more queries than --qbatch with $tag2 on stdin\n"; }
+if ($output !~ /can't be searched with multiple query batches/) { die "FAIL: $prog didn't give expected error message for more queries than --qbatch with $tag2 on stdin.\n"; }
+`cat $arg2 | $prog --qbatch all $arg1b - | grep -v "^#" > $tmppfx.out3`;  if ($?) { die "FAIL: $tag --qbatch all multiquery $tag1 -\n"; }
+`diff -b $tmppfx.out1 $tmppfx.out3 2>&1 > /dev/null`;  if ($?) { die "FAIL: $prog --qbatch all results differ if $tag2 comes through stdin\n"; }
 
 
 ################################################################

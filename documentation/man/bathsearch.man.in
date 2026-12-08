@@ -394,12 +394,20 @@ nucleotides. The default is chosen automatically.
 .BI \-\-qbatch " <n>"
 Search the queries
 .I <n>
-at a time, each batch in one pass over the target. A batch's profiles
-and hits are held in memory during its pass, so a smaller
+at a time, each batch in one pass over the target, or all of them in
+one pass if
 .I <n>
-uses less memory. The default is 250. A target that cannot be read
-again (standard input, or a compressed file) is searched in one pass
-with every query.
+is 'all'. A batch's profiles and hits are held in memory during its
+pass, so a smaller
+.I <n>
+uses less memory. The default is 250. A target read from standard
+input can only be searched in one pass, so bathsearch stops before
+searching if the query file has more than
+.I <n>
+queries; use
+.B \-\-qbatch all
+or save the target to a file. A compressed (.gz) target is
+decompressed again for each pass.
 
 
 .SH SEE ALSO

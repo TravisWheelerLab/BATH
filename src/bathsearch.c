@@ -16,6 +16,7 @@
 
 #include "p7_config.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <time.h>
 #include <stdlib.h>
@@ -117,7 +118,7 @@ static ESL_OPTIONS options[] = {
   { "--w_beta",       eslARG_REAL,    NULL,      NULL,       "0>=x<=1",  NULL,   NULL, NULL,           "tail mass at which window length is determined",                          10 },
   { "--w_length",     eslARG_INT,     NULL,      NULL,       "x>=4",      NULL,   NULL, NULL,           "window length - essentially max expected hit length" ,                   10 },
   { "--block_length", eslARG_INT,     NULL,      NULL,       "n>=50000", NULL,   NULL, NULL,           "length of blocks read from target database",                              10 },
-  { "--qbatch",       eslARG_INT,     "250",     NULL,       "n>0",      NULL,   NULL, NULL,           "number of queries searched in each pass over the target",                 10 },
+  { "--qbatch",       eslARG_STRING,  "250",     NULL,        NULL,      NULL,   NULL, NULL,           "number of queries searched in each pass over the target, or 'all'",       10 },
 
   /* Hidden frameshift options - for debugging/testing */
   { "--fsonly",       eslARG_NONE,    FALSE,     NULL,        NULL,      NULL,   NULL, "--splice",     "send all potential hits to the frameshift aware pipeline",                 99 },
@@ -259,7 +260,7 @@ output_header(FILE *ofp, const ESL_GETOPTS *go, char *hmmfile, char *seqfile)
 #ifdef HMMER_THREADS
   if (esl_opt_IsUsed(go, "--cpu")                           && fprintf(ofp, "# number of worker threads:                      %d\n",      esl_opt_GetInteger(go, "--cpu"))             < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
 #endif
-  if (esl_opt_IsUsed(go, "--qbatch")                        && fprintf(ofp, "# queries per pass over the target:              %d\n",      esl_opt_GetInteger(go, "--qbatch"))          < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
+  if (esl_opt_IsUsed(go, "--qbatch")                        && fprintf(ofp, "# queries per pass over the target:              %s\n",      esl_opt_GetString(go, "--qbatch"))           < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "--block_length")                  && fprintf(ofp, "# target block length:                           %d\n",      esl_opt_GetInteger(go, "--block_length"))    < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "-l")                              && fprintf(ofp, "# minimum ORF length:                            %d\n",      esl_opt_GetInteger(go, "-l"))                < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
   if (esl_opt_IsUsed(go, "-m")                              && fprintf(ofp, "# ORFs must initiate with AUG only:              yes\n")                                                  < 0) ESL_EXCEPTION_SYS(eslEWRITE, "write failed");
@@ -594,6 +595,16 @@ search_main(P7_BATCH_GLOBALS *globals)
   else if (strcmp(esl_opt_GetString(go, "--strand"), "minus") == 0) globals->strands = p7_STRAND_BOTTOMONLY;
   else p7_Fail("Unrecognized argument for --strand ('%s'). Only 'both', 'plus', and 'minus' allowed.", esl_opt_GetString(go, "--strand"));
 
+  /* --qbatch is a positive number of queries, or 'all' for one pass with every query. */
+  if (strcmp(esl_opt_GetString(go, "--qbatch"), "all") == 0) globals->qbatch = INT_MAX;
+  else {
+    char *end;
+    long  n = strtol(esl_opt_GetString(go, "--qbatch"), &end, 10);
+    if (*end != '\0' || end == esl_opt_GetString(go, "--qbatch") || n < 1 || n >= INT_MAX)
+      p7_Fail("Unrecognized argument for --qbatch ('%s'). Give a positive number of queries, or 'all'.", esl_opt_GetString(go, "--qbatch"));
+    globals->qbatch = (int) n;
+  }
+
   /* -Z gives the residue count E-values use, in megabases, for each strand
    * searched. */
   if (esl_opt_IsUsed(go, "-Z")) {
@@ -723,6 +734,7 @@ main(int argc, char **argv)
   globals.textw        = 0;
   globals.ncpus        = 0;
   globals.block_length = BATH_BLOCK_LENGTH;
+  globals.qbatch       = 0;
   globals.use_fs       = FALSE;
   globals.splice       = FALSE;
   globals.max_intron   = 0;

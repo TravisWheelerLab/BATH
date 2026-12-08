@@ -54,6 +54,7 @@ typedef struct {
   /* the search */
   int              ncpus;             /* worker threads                                    */
   int              block_length;      /* residues in each block read from the target       */
+  int              qbatch;            /* most queries in a batch (--qbatch); INT_MAX = all */
   int              use_fs;            /* --fs or --fsonly                                  */
   int              splice;            /* --splice                                          */
   int              max_intron;        /* --splice: (--max_intron)                          */

@@ -2,7 +2,8 @@
 
 # Regression test of the per-exon table (--exontblout) from a spliced
 # bathsearch. Every column of the table is checked against values from
-# a manually checked run, for a two-exon hit and a four-exon hit.
+# a manually checked run, for a two-exon hit, a four-exon hit and ten
+# single-exon hits on both strands.
 # This catches errors in exon scoring that leave the whole-hit
 # score and E-value untouched: each exon is scored from the
 # alignment's path through it, so a wrong assignment of trace states
@@ -40,6 +41,19 @@ $pthr = [
   [ 1, "seq1", "-", "PTHR37536", "-", 279, 1300, "2.8e-28", "87.9", "5.2", 2, 4, 136, 143, 577,  600, "0.88", "12.50", "gtag" ],
   [ 1, "seq1", "-", "PTHR37536", "-", 279, 1300, "2.8e-28", "87.9", "5.2", 3, 4, 144, 180, 687,  798, "0.005", "26.32", "gtag" ],
   [ 1, "seq1", "-", "PTHR37536", "-", 279, 1300, "2.8e-28", "87.9", "5.2", 4, 4, 181, 251, 952, 1159, "7.4e-06", "34.72", "----" ],
+];
+
+$og = [
+  [  1, "A3PDM8_PROM0/83-181", "-", "2OG-FeII_Oxy_3", "-", 90,  294, "7.1e-34", "105.5", "0.0", 1, 1,   1,  89,    1,  291, "1.9e-36", "45.36", "----" ],
+  [  2, "A3UEN4_9RHOB/82-175", "-", "2OG-FeII_Oxy_3", "-", 90,  282, "1e-33", "105.1", "0.0", 1, 1,   2,  89,    4,  279, "6.9e-36", "53.26", "----" ],
+  [  3, "B6AWC6_9RHOB/85-177", "-", "2OG-FeII_Oxy_3", "-", 90,  279, "1.5e-32", "101.4", "0.1", 1, 1,   2,  90,    4,  279, "4e-34", "40.22", "----" ],
+  [  4, "B5IIA4_9CHRO/84-173", "-", "2OG-FeII_Oxy_3", "-", 90,  270, "9.9e-32", "98.7", "0.0", 1, 1,   3,  90,    7,  270, "1.5e-34", "50.00", "----" ],
+  [  5, "A0YXT8_LYNSP/263-350", "-", "2OG-FeII_Oxy_3", "-", 90,  264, "1e-31", "98.7", "0.0", 1, 1,   2,  89,  261,    4, "7e-34", "39.77", "----" ],
+  [  6, "Q2T4K0_BURTA/2-92", "-", "2OG-FeII_Oxy_3", "-", 90,  273, "4.2e-31", "96.7", "0.2", 1, 1,   2,  89,    4,  270, "4.2e-33", "42.86", "----" ],
+  [  7, "Q2JP29_SYNJB/187-294", "-", "2OG-FeII_Oxy_3", "-", 90,  324, "4.3e-31", "96.6", "0.0", 1, 1,   1,  89,  324,    4, "3.8e-31", "32.73", "----" ],
+  [  8, "A0YIP7_LYNSP/191-297", "-", "2OG-FeII_Oxy_3", "-", 90,  321, "2.7e-30", "94.1", "0.0", 1, 1,   1,  89,  321,    4, "2.3e-32", "32.11", "----" ],
+  [  9, "Q82QN7_STRAW/100-210", "-", "2OG-FeII_Oxy_3", "-", 90,  333, "1.1e-28", "88.9", "0.0", 1, 1,   2,  90,  330,    1, "2.9e-28", "31.53", "----" ],
+  [ 10, "A4BRM0_9GAMM/355-458", "-", "2OG-FeII_Oxy_3", "-", 90,  312, "2.2e-26", "81.5", "0.0", 1, 1,   1,  90,  312,    1, "1.6e-28", "36.70", "----" ],
 ];
 
 # spliced search of $hmm against $seqdb; check every column of the exon table
@@ -81,6 +95,7 @@ sub check_exons {
 
 &check_exons("tmem-258",  "$srcdir/testsuite/tmem-258.bhmm", "$srcdir/testsuite/tmem-258.fa", $tmem);
 &check_exons("PTHR37536", "$srcdir/testsuite/PTHR37536.bhmm", "$srcdir/testsuite/PTHR37536-nt.fa", $pthr);
+&check_exons("2OG-FeII_Oxy_3", "$srcdir/testsuite/2OG-FeII_Oxy_3.bhmm", "$srcdir/testsuite/2OG-FeII_Oxy_3-nt.fa", $og);
 
 print "ok\n";
 unlink "$tmppfx.extbl";

@@ -1781,7 +1781,7 @@ p7_tophits_TabularExons(FILE *ofp, char *qname, char *qacc, P7_TOPHITS *th, P7_P
                 th->hit[h]->dcl->ad->hmmto,
                 posw, th->hit[h]->dcl->ad->sqfrom,
                 posw, th->hit[h]->dcl->ad->sqto,
-                exp(th->hit[h]->sum_lnP),
+                th->hit[h]->dcl->ad->exon_lnP ? exp(th->hit[h]->dcl->ad->exon_lnP[0]) : exp(th->hit[h]->sum_lnP),
                 th->hit[h]->dcl->ad->pid,
                 "----") < 0)
                 ESL_EXCEPTION_SYS(eslEWRITE, "tabular per-exon hit list: write failed");

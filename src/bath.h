@@ -1079,6 +1079,7 @@ typedef struct p7_dom_s {
   float          oasc;           /* optimal accuracy score (units: expected # residues correctly aligned)      */
   float          bitscore;       /* overall score in BITS, null corrected, if this were the only domain in seq */
   float          aliscore;       /* score of alignment only - used for splicing                                */
+  float          exonsc;         /* --splice: path score as an exon, length-corrected; NATS; no null           */
   double         lnP;            /* log(P-value) of the bitscore                                               */
   int            is_reported;    /* TRUE if domain meets reporting thresholds                                  */
   int            is_included;    /* TRUE if domain meets inclusion thresholds                                  */

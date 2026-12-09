@@ -3005,8 +3005,9 @@ p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_p
  *            with a checkpointed Backward and one forward sweep that computes the
  *            Forward score, null2 and the optimal accuracy alignment. Produce a
  *            spliced alignment and provide scores, p-values, and average posterior
- *            probabilities for all exons in the alignment. Exon scores come from
- *            the Backward N-state values (p7_splice_ScoreExons()).
+ *            probabilities for all exons in the alignment. Exon scores are the
+ *            scores of the alignment's path through each exon
+ *            (p7_splice_ScoreExons()).
  *
  * Returns:   <eslOK>.
  *
@@ -3026,8 +3027,6 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
   float    seq_score;
   float    oasc;
   float    domcorrection;
-  float    bwd_CL = 0.0f;
-  double   logscale;
   float    null2[p7_MAXCODE];
   P7_HIT   *hit;
   P7_TRACE *tr;
@@ -3042,11 +3041,6 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
   om     = info->om;
   gm     = info->gm;
   L      = pli->amino_sq->n;
-
-  if (pli->bwd_alloc < L + 1) {
-    ESL_REALLOC(pli->bwd_N, sizeof(float) * (L + 1));
-    pli->bwd_alloc = L + 1;
-  }
 
   tr           = p7_trace_CreateWithPP();
   hit          = p7_hit_Create_empty();
@@ -3090,25 +3084,11 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
     if ((status = p7_GOptimalAccuracySweep(pli->amino_sq->dsq, L, gm, gcx, goat, null2, &envsc, &oasc)) != eslOK) goto ERROR;
     if ((status = p7_GOATraceSweep(gm, goat, tr))                                                        != eslOK) goto ERROR;
 
-    /* log-space Backward N of each row, and C of row L, for the exon scores */
-    for (i = 0; i <= L; i++)
-      pli->bwd_N[i] = gcx->xmx[i*p7G_NXCELLS + p7G_N];
-    bwd_CL = gcx->xmx[L*p7G_NXCELLS + p7G_C];
-
     p7_chkgmx_Destroy(gcx);  gcx  = NULL;
     p7_oatmx_Destroy(goat);  goat = NULL;
   }
   else {
     if ((status = p7_OATraceSweep(om, pli->oat, tr)) != eslOK) goto ERROR;
-
-    /* Backward N of each row, and C of row L, for the exon scores: a stored
-     * value of row i is scaled by the inverse scale factors of rows i..L */
-    logscale = 0.;
-    for (i = L; i >= 0; i--) {
-      logscale     += log(pli->chk->xmx[i*p7X_NXCELLS + p7X_SCALE]);
-      pli->bwd_N[i] = log(pli->chk->xmx[i*p7X_NXCELLS + p7X_N]) + logscale;
-      if (i == L) bwd_CL = log(pli->chk->xmx[L*p7X_NXCELLS + p7X_C]) + logscale;
-    }
   }
 
   p7_trace_Index(tr);
@@ -3124,7 +3104,7 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
 
   hit->dcl->ad = p7_alidisplay_splice_Create(hit->dcl->tr, 0, om, path_seq, pli->amino_sq, tr->sqfrom[0], splice_cnt,  pli->show_cigar);
 
-  p7_splice_ScoreExons(pli, tr, hit->dcl->ad, bwd_CL, use_generic ? gm->evparam : om->evparam);
+  p7_splice_ScoreExons(pli, gm, tr, hit->dcl->ad, use_generic ? gm->evparam : om->evparam);
 
   hit->dcl->ihmm = hit->dcl->ad->hmmfrom;
   hit->dcl->jhmm = hit->dcl->ad->hmmto;
@@ -3169,49 +3149,58 @@ p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_pa
 /*  Function: p7_splice_ScoreExons
  *  Synopsis: Produce scores and p-values for each exon.
  *
- *  Purpose : Score each exon of the alignment in <tr> and <ad> from the
- *            Backward N-state values: <pli->bwd_N[i]> is the log Backward N
- *            value of row i (the score of everything after row i, ending
- *            with C->T), and <bwd_CL> is the log Backward C value of row L.
- *            An exon over rows s+1..t scores bwd_N[s] - bwd_N[t]; for an
- *            exon that ends at row L, bwd_CL takes the place of bwd_N[L]:
- *            the path is in C there, as it is in N at row 0. The exon rows
- *            follow from the first M state of <tr> and the exon lengths in
- *            <ad>, a codon split at a splice site going to the exon that
- *            contributed two of its nucleotides. P-values use the Forward
- *            E-value parameters <evparam>.
+ *  Purpose : Score each exon of the alignment in <tr> and <ad> as a local
+ *            alignment of its own: the score of the path <tr> takes through
+ *            the exon under profile <gm>, every state in it (M, I or D) with
+ *            its emission and the transitions between them, plus the local
+ *            entry B->M_k at the model position k of the exon's first
+ *            state, which takes the place of the transition into that state
+ *            from the exon before. Leaving the model costs nothing in local
+ *            mode. The score is corrected to the N->B and C->T costs of the
+ *            unihit profile configured for the exon's length, and P-values
+ *            use the Viterbi E-value parameters <evparam>.
+ *
+ *            The exon rows follow from the first M state of <tr> and the
+ *            exon lengths in <ad>, a codon split at a splice site going to
+ *            the exon that contributed two of its nucleotides. M and I
+ *            states go to the exon of their row; a D state goes to the exon
+ *            whose model range in <ad> holds its model position.
  *
  * Returns:   <eslOK>.
  *
  */
 int
-p7_splice_ScoreExons(SPLICE_PIPELINE *pli, P7_TRACE *tr, P7_ALIDISPLAY *ad, float bwd_CL, const float *evparam)
+p7_splice_ScoreExons(SPLICE_PIPELINE *pli, const P7_PROFILE *gm, P7_TRACE *tr, P7_ALIDISPLAY *ad, const float *evparam)
 {
-
-  int e, z;
-  int start_i, end_i;
-  int remainder;
-  int exon_nuc_len;
-  int exon_amino_len;
-  float start_score;
-  float end_score;
-  float exon_score;
-  float nullsc;
-  P7_BG *bg;
+  int     e, z, zp;
+  int     start_i;
+  int     remainder;
+  int     exon_nuc_len;
+  int     exon_amino_len;
+  int     pe;              /* exon of the previous core state; -1 before the first */
+  int     ze;              /* exon of the current core state */
+  int     L;
+  int    *end_i    = NULL; /* last row of each exon */
+  float  *exon_sc  = NULL; /* path score of each exon, NATS */
+  float   nullsc;
+  float   sc;
+  P7_BG  *bg;
   ESL_SQ *amino_sq;
-  int L;
+  int     status;
 
   bg       = pli->bg;
   amino_sq = pli->amino_sq;
   L        = amino_sq->n;
 
+  ESL_ALLOC(end_i,   sizeof(int)   * ad->exon_cnt);
+  ESL_ALLOC(exon_sc, sizeof(float) * ad->exon_cnt);
+
+  /* Last row of each exon */
   for(z = 0; z < tr->N; z++) if(tr->st[z] == p7T_M) break;
-  end_i     = tr->i[z]-1; // the row before the first amino position of the first exon
+  start_i   = tr->i[z]-1; // the row before the first amino position of the first exon
   remainder = 0;
 
   for(e = 0; e < ad->exon_cnt; e++) {
-
-    start_i = end_i;
 
     exon_nuc_len = llabs(ad->exon_seq_ends[e] - ad->exon_seq_starts[e]) + 1;
     /* Handle possible upstream codon split */
@@ -3224,24 +3213,69 @@ p7_splice_ScoreExons(SPLICE_PIPELINE *pli, P7_TRACE *tr, P7_ALIDISPLAY *ad, floa
     if(remainder == 2) exon_nuc_len++;
 
     exon_amino_len = exon_nuc_len / 3;
-    end_i = ESL_MIN(start_i + exon_amino_len, L);
+    end_i[e]       = ESL_MIN(start_i + exon_amino_len, L);
+    start_i        = end_i[e];
+    exon_sc[e]     = 0.;
+  }
 
-    start_score = pli->bwd_N[start_i];
-    end_score   = (end_i == L) ? bwd_CL : pli->bwd_N[end_i];
-    exon_score  = start_score - end_score;
+  /* Path score of each exon: an exon's first state pays the local entry,
+   * every other state the transition from the state before it */
+  pe = -1;
+  zp = -1;
+  ze = 0;
+  for(z = 0; z < tr->N; z++) {
+    if (tr->st[z] != p7T_M && tr->st[z] != p7T_I && tr->st[z] != p7T_D) continue;
+
+    if (tr->st[z] == p7T_D) {
+      ze = ESL_MAX(pe, 0);
+      while (ze < ad->exon_cnt-1 && tr->k[z] > ad->exon_hmm_ends[ze]) ze++;
+    }
+    else {
+      ze = ESL_MAX(pe, 0);
+      while (ze < ad->exon_cnt-1 && tr->i[z] > end_i[ze]) ze++;
+    }
+
+    if (ze != pe)
+      sc = p7P_TSC(gm, tr->k[z]-1, p7P_BM);
+    else if (tr->st[zp] == p7T_M)
+      sc = p7P_TSC(gm, tr->k[zp], (tr->st[z] == p7T_M ? p7P_MM : (tr->st[z] == p7T_I ? p7P_MI : p7P_MD)));
+    else if (tr->st[zp] == p7T_I)
+      sc = p7P_TSC(gm, tr->k[zp], (tr->st[z] == p7T_M ? p7P_IM : p7P_II));
+    else
+      sc = p7P_TSC(gm, tr->k[zp], (tr->st[z] == p7T_M ? p7P_DM : p7P_DD));
+
+    if      (tr->st[z] == p7T_M) sc += p7P_MSC(gm, tr->k[z], amino_sq->dsq[tr->i[z]]);
+    else if (tr->st[z] == p7T_I) sc += p7P_ISC(gm, tr->k[z], amino_sq->dsq[tr->i[z]]);
+
+    exon_sc[ze] += sc;
+    pe = ze;
+    zp = z;
+  }
+
+  /* P-values */
+  for(z = 0; z < tr->N; z++) if(tr->st[z] == p7T_M) break;
+  start_i = tr->i[z]-1;
+  for(e = 0; e < ad->exon_cnt; e++) {
+    exon_amino_len = end_i[e] - start_i;
+    start_i        = end_i[e];
 
     p7_bg_SetLength(bg, exon_amino_len);
     p7_bg_NullOne  (bg, amino_sq->dsq, exon_amino_len, &nullsc);
 
-    /* Subtract out old N->B probability and add in new N->B and C->T probabilities */
-    exon_score -=     log(2.0 / ((float) amino_sq->n + 2.0));
-    exon_score += 2 * log(2.0 / ((float) exon_amino_len + 2.0));
-    exon_score = (exon_score - nullsc) / eslCONST_LOG2;
+    sc  = exon_sc[e] + 2 * log(2.0 / ((float) exon_amino_len + 2.0));
+    sc  = (sc - nullsc) / eslCONST_LOG2;
 
-    ad->exon_lnP[e] = esl_exp_logsurv (exon_score,  evparam[p7_FTAU], evparam[p7_FLAMBDA]);
+    ad->exon_lnP[e] = esl_gumbel_logsurv(sc, evparam[p7_VMU], evparam[p7_VLAMBDA]);
   }
 
+  free(end_i);
+  free(exon_sc);
   return eslOK;
+
+ ERROR:
+  if (end_i)   free(end_i);
+  if (exon_sc) free(exon_sc);
+  return status;
 }
 
 /********************************************

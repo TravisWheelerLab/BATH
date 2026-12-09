@@ -1158,6 +1158,7 @@ p7_pli_postDomainDef_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_BG *bg, P7_TOPHI
   float            dom_bias;
   float            dom_lnP;
   float            nullsc;
+  float            exon_nullsc;
   P7_DOMAIN       *dom        = NULL;      /* convenience variable, ptr to current domain  */
   P7_HIT          *hit        = NULL;      /* ptr to the current hit output data           */
 
@@ -1230,6 +1231,14 @@ p7_pli_postDomainDef_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_BG *bg, P7_TOPHI
        dom->ad->sqfrom   = dom->iali;
        dom->ad->sqto     = dom->jali;
        dom->ad->L        = dnasq->L;
+
+       /* For spliced alignment, the Viterbi P-value of the alignment scored as an exon */
+       if (pli->spliced) {
+         ESL_ALLOC(dom->ad->exon_lnP, sizeof(double));
+         p7_bg_SetLength(bg, ali_len);
+         p7_bg_NullOne  (bg, orfsq->dsq, ali_len, &exon_nullsc);
+         dom->ad->exon_lnP[0] = esl_gumbel_logsurv((dom->exonsc - exon_nullsc) / eslCONST_LOG2, om->evparam[p7_VMU], om->evparam[p7_VLAMBDA]);
+       }
 
        /* Add hits to hitlist and check if they are reportable*/
        p7_tophits_CreateNextHit(hitlist, &hit);

@@ -1051,6 +1051,7 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_CDN_
   dom->scores_per_pos = NULL;
   dom->k_per_pos      = NULL;
   dom->aliscore       = 0.0;
+  dom->exonsc         = 0.0;
 
   p7_pli_computeAliScores_Frameshift_BATH(dom, ddef->tr, windowsq, gm, adata);
 
@@ -1185,9 +1186,14 @@ rescore_isolated_domain_frameshift(P7_DOMAINDEF *ddef, P7_PIPELINE *pli, P7_CDN_
  * The caller provides a checkpointed Backward matrix <cx> and the OA
  * trace storage <ox>. The Backward is filled into <cx>, then one sweep
  * through the rows computes the Forward, posterior and OA rows and
- * null2, and stores what the OA trace reads in <ox>. The caller also provides a <P7_DOMAINDEF> object (ddef)
- * which is (efficiently, we trust) managing any necessary temporary
- * working space and heuristic thresholds.
+ * null2, and stores what the OA trace reads in <ox>. With --splice
+ * (<ddef->splice>), the alignment is also scored as an exon is scored
+ * in p7_splice_ScoreExons(): its path score <dom->aliscore> plus the
+ * local entry and the N->B and C->T costs for the alignment length;
+ * the caller turns <dom->exonsc> into a Viterbi P-value. The caller
+ * also provides a <P7_DOMAINDEF> object (ddef) which is (efficiently,
+ * we trust) managing any necessary temporary working space and
+ * heuristic thresholds.
  *
  * Returns <eslOK> if a domain was successfully identified, scored,
  * and aligned in the envelope; if so, the per-domain information is
@@ -1210,6 +1216,7 @@ rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm
   float      envsc, oasc;
   int        z;
   int        z1, z2;
+  int        Le;
   int        pos;
   float      null2[p7_MAXCODE];
   int        status;
@@ -1251,10 +1258,23 @@ rescore_isolated_domain_bath(P7_DOMAINDEF *ddef, P7_OPROFILE *om, P7_PROFILE *gm
   dom->scores_per_pos = NULL;
   dom->k_per_pos      = NULL;
   dom->aliscore       = 0.0;
+  dom->exonsc         = 0.0;
 
   /* score while <tr> is still in amino-acid coordinates against <orfsq>,
    * as p7_OATrace() built it */
   p7_pli_computeAliScores_BATH(dom, ddef->tr, orfsq, gm);
+
+  /* With --splice, score the alignment as p7_splice_ScoreExons() scores
+   * an exon: its path score plus the local entry at its first model
+   * position and the N->B and C->T costs for its own length */
+  if (ddef->splice && dom->per_pos_len > 0) {
+    for (z1 = 0;             z1 < ddef->tr->N; z1++) if (ddef->tr->st[z1] == p7T_M) break;
+    for (z2 = ddef->tr->N-1; z2 >= 0 ;         z2--) if (ddef->tr->st[z2] == p7T_M) break;
+    Le = ddef->tr->i[z2] - ddef->tr->i[z1] + 1;
+
+    dom->exonsc  = dom->aliscore + p7P_TSC(gm, dom->k_per_pos[0]-1, p7P_BM);
+    dom->exonsc += 2 * log(2.0 / ((float) Le + 2.0));
+  }
 
   if(dom->aliscore < 0.0) { /* rare: domain is assumed to be repetitive garbage */
     free(dom->scores_per_pos);

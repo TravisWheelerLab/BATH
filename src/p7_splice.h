@@ -140,9 +140,6 @@ typedef struct _splice_pipeline
   P7_CHKOMX  *chk;      /* checkpointed matrix: forward for the spliced Viterbi, backward for aligning the spliced sequence */
   P7_OATMX   *oat;      /* what the OA trace reads, for aligning the spliced sequence                  */
 
-  float   *bwd_N;      /* log Backward N-state value of each row, for exon scoring; 0..bwd_alloc-1    */
-  int      bwd_alloc;
-
   P7_BG   *bg;
 
   P7_HIT  *hit;
@@ -297,7 +294,7 @@ extern int p7_splice_SpliceSingle(SPLICE_WORKER_INFO *info, SPLICE_PATH *path, E
 extern int p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, int *success);
 extern int p7_splice_CreateSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq);
 extern int p7_splice_AlignSplicedSequence(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, ESL_SQ *path_seq, double *P);
-extern int p7_splice_ScoreExons(SPLICE_PIPELINE *pli, P7_TRACE *tr, P7_ALIDISPLAY *ad, float bwd_CL, const float *evparam);
+extern int p7_splice_ScoreExons(SPLICE_PIPELINE *pli, const P7_PROFILE *gm, P7_TRACE *tr, P7_ALIDISPLAY *ad, const float *evparam);
 extern ESL_SQ* p7_splice_GetSubSequence(const ESL_SQFILE *seq_file, char* seqname, int64_t seq_min, int64_t seq_max, int revcomp, SPLICE_WORKER_INFO *info);
 
 #endif /*P7_SPLICE_INCLUDED*/

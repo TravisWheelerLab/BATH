@@ -109,8 +109,6 @@ p7_splicepipeline_Create(const ESL_GETOPTS *go, int M_hint, int L_hint)
 
   pli->chk = NULL;
   pli->oat = NULL;
-  pli->bwd_N     = NULL;
-  pli->bwd_alloc = 0;
   if ((pli->chk = p7_chkomx_Create(M_hint, L_hint, SPLICE_CHECKPOINT_ROWS, pli->min_intron + 6, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL) goto ERROR;
   if ((pli->oat = p7_oatmx_Create(M_hint, L_hint, p7OAT_NPLANES, 1)) == NULL) goto ERROR;
 
@@ -187,7 +185,6 @@ p7_splicepipeline_Destroy(SPLICE_PIPELINE *pli)
 
   p7_chkomx_Destroy(pli->chk);
   if(pli->oat   != NULL) p7_oatmx_Destroy(pli->oat);
-  if(pli->bwd_N != NULL) free(pli->bwd_N);
 
   p7_bg_Destroy(pli->bg);
 

@@ -700,6 +700,8 @@ p7_pli_computeAliScores_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_ORF *orfsq,
         dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_IM);
       else if (tr->st[z1-1] == p7T_D)
         dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_DM);
+      else if (tr->st[z1-1] == p7T_M)
+        dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_MM);
 
       dom->k_per_pos[n] = k;
 
@@ -856,6 +858,8 @@ p7_pli_computeAliScores_Frameshift_BATH(P7_DOMAIN *dom, P7_TRACE *tr, const ESL_
         dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_IM);
       else if (tr->st[z1-1] == p7T_D)
         dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_DM);
+      else if (tr->st[z1-1] == p7T_M)
+        dom->scores_per_pos[n] += p7P_TSC(gm, k-1, p7P_MM);
 
       dom->k_per_pos[n] = k;
 

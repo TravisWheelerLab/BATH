@@ -1685,7 +1685,17 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
 
       p7_omx_GrowTo(pli->oxf, om->M, 0, orfsq->n);    /* expand the one-row omx if needed */
 
-      p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &usc);
+      /* The MSV filter starts with SSV and returns its result unless SSV gives
+       * none, so an ORF whose block SSV maximum gives one doesn't need it */
+      if (ssv_xE == NULL || p7_SSVFilter_FromXE(ssv_xE[i], om, &usc) == eslENORESULT)
+        p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &usc);
+#ifdef p7_SSV_ORFBLOCK_CHECK
+      if (ssv_xE != NULL) {
+        float msvsc;
+        p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &msvsc);
+        if (msvsc != usc) p7_Die("SSV block: score from the SSV maximum differs from the MSV filter's (L %d, xE %d, %g vs %g)", (int) orfsq->n, ssv_xE[i], usc, msvsc);
+      }
+#endif
       seqsc = (usc - nullsc) / eslCONST_LOG2;
       P = esl_gumbel_surv( seqsc,  om->evparam[p7_MMU],  om->evparam[p7_MLAMBDA]);
 #ifdef p7_SSV_ORFBLOCK_CHECK

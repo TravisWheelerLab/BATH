@@ -1495,7 +1495,6 @@ p7_pli_Frameshift(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPRO
 
 
 
-#ifdef p7_SSV_ORFBLOCK
 #define p7_SSV_CUT_MAXL 4096   /* ORFs this long or longer always take the full MSV stage */
 
 /* ssv_cutoff()
@@ -1528,7 +1527,6 @@ ssv_cutoff(const P7_PIPELINE *pli, P7_OPROFILE *om, P7_BG *bg, int L)
     }
   return xE;
 }
-#endif /*p7_SSV_ORFBLOCK*/
 
 /* Function:  p7_Pipeline_BATH()
  * Synopsis:  Sequence to profile comparison pipeline for
@@ -1646,7 +1644,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
   if ((status = esl_sq_SetAccession(pli_tmp->tmpseq, dnasq->acc))    != eslOK) goto ERROR;
   if ((status = esl_sq_SetDesc     (pli_tmp->tmpseq, dnasq->desc))   != eslOK) goto ERROR;
 
-#ifdef p7_SSV_ORFBLOCK
   /* Run SSV over the whole block. Most ORFs are rejected by SSV alone, and for
    * those its maximum and the ORF's length decide it; see ssv_cutoff(). */
   ESL_ALLOC(ssv_xE, sizeof(uint8_t) * orf_block->count);
@@ -1655,7 +1652,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
     for (i = 0; i < p7_SSV_CUT_MAXL; i++) pli->ssv_cut[i] = 0;
   }
   if ((status = p7_SSVFilter_OrfBlock(om, orf_block->list, orf_block->count, ssv_xE)) != eslOK) goto ERROR;
-#endif
 
   for (i = 0; i < orf_block->count; ++i)
   {
@@ -1664,7 +1660,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
     if(orfsq->n > 0)
     {
       ssv_rej = FALSE;
-#ifdef p7_SSV_ORFBLOCK
       if (orfsq->n < p7_SSV_CUT_MAXL)
         {
           if (pli->ssv_cut[orfsq->n] == 0) { pli->ssv_cut[orfsq->n] = ssv_cutoff(pli, om, bg, orfsq->n); ssv_len = 0; }
@@ -1672,7 +1667,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
         }
 #ifndef p7_SSV_ORFBLOCK_CHECK
       if (ssv_rej) { ssv_len = orfsq->n; continue; }
-#endif
 #endif
       ssv_len = 0;
 
@@ -1682,7 +1676,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
 
       p7_omx_GrowTo(pli->oxf, om->M, 0, orfsq->n);    /* expand the one-row omx if needed */
 
-#ifdef p7_SSV_ORFBLOCK
       /* The score comes from the ORF's block SSV maximum, unless SSV gives no
        * result; then the full MSV calculation gives it */
       if (p7_SSVFilter_FromXE(ssv_xE[i], om, &usc) == eslENORESULT)
@@ -1693,9 +1686,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
         p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &msvsc);
         if (msvsc != usc) p7_Die("SSV block: score from the SSV maximum differs from the MSV filter's (L %d, xE %d, %g vs %g)", (int) orfsq->n, ssv_xE[i], usc, msvsc);
       }
-#endif
-#else
-      p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &usc);
 #endif
       seqsc = (usc - nullsc) / eslCONST_LOG2;
       P = esl_gumbel_surv( seqsc,  om->evparam[p7_MMU],  om->evparam[p7_MLAMBDA]);

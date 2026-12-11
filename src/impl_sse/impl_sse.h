@@ -657,9 +657,6 @@ extern void p7_oprofile_DestroyBlock(P7_OM_BLOCK *block);
 
 /* ssvfilter.c */
 extern int p7_SSVFilter    (const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, float *ret_sc);
-/* SSV over a block of ORFs: the pipeline can take each ORF's SSV maximum from
- * one call, and turn it into the SSV filter's status and score itself */
-#define p7_SSV_ORFBLOCK 1
 extern int p7_SSVFilter_OrfBlock(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t *xE);
 extern int p7_SSVFilter_FromXE(int xE, const P7_OPROFILE *om, float *ret_sc);
 

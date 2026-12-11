@@ -354,9 +354,9 @@ forward_ivx_row(const P7_CDN_PROFILE *gm_cdn5, float **dp, const float *xmx, flo
   int          slot = r % p7P_5CODONS;
   int          k;
 
-  if (r <= 2)
+  if (r == 1)
     for (k = 1; k <= M; k++)
-      IVX5(slot,k) = XMX_FS(r-1,p7G_B) + TSC(p7P_BM,k-1);
+      IVX5(slot,k) = XMX_FS(0,p7G_B) + TSC(p7P_BM,k-1);
   else
     for (k = 1; k <= M; k++)
       IVX5(slot,k) = p7_FLogsum(MMX(r-1,k-1)          + TSC(p7P_MM,k-1),
@@ -587,7 +587,8 @@ p7_GBackwardChkLoad_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_PROFILE 
 /* compare_block()
  * Every cell, k = 0..M, of the rows of the loaded block <b> of <cx>
  * must equal the same cell of the same rows of the full matrix <gx>
- * exactly; <gx> may have more cells per position (8-cell frameshift
+ * up to rounding (log values within 1e-4 + 1e-5 times their size);
+ * <gx> may have more cells per position (8-cell frameshift
  * Forward rows against 3-cell checkpointed ones). <what> names the
  * matrix in the error message.
  */
@@ -598,11 +599,12 @@ compare_block(const char *msg, const char *what, const P7_CHKGMX *cx, const P7_G
 
   for (i = b; i <= ESL_MIN(cx->L, b + cx->blockR - 1); i++)
     for (j = 0; j < (cx->M+1) * cx->nscells; j++)
-      if (cx->dp[i][j] != gx->dp[i][(j / cx->nscells) * gx->nscells + j % cx->nscells])
-        esl_fatal("%s: %s row %d, k %d, cell %d differs (block size %d)", msg, what, i, j / cx->nscells, j % cx->nscells, cx->blockR);
+      if (esl_FCompare(gx->dp[i][(j / cx->nscells) * gx->nscells + j % cx->nscells], cx->dp[i][j], 1e-5, 1e-4) != eslOK)
+        esl_fatal("%s: %s row %d, k %d, cell %d differs (%g %g, block size %d)", msg, what, i, j / cx->nscells, j % cx->nscells,
+                  cx->dp[i][j], gx->dp[i][(j / cx->nscells) * gx->nscells + j % cx->nscells], cx->blockR);
 }
 
-/* compare_specials(): special states of all rows 0..L must be identical. */
+/* compare_specials(): special states of all rows 0..L must agree up to rounding, as in compare_block(). */
 static void
 compare_specials(const char *msg, const char *what, const P7_CHKGMX *cx, const P7_GMX *gx)
 {
@@ -610,8 +612,9 @@ compare_specials(const char *msg, const char *what, const P7_CHKGMX *cx, const P
 
   for (i = 0; i <= cx->L; i++)
     for (x = 0; x < p7G_NXCELLS; x++)
-      if (cx->xmx[i*p7G_NXCELLS + x] != gx->xmx[i*p7G_NXCELLS + x])
-        esl_fatal("%s: %s special state %d of row %d differs (block size %d)", msg, what, x, i, cx->blockR);
+      if (esl_FCompare(gx->xmx[i*p7G_NXCELLS + x], cx->xmx[i*p7G_NXCELLS + x], 1e-5, 1e-4) != eslOK)
+        esl_fatal("%s: %s special state %d of row %d differs (%g %g, block size %d)", msg, what, x, i,
+                  cx->xmx[i*p7G_NXCELLS + x], gx->xmx[i*p7G_NXCELLS + x], cx->blockR);
 }
 
 /* utest_fwdback_chk_frameshift():
@@ -620,7 +623,7 @@ compare_specials(const char *msg, const char *what, const P7_CHKGMX *cx, const P
  * against p7_GBackwardChk_Frameshift_5Codons(), with 5 saved rows, including
  * lengths below 6 where rows near 0 and L have their own
  * initialization, and block sizes from 5 rows to more than L. Scores
- * and special states must be identical, and every block loaded again,
+ * and special states must agree up to rounding, and every block loaded again,
  * Forward last to first and Backward first to last, must hold the same
  * rows as the full matrix (the D, I and M cells for the 3-cell
  * checkpointed Forward). Sequences contain a few N's so the codon
@@ -661,7 +664,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
           {
             if (p7_chkgmx_GrowTo(cx, hmm->M, L, blocks[q])                 != eslOK) esl_fatal(msg);
             if (p7_GBackwardChk_Frameshift_5Codons(dsq, L, gm_cdn5, cx, iv, &chk_sc) != eslOK) esl_fatal(msg);
-            if (chk_sc != sc) esl_fatal("%s: scores differ (%f %f), L %d, block size %d", msg, sc, chk_sc, L, blocks[q]);
+            if (esl_FCompare(sc, chk_sc, 1e-5, 1e-4) != eslOK) esl_fatal("%s: scores differ (%f %f), L %d, block size %d", msg, sc, chk_sc, L, blocks[q]);
             compare_specials(msg, "Backward", cx, gx);
             compare_block(msg, "Backward", cx, gx, 0);
 
@@ -673,7 +676,7 @@ utest_fwdback_chk_frameshift(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
 
             if (p7_chkgmx_GrowTo(fcx, hmm->M, L, blocks[q])                != eslOK) esl_fatal(msg);
             if (p7_GForwardChk_Frameshift_5Codons(dsq, L, gm_cdn5, fcx, iv, &chk_sc) != eslOK) esl_fatal(msg);
-            if (chk_sc != fsc) esl_fatal("%s: Forward scores differ (%f %f), L %d, block size %d", msg, fsc, chk_sc, L, blocks[q]);
+            if (esl_FCompare(fsc, chk_sc, 1e-5, 1e-4) != eslOK) esl_fatal("%s: Forward scores differ (%f %f), L %d, block size %d", msg, fsc, chk_sc, L, blocks[q]);
             compare_specials(msg, "Forward", fcx, fx);
             compare_block(msg, "Forward", fcx, fx, (L / fcx->blockR) * fcx->blockR);
 

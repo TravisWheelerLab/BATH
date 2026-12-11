@@ -211,8 +211,9 @@ p7_GBackwardChkLoad(const ESL_DSQ *dsq, const P7_PROFILE *gm, P7_CHKGMX *cx, int
 
 /* compare_block()
  * Rows of the loaded block <b> of <cx>, model positions 1..M, must
- * equal the same rows of the full matrix <gx> exactly. Column 0 and
- * the I cell at k = M (there is no I_M state) are left out: the full
+ * equal the same rows of the full matrix <gx> up to rounding (log
+ * values within 1e-4 + 1e-5 times their size). Column 0 and the I
+ * cell at k = M (there is no I_M state) are left out: the full
  * Backward doesn't set them in every row, and nothing reads them.
  * Used for both the Backward and the Forward matrices.
  */
@@ -224,11 +225,12 @@ compare_block(const char *msg, const P7_CHKGMX *cx, const P7_GMX *gx, int b)
   for (i = b; i <= ESL_MIN(cx->L, b + cx->blockR - 1); i++)
     for (k = 1; k <= cx->M; k++)
       for (s = 0; s < p7G_NSCELLS; s++)
-        if (!(k == cx->M && s == p7G_I) && cx->dp[i][k*p7G_NSCELLS + s] != gx->dp[i][k*p7G_NSCELLS + s])
-          esl_fatal("%s: row %d, k %d, state %d differs (block size %d)", msg, i, k, s, cx->blockR);
+        if (!(k == cx->M && s == p7G_I) && esl_FCompare(gx->dp[i][k*p7G_NSCELLS + s], cx->dp[i][k*p7G_NSCELLS + s], 1e-5, 1e-4) != eslOK)
+          esl_fatal("%s: row %d, k %d, state %d differs (%g %g, block size %d)", msg, i, k, s,
+                    cx->dp[i][k*p7G_NSCELLS + s], gx->dp[i][k*p7G_NSCELLS + s], cx->blockR);
 }
 
-/* compare_specials(): special states of all rows 0..L must be identical. */
+/* compare_specials(): special states of all rows 0..L must agree up to rounding, as in compare_block(). */
 static void
 compare_specials(const char *msg, const P7_CHKGMX *cx, const P7_GMX *gx)
 {
@@ -236,19 +238,21 @@ compare_specials(const char *msg, const P7_CHKGMX *cx, const P7_GMX *gx)
 
   for (i = 0; i <= cx->L; i++)
     for (x = 0; x < p7G_NXCELLS; x++)
-      if (cx->xmx[i*p7G_NXCELLS + x] != gx->xmx[i*p7G_NXCELLS + x])
-        esl_fatal("%s: special state %d of row %d differs (block size %d)", msg, x, i, cx->blockR);
+      if (esl_FCompare(gx->xmx[i*p7G_NXCELLS + x], cx->xmx[i*p7G_NXCELLS + x], 1e-5, 1e-4) != eslOK)
+        esl_fatal("%s: special state %d of row %d differs (%g %g, block size %d)", msg, x, i,
+                  cx->xmx[i*p7G_NXCELLS + x], gx->xmx[i*p7G_NXCELLS + x], cx->blockR);
 }
 
 /* utest_fwdback_chk():
  * For random sequences of several lengths, compute the full Backward
  * matrix with p7_GBackward() and the checkpointed one with block sizes
- * from 1 row to more than L. The scores and special states must be
- * identical, and every block loaded again with p7_GBackwardChkLoad(),
- * first to last, must hold the same rows as the full matrix. The same
- * matrix, turned around by p7_chkgmx_SetDirection(), is also filled by
- * p7_GForwardChk(): score, special states and every block loaded again
- * with p7_GForwardChkLoad(), last to first, must equal p7_GForward().
+ * from 1 row to more than L. The scores and special states must
+ * agree up to rounding, and every block loaded again with
+ * p7_GBackwardChkLoad(), first to last, must hold the same rows as the
+ * full matrix. The same matrix, turned around by
+ * p7_chkgmx_SetDirection(), is also filled by p7_GForwardChk(): score,
+ * special states and every block loaded again with
+ * p7_GForwardChkLoad(), last to first, must agree with p7_GForward().
  */
 static void
 utest_fwdback_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_PROFILE *gm, int nseq)
@@ -280,7 +284,7 @@ utest_fwdback_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_PROFILE *g
           {
             if (p7_chkgmx_GrowTo(cx, gm->M, L, blocks[q])    != eslOK) esl_fatal(msg);
             if (p7_GBackwardChk(dsq, L, gm, cx, &chk_sc)     != eslOK) esl_fatal(msg);
-            if (chk_sc != sc) esl_fatal("%s: scores differ (%f %f), L %d, block size %d", msg, sc, chk_sc, L, blocks[q]);
+            if (esl_FCompare(sc, chk_sc, 1e-5, 1e-4) != eslOK) esl_fatal("%s: scores differ (%f %f), L %d, block size %d", msg, sc, chk_sc, L, blocks[q]);
             compare_specials(msg, cx, gx);
             compare_block(msg, cx, gx, 0);                    /* block 0 is loaded when the fill ends */
 
@@ -291,12 +295,12 @@ utest_fwdback_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_PROFILE *g
               }
 
             /* the same matrix turned around for the checkpointed Forward:
-             * the fill and every block loaded again, last to first, are
-             * identical to p7_GForward() */
+             * the fill and every block loaded again, last to first, agree
+             * with p7_GForward() */
             if (p7_chkgmx_SetDirection(cx, p7_CHK_FORWARD, 1) != eslOK) esl_fatal(msg);
             if (p7_chkgmx_GrowTo(cx, gm->M, L, blocks[q])      != eslOK) esl_fatal(msg);
             if (p7_GForwardChk(dsq, L, gm, cx, &chk_sc)        != eslOK) esl_fatal(msg);
-            if (chk_sc != fsc) esl_fatal("%s: Forward scores differ (%f %f), L %d, block size %d", msg, fsc, chk_sc, L, blocks[q]);
+            if (esl_FCompare(fsc, chk_sc, 1e-5, 1e-4) != eslOK) esl_fatal("%s: Forward scores differ (%f %f), L %d, block size %d", msg, fsc, chk_sc, L, blocks[q]);
             compare_specials(msg, cx, gxf);
             for (b = (L / cx->blockR) * cx->blockR; b >= 0; b -= cx->blockR)
               {

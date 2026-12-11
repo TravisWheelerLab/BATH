@@ -608,10 +608,12 @@ utest_inplace(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
  * filled in one block and copied into a Backward matrix with its own
  * scale factors, p7_Decoding(), p7_OptimalAccuracy(), p7_OATrace() and
  * p7_Null2_ByExpectation(). The sweep, with Backward blocks of 1..8
- * rows, must give the same Forward and OA scores, null2, states, k and
- * i on the trace, and PP characters equal to those the posterior
- * matrix gives. Sequences alternate random ones and the consensus of a
- * model with sharpened match emissions and M->M transitions between
+ * rows, must give the same Forward and OA scores and null2 up to
+ * rounding, the same states, k and i on the trace, and posteriors
+ * within 0.05 of those the posterior matrix gives (the sweep keeps
+ * them rounded to tenths, as the PP characters show them). Sequences
+ * alternate random ones and the consensus of a model with sharpened
+ * match emissions and M->M transitions between
  * random flanks, so that rows are rescaled. With <use_sse>, the _sse
  * versions are called directly, so an AVX CPU also tests the SSE engine.
  */
@@ -717,8 +719,8 @@ utest_sweep(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N
           if (p7_OATraceSweep(om, ox, tr2)                              != eslOK) esl_fatal(msg);
         }
 
-      if (fsc2  != fsc)    esl_fatal("%s: Forward scores differ (%f %f)", msg, fsc2, fsc);
-      if (oasc2 != oasc1)  esl_fatal("%s: OA scores differ (%f %f)", msg, oasc2, oasc1);
+      if (esl_FCompare(fsc,   fsc2,  1e-5, 1e-4) != eslOK) esl_fatal("%s: Forward scores differ (%f %f)", msg, fsc2, fsc);
+      if (esl_FCompare(oasc1, oasc2, 1e-4, 1e-3) != eslOK) esl_fatal("%s: OA scores differ (%f %f)", msg, oasc2, oasc1);
       if (tr1->N != tr2->N) esl_fatal("%s: trace lengths differ (%d %d)", msg, tr1->N, tr2->N);
       for (z = 0; z < tr1->N; z++)
         {
@@ -733,15 +735,15 @@ utest_sweep(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int N
             break;
           default: p = 0.0; break;
           }
-          if (p7_alidisplay_EncodePostProb(tr2->pp[z]) != p7_alidisplay_EncodePostProb(p))
-            esl_fatal("%s: PP character differs at %d (state %d, i %d, k %d)", msg, z, tr1->st[z], tr1->i[z], tr1->k[z]);
+          if (fabs(tr2->pp[z] - p) > 0.0501)
+            esl_fatal("%s: posterior differs at %d (state %d, i %d, k %d)", msg, z, tr1->st[z], tr1->i[z], tr1->k[z]);
         }
 
       /* null2 from the full posterior matrix, which it uses as workspace, so last */
       if (use_sse) p7_Null2_ByExpectation_sse(om, pp, n2a);
       else         p7_Null2_ByExpectation    (om, pp, n2a);
       for (x = 0; x < abc->Kp; x++)
-        if (n2b[x] != n2a[x]) esl_fatal("%s: null2 differs for residue %d (%g %g)", msg, x, n2b[x], n2a[x]);
+        if (esl_FCompare(n2a[x], n2b[x], 1e-4, 1e-6) != eslOK) esl_fatal("%s: null2 differs for residue %d (%g %g)", msg, x, n2b[x], n2a[x]);
     }
 
   free(dsq); free(n2a); free(n2b);

@@ -354,9 +354,9 @@ forward_ivx_row(const P7_CDN_PROFILE *gm_cdn5, float **dp, const float *xmx, flo
   int          slot = r % p7P_5CODONS;
   int          k;
 
-  if (r <= 2)
+  if (r == 1)
     for (k = 1; k <= M; k++)
-      IVX5(slot,k) = XMX_FS(r-1,p7G_B) + TSC(p7P_BM,k-1);
+      IVX5(slot,k) = XMX_FS(0,p7G_B) + TSC(p7P_BM,k-1);
   else
     for (k = 1; k <= M; k++)
       IVX5(slot,k) = p7_FLogsum(MMX(r-1,k-1)          + TSC(p7P_MM,k-1),

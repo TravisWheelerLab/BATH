@@ -934,7 +934,9 @@ p7_hmm_Dump(FILE *fp, P7_HMM *hmm)
  *
  * Purpose:   Creates a random HMM of length <M> nodes,
  *            for alphabet <abc>, obtaining randomness from
- *            <r>.
+ *            <r>. It has the default frameshift probability
+ *            <p7P_FSPROB>, as bathbuild gives a model, so its
+ *            frameshift codon profiles score quasi-codons.
  *
  *            Probably only useful for debugging.
  *
@@ -958,6 +960,7 @@ p7_hmm_Sample(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM **ret_hm
 
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
+  hmm->fsprob = p7P_FSPROB;
 
   for (k = 0; k <= M; k++)
     {
@@ -1047,7 +1050,7 @@ p7_hmm_SampleUngapped(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HMM 
  *            (<p7_ReconfigLength(gm, 0)>).
  *
  *            Useful for debugging and validating Forward/Viterbi
- *            algorithms.
+ *            algorithms. Frameshift probability as in <p7_hmm_Sample()>.
  *
  * Returns:   <eslOK> on success. The newly allocated hmm is returned through
  *            <ret_hmm>. The caller is responsible for freeing this object
@@ -1066,6 +1069,7 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
 
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
+  hmm->fsprob = p7P_FSPROB;
 
   for (k = 0; k <= M; k++)
     {
@@ -1118,6 +1122,7 @@ p7_hmm_SampleEnumerable(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc, P7_HM
  *
  *            Useful for testing expected behavior on single-sequence
  *            models, where transitions are position-independent.
+ *            Frameshift probability as in <p7_hmm_Sample()>.
  *
  * Returns:   <eslOK> on success, and the new hmm is returned
  *            through <ret_hmm); caller is responsible for
@@ -1139,6 +1144,7 @@ p7_hmm_SampleUniform(ESL_RANDOMNESS *r, int M, const ESL_ALPHABET *abc,
 
   hmm = p7_hmm_Create(M, abc);
   if (hmm == NULL) { status = eslEMEM; goto ERROR; }
+  hmm->fsprob = p7P_FSPROB;
 
   for (k = 0; k <= M; k++)
     {

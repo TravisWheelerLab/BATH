@@ -514,6 +514,19 @@ main(int argc, char **argv)
 #include "esl_randomseq.h"
 #include "esl_vectorops.h"
 
+/* fwdbackfs_check()
+ * Fail with <msg> if scores <sc1> and <sc2> of comparison <what> differ
+ * by more than <abs_tol> or <rel_tol> times |sc1|, whichever is larger.
+ */
+static void
+fwdbackfs_check(const char *msg, const char *what, float sc1, float sc2, float abs_tol, float rel_tol)
+{
+  float tol = ESL_MAX(abs_tol, rel_tol * fabsf(sc1));
+
+  if (fabsf(sc1 - sc2) > tol)
+    esl_fatal("%s: %s: %.4f vs %.4f, tolerance %.4f", msg, what, sc1, sc2, tol);
+}
+
 /*
  * compare to GForward() scores.
  */
@@ -542,7 +555,8 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   P7_IVX         *iv5    = p7_ivx_Create(M, p7P_5CODONS);
   P7_OIVX        *ov3    = p7_oivx_Create(M, p7P_3CODONS);
   P7_OIVX        *ov5    = p7_oivx_Create(M, p7P_5CODONS);
-  float tolerance, generic_tolerance;
+  float abs_tol, rel_tol;             /* SIMD vs SIMD               */
+  float generic_abs, generic_rel;     /* SIMD vs generic            */
   float fsc3, bsc3;
   float fsc5;
   float full_fsc, full_bsc;
@@ -550,9 +564,14 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
   float generic_fsc5;
 
   p7_FLogsumInit();
-  if (p7_FLogsumError(-0.4, -0.5) > 0.0001) generic_tolerance = 1.0;  /* weaker test against generic   */
-  else generic_tolerance = 0.001;   /* stronger test: FLogsum() is in slow exact mode. */
-  tolerance = 0.0001;
+  /* Tolerances grow with the score: rounding error, and the error of
+   * FLogsum()'s table approximation, add up along the alignment, and
+   * homologs score up to a few hundred nats.
+   */
+  if (p7_FLogsumError(-0.4, -0.5) > 0.0001) { generic_abs = 1.0;   generic_rel = 0.01; } /* weaker test against generic   */
+  else                                      { generic_abs = 0.001; generic_rel = 1e-4; } /* stronger test: FLogsum() is in slow exact mode. */
+  abs_tol = 0.0001;
+  rel_tol = 1e-6;
 
   p7_hmm_Sample(r, M, abcAA, &hmm);
   p7_ProfileConfig(hmm, bgAA, gm, M, p7_LOCAL);
@@ -590,12 +609,12 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
       if (p7_ForwardParser_Frameshift_3Codons(dsq, curr_L, om_cdn3, oxf, ov3, &fsc3) == eslERANGE) continue;
           p7_GForward_Frameshift_3Codons(dsq, curr_L, gm_cdn3, fgx3, iv3, &generic_fsc3);
 
-      if (fabs(fsc3-generic_fsc3) > generic_tolerance) esl_fatal(msg);
+      fwdbackfs_check(msg, "3-codon parser vs generic Forward", fsc3, generic_fsc3, generic_abs, generic_rel);
 
       p7_omx_GrowTo(oxb, M, PARSER_ROWS_BWD, curr_L);
       if (p7_BackwardParser_Frameshift_3Codons(dsq, curr_L, om_cdn3, oxf, oxb, ov3, &bsc3) == eslERANGE) continue;
 
-      if (fabs(fsc3-bsc3) > tolerance) esl_fatal(msg);
+      fwdbackfs_check(msg, "3-codon Forward vs Backward parser", fsc3, bsc3, abs_tol, rel_tol);
 
       /* 5-codon SSE vs scalar */
       p7_omx_GrowTo(oxf, M, PARSER_ROWS_FWD, curr_L);
@@ -604,17 +623,17 @@ utest_fwdbackfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ES
       if (p7_ForwardParser_Frameshift_5Codons(dsq, curr_L, om_cdn5, oxf, ov5, &fsc5) == eslERANGE) continue;
       p7_GForward_Frameshift_5Codons(dsq, curr_L, gm_cdn5, fgx5, iv5, &generic_fsc5);
 
-      if (fabs(fsc5-generic_fsc5) > generic_tolerance) esl_fatal(msg);
+      fwdbackfs_check(msg, "5-codon parser vs generic Forward", fsc5, generic_fsc5, generic_abs, generic_rel);
 
       p7_omx_GrowTo_dpf(fwd, M, curr_L, curr_L);
       if (p7_Forward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, ov5, &full_fsc)            == eslERANGE) continue;
 
-      if (fabs(fsc5-full_fsc) > tolerance) esl_fatal(msg);
+      fwdbackfs_check(msg, "5-codon parser vs full Forward", fsc5, full_fsc, abs_tol, rel_tol);
 
       p7_omx_GrowTo_dpf(bck, M, curr_L, curr_L);
       if (p7_Backward_Frameshift_5Codons(dsq, curr_L, om_cdn5, fwd, bck, ov5, &full_bsc)      == eslERANGE) continue;
 
-      if (fabs(fsc5-full_bsc) > tolerance) esl_fatal(msg);
+      fwdbackfs_check(msg, "5-codon parser vs full Backward", fsc5, full_bsc, abs_tol, rel_tol);
     }
 
   free(dsq);
@@ -674,10 +693,11 @@ rowL_compare_specials(const P7_OMX *bck, const P7_GMX *gx, int L, float tol, con
  * emissions and M->M transitions, followed by 0 or 1 random nucleotides,
  * so the hit ends at row L or L-1, where Forward often rescales. The
  * special states of every row, with the Backward scale factors taken
- * out, must match the generic versions. Fails if Forward never rescaled
- * row L (full matrix) or row L or L-1 (3-codon parser), so the case is
- * exercised. With <use_sse>, the _sse versions are called directly, so
- * an AVX CPU also tests the SSE engine.
+ * out, must match the generic versions. Models are sampled, at least
+ * <nmodels> and up to 20 times as many, until Forward has rescaled row
+ * L (full matrix) and row L or L-1 (3-codon parser); fails if it never
+ * does, so the case is exercised. With <use_sse>, the _sse versions
+ * are called directly, so an AVX CPU also tests the SSE engine.
  */
 static void
 utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDNA, ESL_GENCODE *gcode, P7_BG *bgAA, P7_BG *bgDNA,
@@ -721,7 +741,8 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
   p7_FLogsumInit();
   tol = (p7_FLogsumError(-0.4, -0.5) > 0.0001) ? 1.0 : 0.01;
 
-  for (n = 0; n < nmodels; n++)
+  /* At least <nmodels> models; more, up to 20 times as many, until both cases have occurred */
+  for (n = 0; n < nmodels || ((nfull == 0 || np3 == 0) && n < 20*nmodels); n++)
     {
       if (p7_hmm_Sample(r, M, abcAA, &hmm) != eslOK) esl_fatal(msg);
       for (k = 1; k <= M; k++)

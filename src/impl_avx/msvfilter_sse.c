@@ -2,7 +2,7 @@
  * Ported from impl_sse/msvfilter.c with _sse suffix for runtime dispatch.
  *
  * Contents:
- *    1. p7_MSVFilter_sse()    — fast byte-precision MSV score
+ *    1. p7_MSVFilter_sse(), p7_MSVFilter_NoSSV_sse() — fast byte-precision MSV score
  *    2. p7_SSVFilter_BATH_sse() — BATH ungapped window finder
  */
 
@@ -34,8 +34,9 @@
  *            and pre-allocated one-row DP matrix <ox>.  Returns the
  *            estimated MSV score (nats) in <*ret_sc>.
  *
- *            Tries p7_SSVFilter_sse() first; falls back to the full MSV
- *            calculation only when SSV returns <eslENORESULT>.
+ *            Tries p7_SSVFilter_sse() first and returns its result, unless
+ *            it gives none; then p7_MSVFilter_NoSSV_sse() calculates
+ *            the score.
  *
  * Returns:   <eslOK> on success.
  *            <eslERANGE> if the score overflows uint8 range (high-scoring hit).
@@ -44,6 +45,39 @@
  */
 int
 p7_MSVFilter_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+{
+#ifdef eslENABLE_SSE
+  int status;
+
+  status = p7_SSVFilter_sse(dsq, L, om, ret_sc);
+  if (status != eslENORESULT) return status;
+
+  return p7_MSVFilter_NoSSV_sse(dsq, L, om, ox, ret_sc);
+#else
+  return eslENORESULT;
+#endif
+}
+
+
+/* Function:  p7_MSVFilter_NoSSV_sse()
+ * Synopsis:  MSV score in uint8 precision without SSV, SSE path.
+ *
+ * Purpose:   Calculate an approximation of the MSV score for digital
+ *            sequence <dsq> of length <L>, using optimized profile <om>
+ *            and pre-allocated one-row DP matrix <ox>.  Returns the
+ *            estimated MSV score (nats) in <*ret_sc>.
+ *
+ *            Does not try the SSV filter first; for callers that
+ *            already know it gives no result for <dsq> (see
+ *            p7_SSVFilter_FromXE()).
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslERANGE> if the score overflows uint8 range (high-scoring hit).
+ *
+ * Throws:    <eslEINVAL> if <ox> allocation is too small.
+ */
+int
+p7_MSVFilter_NoSSV_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
 #ifdef eslENABLE_SSE
   register __m128i mpv;
@@ -66,14 +100,9 @@ p7_MSVFilter_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
   __m128i tempv;
 
   int cmp;
-  int status = eslOK;
 
   if (Q > ox->allocQ16) ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small");
   ox->M = om->M;
-
-  /* Try highly optimized SSV filter first */
-  status = p7_SSVFilter_sse(dsq, L, om, ret_sc);
-  if (status != eslENORESULT) return status;
 
   /* Initialization. In offset unsigned arithmetic, -infinity is 0,
    * and 0 is om->base_b. */

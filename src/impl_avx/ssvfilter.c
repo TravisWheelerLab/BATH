@@ -133,8 +133,7 @@ p7_SSVFilter_FromXE(int xE_in, const P7_OPROFILE *om, float *ret_sc)
  *            length <om> is configured for; p7_SSVFilter_FromXE() makes the
  *            filter's status and score from it.
  *
- * Returns:   <eslOK> on success; <eslENORESULT> if there is no SIMD
- *            implementation, and <xE> is unset.
+ * Returns:   <eslOK>.
  */
 int
 p7_SSVFilter_OrfBlock(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t *xE)
@@ -146,6 +145,7 @@ p7_SSVFilter_OrfBlock(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t 
   p7_SSVFilter_OrfBlock_sse(om, orf, n, xE);
   return eslOK;
 #else
+  p7_Die("p7_SSVFilter_OrfBlock: no SIMD implementation available");
   return eslENORESULT;
 #endif
 }

@@ -45,6 +45,39 @@ p7_MSVFilter_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX
 
 
 /* Forward declaration of dispatcher */
+static int p7_MSVFilter_NoSSV_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
+
+/* Global function pointer, initially pointing at the dispatcher */
+int (*p7_MSVFilter_NoSSV)(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc) = p7_MSVFilter_NoSSV_Dispatcher;
+
+/* Function:  p7_MSVFilter_NoSSV_Dispatcher()
+ *
+ * Purpose:   Self-patching dispatcher: detects ISA once, patches pointer, calls implementation.
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslERANGE> on score overflow (high-scoring hit).
+ * Throws:    <eslEINVAL> if <ox> allocation is too small.
+ */
+static int
+p7_MSVFilter_NoSSV_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+{
+#ifdef eslENABLE_AVX512
+  if (esl_cpu_has_avx512()) { p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_avx512; return p7_MSVFilter_NoSSV_avx512(dsq, L, om, ox, ret_sc); }
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx())    { p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_avx;    return p7_MSVFilter_NoSSV_avx(dsq, L, om, ox, ret_sc); }
+#endif
+#ifdef eslENABLE_SSE
+  p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_sse;
+  return p7_MSVFilter_NoSSV_sse(dsq, L, om, ox, ret_sc);
+#else
+  p7_Die("p7_MSVFilter_NoSSV: no SIMD implementation available");
+  return eslENORESULT;
+#endif
+}
+
+
+/* Forward declaration of dispatcher */
 static int p7_SSVFilter_BATH_Dispatcher(const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox,
                                         const P7_SCOREDATA *ssvdata, P7_BG *bg, double P,
                                         P7_HMM_WINDOWLIST *windowlist);
@@ -95,18 +128,21 @@ p7_msvfilter_Resolve(void)
 #ifdef eslENABLE_SSE
   {
     p7_MSVFilter      = p7_MSVFilter_sse;
+    p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_sse;
     p7_SSVFilter_BATH = p7_SSVFilter_BATH_sse;
   }
 #endif
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) {
     p7_MSVFilter      = p7_MSVFilter_avx;
+    p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_avx;
     p7_SSVFilter_BATH = p7_SSVFilter_BATH_avx;
   }
 #endif
 #ifdef eslENABLE_AVX512
   if (esl_cpu_has_avx512()) {
     p7_MSVFilter      = p7_MSVFilter_avx512;
+    p7_MSVFilter_NoSSV = p7_MSVFilter_NoSSV_avx512;
     p7_SSVFilter_BATH = p7_SSVFilter_BATH_avx512;
   }
 #endif

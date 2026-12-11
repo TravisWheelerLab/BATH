@@ -36,12 +36,44 @@
 
 /* Function:  p7_MSVFilter()
  * Synopsis:  Calculates MSV score, vewy vewy fast, in limited precision.
- * Incept:    SRE, Wed Dec 26 15:12:25 2007 [Janelia]
  *
  * Purpose:   Calculates an approximation of the MSV score for sequence
  *            <dsq> of length <L> residues, using optimized profile <om>,
  *            and a preallocated one-row DP matrix <ox>. Return the
  *            estimated MSV score (in nats) in <ret_sc>.
+ *
+ *            Tries the SSV filter first and returns its result, unless
+ *            it gives none; then p7_MSVFilter_NoSSV() calculates the
+ *            score.
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslERANGE> if the score overflows the limited range; in
+ *            this case, this is a high-scoring hit.
+ *
+ * Throws:    <eslEINVAL> if <ox> allocation is too small.
+ */
+int
+p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+{
+  int status;
+
+  status = p7_SSVFilter(dsq, L, om, ret_sc);
+  if (status != eslENORESULT) return status;
+
+  return p7_MSVFilter_NoSSV(dsq, L, om, ox, ret_sc);
+}
+
+
+/* Function:  p7_MSVFilter_NoSSV()
+ * Synopsis:  Calculates MSV score without trying the SSV filter first.
+ * Incept:    SRE, Wed Dec 26 15:12:25 2007 [Janelia]
+ *
+ * Purpose:   Calculates an approximation of the MSV score for sequence
+ *            <dsq> of length <L> residues, using optimized profile <om>,
+ *            and a preallocated one-row DP matrix <ox>. Return the
+ *            estimated MSV score (in nats) in <ret_sc>. For callers
+ *            that already know the SSV filter gives no result for
+ *            <dsq> (see p7_SSVFilter_FromXE()).
  *
  *            Score may overflow (and will, on high-scoring
  *            sequences), but will not underflow.
@@ -71,9 +103,9 @@
  * Throws:    <eslEINVAL> if <ox> allocation is too small.
  */
 int
-p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+p7_MSVFilter_NoSSV(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
-  register __m128i mpv;            /* previous row values                                       */
+  register __m128i mpv;           /* previous row values                                       */
   register __m128i xEv;            /* E state: keeps max for Mk->E as we go                     */
   register __m128i xBv;            /* B state: splatted vector of B[i-1] for B->Mk calculations */
   register __m128i sv;             /* temp storage of 1 curr row value in progress              */
@@ -93,15 +125,10 @@ p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float
   __m128i tempv;                   /* work vector                                               */
 
   int cmp;
-  int status = eslOK;
 
   /* Check that the DP matrix is ok for us. */
   if (Q > ox->allocQ16)  ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small");
   ox->M   = om->M;
-
-  /* Try highly optimized ssv filter first */
-  status = p7_SSVFilter(dsq, L, om, ret_sc);
-  if (status != eslENORESULT) return status;
 
   /* Initialization. In offset unsigned arithmetic, -infinity is 0, and 0 is om->base.
    */

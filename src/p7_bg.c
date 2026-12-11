@@ -558,7 +558,10 @@ p7_bg_fs_FilterScore(P7_BG *bg, ESL_DSQ *dna_dsq, int L, const ESL_GENCODE *gcod
     sum_nullsc = p7_FLogsum(sum_nullsc, nullsc);
   }
 
-  *ret_sc = sum_nullsc + ((float) (L/3) * logf(bg->p1) + logf(1.-bg->p1) + log(3.0));
+  /* <sum_nullsc> is already the sum over the three frames, the counterpart of the
+   * factor of three in p7_bg_fs_NullOne(), so an unbiased sequence scores about the same
+   * as the null1 model */
+  *ret_sc = sum_nullsc + ((float) (L/3) * logf(bg->p1) + logf(1.-bg->p1));
 
   if(orf_dsq != NULL) free(orf_dsq);
   esl_hmx_Destroy(hmx);

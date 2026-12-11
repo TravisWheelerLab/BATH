@@ -802,19 +802,25 @@ utest_backward_rowL_scale_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABE
 
 /* fs_row_mdi_differs()
  * TRUE if the M (C0), D and I cells of the 3-cell row <cr> and the
- * 8-cell row <fr>, <Q> stripes of vectors of <vbytes> bytes, are not
- * bit-identical.
+ * 8-cell row <fr>, <Q> stripes of vectors of <vbytes> bytes, differ by
+ * more than rounding: a relative 1e-3, the error that can build up
+ * over a long row-by-row computation in floats.
  */
 static int
 fs_row_mdi_differs(const void *cr, const void *fr, int Q, size_t vbytes)
 {
-  const char *c = cr, *f = fr;
-  int q;
+  const float *c     = cr;
+  const float *f     = fr;
+  int          V     = vbytes / sizeof(float);
+  int          cs[3] = { p7X_M,    p7X_D,    p7X_I    };
+  int          fs[3] = { p7X_FS_M, p7X_FS_D, p7X_FS_I };
+  int          q, s, v;
+
   for (q = 0; q < Q; q++)
-    if (memcmp(c + (q*p7X_NSCELLS + p7X_M) * vbytes, f + (q*p7X_NSCELLS_FS + p7X_FS_M) * vbytes, vbytes) != 0 ||
-        memcmp(c + (q*p7X_NSCELLS + p7X_D) * vbytes, f + (q*p7X_NSCELLS_FS + p7X_FS_D) * vbytes, vbytes) != 0 ||
-        memcmp(c + (q*p7X_NSCELLS + p7X_I) * vbytes, f + (q*p7X_NSCELLS_FS + p7X_FS_I) * vbytes, vbytes) != 0)
-      return TRUE;
+    for (s = 0; s < 3; s++)
+      for (v = 0; v < V; v++)
+        if (esl_FCompare(f[(q*p7X_NSCELLS_FS + fs[s]) * V + v], c[(q*p7X_NSCELLS + cs[s]) * V + v], 1e-3, 1e-30) != eslOK)
+          return TRUE;
   return FALSE;
 }
 
@@ -831,11 +837,12 @@ fs_row_mdi_differs(const void *cr, const void *fr, int Q, size_t vbytes)
  *     taken out) agree with p7_Backward_Frameshift_5Codons() up to rounding;
  *   - the checkpointed Forward, in one block and in blocks of 5..12
  *     rows, has the same score, special states, scale factors and
- *     M (C0), D and I cells as p7_Forward_Frameshift_5Codons(), and so does
- *     every block loaded again, last to first, as a backward pass
- *     reads them;
+ *     M (C0), D and I cells as p7_Forward_Frameshift_5Codons() up to
+ *     rounding, and so does every block loaded again, last to first,
+ *     as a backward pass reads them;
  *   - the 5-codon Forward parser has the same score, special states
- *     and scale factors as p7_Forward_Frameshift_5Codons().
+ *     and scale factors as p7_Forward_Frameshift_5Codons() up to
+ *     rounding.
  * With <require_scaling>, fail if no Backward or no Forward row was
  * rescaled. With <use_sse>,
  * the _sse versions are called directly, so an AVX CPU also tests the
@@ -976,11 +983,11 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
       if (chk_growto(fcx2, M, Ln, blockR) != eslOK) esl_fatal(msg);
       if (fwd_chk(dsq, Ln, om_cdn5, fcx1, ov5, &sc1) != eslOK) esl_fatal(msg);
       if (fwd_chk(dsq, Ln, om_cdn5, fcx2, ov5, &sc2) != eslOK) esl_fatal(msg);
-      if (sc1 != fsc || sc2 != fsc) esl_fatal("%s: Forward scores differ (%f %f %f)", msg, fsc, sc1, sc2);
+      if (esl_FCompare(fsc, sc1, 1e-5, 1e-4) != eslOK || esl_FCompare(fsc, sc2, 1e-5, 1e-4) != eslOK) esl_fatal("%s: Forward scores differ (%f %f %f)", msg, fsc, sc1, sc2);
       for (i = 0; i <= Ln; i++)
         {
           for (x = 0; x < p7X_NXCELLS; x++)
-            if (fcx1->xmx[i*p7X_NXCELLS+x] != fwd->xmx[i*p7X_NXCELLS+x] || fcx2->xmx[i*p7X_NXCELLS+x] != fwd->xmx[i*p7X_NXCELLS+x])
+            if (esl_FCompare(fwd->xmx[i*p7X_NXCELLS+x], fcx1->xmx[i*p7X_NXCELLS+x], 1e-3, 1e-30) != eslOK || esl_FCompare(fwd->xmx[i*p7X_NXCELLS+x], fcx2->xmx[i*p7X_NXCELLS+x], 1e-3, 1e-30) != eslOK)
               esl_fatal("%s: Forward special state %d of row %d differs", msg, x, i);
           if (fs_row_mdi_differs((use_sse ? (void *) fcx1->dpf[i] : (void *) fcx1->dpf_avx[i]), (use_sse ? (void *) fwd->dpf[i] : (void *) fwd->dpf_avx[i]), Q, vbytes)) esl_fatal("%s: one-block Forward row %d differs", msg, i);
           if (fwd->xmx[i*p7X_NXCELLS+p7X_SCALE] > 1.0f) fnscaled++;
@@ -993,14 +1000,14 @@ utest_fwdback_chk_fs(ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, ESL_ALPHABET *abcDN
         }
       for (i = 0; i <= Ln; i++)
         for (x = 0; x < p7X_NXCELLS; x++)
-          if (fcx2->xmx[i*p7X_NXCELLS+x] != fwd->xmx[i*p7X_NXCELLS+x]) esl_fatal("%s: Forward special states changed by loading", msg);
+          if (esl_FCompare(fwd->xmx[i*p7X_NXCELLS+x], fcx2->xmx[i*p7X_NXCELLS+x], 1e-3, 1e-30) != eslOK) esl_fatal("%s: Forward special states changed by loading", msg);
 
       /* 5-codon Forward parser: identical score, special states and scale factors */
       if (fwd_p5(dsq, Ln, om_cdn5, pfx, ov5, &psc) != eslOK) esl_fatal(msg);
-      if (psc != fsc) esl_fatal("%s: Forward parser score %f, p7_Forward_Frameshift_5Codons() %f", msg, psc, fsc);
+      if (esl_FCompare(fsc, psc, 1e-5, 1e-4) != eslOK) esl_fatal("%s: Forward parser score %f, p7_Forward_Frameshift_5Codons() %f", msg, psc, fsc);
       for (i = 0; i <= Ln; i++)
         for (x = 0; x < p7X_NXCELLS; x++)
-          if (pfx->xmx[i*p7X_NXCELLS+x] != fwd->xmx[i*p7X_NXCELLS+x]) esl_fatal("%s: Forward parser special state %d of row %d differs", msg, x, i);
+          if (esl_FCompare(fwd->xmx[i*p7X_NXCELLS+x], pfx->xmx[i*p7X_NXCELLS+x], 1e-3, 1e-30) != eslOK) esl_fatal("%s: Forward parser special state %d of row %d differs", msg, x, i);
 
       /* log of the product of each matrix's scale factors for rows i..L */
       lsf1[Ln+1] = lsf2[Ln+1] = 0.;

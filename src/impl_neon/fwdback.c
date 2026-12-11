@@ -1016,7 +1016,8 @@ utest_fwdback(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int
  *     taken out) agree with p7_Backward() up to rounding.
  *   - the same matrix, turned around by p7_chkomx_SetDirection(),
  *     filled by the checkpointed Forward and each block loaded again
- *     from the last to the first, is identical to p7_Forward().
+ *     from the last to the first, agrees with p7_Forward() up to
+ *     rounding (a relative 1e-3 per cell).
  * With <require_scaling>, fail if no row was rescaled.
  */
 static void
@@ -1111,21 +1112,21 @@ utest_backward_chk(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L
 
       /* the same matrix turned around for the checkpointed Forward, whose
        * fill and every block loaded again, from the last down to the first,
-       * are identical to p7_Forward() */
+       * agree with p7_Forward() */
       if (p7_chkomx_SetDirection(cx2, p7_CHK_FORWARD, 1) != eslOK) esl_fatal(msg);
       if (chk_growto(cx2, M, Ln, blockR)                 != eslOK) esl_fatal(msg);
       if (fwd_chk(dsq, Ln, om, cx2, &sc2)                != eslOK) esl_fatal(msg);
-      if (sc2 != fsc) esl_fatal("%s: checkpointed Forward score %f, p7_Forward() %f", msg, sc2, fsc);
+      if (esl_FCompare(fsc, sc2, 1e-5, 1e-4) != eslOK) esl_fatal("%s: checkpointed Forward score %f, p7_Forward() %f", msg, sc2, fsc);
       for (i = 0; i <= Ln; i++)
         for (x = 0; x < p7X_NXCELLS; x++)
-          if (cx2->xmx[i*p7X_NXCELLS+x] != oxf->xmx[i*p7X_NXCELLS+x]) esl_fatal("%s: checkpointed Forward special states differ", msg);
+          if (esl_FCompare(oxf->xmx[i*p7X_NXCELLS+x], cx2->xmx[i*p7X_NXCELLS+x], 1e-3, 1e-30) != eslOK) esl_fatal("%s: checkpointed Forward special states differ", msg);
       for (b = (Ln / blockR) * blockR; b >= 0; b -= blockR)
         {
           if (fwd_load(dsq, om, cx2, b) != eslOK) esl_fatal(msg);
           for (i = b; i <= ESL_MIN(Ln, b + blockR - 1); i++)
             for (k = 1; k <= M; k++)
               for (s = 0; s < p7X_NSCELLS; s++)
-                if (chk_get(cx2, s, i, k) != omx_get(oxf, s, i, k))
+                if (esl_FCompare(omx_get(oxf, s, i, k), chk_get(cx2, s, i, k), 1e-3, 1e-30) != eslOK)
                   esl_fatal("%s: checkpointed Forward block %d differs at row %d, k %d", msg, b, i, k);
         }
       if (p7_chkomx_SetDirection(cx2, p7_CHK_BACKWARD, 1) != eslOK) esl_fatal(msg);

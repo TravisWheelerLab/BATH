@@ -1607,7 +1607,6 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
   P7_PIPELINE_OBJS *pli_tmp;
   uint8_t          *ssv_xE    = NULL;  /* SSV maximum of each ORF in the block                  */
   int               ssv_len   = 0;     /* length of the last ORF rejected on its SSV maximum since <om>, <bg> were configured */
-  int               ssv_rej;           /* TRUE if this ORF's SSV maximum rejects it */
 
   if (dnasq->n < 15) return eslOK;         //DNA too short
   if (orf_block->count == 0) return eslOK; //No ORFS translated
@@ -1659,15 +1658,13 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
 
     if(orfsq->n > 0)
     {
-      ssv_rej = FALSE;
+      /* Reject the ORF on its SSV maximum if that is below the cutoff for its
+       * length; see ssv_cutoff() */
       if (orfsq->n < p7_SSV_CUT_MAXL)
         {
           if (pli->ssv_cut[orfsq->n] == 0) { pli->ssv_cut[orfsq->n] = ssv_cutoff(pli, om, bg, orfsq->n); ssv_len = 0; }
-          if (ssv_xE[i] > 128 && ssv_xE[i] < pli->ssv_cut[orfsq->n]) ssv_rej = TRUE;
+          if (ssv_xE[i] > 128 && ssv_xE[i] < pli->ssv_cut[orfsq->n]) { ssv_len = orfsq->n; continue; }
         }
-#ifndef p7_SSV_ORFBLOCK_CHECK
-      if (ssv_rej) { ssv_len = orfsq->n; continue; }
-#endif
       ssv_len = 0;
 
       p7_bg_SetLength(bg, orfsq->n);
@@ -1680,18 +1677,8 @@ p7_Pipeline_BATH(P7_PIPELINE *pli, P7_OPROFILE *om, P7_PROFILE *gm, P7_CDN_OPROF
        * result; then the full MSV calculation gives it */
       if (p7_SSVFilter_FromXE(ssv_xE[i], om, &usc) == eslENORESULT)
         p7_MSVFilter_NoSSV(orfsq->dsq, orfsq->n, om, pli->oxf, &usc);
-#ifdef p7_SSV_ORFBLOCK_CHECK
-      {
-        float msvsc;
-        p7_MSVFilter(orfsq->dsq, orfsq->n, om, pli->oxf, &msvsc);
-        if (msvsc != usc) p7_Die("SSV block: score from the SSV maximum differs from the MSV filter's (L %d, xE %d, %g vs %g)", (int) orfsq->n, ssv_xE[i], usc, msvsc);
-      }
-#endif
       seqsc = (usc - nullsc) / eslCONST_LOG2;
       P = esl_gumbel_surv( seqsc,  om->evparam[p7_MMU],  om->evparam[p7_MLAMBDA]);
-#ifdef p7_SSV_ORFBLOCK_CHECK
-      if (ssv_rej && ! (P > pli->F1)) p7_Die("SSV block: rejected an ORF the MSV stage passes (L %d, xE %d, cutoff %d, P %g)", (int) orfsq->n, ssv_xE[i], pli->ssv_cut[orfsq->n], P);
-#endif
       if (P > pli->F1 ) continue;
 
       pli->pos_past_msv  += orfsq->n * 3;

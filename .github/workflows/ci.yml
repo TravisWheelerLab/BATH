@@ -49,3 +49,9 @@ jobs:
 
       - name: Run testsuite
         run: make check
+
+      - name: Show compiler and fwdback_fs test output
+        if: failure()
+        run: |
+          gcc --version
+          ./src/impl/fwdback_fs_utest

@@ -35,12 +35,44 @@
 
 /* Function:  p7_MSVFilter()
  * Synopsis:  Calculates MSV score, vewy vewy fast, in limited precision.
- * Incept:    SRE, Wed Dec 26 15:12:25 2007 [Janelia]
  *
  * Purpose:   Calculates an approximation of the MSV score for sequence
  *            <dsq> of length <L> residues, using optimized profile <om>,
  *            and a preallocated one-row DP matrix <ox>. Return the
  *            estimated MSV score (in nats) in <ret_sc>.
+ *
+ *            Tries the SSV filter first and returns its result, unless
+ *            it gives none; then p7_MSVFilter_NoSSV() calculates the
+ *            score.
+ *
+ * Returns:   <eslOK> on success.
+ *            <eslERANGE> if the score overflows the limited range; in
+ *            this case, this is a high-scoring hit.
+ *
+ * Throws:    <eslEINVAL> if <ox> allocation is too small.
+ */
+int
+p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+{
+  int status;
+
+  status = p7_SSVFilter(dsq, L, om, ret_sc);
+  if (status != eslENORESULT) return status;
+
+  return p7_MSVFilter_NoSSV(dsq, L, om, ox, ret_sc);
+}
+
+
+/* Function:  p7_MSVFilter_NoSSV()
+ * Synopsis:  Calculates MSV score without trying the SSV filter first.
+ * Incept:    SRE, Wed Dec 26 15:12:25 2007 [Janelia]
+ *
+ * Purpose:   Calculates an approximation of the MSV score for sequence
+ *            <dsq> of length <L> residues, using optimized profile <om>,
+ *            and a preallocated one-row DP matrix <ox>. Return the
+ *            estimated MSV score (in nats) in <ret_sc>. For callers
+ *            that already know the SSV filter gives no result for
+ *            <dsq> (see p7_SSVFilter_FromXE()).
  *
  *            Score may overflow (and will, on high-scoring
  *            sequences), but will not underflow.
@@ -70,7 +102,7 @@
  * Throws:    <eslEINVAL> if <ox> allocation is too small.
  */
 int
-p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
+p7_MSVFilter_NoSSV(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc)
 {
   register uint8x16_t mpv;         /* previous row values                                       */
   register uint8x16_t xEv;                   /* E state: keeps max for Mk->E as we go                     */
@@ -93,7 +125,6 @@ p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float
   uint8x16_t tempv;                   /* work vector                                               */
 
   int cmp;
-  int status = eslOK;
 
   /* Keep a null vector in a register to emulate _mm_slli_si128 efficiently */
   zerov = vmovq_n_u8(0);
@@ -101,10 +132,6 @@ p7_MSVFilter(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float
   /* Check that the DP matrix is ok for us. */
   if (Q > ox->allocQ16)  ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small");
   ox->M   = om->M;
-
-  /* Try highly optimized ssv filter first */
-   status = p7_SSVFilter(dsq, L, om, ret_sc);
-  if (status != eslENORESULT) return status;
 
   /* Initialization. In offset unsigned arithmetic, -infinity is 0, and 0 is om->base.
    */
@@ -602,8 +629,11 @@ main(int argc, char **argv)
  * 3. Unit tests
  *****************************************************************/
 #ifdef p7MSVFILTER_TESTDRIVE
+#include <string.h>
+
 #include "esl_random.h"
 #include "esl_randomseq.h"
+#include "esl_sq.h"
 
 /*
  * We can check that scores are identical (within machine error) to
@@ -651,6 +681,112 @@ utest_msv_filter(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, 
   p7_profile_Destroy(gm);
   p7_oprofile_Destroy(om);
 }
+
+/* sample_orfs()
+ *
+ * Sample <N> ORFs of length 1..<maxL> for the block SSV unit test:
+ * every other ORF is a random sequence, and the rest are emitted by
+ * the model <hmm>, <gm> and cut to at most <maxL> residues. The
+ * caller frees each <orf[i].dsq> and <orf>.
+ */
+static ESL_ORF *
+sample_orfs(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, P7_HMM *hmm, P7_PROFILE *gm, int maxL, int N)
+{
+  ESL_ORF *orf = malloc(sizeof(ESL_ORF) * N);
+  ESL_SQ  *sq  = esl_sq_CreateDigital(abc);
+  int      i, n;
+
+  for (i = 0; i < N; i++)
+    {
+      if (i % 2)
+        {
+          n = 1 + esl_rnd_Roll(r, maxL);
+          orf[i].dsq = malloc(sizeof(ESL_DSQ) * (n+2));
+          esl_rsq_xfIID(r, bg->f, abc->K, n, orf[i].dsq);
+        }
+      else
+        {
+          p7_ProfileEmit(r, hmm, gm, bg, sq, NULL);
+          n = ESL_MIN(sq->n, maxL);
+          orf[i].dsq = malloc(sizeof(ESL_DSQ) * (n+2));
+          memcpy(orf[i].dsq, sq->dsq, sizeof(ESL_DSQ) * (n+1));
+          orf[i].dsq[n+1] = eslDSQ_SENTINEL;
+          esl_sq_Reuse(sq);
+        }
+
+      orf[i].n     = n;
+      orf[i].start = 1;
+      orf[i].end   = 3 * n;
+    }
+
+  esl_sq_Destroy(sq);
+  return orf;
+}
+
+/* check_ssv_orfblock()
+ *
+ * The comparison of utest_ssv_orfblock(), for ORFs <orf> whose SSV
+ * maxima are <xE>.
+ */
+static void
+check_ssv_orfblock(P7_OPROFILE *om, P7_OMX *ox, ESL_ORF *orf, int N, uint8_t *xE)
+{
+  float sc1, sc2;
+  int   st1, st2;
+  int   i;
+
+  for (i = 0; i < N; i++)
+    {
+      p7_oprofile_ReconfigLength(om, (int) orf[i].n);
+
+      st1 = p7_SSVFilter_FromXE(xE[i], om, &sc1);
+      st2 = p7_SSVFilter(orf[i].dsq, (int) orf[i].n, om, &sc2);
+      if (st1 != st2)                        esl_fatal("ssv orfblock unit test failed: SSV status %d from the block maximum, %d from p7_SSVFilter()", st1, st2);
+      if (st1 != eslENORESULT && sc1 != sc2) esl_fatal("ssv orfblock unit test failed: SSV score %g from the block maximum, %g from p7_SSVFilter()", sc1, sc2);
+
+      if (st1 == eslENORESULT) st1 = p7_MSVFilter_NoSSV(orf[i].dsq, (int) orf[i].n, om, ox, &sc1);
+      st2 = p7_MSVFilter(orf[i].dsq, (int) orf[i].n, om, ox, &sc2);
+      if (st1 != st2 || sc1 != sc2) esl_fatal("ssv orfblock unit test failed: status %d score %g from the block path, status %d score %g from p7_MSVFilter()", st1, sc1, st2, sc2);
+    }
+}
+
+/* utest_ssv_orfblock()
+ *
+ * p7_Pipeline_BATH() takes each ORF's SSV maximum from one
+ * p7_SSVFilter_OrfBlock() call for the whole block, turns it into the
+ * SSV filter's result with p7_SSVFilter_FromXE(), and runs
+ * p7_MSVFilter_NoSSV() when that gives none. Check that this gives the
+ * same status and score as p7_SSVFilter() and p7_MSVFilter() on each
+ * ORF, for a random model of length <M> and <N> ORFs of length up to
+ * <maxL> (see sample_orfs()). The emitted ORFs give high scores,
+ * overflows and paths through the J state.
+ */
+static void
+utest_ssv_orfblock(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int maxL, int N)
+{
+  P7_HMM      *hmm = NULL;
+  P7_PROFILE  *gm  = NULL;
+  P7_OPROFILE *om  = NULL;
+  P7_OMX      *ox  = p7_omx_Create(M, 0, 0);
+  ESL_ORF     *orf = NULL;
+  uint8_t     *xE  = malloc(sizeof(uint8_t) * N);
+  int          i;
+
+  p7_oprofile_Sample(r, abc, bg, M, maxL, &hmm, &gm, &om);
+  orf = sample_orfs(r, abc, bg, hmm, gm, maxL, N);
+
+  if (p7_SSVFilter_OrfBlock(om, orf, N, xE) != eslOK) esl_fatal("ssv orfblock unit test failed: p7_SSVFilter_OrfBlock()");
+  check_ssv_orfblock(om, ox, orf, N, xE);
+
+  for (i = 0; i < N; i++) free(orf[i].dsq);
+  free(orf);
+  free(xE);
+  p7_hmm_Destroy(hmm);
+  p7_omx_Destroy(ox);
+  p7_profile_Destroy(gm);
+  p7_oprofile_Destroy(om);
+}
+
 #endif /*p7MSVFILTER_TESTDRIVE*/
 /*-------------------- end, unit tests --------------------------*/
 
@@ -705,6 +841,9 @@ main(int argc, char **argv)
   utest_msv_filter(r, abc, bg, M, L, N);   /* normal sized models */
   utest_msv_filter(r, abc, bg, 1, L, 10);  /* size 1 models       */
   utest_msv_filter(r, abc, bg, M, 1, 10);  /* size 1 sequences    */
+  utest_ssv_orfblock(r, abc, bg, M, 2*L, N);   /* block SSV path */
+  utest_ssv_orfblock(r, abc, bg, 1, L,   10);
+  utest_ssv_orfblock(r, abc, bg, M, 1,   10);
 
   esl_alphabet_Destroy(abc);
   p7_bg_Destroy(bg);
@@ -716,6 +855,9 @@ main(int argc, char **argv)
   utest_msv_filter(r, abc, bg, M, L, N);
   utest_msv_filter(r, abc, bg, 1, L, 10);
   utest_msv_filter(r, abc, bg, M, 1, 10);
+  utest_ssv_orfblock(r, abc, bg, M, 2*L, N);   /* block SSV path */
+  utest_ssv_orfblock(r, abc, bg, 1, L,   10);
+  utest_ssv_orfblock(r, abc, bg, M, 1,   10);
 
   esl_alphabet_Destroy(abc);
   p7_bg_Destroy(bg);

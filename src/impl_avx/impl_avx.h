@@ -15,6 +15,7 @@
 #include "esl_alphabet.h"
 #include "esl_random.h"
 #include "esl_cpu.h"
+#include "esl_gencode.h"  /* ESL_ORF                 */
 
 #ifdef eslENABLE_SSE
 #include <xmmintrin.h>   /* SSE  */
@@ -947,15 +948,18 @@ extern void         p7_oprofile_DestroyBlock(P7_OM_BLOCK *block);
 
 /* msvfilter.c — self-patching dispatchers */
 extern int (*p7_MSVFilter)      (const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
+extern int (*p7_MSVFilter_NoSSV)(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
 extern int (*p7_SSVFilter_BATH) (const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const P7_SCOREDATA *msvdata, P7_BG *bg, double P, P7_HMM_WINDOWLIST *windowlist);
 /* msvfilter_sse.c — SSE implementations */
 #ifdef eslENABLE_SSE
 extern int p7_MSVFilter_sse      (const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
+extern int p7_MSVFilter_NoSSV_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
 extern int p7_SSVFilter_BATH_sse (const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const P7_SCOREDATA *ssvdata, P7_BG *bg, double P, P7_HMM_WINDOWLIST *windowlist);
 #endif
 /* msvfilter_avx.c — AVX2 implementations */
 #ifdef eslENABLE_AVX
 extern int p7_MSVFilter_avx      (const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
+extern int p7_MSVFilter_NoSSV_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *ret_sc);
 extern int p7_SSVFilter_BATH_avx (const ESL_DSQ *dsq, int L, P7_OPROFILE *om, P7_OMX *ox, const P7_SCOREDATA *ssvdata, P7_BG *bg, double P, P7_HMM_WINDOWLIST *windowlist);
 #endif
 
@@ -1045,11 +1049,15 @@ extern int (*p7_SSVFilter)(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, flo
 /* ssvfilter_sse.c — SSE implementation */
 #ifdef eslENABLE_SSE
 extern int p7_SSVFilter_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, float *ret_sc);
+extern void p7_SSVFilter_OrfBlock_sse(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t *xE);
 #endif
 /* ssvfilter_avx.c — AVX2 implementation */
 #ifdef eslENABLE_AVX
 extern int p7_SSVFilter_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, float *ret_sc);
+extern void p7_SSVFilter_OrfBlock_avx(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t *xE);
 #endif
+extern int p7_SSVFilter_OrfBlock(const P7_OPROFILE *om, const ESL_ORF *orf, int n, uint8_t *xE);
+extern int p7_SSVFilter_FromXE(int xE, const P7_OPROFILE *om, float *ret_sc);
 
 /* stotrace.c — self-patching dispatcher */
 extern int (*p7_StochasticTrace)(ESL_RANDOMNESS *rng, const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *ox, P7_TRACE *tr);

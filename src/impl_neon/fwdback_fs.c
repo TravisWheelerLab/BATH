@@ -1328,18 +1328,22 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
   xBv1=vmovq_n_f32(rg->xB[b1]); tp=om_cdn->tfv; dcv=zerov; xEv=zerov;
   register float32x4_t adj_v = vmovq_n_f32(insert_adj);
 
+  const float32x4_t *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                    *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  float32x4_t *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                  vmulq_f32(xBv1,*tp); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(mpv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(ipv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(dpv1,*tp)); tp++;
-      IVX(ivx_1,q) = sv;
-      float32x4_t mc1=vmulq_f32(sv,              om_cdn->rfv[c1][q]);
-      float32x4_t mc2=vmulq_f32(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      float32x4_t mc3=vmulq_f32(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      float32x4_t mc4=vmulq_f32(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      float32x4_t mc5=vmulq_f32(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q] = sv;
+      float32x4_t mc1=vmulq_f32(sv,     rc1[q]);
+      float32x4_t mc2=vmulq_f32(iv2[q], rc2[q]);
+      float32x4_t mc3=vmulq_f32(iv3[q], rc3[q]);
+      float32x4_t mc4=vmulq_f32(iv4[q], rc4[q]);
+      float32x4_t mc5=vmulq_f32(iv5[q], rc5[q]);
       msv=vaddq_f32(vaddq_f32(vaddq_f32(mc1,mc2),vaddq_f32(mc3,mc4)),mc5);
       xEv=vaddq_f32(xEv,msv);
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
@@ -1599,18 +1603,22 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
   xBv1=vmovq_n_f32(rg->xB[b1]); tp=om_cdn->tfv; dcv=zerov; xEv=zerov;
   register float32x4_t adj_v = vmovq_n_f32(insert_adj);
 
+  const float32x4_t *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                    *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  float32x4_t *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                  vmulq_f32(xBv1,*tp); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(mpv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(ipv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(dpv1,*tp)); tp++;
-      IVX(ivx_1,q) = sv;
-      float32x4_t mc1=vmulq_f32(sv,              om_cdn->rfv[c1][q]);
-      float32x4_t mc2=vmulq_f32(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      float32x4_t mc3=vmulq_f32(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      float32x4_t mc4=vmulq_f32(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      float32x4_t mc5=vmulq_f32(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q] = sv;
+      float32x4_t mc1=vmulq_f32(sv,     rc1[q]);
+      float32x4_t mc2=vmulq_f32(iv2[q], rc2[q]);
+      float32x4_t mc3=vmulq_f32(iv3[q], rc3[q]);
+      float32x4_t mc4=vmulq_f32(iv4[q], rc4[q]);
+      float32x4_t mc5=vmulq_f32(iv5[q], rc5[q]);
       msv=vaddq_f32(vaddq_f32(vaddq_f32(mc1,mc2),vaddq_f32(mc3,mc4)),mc5);
       xEv=vaddq_f32(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);

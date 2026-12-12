@@ -1054,18 +1054,22 @@ p7_ForwardRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
   register __m256 adj_v=_mm256_set1_ps(insert_adj);
 
+  const __m256 *rc1=om_cdn->rfv_avx[c1], *rc2=om_cdn->rfv_avx[c2], *rc3=om_cdn->rfv_avx[c3],
+               *rc4=om_cdn->rfv_avx[c4], *rc5=om_cdn->rfv_avx[c5];
+  __m256 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =                   _mm256_mul_ps(xBv1,*tp); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(mpv1,*tp)); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(ipv1,*tp)); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      register __m256 mc1=_mm256_mul_ps(sv,              om_cdn->rfv_avx[c1][q]);
-      register __m256 mc2=_mm256_mul_ps(IVX(ivx_2,q),   om_cdn->rfv_avx[c2][q]);
-      register __m256 mc3=_mm256_mul_ps(IVX(ivx_3,q),   om_cdn->rfv_avx[c3][q]);
-      register __m256 mc4=_mm256_mul_ps(IVX(ivx_4,q),   om_cdn->rfv_avx[c4][q]);
-      register __m256 mc5=_mm256_mul_ps(IVX(ivx_5,q),   om_cdn->rfv_avx[c5][q]);
+      iv1[q]=sv;
+      register __m256 mc1=_mm256_mul_ps(sv,     rc1[q]);
+      register __m256 mc2=_mm256_mul_ps(iv2[q], rc2[q]);
+      register __m256 mc3=_mm256_mul_ps(iv3[q], rc3[q]);
+      register __m256 mc4=_mm256_mul_ps(iv4[q], rc4[q]);
+      register __m256 mc5=_mm256_mul_ps(iv5[q], rc5[q]);
       msv=_mm256_add_ps(_mm256_add_ps(_mm256_add_ps(mc1,mc2),_mm256_add_ps(mc3,mc4)),mc5);
       xEv=_mm256_add_ps(xEv,msv);
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
@@ -1345,18 +1349,22 @@ p7_ForwardChkRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
   register __m256 adj_v=_mm256_set1_ps(insert_adj);
 
+  const __m256 *rc1=om_cdn->rfv_avx[c1], *rc2=om_cdn->rfv_avx[c2], *rc3=om_cdn->rfv_avx[c3],
+               *rc4=om_cdn->rfv_avx[c4], *rc5=om_cdn->rfv_avx[c5];
+  __m256 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =                   _mm256_mul_ps(xBv1,*tp); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(mpv1,*tp)); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(ipv1,*tp)); tp++;
       sv=_mm256_add_ps(sv,   _mm256_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      register __m256 mc1=_mm256_mul_ps(sv,              om_cdn->rfv_avx[c1][q]);
-      register __m256 mc2=_mm256_mul_ps(IVX(ivx_2,q),   om_cdn->rfv_avx[c2][q]);
-      register __m256 mc3=_mm256_mul_ps(IVX(ivx_3,q),   om_cdn->rfv_avx[c3][q]);
-      register __m256 mc4=_mm256_mul_ps(IVX(ivx_4,q),   om_cdn->rfv_avx[c4][q]);
-      register __m256 mc5=_mm256_mul_ps(IVX(ivx_5,q),   om_cdn->rfv_avx[c5][q]);
+      iv1[q]=sv;
+      register __m256 mc1=_mm256_mul_ps(sv,     rc1[q]);
+      register __m256 mc2=_mm256_mul_ps(iv2[q], rc2[q]);
+      register __m256 mc3=_mm256_mul_ps(iv3[q], rc3[q]);
+      register __m256 mc4=_mm256_mul_ps(iv4[q], rc4[q]);
+      register __m256 mc5=_mm256_mul_ps(iv5[q], rc5[q]);
       msv=_mm256_add_ps(_mm256_add_ps(_mm256_add_ps(mc1,mc2),_mm256_add_ps(mc3,mc4)),mc5);
       xEv=_mm256_add_ps(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);

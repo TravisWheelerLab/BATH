@@ -1060,18 +1060,22 @@ p7_ForwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
   register __m128 adj_v=_mm_set1_ps(insert_adj);
 
+  const __m128 *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+               *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  __m128 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =               _mm_mul_ps(xBv1,*tp); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(mpv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(ipv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      __m128 mc1=_mm_mul_ps(sv,              om_cdn->rfv[c1][q]);
-      __m128 mc2=_mm_mul_ps(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      __m128 mc3=_mm_mul_ps(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      __m128 mc4=_mm_mul_ps(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      __m128 mc5=_mm_mul_ps(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q]=sv;
+      __m128 mc1=_mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2=_mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3=_mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4=_mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5=_mm_mul_ps(iv5[q], rc5[q]);
       msv=_mm_add_ps(_mm_add_ps(_mm_add_ps(mc1,mc2),_mm_add_ps(mc3,mc4)),mc5);
       xEv=_mm_add_ps(xEv,msv);
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
@@ -1354,18 +1358,22 @@ p7_ForwardChkRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
   register __m128 adj_v=_mm_set1_ps(insert_adj);
 
+  const __m128 *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+               *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  __m128 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =               _mm_mul_ps(xBv1,*tp); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(mpv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(ipv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      __m128 mc1=_mm_mul_ps(sv,              om_cdn->rfv[c1][q]);
-      __m128 mc2=_mm_mul_ps(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      __m128 mc3=_mm_mul_ps(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      __m128 mc4=_mm_mul_ps(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      __m128 mc5=_mm_mul_ps(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q]=sv;
+      __m128 mc1=_mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2=_mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3=_mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4=_mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5=_mm_mul_ps(iv5[q], rc5[q]);
       msv=_mm_add_ps(_mm_add_ps(_mm_add_ps(mc1,mc2),_mm_add_ps(mc3,mc4)),mc5);
       xEv=_mm_add_ps(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);

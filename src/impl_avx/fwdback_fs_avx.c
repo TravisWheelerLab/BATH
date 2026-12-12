@@ -51,6 +51,8 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
   int      ivx_2, ivx_3, ivx_4;
   __m256  *dpc, *dpp2, *dpp3;
   __m256  *tp;
+  const __m256 *rc2, *rc3, *rc4;  /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  __m256  *iv2, *iv3, *iv4;        /* IVX rows for i, i-1 and i-2 */
   __m256 **ivx = ov->ivx_avx;
   int      Q = p7O_NQF_AVX(om_cdn->M);
   int      i, q, j, r;
@@ -239,6 +241,14 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
       dpp2 = ox->dpf_avx[prev2];
       dpp3 = ox->dpf_avx[prev3];
 
+      rc2 = om_cdn->rfv_avx[c2];
+      rc3 = om_cdn->rfv_avx[c3];
+      rc4 = om_cdn->rfv_avx[c4];
+
+      iv2 = ivx[ivx_2];
+      iv3 = ivx[ivx_3];
+      iv4 = ivx[ivx_4];
+
       mpv2 = esl_avx_rightshiftz_float(MMO(dpp2, Q-1));
       dpv2 = esl_avx_rightshiftz_float(DMO(dpp2, Q-1));
       ipv2 = esl_avx_rightshiftz_float(IMO(dpp2, Q-1));
@@ -254,11 +264,11 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
           sv  = _mm256_add_ps(sv, _mm256_mul_ps(mpv2, *tp)); tp++;
           sv  = _mm256_add_ps(sv, _mm256_mul_ps(ipv2, *tp)); tp++;
           sv  = _mm256_add_ps(sv, _mm256_mul_ps(dpv2, *tp)); tp++;
-          IVX(ivx_2, q) = sv;
+          iv2[q] = sv;
 
-          msv =                  _mm256_mul_ps(sv,              om_cdn->rfv_avx[c2][q]);
-          msv = _mm256_add_ps(msv, _mm256_mul_ps(IVX(ivx_3, q), om_cdn->rfv_avx[c3][q]));
-          msv = _mm256_add_ps(msv, _mm256_mul_ps(IVX(ivx_4, q), om_cdn->rfv_avx[c4][q]));
+          msv =                  _mm256_mul_ps(sv,     rc2[q]);
+          msv = _mm256_add_ps(msv, _mm256_mul_ps(iv3[q], rc3[q]));
+          msv = _mm256_add_ps(msv, _mm256_mul_ps(iv4[q], rc4[q]));
           xEv = _mm256_add_ps(xEv, msv);
 
           mpv2 = MMO(dpp2, q);

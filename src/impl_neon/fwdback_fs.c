@@ -115,6 +115,8 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
   int      ivx_2, ivx_3, ivx_4;            /* IVX slot indices for rows at i, i-1, i-2      */
   float32x4_t  *dpc, *dpp2, *dpp3;         /* MDI DP row pointers                            */
   float32x4_t  *tp;                         /* steps through om_cdn->tfv transitions           */
+  const float32x4_t *rc2, *rc3, *rc4;      /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  float32x4_t  *iv2, *iv3, *iv4;           /* IVX rows for i, i-1 and i-2                    */
   float32x4_t **ivx = ov->ivx;             /* IVX intermediate matrix [slot][q]              */
   int      Q = p7O_NQF(om_cdn->M);           /* number of SIMD float stripes                   */
   int      i, q, j, r;
@@ -367,6 +369,14 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       dpp2 = ox->dpf[prev2];
       dpp3 = ox->dpf[prev3];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
+      iv2 = ivx[ivx_2];
+      iv3 = ivx[ivx_3];
+      iv4 = ivx[ivx_4];
+
       /* Right-shift prev2 MDI for (k-1) indexing in BM/MM/IM/DM transitions */
       mpv2 = vextq_f32(zerov, MMO(dpp2, Q-1), 3);
       dpv2 = vextq_f32(zerov, DMO(dpp2, Q-1), 3);
@@ -384,12 +394,12 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
           sv  = vaddq_f32(sv,    vmulq_f32(mpv2, *tp)); tp++;  /* MM: M(i-2,k-1)    */
           sv  = vaddq_f32(sv,    vmulq_f32(ipv2, *tp)); tp++;  /* IM: I(i-2,k-1)    */
           sv  = vaddq_f32(sv,    vmulq_f32(dpv2, *tp)); tp++;  /* DM: D(i-2,k-1)    */
-          IVX(ivx_2, q) = sv;
+          iv2[q] = sv;
 
           /* M(i,k) = IVX(ivx_2)*R2 + IVX(ivx_3)*R3 + IVX(ivx_4)*R4 */
-          msv =                  vmulq_f32(sv,              om_cdn->rfv[c2][q]);
-          msv = vaddq_f32(msv,   vmulq_f32(IVX(ivx_3, q),  om_cdn->rfv[c3][q]));
-          msv = vaddq_f32(msv,   vmulq_f32(IVX(ivx_4, q),  om_cdn->rfv[c4][q]));
+          msv =                  vmulq_f32(sv,     rc2[q]);
+          msv = vaddq_f32(msv,   vmulq_f32(iv3[q], rc3[q]));
+          msv = vaddq_f32(msv,   vmulq_f32(iv4[q], rc4[q]));
           xEv = vaddq_f32(xEv, msv);
 
           /* Update prev2 (k-1) values for next stripe q */

@@ -723,26 +723,31 @@ extern int p7_Viterbi_SplicedTraceChk(const ESL_DSQ *sub_dsq, const P7_CDN_OPROF
 
 /*****************************************************************
  * 6. Implementation specific initialization
+ *
+ * Call impl_Init() at startup and at the start of each thread. It
+ * sets flush-to-zero mode, which is per thread: a new thread does not
+ * necessarily inherit it (on macOS it does not).
  *****************************************************************/
 static inline void
 impl_Init(void)
 {
-#ifdef HAVE_FLUSH_ZERO_MODE
-  /* In order to avoid the performance penalty dealing with sub-normal
-   * values in the floating point calculations, set the processor flag
-   * so sub-normals are "flushed" immediately to zero.
+  /* Set the FZ bit (bit 24) of the floating-point control register,
+   * so that denormal inputs and results become zero, in both vector
+   * and scalar single and double precision arithmetic. This is what
+   * the x86 builds get from their flush-to-zero and denormals-are-zero
+   * modes. On Apple M1, denormal arithmetic is as fast as normal
+   * arithmetic, so this is not for speed: it makes results agree
+   * across architectures, e.g. an E-value below the smallest normal
+   * double is reported as 0 on every platform.
    */
-  _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
-#endif
-
-#ifdef _PMMINTRIN_H_INCLUDED
-  /*
-   * FLUSH_ZERO doesn't necessarily work in non-SIMD calculations
-   * (yes on 64-bit, maybe not on 32-bit). This ensures that those
-   * scalar calculations will agree across architectures.
-   * (See TW notes  2012/0106_printf_underflow_bug/00NOTES for details)
-   */
-  _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+#if defined(__aarch64__)
+  uint64_t fpcr;
+  __asm__ __volatile__ ("mrs %0, fpcr" : "=r" (fpcr));
+  __asm__ __volatile__ ("msr fpcr, %0" : : "r" (fpcr | (1ULL << 24)));
+#elif defined(__arm__)
+  uint32_t fpscr;  /* ARMv7 NEON always flushes; FPSCR.FZ covers VFP scalar arithmetic */
+  __asm__ __volatile__ ("vmrs %0, fpscr" : "=r" (fpscr));
+  __asm__ __volatile__ ("vmsr fpscr, %0" : : "r" (fpscr | (1U << 24)));
 #endif
 }
 #endif /* P7_IMPL_NEON_INCLUDED */

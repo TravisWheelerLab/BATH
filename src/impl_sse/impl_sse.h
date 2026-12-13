@@ -736,7 +736,7 @@ impl_Init(void)
   _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
 #endif
 
-#ifdef _PMMINTRIN_H_INCLUDED
+#ifdef _MM_DENORMALS_ZERO_ON
   /*
    * FLUSH_ZERO doesn't necessarily work in non-SIMD calculations
    * (yes on 64-bit, maybe not on 32-bit). This ensures that those

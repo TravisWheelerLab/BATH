@@ -442,7 +442,7 @@ AC_SUBST(AVX512_CFLAGS)
 # For x86 processors check if the flush to zero macro is available
 # in order to avoid the performance penalty dealing with sub-normal
 # values in the floating point calculations.
-if test "$impl_choice" = "sse"; then
+if test "$impl_choice" = "sse" || test "$impl_choice" = "avx"; then
   AC_MSG_CHECKING([whether _MM_SET_FLUSH_ZERO_MODE is supported])
   esl_save_cflags="$CFLAGS"
   CFLAGS="$CFLAGS $SSE_CFLAGS"

@@ -918,6 +918,8 @@ pipeline_thread(void *arg)
   WORKER_INFO  *info;
   ESL_THREADS  *obj;
 
+  impl_Init();                  /* flush-to-zero mode is per thread */
+
   obj = (ESL_THREADS *) arg;
   esl_threads_Started(obj, &workeridx);
 

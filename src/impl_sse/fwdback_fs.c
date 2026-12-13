@@ -115,6 +115,8 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
   int      ivx_2, ivx_3, ivx_4;       /* IVX slot indices for rows at i, i-1, i-2      */
   __m128  *dpc, *dpp2, *dpp3;         /* MDI DP row pointers                            */
   __m128  *tp;                        /* steps through om_cdn->tfv transitions           */
+  const __m128 *rc2, *rc3, *rc4;     /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  __m128  *iv2, *iv3, *iv4;           /* IVX rows for i, i-1 and i-2                    */
   __m128 **ivx = ov->ivx;            /* IVX intermediate matrix [slot][q]              */
   int      Q = p7O_NQF(om_cdn->M);     /* number of SIMD float stripes                   */
   int      i, q, j, r;
@@ -369,6 +371,14 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       dpp2 = ox->dpf[prev2];
       dpp3 = ox->dpf[prev3];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
+      iv2 = ivx[ivx_2];
+      iv3 = ivx[ivx_3];
+      iv4 = ivx[ivx_4];
+
       /* Right-shift prev2 MDI for (k-1) indexing in BM/MM/IM/DM transitions */
       mpv2 = esl_sse_rightshiftz_float(MMO(dpp2, Q-1));
       dpv2 = esl_sse_rightshiftz_float(DMO(dpp2, Q-1));
@@ -386,12 +396,12 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
           sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;  /* MM: M(i-2,k-1)    */
           sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;  /* IM: I(i-2,k-1)    */
           sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;  /* DM: D(i-2,k-1)    */
-          IVX(ivx_2, q) = sv;
+          iv2[q] = sv;
 
           /* M(i,k) = IVX(ivx_2)*R2 + IVX(ivx_3)*R3 + IVX(ivx_4)*R4 */
-          msv =                _mm_mul_ps(sv,              om_cdn->rfv[c2][q]);
-          msv = _mm_add_ps(msv, _mm_mul_ps(IVX(ivx_3, q), om_cdn->rfv[c3][q]));
-          msv = _mm_add_ps(msv, _mm_mul_ps(IVX(ivx_4, q), om_cdn->rfv[c4][q]));
+          msv =                _mm_mul_ps(sv,     rc2[q]);
+          msv = _mm_add_ps(msv, _mm_mul_ps(iv3[q], rc3[q]));
+          msv = _mm_add_ps(msv, _mm_mul_ps(iv4[q], rc4[q]));
           xEv = _mm_add_ps(xEv, msv);
 
           /* Update prev2 (k-1) values for next stripe q */
@@ -584,6 +594,7 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   __m128  *tp_dd;                      /* steps backward through DD block                 */
   __m128  *tp_mm;                      /* stripe (q+1)%Q for rotated MM/IM/DM transitions */
   __m128  *ivxf;                        /* ivx intermediate values [q], recomputed each i  */
+  const __m128 *rc2, *rc3, *rc4;        /* emission rows for the 2-, 3- and 4-nt codons starting at i+1 */
   int      Q = p7O_NQF(om_cdn->M);      /* number of SIMD float stripes                    */
   int      i, q, j, r;
   int      c2, c3, c4;                 /* codon emission table indices                    */
@@ -840,12 +851,16 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
       dpp3 = bck->dpf[prev3];
       dpp4 = bck->dpf[prev4];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
       /* Phase 1: pre-compute ivxf[q] = M(i+2)*R2 + M(i+3)*R3 + M(i+4)*R4 */
       for (q = 0; q < Q; q++)
         ivxf[q] = _mm_add_ps(_mm_add_ps(
-                    _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]),
-                    _mm_mul_ps(MMO(dpp3,q), om_cdn->rfv[c3][q])),
-                    _mm_mul_ps(MMO(dpp4,q), om_cdn->rfv[c4][q]));
+                    _mm_mul_ps(MMO(dpp2,q), rc2[q]),
+                    _mm_mul_ps(MMO(dpp3,q), rc3[q])),
+                    _mm_mul_ps(MMO(dpp4,q), rc4[q]));
 
       /* Phase 2: B(i) = sum_k ivxf[k] * BM(k-1), horizontal sum */
       xBv = zerov;
@@ -1487,19 +1502,23 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
 
   register __m128 adj_v = _mm_set1_ps(insert_adj);
 
+  const __m128 *rc1 = om_cdn->rfv[c1], *rc2 = om_cdn->rfv[c2], *rc3 = om_cdn->rfv[c3],
+               *rc4 = om_cdn->rfv[c4], *rc5 = om_cdn->rfv[c5];
+  __m128 *iv1 = ivx[ivx_1], *iv2 = ivx[ivx_2], *iv3 = ivx[ivx_3], *iv4 = ivx[ivx_4], *iv5 = ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                _mm_mul_ps(xBv1, *tp); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(mpv1, *tp)); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(ipv1, *tp)); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(dpv1, *tp)); tp++;
-      IVX(ivx_1, q) = sv;
+      iv1[q] = sv;
 
-      __m128 mc1 = _mm_mul_ps(sv,               om_cdn->rfv[c1][q]);
-      __m128 mc2 = _mm_mul_ps(IVX(ivx_2, q),   om_cdn->rfv[c2][q]);
-      __m128 mc3 = _mm_mul_ps(IVX(ivx_3, q),   om_cdn->rfv[c3][q]);
-      __m128 mc4 = _mm_mul_ps(IVX(ivx_4, q),   om_cdn->rfv[c4][q]);
-      __m128 mc5 = _mm_mul_ps(IVX(ivx_5, q),   om_cdn->rfv[c5][q]);
+      __m128 mc1 = _mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2 = _mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3 = _mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4 = _mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5 = _mm_mul_ps(iv5[q], rc5[q]);
       msv = _mm_add_ps(_mm_add_ps(_mm_add_ps(mc1, mc2), _mm_add_ps(mc3, mc4)), mc5);
       xEv = _mm_add_ps(xEv, msv);
 
@@ -1974,19 +1993,23 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
 
   register __m128 adj_v = _mm_set1_ps(insert_adj);
 
+  const __m128 *rc1 = om_cdn->rfv[c1], *rc2 = om_cdn->rfv[c2], *rc3 = om_cdn->rfv[c3],
+               *rc4 = om_cdn->rfv[c4], *rc5 = om_cdn->rfv[c5];
+  __m128 *iv1 = ivx[ivx_1], *iv2 = ivx[ivx_2], *iv3 = ivx[ivx_3], *iv4 = ivx[ivx_4], *iv5 = ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                _mm_mul_ps(xBv1, *tp); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(mpv1, *tp)); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(ipv1, *tp)); tp++;
       sv  = _mm_add_ps(sv, _mm_mul_ps(dpv1, *tp)); tp++;
-      IVX(ivx_1, q) = sv;
+      iv1[q] = sv;
 
-      __m128 mc1 = _mm_mul_ps(sv,               om_cdn->rfv[c1][q]);
-      __m128 mc2 = _mm_mul_ps(IVX(ivx_2, q),   om_cdn->rfv[c2][q]);
-      __m128 mc3 = _mm_mul_ps(IVX(ivx_3, q),   om_cdn->rfv[c3][q]);
-      __m128 mc4 = _mm_mul_ps(IVX(ivx_4, q),   om_cdn->rfv[c4][q]);
-      __m128 mc5 = _mm_mul_ps(IVX(ivx_5, q),   om_cdn->rfv[c5][q]);
+      __m128 mc1 = _mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2 = _mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3 = _mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4 = _mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5 = _mm_mul_ps(iv5[q], rc5[q]);
       msv = _mm_add_ps(_mm_add_ps(_mm_add_ps(mc1, mc2), _mm_add_ps(mc3, mc4)), mc5);
       xEv = _mm_add_ps(xEv, msv);
 
@@ -2224,16 +2247,19 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
       adj4v= _mm_set1_ps(adj4);
       adj5v= _mm_set1_ps(adj5);
 
+      const __m128 *rc1 = om_cdn->rfv[c1], *rc2 = om_cdn->rfv[c2], *rc3 = om_cdn->rfv[c3],
+                   *rc4 = om_cdn->rfv[c4], *rc5 = om_cdn->rfv[c5];
+
       /* Phase 1: ivxf[q] = M(i+1)*R1 + M(i+2)*adj2*R2 + M(i+3)*adj3*R3
        *                   + M(i+4)*adj4*R4 + M(i+5)*adj5*R5 */
       for (q = 0; q < Q; q++)
         ivxf[q] = _mm_add_ps(
                     _mm_add_ps(
-                      _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), om_cdn->rfv[c1][q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), om_cdn->rfv[c2][q])),
-                      _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), om_cdn->rfv[c3][q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), om_cdn->rfv[c4][q]))),
-                    _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), om_cdn->rfv[c5][q]));
+                      _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), rc1[q]),
+                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), rc2[q])),
+                      _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), rc3[q]),
+                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), rc4[q]))),
+                    _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), rc5[q]));
 
       /* Phase 2: B(i) = sum_k ivxf[k]*BM(k-1) */
       xBv = zerov;

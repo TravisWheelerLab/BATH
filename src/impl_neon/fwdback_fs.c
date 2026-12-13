@@ -115,6 +115,8 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
   int      ivx_2, ivx_3, ivx_4;            /* IVX slot indices for rows at i, i-1, i-2      */
   float32x4_t  *dpc, *dpp2, *dpp3;         /* MDI DP row pointers                            */
   float32x4_t  *tp;                         /* steps through om_cdn->tfv transitions           */
+  const float32x4_t *rc2, *rc3, *rc4;      /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  float32x4_t  *iv2, *iv3, *iv4;           /* IVX rows for i, i-1 and i-2                    */
   float32x4_t **ivx = ov->ivx;             /* IVX intermediate matrix [slot][q]              */
   int      Q = p7O_NQF(om_cdn->M);           /* number of SIMD float stripes                   */
   int      i, q, j, r;
@@ -367,6 +369,14 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       dpp2 = ox->dpf[prev2];
       dpp3 = ox->dpf[prev3];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
+      iv2 = ivx[ivx_2];
+      iv3 = ivx[ivx_3];
+      iv4 = ivx[ivx_4];
+
       /* Right-shift prev2 MDI for (k-1) indexing in BM/MM/IM/DM transitions */
       mpv2 = vextq_f32(zerov, MMO(dpp2, Q-1), 3);
       dpv2 = vextq_f32(zerov, DMO(dpp2, Q-1), 3);
@@ -384,12 +394,12 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
           sv  = vaddq_f32(sv,    vmulq_f32(mpv2, *tp)); tp++;  /* MM: M(i-2,k-1)    */
           sv  = vaddq_f32(sv,    vmulq_f32(ipv2, *tp)); tp++;  /* IM: I(i-2,k-1)    */
           sv  = vaddq_f32(sv,    vmulq_f32(dpv2, *tp)); tp++;  /* DM: D(i-2,k-1)    */
-          IVX(ivx_2, q) = sv;
+          iv2[q] = sv;
 
           /* M(i,k) = IVX(ivx_2)*R2 + IVX(ivx_3)*R3 + IVX(ivx_4)*R4 */
-          msv =                  vmulq_f32(sv,              om_cdn->rfv[c2][q]);
-          msv = vaddq_f32(msv,   vmulq_f32(IVX(ivx_3, q),  om_cdn->rfv[c3][q]));
-          msv = vaddq_f32(msv,   vmulq_f32(IVX(ivx_4, q),  om_cdn->rfv[c4][q]));
+          msv =                  vmulq_f32(sv,     rc2[q]);
+          msv = vaddq_f32(msv,   vmulq_f32(iv3[q], rc3[q]));
+          msv = vaddq_f32(msv,   vmulq_f32(iv4[q], rc4[q]));
           xEv = vaddq_f32(xEv, msv);
 
           /* Update prev2 (k-1) values for next stripe q */
@@ -582,6 +592,7 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   float32x4_t *tp_dd;                       /* steps backward through DD block                 */
   float32x4_t *tp_mm;                       /* stripe (q+1)%Q for rotated MM/IM/DM transitions */
   float32x4_t *ivxf;                        /* ivx intermediate values [q], recomputed each i  */
+  const float32x4_t *rc2, *rc3, *rc4;       /* emission rows for the 2-, 3- and 4-nt codons starting at i+1 */
   int      Q = p7O_NQF(om_cdn->M);           /* number of SIMD float stripes                    */
   int      i, q, j, r;
   int      c2, c3, c4;                      /* codon emission table indices                    */
@@ -836,12 +847,16 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
       dpp3 = bck->dpf[prev3];
       dpp4 = bck->dpf[prev4];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
       /* Phase 1: pre-compute ivxf[q] = M(i+2)*R2 + M(i+3)*R3 + M(i+4)*R4 */
       for (q = 0; q < Q; q++)
         ivxf[q] = vaddq_f32(vaddq_f32(
-                    vmulq_f32(MMO(dpp2,q), om_cdn->rfv[c2][q]),
-                    vmulq_f32(MMO(dpp3,q), om_cdn->rfv[c3][q])),
-                    vmulq_f32(MMO(dpp4,q), om_cdn->rfv[c4][q]));
+                    vmulq_f32(MMO(dpp2,q), rc2[q]),
+                    vmulq_f32(MMO(dpp3,q), rc3[q])),
+                    vmulq_f32(MMO(dpp4,q), rc4[q]));
 
       /* Phase 2: B(i) = sum_k ivxf[k] * BM(k-1), horizontal sum */
       xBv = zerov;
@@ -1318,18 +1333,22 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
   xBv1=vmovq_n_f32(rg->xB[b1]); tp=om_cdn->tfv; dcv=zerov; xEv=zerov;
   register float32x4_t adj_v = vmovq_n_f32(insert_adj);
 
+  const float32x4_t *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                    *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  float32x4_t *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                  vmulq_f32(xBv1,*tp); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(mpv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(ipv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(dpv1,*tp)); tp++;
-      IVX(ivx_1,q) = sv;
-      float32x4_t mc1=vmulq_f32(sv,              om_cdn->rfv[c1][q]);
-      float32x4_t mc2=vmulq_f32(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      float32x4_t mc3=vmulq_f32(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      float32x4_t mc4=vmulq_f32(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      float32x4_t mc5=vmulq_f32(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q] = sv;
+      float32x4_t mc1=vmulq_f32(sv,     rc1[q]);
+      float32x4_t mc2=vmulq_f32(iv2[q], rc2[q]);
+      float32x4_t mc3=vmulq_f32(iv3[q], rc3[q]);
+      float32x4_t mc4=vmulq_f32(iv4[q], rc4[q]);
+      float32x4_t mc5=vmulq_f32(iv5[q], rc5[q]);
       msv=vaddq_f32(vaddq_f32(vaddq_f32(mc1,mc2),vaddq_f32(mc3,mc4)),mc5);
       xEv=vaddq_f32(xEv,msv);
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
@@ -1589,18 +1608,22 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
   xBv1=vmovq_n_f32(rg->xB[b1]); tp=om_cdn->tfv; dcv=zerov; xEv=zerov;
   register float32x4_t adj_v = vmovq_n_f32(insert_adj);
 
+  const float32x4_t *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                    *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  float32x4_t *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q = 0; q < Q; q++)
     {
       sv  =                  vmulq_f32(xBv1,*tp); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(mpv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(ipv1,*tp)); tp++;
       sv  = vaddq_f32(sv,    vmulq_f32(dpv1,*tp)); tp++;
-      IVX(ivx_1,q) = sv;
-      float32x4_t mc1=vmulq_f32(sv,              om_cdn->rfv[c1][q]);
-      float32x4_t mc2=vmulq_f32(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      float32x4_t mc3=vmulq_f32(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      float32x4_t mc4=vmulq_f32(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      float32x4_t mc5=vmulq_f32(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q] = sv;
+      float32x4_t mc1=vmulq_f32(sv,     rc1[q]);
+      float32x4_t mc2=vmulq_f32(iv2[q], rc2[q]);
+      float32x4_t mc3=vmulq_f32(iv3[q], rc3[q]);
+      float32x4_t mc4=vmulq_f32(iv4[q], rc4[q]);
+      float32x4_t mc5=vmulq_f32(iv5[q], rc5[q]);
       msv=vaddq_f32(vaddq_f32(vaddq_f32(mc1,mc2),vaddq_f32(mc3,mc4)),mc5);
       xEv=vaddq_f32(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);
@@ -1765,12 +1788,15 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
       adj2v=vmovq_n_f32(adj2); adj3v=vmovq_n_f32(adj3);
       adj4v=vmovq_n_f32(adj4); adj5v=vmovq_n_f32(adj5);
 
+      const float32x4_t *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                        *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+
       for (q=0;q<Q;q++)
-        ivxf[q]=vaddq_f32(vaddq_f32(vaddq_f32(vmulq_f32(MMO(dpp1,q),om_cdn->rfv[c1][q]),
-                                               vmulq_f32(vmulq_f32(MMO(dpp2,q),adj2v),om_cdn->rfv[c2][q])),
-                                    vaddq_f32(vmulq_f32(vmulq_f32(MMO(dpp3,q),adj3v),om_cdn->rfv[c3][q]),
-                                               vmulq_f32(vmulq_f32(MMO(dpp4,q),adj4v),om_cdn->rfv[c4][q]))),
-                          vmulq_f32(vmulq_f32(MMO(dpp5,q),adj5v),om_cdn->rfv[c5][q]));
+        ivxf[q]=vaddq_f32(vaddq_f32(vaddq_f32(vmulq_f32(MMO(dpp1,q),rc1[q]),
+                                               vmulq_f32(vmulq_f32(MMO(dpp2,q),adj2v),rc2[q])),
+                                    vaddq_f32(vmulq_f32(vmulq_f32(MMO(dpp3,q),adj3v),rc3[q]),
+                                               vmulq_f32(vmulq_f32(MMO(dpp4,q),adj4v),rc4[q]))),
+                          vmulq_f32(vmulq_f32(MMO(dpp5,q),adj5v),rc5[q]));
 
       xBv=zerov; tp7=om_cdn->tfv;
       for (q=0;q<Q;q++) { xBv=vaddq_f32(xBv,vmulq_f32(ivxf[q],*tp7)); tp7+=7; }

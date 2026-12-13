@@ -52,6 +52,8 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
   int      ivx_2, ivx_3, ivx_4;
   __m128  *dpc, *dpp2, *dpp3;
   __m128  *tp;
+  const __m128 *rc2, *rc3, *rc4;  /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  __m128  *iv2, *iv3, *iv4;        /* IVX rows for i, i-1 and i-2 */
   __m128 **ivx = ov->ivx;
   int      Q = p7O_NQF(om_cdn->M);
   int      i, q, j, r;
@@ -242,6 +244,14 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
       dpp2 = ox->dpf[prev2];
       dpp3 = ox->dpf[prev3];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
+      iv2 = ivx[ivx_2];
+      iv3 = ivx[ivx_3];
+      iv4 = ivx[ivx_4];
+
       mpv2 = esl_sse_rightshiftz_float(MMO(dpp2, Q-1));
       dpv2 = esl_sse_rightshiftz_float(DMO(dpp2, Q-1));
       ipv2 = esl_sse_rightshiftz_float(IMO(dpp2, Q-1));
@@ -257,11 +267,11 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
           sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;
           sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;
           sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;
-          IVX(ivx_2, q) = sv;
+          iv2[q] = sv;
 
-          msv =                _mm_mul_ps(sv,              om_cdn->rfv[c2][q]);
-          msv = _mm_add_ps(msv, _mm_mul_ps(IVX(ivx_3, q), om_cdn->rfv[c3][q]));
-          msv = _mm_add_ps(msv, _mm_mul_ps(IVX(ivx_4, q), om_cdn->rfv[c4][q]));
+          msv =                _mm_mul_ps(sv,     rc2[q]);
+          msv = _mm_add_ps(msv, _mm_mul_ps(iv3[q], rc3[q]));
+          msv = _mm_add_ps(msv, _mm_mul_ps(iv4[q], rc4[q]));
           xEv = _mm_add_ps(xEv, msv);
 
           mpv2 = MMO(dpp2, q);
@@ -397,6 +407,7 @@ p7_BackwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN
   __m128  *dpc, *dpp2, *dpp3, *dpp4;
   __m128  *tp7, *tp_dd, *tp_mm;
   __m128  *ivxf;
+  const __m128 *rc2, *rc3, *rc4;  /* emission rows for the 2-, 3- and 4-nt codons starting at i+1 */
   int      Q = p7O_NQF(om_cdn->M);
   int      i, q, j, r;
   int      c2, c3, c4;
@@ -602,11 +613,15 @@ p7_BackwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN
       dpp3 = bck->dpf[prev3];
       dpp4 = bck->dpf[prev4];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
       for (q = 0; q < Q; q++)
         ivxf[q] = _mm_add_ps(_mm_add_ps(
-                    _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]),
-                    _mm_mul_ps(MMO(dpp3,q), om_cdn->rfv[c3][q])),
-                    _mm_mul_ps(MMO(dpp4,q), om_cdn->rfv[c4][q]));
+                    _mm_mul_ps(MMO(dpp2,q), rc2[q]),
+                    _mm_mul_ps(MMO(dpp3,q), rc3[q])),
+                    _mm_mul_ps(MMO(dpp4,q), rc4[q]));
 
       xBv = zerov;
       tp7 = om_cdn->tfv;
@@ -1050,18 +1065,22 @@ p7_ForwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
   register __m128 adj_v=_mm_set1_ps(insert_adj);
 
+  const __m128 *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                   *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  __m128 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =               _mm_mul_ps(xBv1,*tp); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(mpv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(ipv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      __m128 mc1=_mm_mul_ps(sv,              om_cdn->rfv[c1][q]);
-      __m128 mc2=_mm_mul_ps(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      __m128 mc3=_mm_mul_ps(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      __m128 mc4=_mm_mul_ps(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      __m128 mc5=_mm_mul_ps(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q]=sv;
+      __m128 mc1=_mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2=_mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3=_mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4=_mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5=_mm_mul_ps(iv5[q], rc5[q]);
       msv=_mm_add_ps(_mm_add_ps(_mm_add_ps(mc1,mc2),_mm_add_ps(mc3,mc4)),mc5);
       xEv=_mm_add_ps(xEv,msv);
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
@@ -1344,18 +1363,22 @@ p7_ForwardChkRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
   register __m128 adj_v=_mm_set1_ps(insert_adj);
 
+  const __m128 *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                   *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+  __m128 *iv1=ivx[ivx_1], *iv2=ivx[ivx_2], *iv3=ivx[ivx_3], *iv4=ivx[ivx_4], *iv5=ivx[ivx_5];
+
   for (q=0;q<Q;q++)
     {
       sv =               _mm_mul_ps(xBv1,*tp); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(mpv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(ipv1,*tp)); tp++;
       sv=_mm_add_ps(sv,  _mm_mul_ps(dpv1,*tp)); tp++;
-      IVX(ivx_1,q)=sv;
-      __m128 mc1=_mm_mul_ps(sv,              om_cdn->rfv[c1][q]);
-      __m128 mc2=_mm_mul_ps(IVX(ivx_2,q),   om_cdn->rfv[c2][q]);
-      __m128 mc3=_mm_mul_ps(IVX(ivx_3,q),   om_cdn->rfv[c3][q]);
-      __m128 mc4=_mm_mul_ps(IVX(ivx_4,q),   om_cdn->rfv[c4][q]);
-      __m128 mc5=_mm_mul_ps(IVX(ivx_5,q),   om_cdn->rfv[c5][q]);
+      iv1[q]=sv;
+      __m128 mc1=_mm_mul_ps(sv,     rc1[q]);
+      __m128 mc2=_mm_mul_ps(iv2[q], rc2[q]);
+      __m128 mc3=_mm_mul_ps(iv3[q], rc3[q]);
+      __m128 mc4=_mm_mul_ps(iv4[q], rc4[q]);
+      __m128 mc5=_mm_mul_ps(iv5[q], rc5[q]);
       msv=_mm_add_ps(_mm_add_ps(_mm_add_ps(mc1,mc2),_mm_add_ps(mc3,mc4)),mc5);
       xEv=_mm_add_ps(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);
@@ -1532,14 +1555,17 @@ p7_BackwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_OP
       adj4v=_mm_set1_ps(adj4);
       adj5v=_mm_set1_ps(adj5);
 
+      const __m128 *rc1=om_cdn->rfv[c1], *rc2=om_cdn->rfv[c2], *rc3=om_cdn->rfv[c3],
+                   *rc4=om_cdn->rfv[c4], *rc5=om_cdn->rfv[c5];
+
       for (q=0;q<Q;q++)
         ivxf[q]=_mm_add_ps(
                   _mm_add_ps(
-                    _mm_add_ps(_mm_mul_ps(MMO(dpp1,q),om_cdn->rfv[c1][q]),
-                               _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q),adj2v),om_cdn->rfv[c2][q])),
-                    _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q),adj3v),om_cdn->rfv[c3][q]),
-                               _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q),adj4v),om_cdn->rfv[c4][q]))),
-                  _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q),adj5v),om_cdn->rfv[c5][q]));
+                    _mm_add_ps(_mm_mul_ps(MMO(dpp1,q),rc1[q]),
+                               _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q),adj2v),rc2[q])),
+                    _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q),adj3v),rc3[q]),
+                               _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q),adj4v),rc4[q]))),
+                  _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q),adj5v),rc5[q]));
 
       xBv=zerov; tp7=om_cdn->tfv;
       for (q=0;q<Q;q++) { xBv=_mm_add_ps(xBv,_mm_mul_ps(ivxf[q],*tp7)); tp7+=7; }

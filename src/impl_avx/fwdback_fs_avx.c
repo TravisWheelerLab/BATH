@@ -149,33 +149,20 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
       DMO(dpc, q) = _mm256_add_ps(dcv, DMO(dpc, q));
       dcv         = _mm256_mul_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  for (j = 1; j < 8; j++)
     {
-      for (j = 1; j < 8; j++)
+      register __m256 cv;
+      dcv = esl_avx_rightshiftz_float(dcv);
+      tp  = om_cdn->tfv_avx + 7*Q;
+      cv  = zerov;
+      for (q = 0; q < Q; q++)
         {
-          dcv = esl_avx_rightshiftz_float(dcv);
-          tp  = om_cdn->tfv_avx + 7*Q;
-          for (q = 0; q < Q; q++)
-            { DMO(dpc, q) = _mm256_add_ps(dcv, DMO(dpc, q)); dcv = _mm256_mul_ps(dcv, *tp); tp++; }
+          sv          = _mm256_add_ps(dcv, DMO(dpc, q));
+          cv          = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
+          DMO(dpc, q) = sv;
+          dcv         = _mm256_mul_ps(dcv, *tp); tp++;
         }
-    }
-  else
-    {
-      for (j = 1; j < 8; j++)
-        {
-          register __m256 cv;
-          dcv = esl_avx_rightshiftz_float(dcv);
-          tp  = om_cdn->tfv_avx + 7*Q;
-          cv  = zerov;
-          for (q = 0; q < Q; q++)
-            {
-              sv          = _mm256_add_ps(dcv, DMO(dpc, q));
-              cv          = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
-              DMO(dpc, q) = sv;
-              dcv         = _mm256_mul_ps(dcv, *tp); tp++;
-            }
-          if (! _mm256_movemask_ps(cv)) break;
-        }
+      if (! _mm256_movemask_ps(cv)) break;
     }
 
   for (q = 0; q < Q; q++) xEv = _mm256_add_ps(DMO(dpc, q), xEv);
@@ -289,33 +276,20 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
       tp         = om_cdn->tfv_avx + 7*Q;
       for (q = 0; q < Q; q++)
         { DMO(dpc, q) = _mm256_add_ps(dcv, DMO(dpc, q)); dcv = _mm256_mul_ps(DMO(dpc, q), *tp); tp++; }
-      if (om_cdn->M < 100)
+      for (j = 1; j < 8; j++)
         {
-          for (j = 1; j < 8; j++)
+          register __m256 cv;
+          dcv = esl_avx_rightshiftz_float(dcv);
+          tp  = om_cdn->tfv_avx + 7*Q;
+          cv  = zerov;
+          for (q = 0; q < Q; q++)
             {
-              dcv = esl_avx_rightshiftz_float(dcv);
-              tp  = om_cdn->tfv_avx + 7*Q;
-              for (q = 0; q < Q; q++)
-                { DMO(dpc, q) = _mm256_add_ps(dcv, DMO(dpc, q)); dcv = _mm256_mul_ps(dcv, *tp); tp++; }
+              sv          = _mm256_add_ps(dcv, DMO(dpc, q));
+              cv          = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
+              DMO(dpc, q) = sv;
+              dcv         = _mm256_mul_ps(dcv, *tp); tp++;
             }
-        }
-      else
-        {
-          for (j = 1; j < 8; j++)
-            {
-              register __m256 cv;
-              dcv = esl_avx_rightshiftz_float(dcv);
-              tp  = om_cdn->tfv_avx + 7*Q;
-              cv  = zerov;
-              for (q = 0; q < Q; q++)
-                {
-                  sv          = _mm256_add_ps(dcv, DMO(dpc, q));
-                  cv          = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
-                  DMO(dpc, q) = sv;
-                  dcv         = _mm256_mul_ps(dcv, *tp); tp++;
-                }
-              if (! _mm256_movemask_ps(cv)) break;
-            }
+          if (! _mm256_movemask_ps(cv)) break;
         }
 
       for (q = 0; q < Q; q++) xEv = _mm256_add_ps(DMO(dpc, q), xEv);
@@ -915,13 +889,9 @@ p7_ForwardRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
     dcv=esl_avx_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
     for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
-      { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-          for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-    else
-      { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-          for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-          if (!_mm256_movemask_ps(cv)) break; } }
+    for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+      for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+      if (!_mm256_movemask_ps(cv)) break; }
 
     for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO_FS(dpc,q),xEv);
     xE = 0.0f;
@@ -988,13 +958,9 @@ p7_ForwardRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
     dcv=esl_avx_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
     for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
-      { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-          for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-    else
-      { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-          for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-          if (!_mm256_movemask_ps(cv)) break; } }
+    for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+      for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+      if (!_mm256_movemask_ps(cv)) break; }
 
     for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO_FS(dpc,q),xEv);
     xE = 0.0f;
@@ -1087,13 +1053,9 @@ p7_ForwardRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
   dcv=esl_avx_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
   for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-  if (om_cdn->M<100)
-    { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-        for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm256_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-  else
-    { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-        for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-        if (!_mm256_movemask_ps(cv)) break; } }
+  for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+    for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO_FS(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO_FS(dpc,q),_CMP_GT_OQ)); DMO_FS(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+    if (!_mm256_movemask_ps(cv)) break; }
 
   for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO_FS(dpc,q),xEv);
   xE = 0.0f;
@@ -1221,13 +1183,9 @@ p7_ForwardChkRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
     dcv=esl_avx_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
     for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(DMO(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
-      { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-          for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-    else
-      { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-          for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-          if (!_mm256_movemask_ps(cv)) break; } }
+    for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+      for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+      if (!_mm256_movemask_ps(cv)) break; }
 
     for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO(dpc,q),xEv);
     xE = 0.0f;
@@ -1288,13 +1246,9 @@ p7_ForwardChkRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
     dcv=esl_avx_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
     for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(DMO(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
-      { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-          for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-    else
-      { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-          for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-          if (!_mm256_movemask_ps(cv)) break; } }
+    for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+      for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+      if (!_mm256_movemask_ps(cv)) break; }
 
     for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO(dpc,q),xEv);
     xE = 0.0f;
@@ -1381,13 +1335,9 @@ p7_ForwardChkRow_Frameshift_5Codons_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
   dcv=esl_avx_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv_avx+7*Q;
   for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(DMO(dpc,q),*tp); tp++; }
-  if (om_cdn->M<100)
-    { for (j=1;j<8;j++) { dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q;
-        for (q=0;q<Q;q++) { DMO(dpc,q)=_mm256_add_ps(dcv,DMO(dpc,q)); dcv=_mm256_mul_ps(dcv,*tp); tp++; } } }
-  else
-    { for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
-        for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
-        if (!_mm256_movemask_ps(cv)) break; } }
+  for (j=1;j<8;j++) { register __m256 cv; dcv=esl_avx_rightshiftz_float(dcv); tp=om_cdn->tfv_avx+7*Q; cv=zerov;
+    for (q=0;q<Q;q++) { sv=_mm256_add_ps(dcv,DMO(dpc,q)); cv=_mm256_or_ps(cv,_mm256_cmp_ps(sv,DMO(dpc,q),_CMP_GT_OQ)); DMO(dpc,q)=sv; dcv=_mm256_mul_ps(dcv,*tp); tp++; }
+    if (!_mm256_movemask_ps(cv)) break; }
 
   for (q=0;q<Q;q++) xEv=_mm256_add_ps(DMO(dpc,q),xEv);
   xE = 0.0f;

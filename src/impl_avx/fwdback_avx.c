@@ -171,29 +171,18 @@ p7_ForwardRow_avx(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
     dcv        = _mm256_mul_ps(DMO(dpc,q), *tp); tp++;
   }
 
-  if (om->M < 100) {
-    for (j = 1; j < 8; j++) {
-      dcv = esl_avx_rightshiftz_float(dcv);
-      tp  = om->tfv_avx + 7*Q;
-      for (q = 0; q < Q; q++) {
-        DMO(dpc,q) = _mm256_add_ps(dcv, DMO(dpc,q));
-        dcv        = _mm256_mul_ps(dcv, *tp); tp++;
-      }
+  for (j = 1; j < 8; j++) {
+    register __m256 cv;
+    dcv = esl_avx_rightshiftz_float(dcv);
+    tp  = om->tfv_avx + 7*Q;
+    cv  = zerov;
+    for (q = 0; q < Q; q++) {
+      sv         = _mm256_add_ps(dcv, DMO(dpc,q));
+      cv         = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc,q), _CMP_GT_OS));
+      DMO(dpc,q) = sv;
+      dcv        = _mm256_mul_ps(dcv, *tp); tp++;
     }
-  } else {
-    for (j = 1; j < 8; j++) {
-      register __m256 cv;
-      dcv = esl_avx_rightshiftz_float(dcv);
-      tp  = om->tfv_avx + 7*Q;
-      cv  = zerov;
-      for (q = 0; q < Q; q++) {
-        sv         = _mm256_add_ps(dcv, DMO(dpc,q));
-        cv         = _mm256_or_ps(cv, _mm256_cmp_ps(sv, DMO(dpc,q), _CMP_GT_OS));
-        DMO(dpc,q) = sv;
-        dcv        = _mm256_mul_ps(dcv, *tp); tp++;
-      }
-      if (!_mm256_movemask_ps(cv)) break;
-    }
+    if (!_mm256_movemask_ps(cv)) break;
   }
 
   /* D's contribute to xE in Forward */

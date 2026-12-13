@@ -336,7 +336,7 @@ viterbi_spliced_row(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_C
         DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
         dcv = _mm_add_ps(DMO(dpc, q), *tp); tp++;
       }
-      if (om_cdn1->M < 100) {
+      if (om_cdn1->M < 45) {
         for (j = 1; j < 4; j++) {
           dcv = esl_sse_rightshift_ps(dcv, infv);
           tp  = om_cdn1->tfv + 7 * Q;

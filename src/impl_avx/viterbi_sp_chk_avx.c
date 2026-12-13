@@ -355,18 +355,29 @@ viterbi_spliced_row(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_C
         DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
         dcv = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
       }
-      for (j = 1; j < 8; j++) {
-        register __m256 cv_any;
-        dcv    = avx_rightshift_ps(dcv, infv);
-        tp     = om_cdn1->tfv_avx + 7 * Q;
-        cv_any = _mm256_setzero_ps();
-        for (q = 0; q < Q; q++) {
-          sv             = _mm256_max_ps(dcv, DMO(dpc, q));
-          cv_any         = _mm256_or_ps(cv_any, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
-          DMO(dpc, q)    = sv;
-          dcv            = _mm256_add_ps(dcv, *tp); tp++;
+      if (om_cdn1->M < 45) {
+        for (j = 1; j < 8; j++) {
+          dcv = avx_rightshift_ps(dcv, infv);
+          tp  = om_cdn1->tfv_avx + 7 * Q;
+          for (q = 0; q < Q; q++) {
+            DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
+            dcv = _mm256_add_ps(dcv, *tp); tp++;
+          }
         }
-        if (!_mm256_movemask_ps(cv_any)) break;
+      } else {
+        for (j = 1; j < 8; j++) {
+          register __m256 cv_any;
+          dcv    = avx_rightshift_ps(dcv, infv);
+          tp     = om_cdn1->tfv_avx + 7 * Q;
+          cv_any = _mm256_setzero_ps();
+          for (q = 0; q < Q; q++) {
+            sv             = _mm256_max_ps(dcv, DMO(dpc, q));
+            cv_any         = _mm256_or_ps(cv_any, _mm256_cmp_ps(sv, DMO(dpc, q), _CMP_GT_OQ));
+            DMO(dpc, q)    = sv;
+            dcv            = _mm256_add_ps(dcv, *tp); tp++;
+          }
+          if (!_mm256_movemask_ps(cv_any)) break;
+        }
       }
 
       /* Semi-global exit */

@@ -392,7 +392,7 @@ p7_Viterbi_Spliced(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_OM
       DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
       dcv = vaddq_f32(DMO(dpc, q), *tp); tp++;
     }
-    if (om_cdn1->M < 100) {
+    if (om_cdn1->M < 45) {
       for (j = 1; j < 4; j++) {
         dcv = vextq_f32(infv, dcv, 3);
         tp  = om_cdn1->tfv + 7 * Q;

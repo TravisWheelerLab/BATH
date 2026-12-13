@@ -594,6 +594,7 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   __m128  *tp_dd;                      /* steps backward through DD block                 */
   __m128  *tp_mm;                      /* stripe (q+1)%Q for rotated MM/IM/DM transitions */
   __m128  *ivxf;                        /* ivx intermediate values [q], recomputed each i  */
+  const __m128 *rc2, *rc3, *rc4;        /* emission rows for the 2-, 3- and 4-nt codons starting at i+1 */
   int      Q = p7O_NQF(om_cdn->M);      /* number of SIMD float stripes                    */
   int      i, q, j, r;
   int      c2, c3, c4;                 /* codon emission table indices                    */
@@ -850,12 +851,16 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
       dpp3 = bck->dpf[prev3];
       dpp4 = bck->dpf[prev4];
 
+      rc2 = om_cdn->rfv[c2];
+      rc3 = om_cdn->rfv[c3];
+      rc4 = om_cdn->rfv[c4];
+
       /* Phase 1: pre-compute ivxf[q] = M(i+2)*R2 + M(i+3)*R3 + M(i+4)*R4 */
       for (q = 0; q < Q; q++)
         ivxf[q] = _mm_add_ps(_mm_add_ps(
-                    _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]),
-                    _mm_mul_ps(MMO(dpp3,q), om_cdn->rfv[c3][q])),
-                    _mm_mul_ps(MMO(dpp4,q), om_cdn->rfv[c4][q]));
+                    _mm_mul_ps(MMO(dpp2,q), rc2[q]),
+                    _mm_mul_ps(MMO(dpp3,q), rc3[q])),
+                    _mm_mul_ps(MMO(dpp4,q), rc4[q]));
 
       /* Phase 2: B(i) = sum_k ivxf[k] * BM(k-1), horizontal sum */
       xBv = zerov;
@@ -2242,16 +2247,19 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
       adj4v= _mm_set1_ps(adj4);
       adj5v= _mm_set1_ps(adj5);
 
+      const __m128 *rc1 = om_cdn->rfv[c1], *rc2 = om_cdn->rfv[c2], *rc3 = om_cdn->rfv[c3],
+                   *rc4 = om_cdn->rfv[c4], *rc5 = om_cdn->rfv[c5];
+
       /* Phase 1: ivxf[q] = M(i+1)*R1 + M(i+2)*adj2*R2 + M(i+3)*adj3*R3
        *                   + M(i+4)*adj4*R4 + M(i+5)*adj5*R5 */
       for (q = 0; q < Q; q++)
         ivxf[q] = _mm_add_ps(
                     _mm_add_ps(
-                      _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), om_cdn->rfv[c1][q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), om_cdn->rfv[c2][q])),
-                      _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), om_cdn->rfv[c3][q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), om_cdn->rfv[c4][q]))),
-                    _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), om_cdn->rfv[c5][q]));
+                      _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), rc1[q]),
+                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), rc2[q])),
+                      _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), rc3[q]),
+                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), rc4[q]))),
+                    _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), rc5[q]));
 
       /* Phase 2: B(i) = sum_k ivxf[k]*BM(k-1) */
       xBv = zerov;

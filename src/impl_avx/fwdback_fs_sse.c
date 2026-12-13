@@ -150,7 +150,7 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
       DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
       dcv         = _mm_mul_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
         {
@@ -292,7 +292,7 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
       tp         = om_cdn->tfv + 7*Q;
       for (q = 0; q < Q; q++)
         { DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q)); dcv = _mm_mul_ps(DMO(dpc, q), *tp); tp++; }
-      if (om_cdn->M < 100)
+      if (om_cdn->M < 70)
         {
           for (j = 1; j < 4; j++)
             {
@@ -919,7 +919,7 @@ p7_ForwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
     dcv=esl_sse_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
+    if (om_cdn->M<70)
       { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
     else
@@ -993,7 +993,7 @@ p7_ForwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
     dcv=esl_sse_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
+    if (om_cdn->M<70)
       { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
     else
@@ -1093,7 +1093,7 @@ p7_ForwardRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *
 
   dcv=esl_sse_rightshiftz_float(dcv); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
   for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(DMO_FS(dpc,q),*tp); tp++; }
-  if (om_cdn->M<100)
+  if (om_cdn->M<70)
     { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO_FS(dpc,q)=_mm_add_ps(dcv,DMO_FS(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
   else
@@ -1228,7 +1228,7 @@ p7_ForwardChkRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
     dcv=esl_sse_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(DMO(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
+    if (om_cdn->M<70)
       { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
     else
@@ -1296,7 +1296,7 @@ p7_ForwardChkRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
     dcv=esl_sse_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(DMO(dpc,q),*tp); tp++; }
-    if (om_cdn->M<100)
+    if (om_cdn->M<70)
       { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
     else
@@ -1390,7 +1390,7 @@ p7_ForwardChkRow_Frameshift_5Codons_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFIL
 
   dcv=esl_sse_rightshiftz_float(dcv); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
   for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(DMO(dpc,q),*tp); tp++; }
-  if (om_cdn->M<100)
+  if (om_cdn->M<70)
     { for (j=1;j<4;j++) { dcv=esl_sse_rightshiftz_float(dcv); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO(dpc,q)=_mm_add_ps(dcv,DMO(dpc,q)); dcv=_mm_mul_ps(dcv,*tp); tp++; } } }
   else

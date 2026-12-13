@@ -171,7 +171,7 @@ p7_ForwardRow_sse(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
     dcv        = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
   }
 
-  if (om->M < 100) {
+  if (om->M < 70) {
     for (j = 1; j < 4; j++) {
       dcv = esl_sse_rightshiftz_float(dcv);
       tp  = om->tfv + 7*Q;

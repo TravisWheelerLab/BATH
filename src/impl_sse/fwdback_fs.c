@@ -241,7 +241,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
       dcv         = _mm_mul_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
         {
@@ -432,7 +432,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
           DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
           dcv         = _mm_mul_ps(DMO(dpc, q), *tp); tp++;
         }
-      if (om_cdn->M < 100)
+      if (om_cdn->M < 70)
         {
           for (j = 1; j < 4; j++)
             {
@@ -1238,7 +1238,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
         dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
       }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
           {
@@ -1381,7 +1381,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
         dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
       }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
           {
@@ -1550,7 +1550,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
       DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
       dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
         {
@@ -1744,7 +1744,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
         dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
       }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
           {
@@ -1877,7 +1877,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
         dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
       }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
           {
@@ -2036,7 +2036,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
       DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
       dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
         {

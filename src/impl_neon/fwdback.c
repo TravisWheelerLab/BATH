@@ -372,7 +372,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
    * at least on my desktop. We don't worry about the conditional here;
    * it's outside any inner loops.
    */
-  if (om->M < 100){                 /* Fully serialized version */
+  if (om->M < 70){                 /* Fully serialized version */
           for (j = 1; j < 4; j++){
       dcv = vextq_f32(zerov, dcv, 3);
             tp        = om->tfv + 7*Q;      /* set tp to start of the DD's */

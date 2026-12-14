@@ -31,11 +31,11 @@
  *****************************************************************/
 
 /* fwd_fs_ring_load()
- * Ring entries before row <b> (> 0) is computed again: rows b-4 .. b-1
- * (from 0), from the special states stored in <xmx>, each multiplied by
- * the inverse scale factors of the rows computed after it up to b-1, in
- * the same order as when the rows were first computed, so the entries
- * are identical.
+ * Ring entries before row <b> (> 0) is computed again: rows
+ * b-PARSER_ROWS_FWD .. b-1 (from 0), from the special states stored
+ * in <xmx>, each multiplied by the inverse scale factors of the rows
+ * computed after it up to b-1, in the same order as when the rows
+ * were first computed, so the entries are identical.
  */
 static void
 fwd_fs_ring_load(P7_FS_FWDRING *rg, const float *xmx, int b)

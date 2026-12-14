@@ -1299,12 +1299,14 @@ typedef struct p7_hmm_window_list_s {
 /*****************************************************************
  * 22. P7_FS_FWDRING, P7_FS_BWDRING: frameshift special-state rings
  *****************************************************************/
-#define PARSER_ROWS_FWD 4
+#define PARSER_ROWS_FWD 5
 
 /* P7_FS_FWDRING: the N, B, J and C special states of the last
  * PARSER_ROWS_FWD rows of a SIMD frameshift Forward, indexed by
  * row % PARSER_ROWS_FWD, at the scale of the most recent row: when a
- * row is rescaled, every entry is rescaled with it. */
+ * row is rescaled, every entry is rescaled with it. Row i reads rows
+ * i-1 .. i-3; five rows also hold the pair of rows the SIMD 3-codon
+ * Forward computes together (rows i and i+1 read rows i-3 .. i-1). */
 typedef struct {
   float xN[PARSER_ROWS_FWD];
   float xB[PARSER_ROWS_FWD];

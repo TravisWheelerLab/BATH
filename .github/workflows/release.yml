@@ -4,6 +4,28 @@ on:
   push:
     tags:
       - 'v*'  # Triggers the workflow when a tag starting with 'v' is pushed
+  workflow_dispatch:
+    # Run by hand from the Actions tab: builds and checks every asset of <tag>
+    # without making a release; with replace_linux_assets, also replaces the
+    # Linux assets of that tag's existing release.
+    inputs:
+      tag:
+        description: 'Tag (or branch) to build'
+        required: true
+      easel_ref:
+        description: 'Easel commit or branch to build with'
+        required: true
+        default: 'BATH'
+      replace_linux_assets:
+        description: 'Replace the Linux assets of the existing release for <tag>'
+        type: boolean
+        default: false
+
+env:
+  VERSION:   ${{ inputs.tag || github.ref_name }}
+  EASEL_REF: ${{ inputs.easel_ref || 'BATH' }}
+  # Linux assets must run on systems with this glibc or newer
+  MAX_GLIBC: '2.28'
 
 jobs:
   build:
@@ -11,61 +33,107 @@ jobs:
     strategy:
       matrix:
         # os and arch name the release asset; runner is the machine that builds it,
-        # so each asset is built on the architecture it is labeled with
+        # so each asset is built on the architecture it is labeled with.
+        # Linux assets are built inside a manylinux_2_28 image (glibc 2.28), so
+        # they run on any Linux with glibc 2.28 or newer, whatever the runner's.
         include:
-          - {os: ubuntu-latest, arch: x64,   runner: ubuntu-latest}
-          - {os: ubuntu-latest, arch: arm64, runner: ubuntu-24.04-arm}
+          - {os: ubuntu-latest, arch: x64,   runner: ubuntu-latest,    image: quay.io/pypa/manylinux_2_28_x86_64}
+          - {os: ubuntu-latest, arch: arm64, runner: ubuntu-24.04-arm, image: quay.io/pypa/manylinux_2_28_aarch64}
           - {os: macos-latest,  arch: arm64, runner: macos-latest}
           - {os: macos-latest,  arch: x64,   runner: macos-15-intel}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up build environment
-        run: |
-          if [ ${{ matrix.os }} == 'ubuntu-latest' ]; then
-            sudo apt-get update
-            sudo apt-get install -y autoconf gcc make
-          elif [ ${{ matrix.os }} == 'macos-latest' ]; then
-            brew install autoconf gcc make
-          fi
+        if: matrix.os == 'macos-latest'
+        run: brew install autoconf gcc make
 
       - name: Clone Easel repository
         run: |
           git clone https://github.com/TravisWheelerLab/easel
-          cd easel
-          git checkout BATH
-          cd ..
+          git -C easel checkout "$EASEL_REF"
 
-      - name: Run autoconf
-        run: autoconf
-
-      - name: Configure
-        run: ./configure
-
-      - name: Build
+      - name: Build (Linux, in manylinux_2_28)
+        if: matrix.os == 'ubuntu-latest'
         run: |
+          docker run --rm -v "$PWD":/io -w /io -e HOST_ID="$(id -u):$(id -g)" ${{ matrix.image }} bash -c '
+            set -e
+            autoconf
+            ./configure
+            make
+            mkdir -p installation/usr/local/bin
+            (cd src && make install DESTDIR=../installation)
+            chown -R "$HOST_ID" /io'
+
+      - name: Build (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          autoconf
+          ./configure
           make
           mkdir -p installation/usr/local/bin
           cd src && make install DESTDIR=../installation
 
-      - name: Extract version from github.ref
-        id: extract_version
-        run: echo "::set-output name=version::$(echo ${GITHUB_REF#refs/tags/})"
+      - name: Check the glibc versions the Linux programs need
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          fail=0
+          for b in installation/usr/local/bin/*; do
+            need=$(objdump -T "$b" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+            echo "$(basename "$b") needs glibc $need"
+            if [ "$(printf '%s\n%s\n' "$need" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+              echo "::error::$(basename "$b") needs glibc $need, newer than $MAX_GLIBC"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Run the Linux programs on Rocky Linux 8 (glibc 2.28)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          docker run --rm -v "$PWD":/io -w /io rockylinux/rockylinux:8 bash -c '
+            set -e
+            for b in installation/usr/local/bin/*; do "$b" -h > /dev/null; done
+            installation/usr/local/bin/bathsearch tutorial/MET.bhmm tutorial/target-MET.fa > /dev/null'
 
       - name: Create tar.gz archive
         run: |
           cd installation/usr/local/bin
-          tar -czvf ../../../BATH-${{ steps.extract_version.outputs.version }}.${{ matrix.os }}.${{ matrix.arch }}.tar.gz bathsearch bathbuild bathconvert bathfetch bathstat bathalign bathemit
+          tar -czvf ../../../BATH-$VERSION.${{ matrix.os }}.${{ matrix.arch }}.tar.gz bathsearch bathbuild bathconvert bathfetch bathstat bathalign bathemit
 
       - name: Archive build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: BATH-${{ matrix.os }}-${{ matrix.arch }}
-          path: installation/BATH-${{ steps.extract_version.outputs.version }}.${{ matrix.os }}.${{ matrix.arch }}.tar.gz
+          path: installation/BATH-${{ env.VERSION }}.${{ matrix.os }}.${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
+  replace-linux-assets:
+    if: github.event_name == 'workflow_dispatch' && inputs.replace_linux_assets
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Linux build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: BATH-ubuntu-latest-*
+          path: ./artifacts
+          merge-multiple: true
+
+      - name: Replace the Linux assets of the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -l ./artifacts
+          gh release upload "$VERSION" ./artifacts/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+
   release:
+    if: github.event_name == 'push'
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:

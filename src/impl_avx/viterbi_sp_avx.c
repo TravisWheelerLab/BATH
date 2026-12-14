@@ -360,7 +360,7 @@ p7_Viterbi_Spliced_avx(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P
       DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
       dcv = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
     }
-    if (om_cdn1->M < 100) {
+    if (om_cdn1->M < 45) {
       for (j = 1; j < 8; j++) {
         dcv = avx_rightshift_ps(dcv, infv);
         tp  = om_cdn1->tfv_avx + 7 * Q;

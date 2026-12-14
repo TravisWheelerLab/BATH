@@ -174,7 +174,7 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
       DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
       dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 45)
     {
       for (j = 1; j < 8; j++)
         {
@@ -286,7 +286,7 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
       DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
       dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 45)
     {
       for (j = 1; j < 8; j++)
         {
@@ -408,7 +408,7 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
           DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
           dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
         }
-      if (om_cdn->M < 100)
+      if (om_cdn->M < 45)
         {
           for (j = 1; j < 8; j++)
             {

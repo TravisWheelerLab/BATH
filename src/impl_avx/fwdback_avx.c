@@ -171,7 +171,7 @@ p7_ForwardRow_avx(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
     dcv        = _mm256_mul_ps(DMO(dpc,q), *tp); tp++;
   }
 
-  if (om->M < 100) {
+  if (om->M < 45) {
     for (j = 1; j < 8; j++) {
       dcv = esl_avx_rightshiftz_float(dcv);
       tp  = om->tfv_avx + 7*Q;

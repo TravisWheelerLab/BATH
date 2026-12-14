@@ -241,7 +241,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       DMO(dpc, q) = vaddq_f32(dcv, DMO(dpc, q));
       dcv         = vmulq_f32(DMO(dpc, q), *tp); tp++;
     }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
         {
@@ -430,7 +430,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
           DMO(dpc, q) = vaddq_f32(dcv, DMO(dpc, q));
           dcv         = vmulq_f32(DMO(dpc, q), *tp); tp++;
         }
-      if (om_cdn->M < 100)
+      if (om_cdn->M < 70)
         {
           for (j = 1; j < 4; j++)
             {
@@ -1207,7 +1207,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
     tp  = om_cdn->tfv + 7*Q;
     for (q = 0; q < Q; q++)
       { DMO_FS(dpc,q) = vaddq_f32(dcv, DMO_FS(dpc,q)); dcv = vmulq_f32(DMO_FS(dpc,q), *tp); tp++; }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       { for (j = 1; j < 4; j++) { dcv = vextq_f32(zerov,dcv,3); tp = om_cdn->tfv+7*Q;
           for (q = 0; q < Q; q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
     else
@@ -1274,7 +1274,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
 
     dcv=vextq_f32(zerov,dcv,3); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(DMO_FS(dpc,q),*tp); tp++; }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
     else
@@ -1361,7 +1361,7 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
 
   dcv=vextq_f32(zerov,dcv,3); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
   for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(DMO_FS(dpc,q),*tp); tp++; }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
   else
@@ -1493,7 +1493,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
     tp  = om_cdn->tfv + 7*Q;
     for (q = 0; q < Q; q++)
       { DMO(dpc,q) = vaddq_f32(dcv, DMO(dpc,q)); dcv = vmulq_f32(DMO(dpc,q), *tp); tp++; }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       { for (j = 1; j < 4; j++) { dcv = vextq_f32(zerov,dcv,3); tp = om_cdn->tfv+7*Q;
           for (q = 0; q < Q; q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
     else
@@ -1554,7 +1554,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
 
     dcv=vextq_f32(zerov,dcv,3); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
     for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(DMO(dpc,q),*tp); tp++; }
-    if (om_cdn->M < 100)
+    if (om_cdn->M < 70)
       { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
     else
@@ -1635,7 +1635,7 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
 
   dcv=vextq_f32(zerov,dcv,3); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
   for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(DMO(dpc,q),*tp); tp++; }
-  if (om_cdn->M < 100)
+  if (om_cdn->M < 70)
     { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
   else

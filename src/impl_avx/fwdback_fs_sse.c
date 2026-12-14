@@ -49,10 +49,10 @@ frameshift3_codons_sse(const ESL_DSQ *dsq, int i, int *c2, int *c3, int *c4)
 
 
 /* frameshift3_finish_row_sse()
- * Special states of row <i> from its E sum <xE> and the N, J and C
- * states <xN>, <xJ>, <xC> before E is added. If xE > 1e4, every DP
- * row, codon sum and ring entry is multiplied by 1/xE. Stores the row's
- * specials in the ring <rg> and in <ox->xmx>, and returns the factor
+ * Special states of row <i> from its E sum <xE> and its N, J and C
+ * states <xN>, <xJ>, <xC>, which already include E. If xE > 1e4,
+ * every DP row, codon sum and ring entry is multiplied by 1/xE. Stores
+ * the row's specials in the ring <rg> and in <ox->xmx>, and returns the factor
  * applied (1.0 if none).
  */
 static inline float
@@ -64,8 +64,6 @@ frameshift3_finish_row_sse(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **i
   int    b     = i % PARSER_ROWS_FWD;
   int    r, q;
 
-  xJ += xE * om_cdn->xf[p7O_E][p7O_LOOP];
-  xC += xE * om_cdn->xf[p7O_E][p7O_MOVE];
   xB  = xN * om_cdn->xf[p7O_N][p7O_MOVE] + xJ * om_cdn->xf[p7O_J][p7O_MOVE];
 
   if (xE > 1.0e4f)
@@ -101,7 +99,9 @@ frameshift3_finish_row_sse(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **i
 
 /* frameshift3_finish_specials_sse()
  * frameshift3_finish_row_sse() for row <i> >= 3, whose N, J and C
- * states come from row i-3 in the ring.
+ * states come from row i-3 in the ring. Each of N, J and C is one
+ * expression, as before the rows were paired, so a compiler that fuses
+ * multiply-adds rounds them the same way.
  */
 static inline float
 frameshift3_finish_specials_sse(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **ivx, P7_FS_FWDRING *rg, int Q, int i, float xE)
@@ -110,8 +110,8 @@ frameshift3_finish_specials_sse(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m12
 
   return frameshift3_finish_row_sse(om_cdn, ox, ivx, rg, Q, i, xE,
                                     rg->xN[b3] * om_cdn->xf[p7O_N][p7O_LOOP],
-                                    rg->xJ[b3] * om_cdn->xf[p7O_J][p7O_LOOP],
-                                    rg->xC[b3] * om_cdn->xf[p7O_C][p7O_LOOP]);
+                                    rg->xJ[b3] * om_cdn->xf[p7O_J][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_LOOP],
+                                    rg->xC[b3] * om_cdn->xf[p7O_C][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_MOVE]);
 }
 
 
@@ -345,7 +345,7 @@ frameshift3_row_pair_sse(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_O
       tp++;
     }
 
-  /* Further D->D passes: all 8 for M < 70; otherwise both rows pass
+  /* Further D->D passes: the other 3 for M < 70; otherwise both rows pass
    * together until one of them stops changing, then the other goes on
    * alone. */
   if (om_cdn->M < 70)
@@ -496,7 +496,8 @@ p7_ForwardParser_Frameshift_3Codons_sse(const ESL_DSQ *dsq, int L, const P7_CDN_
     }
 
   xE = frameshift3_dd_sse(om_cdn, Q, dpc, dcv, xEv);
-  frameshift3_finish_row_sse(om_cdn, ox, ivx, &rg, Q, 2, xE, 1.0f, 0.0f, 0.0f);
+  frameshift3_finish_row_sse(om_cdn, ox, ivx, &rg, Q, 2, xE, 1.0f,
+                           xE * om_cdn->xf[p7O_E][p7O_LOOP], xE * om_cdn->xf[p7O_E][p7O_MOVE]);
 
   /* Rows 3..L */
   for (i = 3; i + 1 <= L; i += 2)

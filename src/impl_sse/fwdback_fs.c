@@ -53,6 +53,387 @@
  *****************************************************************/
 
 
+/* frameshift3_codons()
+ * Emission row indices of the 2-, 3- and 4-nt codons ending at
+ * nucleotide <i> of <dsq>. Positions before 1 and non-ACGT residues
+ * map to the degenerate codon.
+ */
+static inline void
+frameshift3_codons(const ESL_DSQ *dsq, int i, int *c2, int *c3, int *c4)
+{
+  int u = (i >= 4 && dsq[i-3] < p7P_MAXNUC) ? dsq[i-3] : p7P_MAXCODONS3;
+  int v = (i >= 3 && dsq[i-2] < p7P_MAXNUC) ? dsq[i-2] : p7P_MAXCODONS3;
+  int w = (i >= 2 && dsq[i-1] < p7P_MAXNUC) ? dsq[i-1] : p7P_MAXCODONS3;
+  int x = (          dsq[i]   < p7P_MAXNUC) ? dsq[i]   : p7P_MAXCODONS3;
+
+  *c2 = p7P_CODON2_FS3(w, x);       *c2 = p7P_MINIDX(*c2, p7P_DEGEN3_QC1);
+  *c3 = p7P_CODON3_FS3(v, w, x);    *c3 = p7P_MINIDX(*c3, p7P_DEGEN3_C);
+  *c4 = p7P_CODON4_FS3(u, v, w, x); *c4 = p7P_MINIDX(*c4, p7P_DEGEN3_QC1);
+}
+
+
+/* frameshift3_finish_row()
+ * Special states of row <i> from its E sum <xE> and its N, J and C
+ * states <xN>, <xJ>, <xC>, which already include E. If xE > 1e4,
+ * every DP row, codon sum and ring entry is multiplied by 1/xE. Stores
+ * the row's specials in the ring <rg> and in <ox->xmx>, and returns
+ * the factor applied (1.0 if none).
+ */
+static inline float
+frameshift3_finish_row(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **ivx, P7_FS_FWDRING *rg, int Q, int i,
+                           float xE, float xN, float xJ, float xC)
+{
+  __m128 sv;
+  float  xB, s = 1.0f;
+  int    b     = i % PARSER_ROWS_FWD;
+  int    r, q;
+
+  xB  = xN * om_cdn->xf[p7O_N][p7O_MOVE] + xJ * om_cdn->xf[p7O_J][p7O_MOVE];
+
+  if (xE > 1.0e4f)
+    {
+      s  = 1.0f / xE;
+      xN *= s; xJ *= s; xC *= s; xB *= s;
+      sv = _mm_set1_ps(s);
+      for (r = 0; r < PARSER_ROWS_FWD; r++)
+        for (q = 0; q < Q; q++)
+          { MMO(ox->dpf[r],q) = _mm_mul_ps(MMO(ox->dpf[r],q), sv);
+            DMO(ox->dpf[r],q) = _mm_mul_ps(DMO(ox->dpf[r],q), sv);
+            IMO(ox->dpf[r],q) = _mm_mul_ps(IMO(ox->dpf[r],q), sv); }
+      for (r = 0; r < p7P_3CODONS; r++)
+        for (q = 0; q < Q; q++)
+          IVX(r, q) = _mm_mul_ps(IVX(r, q), sv);
+      for (r = 0; r < PARSER_ROWS_FWD; r++)
+        { rg->xN[r] *= s; rg->xB[r] *= s; rg->xJ[r] *= s; rg->xC[r] *= s; }
+      ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = xE;
+      ox->totscale += log(xE);
+      xE = 1.0f;
+    }
+  else ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = 1.0f;
+
+  rg->xN[b] = xN; rg->xB[b] = xB; rg->xJ[b] = xJ; rg->xC[b] = xC;
+  ox->xmx[i*p7X_NXCELLS+p7X_E] = xE;
+  ox->xmx[i*p7X_NXCELLS+p7X_N] = xN;
+  ox->xmx[i*p7X_NXCELLS+p7X_J] = xJ;
+  ox->xmx[i*p7X_NXCELLS+p7X_B] = xB;
+  ox->xmx[i*p7X_NXCELLS+p7X_C] = xC;
+  return s;
+}
+
+
+/* frameshift3_finish_specials()
+ * frameshift3_finish_row() for row <i> >= 3, whose N, J and C
+ * states come from row i-3 in the ring. Each of N, J and C is one
+ * expression, so a compiler that fuses multiply-adds rounds it the
+ * same way as the single-row update.
+ */
+static inline float
+frameshift3_finish_specials(const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **ivx, P7_FS_FWDRING *rg, int Q, int i, float xE)
+{
+  int b3 = (i-3) % PARSER_ROWS_FWD;
+
+  return frameshift3_finish_row(om_cdn, ox, ivx, rg, Q, i, xE,
+                                rg->xN[b3] * om_cdn->xf[p7O_N][p7O_LOOP],
+                                rg->xJ[b3] * om_cdn->xf[p7O_J][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_LOOP],
+                                rg->xC[b3] * om_cdn->xf[p7O_C][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_MOVE]);
+}
+
+
+/* frameshift3_dpass()
+ * One D->D pass on row <dpc> with carry <*dcv>. Returns nonzero if any
+ * D cell rose.
+ */
+static inline int
+frameshift3_dpass(const P7_CDN_OPROFILE *om_cdn, int Q, __m128 *dpc, __m128 *dcv)
+{
+  const __m128 *tp = om_cdn->tfv + 7*Q;
+  __m128        cv = _mm_setzero_ps();
+  __m128        dv = esl_sse_rightshiftz_float(*dcv);
+  __m128        sv;
+  int           q;
+
+  for (q = 0; q < Q; q++)
+    {
+      sv          = _mm_add_ps(dv, DMO(dpc, q));
+      cv          = _mm_or_ps(cv, _mm_cmpgt_ps(sv, DMO(dpc, q)));
+      DMO(dpc, q) = sv;
+      dv          = _mm_mul_ps(dv, *tp); tp++;
+    }
+  *dcv = dv;
+  return _mm_movemask_ps(cv);
+}
+
+
+/* frameshift3_dd()
+ * D->D passes on row <dpc> after its stripe loop left the carry <dcv>,
+ * and the row's E sum: <xEv> (the M part) plus every D cell.
+ * Models with M < 70 take all 4 passes; larger ones stop when a pass
+ * changes no cell.
+ */
+static inline float
+frameshift3_dd(const P7_CDN_OPROFILE *om_cdn, int Q, __m128 *dpc, __m128 dcv, __m128 xEv)
+{
+  const __m128 *tp;
+  float         xE;
+  int           j, q;
+
+  dcv        = esl_sse_rightshiftz_float(dcv);
+  DMO(dpc,0) = _mm_setzero_ps();
+  tp         = om_cdn->tfv + 7*Q;
+  for (q = 0; q < Q; q++)
+    { DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q)); dcv = _mm_mul_ps(DMO(dpc, q), *tp); tp++; }
+
+  if (om_cdn->M < 70)
+    {
+      for (j = 1; j < 4; j++)
+        {
+          dcv = esl_sse_rightshiftz_float(dcv);
+          tp  = om_cdn->tfv + 7*Q;
+          for (q = 0; q < Q; q++)
+            { DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q)); dcv = _mm_mul_ps(dcv, *tp); tp++; }
+        }
+    }
+  else
+    for (j = 1; j < 4; j++)
+      if (! frameshift3_dpass(om_cdn, Q, dpc, &dcv)) break;
+
+  for (q = 0; q < Q; q++) xEv = _mm_add_ps(DMO(dpc, q), xEv);
+  xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(0, 3, 2, 1)));
+  xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(1, 0, 3, 2)));
+  _mm_store_ss(&xE, xEv);
+  return xE;
+}
+
+
+/* frameshift3_row()
+ * Row <i> (>= 3) of p7_ForwardParser_Frameshift_3Codons() on its own.
+ */
+static void
+frameshift3_row(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **ivx, P7_FS_FWDRING *rg, int Q, int i)
+{
+  __m128       *dpc  = ox->dpf[ i    % PARSER_ROWS_FWD];
+  __m128       *dpp2 = ox->dpf[(i-2) % PARSER_ROWS_FWD];
+  __m128       *dpp3 = ox->dpf[(i-3) % PARSER_ROWS_FWD];
+  __m128       *iv2  = ivx[ i    % p7P_3CODONS];      /* codon sums of rows i, i-1 and i-2 */
+  __m128       *iv3  = ivx[(i-1) % p7P_3CODONS];
+  __m128       *iv4  = ivx[(i-2) % p7P_3CODONS];
+  const __m128 *rc2, *rc3, *rc4;                     /* emission rows for the 2-, 3- and 4-nt codons ending at i */
+  const __m128 *tp;
+  __m128        zerov = _mm_setzero_ps();
+  __m128        mpv2, dpv2, ipv2, sv, msv, dcv, xEv, xBv2;
+  float         xE;
+  int           q, c2, c3, c4;
+
+  frameshift3_codons(dsq, i, &c2, &c3, &c4);
+  rc2 = om_cdn->rfv[c2];
+  rc3 = om_cdn->rfv[c3];
+  rc4 = om_cdn->rfv[c4];
+
+  mpv2 = esl_sse_rightshiftz_float(MMO(dpp2, Q-1));
+  dpv2 = esl_sse_rightshiftz_float(DMO(dpp2, Q-1));
+  ipv2 = esl_sse_rightshiftz_float(IMO(dpp2, Q-1));
+  xBv2 = _mm_set1_ps(rg->xB[(i-2) % PARSER_ROWS_FWD]);
+  tp   = om_cdn->tfv;
+  dcv  = zerov;
+  xEv  = zerov;
+
+  for (q = 0; q < Q; q++)
+    {
+      sv  =                 _mm_mul_ps(xBv2, *tp); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;
+      iv2[q] = sv;
+
+      msv =                  _mm_mul_ps(sv,     rc2[q]);
+      msv = _mm_add_ps(msv, _mm_mul_ps(iv3[q], rc3[q]));
+      msv = _mm_add_ps(msv, _mm_mul_ps(iv4[q], rc4[q]));
+      xEv = _mm_add_ps(xEv, msv);
+
+      mpv2 = MMO(dpp2, q);
+      dpv2 = DMO(dpp2, q);
+      ipv2 = IMO(dpp2, q);
+
+      MMO(dpc, q) = msv;
+      DMO(dpc, q) = dcv;
+      dcv = _mm_mul_ps(msv, *tp); tp++;
+
+      sv          =                  _mm_mul_ps(MMO(dpp3, q), *tp); tp++;
+      IMO(dpc, q) = _mm_add_ps(sv, _mm_mul_ps(IMO(dpp3, q), *tp)); tp++;
+    }
+
+  xE = frameshift3_dd(om_cdn, Q, dpc, dcv, xEv);
+  frameshift3_finish_specials(om_cdn, ox, ivx, rg, Q, i, xE);
+}
+
+
+/* frameshift3_row_pair()
+ * Rows <i> (>= 3) and k = i+1 of p7_ForwardParser_Frameshift_3Codons()
+ * together. Row k reads rows i-2 and i-1, the codon sums of rows i and
+ * i-1, and the specials of rows i-2 and i-1; none of these depend on
+ * row i's M, D or I cells, so the two rows share one stripe loop and
+ * run their D->D passes side by side, which keeps more independent
+ * work in flight. Row k's codon sums go into the slot of row i-2,
+ * written after row i has read it at the same stripe.
+ *
+ * Each cell is computed in the same order as in frameshift3_row().
+ * If row i is rescaled, row k is scaled with it after it is computed
+ * rather than before, which can change the last bit of row k.
+ */
+static void
+frameshift3_row_pair(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, __m128 **ivx, P7_FS_FWDRING *rg, int Q, int i)
+{
+  __m128       *dci  = ox->dpf[ i    % PARSER_ROWS_FWD];
+  __m128       *dck  = ox->dpf[(i+1) % PARSER_ROWS_FWD];
+  __m128       *dpp1 = ox->dpf[(i-1) % PARSER_ROWS_FWD];
+  __m128       *dpp2 = ox->dpf[(i-2) % PARSER_ROWS_FWD];
+  __m128       *dpp3 = ox->dpf[(i-3) % PARSER_ROWS_FWD];
+  __m128       *ivi  = ivx[ i    % p7P_3CODONS];     /* codon sums of rows i, i-1 and i-2; row k's go into ivm2 */
+  __m128       *ivm1 = ivx[(i-1) % p7P_3CODONS];
+  __m128       *ivm2 = ivx[(i-2) % p7P_3CODONS];
+  const __m128 *ri2, *ri3, *ri4;                    /* emission rows for the codons ending at i */
+  const __m128 *rk2, *rk3, *rk4;                    /* ... and at k */
+  const __m128 *tp;
+  __m128        zerov = _mm_setzero_ps();
+  __m128        mpi, dpi, ipi, mpk, dpk, ipk;       /* right-shifted prev row MDI: row i-2 for i, row i-1 for k */
+  __m128        svi, svk, msvi, msvk, dcvi, dcvk, xEvi, xEvk, xBvi, xBvk;
+  __m128        sv1, sv2, cvi, cvk, t4;
+  float         xEi, xEk, s;
+  int           ci2, ci3, ci4, ck2, ck3, ck4;
+  int           ji, jk, more_i, more_k;
+  int           q;
+
+  frameshift3_codons(dsq, i,   &ci2, &ci3, &ci4);
+  frameshift3_codons(dsq, i+1, &ck2, &ck3, &ck4);
+  ri2 = om_cdn->rfv[ci2]; ri3 = om_cdn->rfv[ci3]; ri4 = om_cdn->rfv[ci4];
+  rk2 = om_cdn->rfv[ck2]; rk3 = om_cdn->rfv[ck3]; rk4 = om_cdn->rfv[ck4];
+
+  mpi  = esl_sse_rightshiftz_float(MMO(dpp2, Q-1));
+  dpi  = esl_sse_rightshiftz_float(DMO(dpp2, Q-1));
+  ipi  = esl_sse_rightshiftz_float(IMO(dpp2, Q-1));
+  mpk  = esl_sse_rightshiftz_float(MMO(dpp1, Q-1));
+  dpk  = esl_sse_rightshiftz_float(DMO(dpp1, Q-1));
+  ipk  = esl_sse_rightshiftz_float(IMO(dpp1, Q-1));
+  xBvi = _mm_set1_ps(rg->xB[(i-2) % PARSER_ROWS_FWD]);
+  xBvk = _mm_set1_ps(rg->xB[(i-1) % PARSER_ROWS_FWD]);
+  tp   = om_cdn->tfv;
+  dcvi = dcvk = zerov;
+  xEvi = xEvk = zerov;
+
+  for (q = 0; q < Q; q++)
+    {
+      svi = _mm_mul_ps(xBvi, tp[0]);
+      svk = _mm_mul_ps(xBvk, tp[0]);
+      svi = _mm_add_ps(svi, _mm_mul_ps(mpi, tp[1]));
+      svk = _mm_add_ps(svk, _mm_mul_ps(mpk, tp[1]));
+      svi = _mm_add_ps(svi, _mm_mul_ps(ipi, tp[2]));
+      svk = _mm_add_ps(svk, _mm_mul_ps(ipk, tp[2]));
+      svi = _mm_add_ps(svi, _mm_mul_ps(dpi, tp[3]));
+      svk = _mm_add_ps(svk, _mm_mul_ps(dpk, tp[3]));
+
+      sv1 = ivm1[q];                 /* codon sum of row i-1 */
+      sv2 = ivm2[q];                 /* codon sum of row i-2 */
+      ivi[q]  = svi;
+      ivm2[q] = svk;
+
+      msvi =                   _mm_mul_ps(svi, ri2[q]);
+      msvk =                   _mm_mul_ps(svk, rk2[q]);
+      msvi = _mm_add_ps(msvi, _mm_mul_ps(sv1, ri3[q]));
+      msvk = _mm_add_ps(msvk, _mm_mul_ps(svi, rk3[q]));
+      msvi = _mm_add_ps(msvi, _mm_mul_ps(sv2, ri4[q]));
+      msvk = _mm_add_ps(msvk, _mm_mul_ps(sv1, rk4[q]));
+      xEvi = _mm_add_ps(xEvi, msvi);
+      xEvk = _mm_add_ps(xEvk, msvk);
+
+      mpi = MMO(dpp2, q); dpi = DMO(dpp2, q); ipi = IMO(dpp2, q);
+      mpk = MMO(dpp1, q); dpk = DMO(dpp1, q); ipk = IMO(dpp1, q);
+
+      t4 = tp[4];
+      MMO(dci, q) = msvi; DMO(dci, q) = dcvi; dcvi = _mm_mul_ps(msvi, t4);
+      MMO(dck, q) = msvk; DMO(dck, q) = dcvk; dcvk = _mm_mul_ps(msvk, t4);
+
+      /* I of row i from row i-3; I of row k from row i-2, now in mpi, ipi */
+      IMO(dci, q) = _mm_add_ps(_mm_mul_ps(MMO(dpp3, q), tp[5]), _mm_mul_ps(IMO(dpp3, q), tp[6]));
+      IMO(dck, q) = _mm_add_ps(_mm_mul_ps(mpi,          tp[5]), _mm_mul_ps(ipi,          tp[6]));
+      tp += 7;
+    }
+
+  /* First D->D pass, both rows */
+  dcvi = esl_sse_rightshiftz_float(dcvi); DMO(dci,0) = zerov;
+  dcvk = esl_sse_rightshiftz_float(dcvk); DMO(dck,0) = zerov;
+  tp   = om_cdn->tfv + 7*Q;
+  for (q = 0; q < Q; q++)
+    {
+      DMO(dci, q) = _mm_add_ps(dcvi, DMO(dci, q)); dcvi = _mm_mul_ps(DMO(dci, q), *tp);
+      DMO(dck, q) = _mm_add_ps(dcvk, DMO(dck, q)); dcvk = _mm_mul_ps(DMO(dck, q), *tp);
+      tp++;
+    }
+
+  /* Further D->D passes: the other 3 for M < 70; otherwise both rows pass
+   * together until one of them stops changing, then the other goes on
+   * alone. */
+  if (om_cdn->M < 70)
+    {
+      for (ji = 1; ji < 4; ji++)
+        {
+          dcvi = esl_sse_rightshiftz_float(dcvi);
+          dcvk = esl_sse_rightshiftz_float(dcvk);
+          tp   = om_cdn->tfv + 7*Q;
+          for (q = 0; q < Q; q++)
+            {
+              DMO(dci, q) = _mm_add_ps(dcvi, DMO(dci, q)); dcvi = _mm_mul_ps(dcvi, *tp);
+              DMO(dck, q) = _mm_add_ps(dcvk, DMO(dck, q)); dcvk = _mm_mul_ps(dcvk, *tp);
+              tp++;
+            }
+        }
+    }
+  else
+    {
+      ji = jk = 1;
+      more_i = more_k = TRUE;
+      while (more_i && more_k)
+        {
+          dcvi = esl_sse_rightshiftz_float(dcvi);
+          dcvk = esl_sse_rightshiftz_float(dcvk);
+          cvi  = cvk = zerov;
+          tp   = om_cdn->tfv + 7*Q;
+          for (q = 0; q < Q; q++)
+            {
+              sv1  = _mm_add_ps(dcvi, DMO(dci, q));
+              sv2  = _mm_add_ps(dcvk, DMO(dck, q));
+              cvi  = _mm_or_ps(cvi, _mm_cmpgt_ps(sv1, DMO(dci, q)));
+              cvk  = _mm_or_ps(cvk, _mm_cmpgt_ps(sv2, DMO(dck, q)));
+              DMO(dci, q) = sv1;
+              DMO(dck, q) = sv2;
+              dcvi = _mm_mul_ps(dcvi, *tp);
+              dcvk = _mm_mul_ps(dcvk, *tp);
+              tp++;
+            }
+          if (! _mm_movemask_ps(cvi) || ++ji == 4) more_i = FALSE;
+          if (! _mm_movemask_ps(cvk) || ++jk == 4) more_k = FALSE;
+        }
+      for (; more_i && ji < 4; ji++) if (! frameshift3_dpass(om_cdn, Q, dci, &dcvi)) break;
+      for (; more_k && jk < 4; jk++) if (! frameshift3_dpass(om_cdn, Q, dck, &dcvk)) break;
+    }
+
+  for (q = 0; q < Q; q++)
+    {
+      xEvi = _mm_add_ps(DMO(dci, q), xEvi);
+      xEvk = _mm_add_ps(DMO(dck, q), xEvk);
+    }
+  xEvi = _mm_add_ps(xEvi, _mm_shuffle_ps(xEvi, xEvi, _MM_SHUFFLE(0, 3, 2, 1)));
+  xEvi = _mm_add_ps(xEvi, _mm_shuffle_ps(xEvi, xEvi, _MM_SHUFFLE(1, 0, 3, 2)));
+  _mm_store_ss(&xEi, xEvi);
+  xEvk = _mm_add_ps(xEvk, _mm_shuffle_ps(xEvk, xEvk, _MM_SHUFFLE(0, 3, 2, 1)));
+  xEvk = _mm_add_ps(xEvk, _mm_shuffle_ps(xEvk, xEvk, _MM_SHUFFLE(1, 0, 3, 2)));
+  _mm_store_ss(&xEk, xEvk);
+
+  /* A rescale of row i also scales row k, already in the matrix */
+  s = frameshift3_finish_specials(om_cdn, ox, ivx, rg, Q, i, xEi);
+  frameshift3_finish_specials(om_cdn, ox, ivx, rg, Q, i+1, xEk * s);
+}
+
+
 /* Function:  p7_ForwardParser_Frameshift_3Codons()
  * Synopsis:  SSE-accelerated frameshift-aware Forward algorithm, 3 codon lengths, linear memory.
  *
@@ -74,7 +455,10 @@
  *
  *            The intermediate values (IVX) is allocated locally as
  *            p7P_3CODONS circular rows of Q SIMD vectors each. MDI rows in
- *            <ox> are used in a circular fashion (PARSER_ROWS_FWD = 4 rows).
+ *            <ox> are used in a circular fashion (PARSER_ROWS_FWD rows).
+ *            Row i reads rows i-2 and i-3 but not row i-1, so rows
+ *            from 3 on are computed in pairs (i, i+1), with a single
+ *            last row if one is left.
  *            Special states are maintained in scalar circular buffers of size
  *            PARSER_ROWS_FWD; only the scale factors and final special state
  *            values are written to ox->xmx.
@@ -98,434 +482,96 @@
 int
 p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, P7_OIVX *ov, float *opt_sc)
 {
-  register __m128 mpv2, dpv2, ipv2;   /* right-shifted prev2 row MDI for BM/MM/IM/DM   */
-  register __m128 sv;                 /* temporary IVX accumulator                      */
-  register __m128 msv;                /* M state accumulator for current position       */
-  register __m128 dcv;                /* delayed D(i,q+1) = M(i,q)*tMD carry value     */
-  register __m128 xEv;                /* E state sum: horizontal reduce to scalar xE    */
-  register __m128 xBv2;               /* splatted B(i-2) for B->Mk transitions          */
-  __m128   zerov;                     /* splatted 0.0                                   */
-  float    xN, xE, xB, xC, xJ;        /* special state values at position i             */
-  float    xN_buf[PARSER_ROWS_FWD];   /* circular buffer: N(i) at slot i%PARSER_ROWS_FWD */
-  float    xB_buf[PARSER_ROWS_FWD];   /* circular buffer: B(i) at slot i%PARSER_ROWS_FWD */
-  float    xJ_buf[PARSER_ROWS_FWD];   /* circular buffer: J(i) at slot i%PARSER_ROWS_FWD */
-  float    xC_buf[PARSER_ROWS_FWD];   /* circular buffer: C(i) at slot i%PARSER_ROWS_FWD */
-  int      b, b2, b3;                 /* buffer slots for i, i-2, i-3                  */
-  int      curr, prev2, prev3;        /* MDI row indices (circular mod PARSER_ROWS_FWD) */
-  int      ivx_2, ivx_3, ivx_4;       /* IVX slot indices for rows at i, i-1, i-2      */
-  __m128  *dpc, *dpp2, *dpp3;         /* MDI DP row pointers                            */
-  __m128  *tp;                        /* steps through om_cdn->tfv transitions           */
-  const __m128 *rc2, *rc3, *rc4;     /* emission rows for the 2-, 3- and 4-nt codons ending at i */
-  __m128  *iv2, *iv3, *iv4;           /* IVX rows for i, i-1 and i-2                    */
-  __m128 **ivx = ov->ivx;            /* IVX intermediate matrix [slot][q]              */
-  int      Q = p7O_NQF(om_cdn->M);     /* number of SIMD float stripes                   */
-  int      i, q, j, r;
-  int      c2, c3, c4;                /* codon emission table indices                   */
-  int      u, v, w, x;                /* rolling nucleotide window for codon lookup      */
+  P7_FS_FWDRING rg;                   /* specials of the last PARSER_ROWS_FWD rows */
+  __m128      **ivx = ov->ivx;
+  __m128       *dpc;
+  const __m128 *tp;
+  __m128        zerov = _mm_setzero_ps();
+  __m128        mpv2, dpv2, ipv2, sv, msv, dcv, xEv, xBv2;
+  float         xE;
+  int           Q = p7O_NQF(om_cdn->M);
+  int           i, q, r, c2, c3, c4;
 
-  /* Validate inputs */
   if (om_cdn->codon_lengths != 3) ESL_EXCEPTION(eslEINVAL, "profile not allocated for 3 codon lengths");
 
 #if eslDEBUGLEVEL > 0
   if (om_cdn->M > ox->allocQ4*4)        ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few columns)");
-  if (ox->validR < PARSER_ROWS_FWD)    ESL_EXCEPTION(eslEINVAL, "DP matrix needs at least PARSER_ROWS_FWD MDI rows");
-  if (L >= ox->allocXR)                ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
-  if (! p7_cdn_oprofile_IsLocal(om_cdn)) ESL_EXCEPTION(eslEINVAL, "Forward implementation assumes local alignment mode");
+  if (ox->validR < PARSER_ROWS_FWD)     ESL_EXCEPTION(eslEINVAL, "DP matrix needs at least PARSER_ROWS_FWD MDI rows");
+  if (L >= ox->allocXR)                 ESL_EXCEPTION(eslEINVAL, "DP matrix allocated too small (too few X rows)");
+  if (! p7_cdn_oprofile_IsLocal(om_cdn))  ESL_EXCEPTION(eslEINVAL, "Forward implementation assumes local alignment mode");
 #endif
 
   ox->M  = om_cdn->M;
   ox->L  = L;
   ox->has_own_scales = TRUE;
   ox->totscale       = 0.0;
-  zerov = _mm_setzero_ps();
 
-  /* Zero-initialize all PARSER_ROWS_FWD MDI rows */
   for (r = 0; r < PARSER_ROWS_FWD; r++)
     for (q = 0; q < Q; q++)
       MMO(ox->dpf[r],q) = IMO(ox->dpf[r],q) = DMO(ox->dpf[r],q) = zerov;
 
-  /* Zero-initialize all p7P_3CODONS IVX rows */
   for (r = 0; r < p7P_3CODONS; r++)
     for (q = 0; q < Q; q++)
       IVX(r, q) = zerov;
 
-  /* Initialize circular special-state buffers.
-   * Slots 0 and 1 correspond to positions i=0 and i=1.
-   * N(0)=N(1)=1.0 (no N->N recursion before first complete codon).
-   * B(0)=B(1)=T_NM. E=J=C=0 for all slots initially.
-   */
   for (r = 0; r < PARSER_ROWS_FWD; r++)
-    xN_buf[r] = xB_buf[r] = xJ_buf[r] = xC_buf[r] = 0.0f;
-  xN_buf[0] = xN_buf[1] = 1.0f;
-  xB_buf[0] = xB_buf[1] = om_cdn->xf[p7O_N][p7O_MOVE];
+    rg.xN[r] = rg.xB[r] = rg.xJ[r] = rg.xC[r] = 0.0f;
+  rg.xN[0] = rg.xN[1] = 1.0f;
+  rg.xB[0] = rg.xB[1] = om_cdn->xf[p7O_N][p7O_MOVE];
 
-  /* Write i=0 and i=1 specials to ox->xmx */
-  ox->xmx[p7X_SCALE] = 1.0;
-  ox->xmx[p7X_E]     = 0.0;
-  ox->xmx[p7X_N]     = 1.0;
-  ox->xmx[p7X_J]     = 0.0;
-  ox->xmx[p7X_B]     = om_cdn->xf[p7O_N][p7O_MOVE];
-  ox->xmx[p7X_C]     = 0.0;
-  ox->xmx[1*p7X_NXCELLS+p7X_SCALE] = 1.0;
-  ox->xmx[1*p7X_NXCELLS+p7X_E]     = 0.0;
-  ox->xmx[1*p7X_NXCELLS+p7X_N]     = 1.0;
-  ox->xmx[1*p7X_NXCELLS+p7X_J]     = 0.0;
-  ox->xmx[1*p7X_NXCELLS+p7X_B]     = om_cdn->xf[p7O_N][p7O_MOVE];
-  ox->xmx[1*p7X_NXCELLS+p7X_C]     = 0.0;
+  for (i = 0; i <= 1; i++)
+    {
+      ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = 1.0;
+      ox->xmx[i*p7X_NXCELLS+p7X_E]     = 0.0;
+      ox->xmx[i*p7X_NXCELLS+p7X_N]     = 1.0;
+      ox->xmx[i*p7X_NXCELLS+p7X_J]     = 0.0;
+      ox->xmx[i*p7X_NXCELLS+p7X_B]     = om_cdn->xf[p7O_N][p7O_MOVE];
+      ox->xmx[i*p7X_NXCELLS+p7X_C]     = 0.0;
+    }
 
-  /* Initialize nucleotide rolling window.
-   * u=v=placeholder (positions before sequence start).
-   * w=dsq[1], x=dsq[2] for the i=2 initialization.
-   */
-  u = v = p7P_MAXCODONS3;
-  if (dsq[1] < p7P_MAXNUC) w = dsq[1]; else w = p7P_MAXCODONS3;
-  if (dsq[2] < p7P_MAXNUC) x = dsq[2]; else x = p7P_MAXCODONS3;
-
-  /*----------------------------------------------------------------
-   * Initialization: i=2
-   * Only length-2 quasi-codon (c2 = dsq[1..2]) contributes.
-   * IVX(ivx_2) comes from B(0)*BM only (prev2=row0 MDI are all 0).
-   * IVX(ivx_3), IVX(ivx_4) are all zero (just initialized).
-   * I(2,k) = 0 (prev3=row3 MDI are all zero).
-   *----------------------------------------------------------------*/
-  i = 2;
-  c2 = p7P_CODON2_FS3(w, x); c2 = p7P_MINIDX(c2, p7P_DEGEN3_QC1);
-
-  curr  = 2;  /* i % PARSER_ROWS_FWD */
-  prev2 = 0;  /* (i-2) % PARSER_ROWS_FWD */
-  prev3 = 3;  /* (i-3+PARSER_ROWS_FWD) % PARSER_ROWS_FWD; all zeros */
-  ivx_2 = 2;  /* i % p7P_3CODONS */
-  ivx_3 = 1;  /* (i-1) % p7P_3CODONS; all zeros */
-  ivx_4 = 0;  /* (i-2) % p7P_3CODONS; all zeros */
-
-  dpc  = ox->dpf[curr];
-  dpp2 = ox->dpf[prev2];   /* all zeros */
-  dpp3 = ox->dpf[prev3];   /* all zeros */
-
-  xBv2 = _mm_set1_ps(xB_buf[0]);   /* B(0) */
+  /* Row 2: only the 2-nt codon, from row 0 */
+  frameshift3_codons(dsq, 2, &c2, &c3, &c4);
+  dpc  = ox->dpf[2];
+  xBv2 = _mm_set1_ps(rg.xB[0]);
   tp   = om_cdn->tfv;
   dcv  = zerov;
   xEv  = zerov;
-  /* Right-shifts of all-zero row 0 are all zero */
   mpv2 = dpv2 = ipv2 = zerov;
 
   for (q = 0; q < Q; q++)
     {
-      /* IVX(ivx_2,q) = B(0)*BM[k-1] only; MM/IM/DM are zero */
-      sv  =                _mm_mul_ps(xBv2, *tp); tp++;   /* BM */
-      sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;  /* MM (= 0) */
-      sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;  /* IM (= 0) */
-      sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;  /* DM (= 0) */
-      IVX(ivx_2, q) = sv;
+      sv  =                 _mm_mul_ps(xBv2, *tp); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;
+      sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;
+      IVX(2, q) = sv;
 
-      /* M(2,q) = IVX(ivx_2,q) * R2(q); IVX(ivx_3,ivx_4) are zero */
       msv = _mm_mul_ps(sv, om_cdn->rfv[c2][q]);
       xEv = _mm_add_ps(xEv, msv);
 
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
+      dcv = _mm_mul_ps(msv, *tp); tp++;
 
-      dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD: carry M(i,q)*tMD into D(i,q+1) */
-
-      /* I(2,q) = 0 (dpp3 is all zeros) */
       IMO(dpc, q) = zerov;
-      tp += 2;  /* skip MI, II */
+      tp += 2;
     }
 
-  /* DD paths for row 2 */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
-      dcv         = _mm_mul_ps(DMO(dpc, q), *tp); tp++;
-    }
-  if (om_cdn->M < 70)
-    {
-      for (j = 1; j < 4; j++)
-        {
-          dcv = esl_sse_rightshiftz_float(dcv);
-          tp  = om_cdn->tfv + 7*Q;
-          for (q = 0; q < Q; q++)
-            {
-              DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
-              dcv         = _mm_mul_ps(dcv, *tp); tp++;
-            }
-        }
-    }
-  else
-    {
-      for (j = 1; j < 4; j++)
-        {
-          register __m128 cv;
-          dcv = esl_sse_rightshiftz_float(dcv);
-          tp  = om_cdn->tfv + 7*Q;
-          cv  = zerov;
-          for (q = 0; q < Q; q++)
-            {
-              sv          = _mm_add_ps(dcv, DMO(dpc, q));
-              cv          = _mm_or_ps(cv, _mm_cmpgt_ps(sv, DMO(dpc, q)));
-              DMO(dpc, q) = sv;
-              dcv         = _mm_mul_ps(dcv, *tp); tp++;
-            }
-          if (! _mm_movemask_ps(cv)) break;
-        }
-    }
+  xE = frameshift3_dd(om_cdn, Q, dpc, dcv, xEv);
+  frameshift3_finish_row(om_cdn, ox, ivx, &rg, Q, 2, xE, 1.0f,
+                         xE * om_cdn->xf[p7O_E][p7O_LOOP], xE * om_cdn->xf[p7O_E][p7O_MOVE]);
 
-  /* Add D contributions and horizontal-sum xEv → xE */
-  for (q = 0; q < Q; q++) xEv = _mm_add_ps(DMO(dpc, q), xEv);
-  xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(0, 3, 2, 1)));
-  xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(1, 0, 3, 2)));
-  _mm_store_ss(&xE, xEv);
+  /* Rows 3..L */
+  for (i = 3; i + 1 <= L; i += 2)
+    frameshift3_row_pair(dsq, om_cdn, ox, ivx, &rg, Q, i);
+  if (i <= L)
+    frameshift3_row(dsq, om_cdn, ox, ivx, &rg, Q, i);
 
-  /* Special states at i=2: N is held constant at 1.0 (no N->N recursion yet) */
-  xN = 1.0f;
-  xJ = xE * om_cdn->xf[p7O_E][p7O_LOOP];
-  xC = xE * om_cdn->xf[p7O_E][p7O_MOVE];
-  xB = xN * om_cdn->xf[p7O_N][p7O_MOVE] + xJ * om_cdn->xf[p7O_J][p7O_MOVE];
-
-  /* Sparse rescaling at i=2 */
-  if (xE > 1.0e4f)
-    {
-      float scale_factor = 1.0f / xE;
-      xN *= scale_factor; xJ *= scale_factor; xC *= scale_factor; xB *= scale_factor;
-      xEv = _mm_set1_ps(scale_factor);
-      for (r = 0; r < PARSER_ROWS_FWD; r++)
-        for (q = 0; q < Q; q++)
-          {
-            MMO(ox->dpf[r], q) = _mm_mul_ps(MMO(ox->dpf[r], q), xEv);
-            DMO(ox->dpf[r], q) = _mm_mul_ps(DMO(ox->dpf[r], q), xEv);
-            IMO(ox->dpf[r], q) = _mm_mul_ps(IMO(ox->dpf[r], q), xEv);
-          }
-      for (r = 0; r < p7P_3CODONS; r++)
-        for (q = 0; q < Q; q++)
-          IVX(r, q) = _mm_mul_ps(IVX(r, q), xEv);
-      for (r = 0; r < PARSER_ROWS_FWD; r++)
-        {
-          xN_buf[r] *= scale_factor; xB_buf[r] *= scale_factor;
-          xJ_buf[r] *= scale_factor; xC_buf[r] *= scale_factor;
-        }
-      ox->xmx[2*p7X_NXCELLS+p7X_SCALE] = xE;
-      ox->totscale += log(xE);
-      xE = 1.0f;
-    }
-  else ox->xmx[2*p7X_NXCELLS+p7X_SCALE] = 1.0f;
-
-  /* Store i=2 specials to circular buffers and ox->xmx */
-  xN_buf[2] = xN; xB_buf[2] = xB; xJ_buf[2] = xJ; xC_buf[2] = xC;
-  ox->xmx[2*p7X_NXCELLS+p7X_E] = xE;
-  ox->xmx[2*p7X_NXCELLS+p7X_N] = xN;
-  ox->xmx[2*p7X_NXCELLS+p7X_J] = xJ;
-  ox->xmx[2*p7X_NXCELLS+p7X_B] = xB;
-  ox->xmx[2*p7X_NXCELLS+p7X_C] = xC;
-
-  /*----------------------------------------------------------------
-   * Main recurrence: i = 3..L
-   *
-   * M(i,k) = [ B(i-2)*BM(k-1) + M(i-2,k-1)*MM(k-1)
-   *            + I(i-2,k-1)*IM(k-1) + D(i-2,k-1)*DM(k-1) ] * R2(k)   [2-nt codon]
-   *          + IVX(i-1,k) * R3(k)                                       [3-nt codon]
-   *          + IVX(i-2,k) * R4(k)                                       [4-nt codon]
-   *
-   * where IVX(i,k) holds the pre-emission entry value from row i
-   * (computed at iteration i+1 as the i-2 contribution for that row).
-   *
-   * I(i,k) = M(i-3,k)*MI(k) + I(i-3,k)*II(k)    (same stripe, no right-shift)
-   * D(i,k) = M(i,k-1)*MD(k-1) + D(i,k-1)*DD(k-1) (within-row serialization)
-   *
-   * N(i) = N(i-3)*T_NL
-   * J(i) = J(i-3)*T_JL + E(i)*T_EL
-   * C(i) = C(i-3)*T_CL + E(i)*T_EM
-   * B(i) = N(i)*T_NM + J(i)*T_JM
-   *
-   * Special states reference i-3 buffers; IVX and M->D use i-2 (prev2).
-   *----------------------------------------------------------------*/
-  for (i = 3; i <= L; i++)
-    {
-      /* Advance nucleotide window */
-      u = v; v = w; w = x;
-      if (dsq[i] < p7P_MAXNUC) x = dsq[i]; else x = p7P_MAXCODONS3;
-
-      /* Look up codon emission table indices */
-      c2 = p7P_CODON2_FS3(w, x); c2 = p7P_MINIDX(c2, p7P_DEGEN3_QC1);
-      c3 = p7P_CODON3_FS3(v, w, x); c3 = p7P_MINIDX(c3, p7P_DEGEN3_C);
-      c4 = p7P_CODON4_FS3(u, v, w, x); c4 = p7P_MINIDX(c4, p7P_DEGEN3_QC1);
-
-      /* Circular MDI row indices */
-      curr  =     i               % PARSER_ROWS_FWD;
-      prev2 = ((i-2) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD;
-      prev3 = ((i-3) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD;
-
-      /* IVX slot indices */
-      ivx_2 =     i               % p7P_3CODONS;
-      ivx_3 = ((i-1) % p7P_3CODONS + p7P_3CODONS) % p7P_3CODONS;
-      ivx_4 = ((i-2) % p7P_3CODONS + p7P_3CODONS) % p7P_3CODONS;
-
-      /* Circular special-state buffer indices */
-      b  =     i               % PARSER_ROWS_FWD;
-      b2 = ((i-2) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD;
-      b3 = ((i-3) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD;
-
-      dpc  = ox->dpf[curr];
-      dpp2 = ox->dpf[prev2];
-      dpp3 = ox->dpf[prev3];
-
-      rc2 = om_cdn->rfv[c2];
-      rc3 = om_cdn->rfv[c3];
-      rc4 = om_cdn->rfv[c4];
-
-      iv2 = ivx[ivx_2];
-      iv3 = ivx[ivx_3];
-      iv4 = ivx[ivx_4];
-
-      /* Right-shift prev2 MDI for (k-1) indexing in BM/MM/IM/DM transitions */
-      mpv2 = esl_sse_rightshiftz_float(MMO(dpp2, Q-1));
-      dpv2 = esl_sse_rightshiftz_float(DMO(dpp2, Q-1));
-      ipv2 = esl_sse_rightshiftz_float(IMO(dpp2, Q-1));
-
-      xBv2 = _mm_set1_ps(xB_buf[b2]);   /* B(i-2) splatted */
-      tp   = om_cdn->tfv;
-      dcv  = zerov;
-      xEv  = zerov;
-
-      for (q = 0; q < Q; q++)
-        {
-          /* IVX(ivx_2,q): pre-emission entry from row i-2 into match position k */
-          sv  =                _mm_mul_ps(xBv2, *tp); tp++;   /* BM: B(i-2) -> Mk  */
-          sv  = _mm_add_ps(sv, _mm_mul_ps(mpv2, *tp)); tp++;  /* MM: M(i-2,k-1)    */
-          sv  = _mm_add_ps(sv, _mm_mul_ps(ipv2, *tp)); tp++;  /* IM: I(i-2,k-1)    */
-          sv  = _mm_add_ps(sv, _mm_mul_ps(dpv2, *tp)); tp++;  /* DM: D(i-2,k-1)    */
-          iv2[q] = sv;
-
-          /* M(i,k) = IVX(ivx_2)*R2 + IVX(ivx_3)*R3 + IVX(ivx_4)*R4 */
-          msv =                _mm_mul_ps(sv,     rc2[q]);
-          msv = _mm_add_ps(msv, _mm_mul_ps(iv3[q], rc3[q]));
-          msv = _mm_add_ps(msv, _mm_mul_ps(iv4[q], rc4[q]));
-          xEv = _mm_add_ps(xEv, msv);
-
-          /* Update prev2 (k-1) values for next stripe q */
-          mpv2 = MMO(dpp2, q);
-          dpv2 = DMO(dpp2, q);
-          ipv2 = IMO(dpp2, q);
-
-          /* Store M(i,q); store delayed D(i,q) from previous q's carry */
-          MMO(dpc, q) = msv;
-          DMO(dpc, q) = dcv;
-
-          /* Carry M(i,q)*tMD into D(i,q+1) */
-          dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
-
-          /* I(i,k) = M(i-3,k)*MI + I(i-3,k)*II  (same stripe, no right-shift) */
-          sv          =                _mm_mul_ps(MMO(dpp3, q), *tp); tp++;  /* MI */
-          IMO(dpc, q) = _mm_add_ps(sv, _mm_mul_ps(IMO(dpp3, q), *tp)); tp++;  /* II */
-        }
-
-      /* DD paths: serialize D(i,k) = M(i,k-1)*MD + D(i,k-1)*DD
-       * (same 4-pass serialization as forward_engine)
-       */
-      dcv        = esl_sse_rightshiftz_float(dcv);
-      DMO(dpc,0) = zerov;
-      tp         = om_cdn->tfv + 7*Q;
-      for (q = 0; q < Q; q++)
-        {
-          DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
-          dcv         = _mm_mul_ps(DMO(dpc, q), *tp); tp++;
-        }
-      if (om_cdn->M < 70)
-        {
-          for (j = 1; j < 4; j++)
-            {
-              dcv = esl_sse_rightshiftz_float(dcv);
-              tp  = om_cdn->tfv + 7*Q;
-              for (q = 0; q < Q; q++)
-                {
-                  DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q));
-                  dcv         = _mm_mul_ps(dcv, *tp); tp++;
-                }
-            }
-        }
-      else
-        {
-          for (j = 1; j < 4; j++)
-            {
-              register __m128 cv;
-              dcv = esl_sse_rightshiftz_float(dcv);
-              tp  = om_cdn->tfv + 7*Q;
-              cv  = zerov;
-              for (q = 0; q < Q; q++)
-                {
-                  sv          = _mm_add_ps(dcv, DMO(dpc, q));
-                  cv          = _mm_or_ps(cv, _mm_cmpgt_ps(sv, DMO(dpc, q)));
-                  DMO(dpc, q) = sv;
-                  dcv         = _mm_mul_ps(dcv, *tp); tp++;
-                }
-              if (! _mm_movemask_ps(cv)) break;
-            }
-        }
-
-      /* Add D contributions to xEv, horizontal-sum → scalar xE */
-      for (q = 0; q < Q; q++) xEv = _mm_add_ps(DMO(dpc, q), xEv);
-      xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(0, 3, 2, 1)));
-      xEv = _mm_add_ps(xEv, _mm_shuffle_ps(xEv, xEv, _MM_SHUFFLE(1, 0, 3, 2)));
-      _mm_store_ss(&xE, xEv);
-
-      /* Special state recursions using i-3 circular buffer values */
-      xN = xN_buf[b3] * om_cdn->xf[p7O_N][p7O_LOOP];
-      xJ = xJ_buf[b3] * om_cdn->xf[p7O_J][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_LOOP];
-      xC = xC_buf[b3] * om_cdn->xf[p7O_C][p7O_LOOP] + xE * om_cdn->xf[p7O_E][p7O_MOVE];
-      xB = xN         * om_cdn->xf[p7O_N][p7O_MOVE]  + xJ * om_cdn->xf[p7O_J][p7O_MOVE];
-
-      /* Sparse rescaling: when xE exceeds threshold, rescale ALL rows and buffers
-       * so that all values remain on the same relative scale.
-       * We must rescale all PARSER_ROWS_FWD MDI rows, all p7P_3CODONS IVX rows,
-       * and all PARSER_ROWS_FWD entries of every circular special-state buffer.
-       */
-      if (xE > 1.0e4f)
-        {
-          float scale_factor = 1.0f / xE;
-          xN *= scale_factor; xJ *= scale_factor; xC *= scale_factor; xB *= scale_factor;
-          xEv = _mm_set1_ps(scale_factor);
-          for (r = 0; r < PARSER_ROWS_FWD; r++)
-            for (q = 0; q < Q; q++)
-              {
-                MMO(ox->dpf[r], q) = _mm_mul_ps(MMO(ox->dpf[r], q), xEv);
-                DMO(ox->dpf[r], q) = _mm_mul_ps(DMO(ox->dpf[r], q), xEv);
-                IMO(ox->dpf[r], q) = _mm_mul_ps(IMO(ox->dpf[r], q), xEv);
-              }
-          for (r = 0; r < p7P_3CODONS; r++)
-            for (q = 0; q < Q; q++)
-              IVX(r, q) = _mm_mul_ps(IVX(r, q), xEv);
-          for (r = 0; r < PARSER_ROWS_FWD; r++)
-            {
-              xN_buf[r] *= scale_factor; xB_buf[r] *= scale_factor;
-              xJ_buf[r] *= scale_factor; xC_buf[r] *= scale_factor;
-            }
-          ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = xE;
-          ox->totscale += log(xE);
-          xE = 1.0f;
-        }
-      else ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = 1.0f;
-
-      /* Store specials to circular buffers and ox->xmx */
-      xN_buf[b] = xN; xB_buf[b] = xB; xJ_buf[b] = xJ; xC_buf[b] = xC;
-      ox->xmx[i*p7X_NXCELLS+p7X_E] = xE;
-      ox->xmx[i*p7X_NXCELLS+p7X_N] = xN;
-      ox->xmx[i*p7X_NXCELLS+p7X_J] = xJ;
-      ox->xmx[i*p7X_NXCELLS+p7X_B] = xB;
-      ox->xmx[i*p7X_NXCELLS+p7X_C] = xC;
-    } /* end main loop i=3..L */
-
-  /* Final score: C->T transition.
-   * Sequence ends after L nucleotides, which may complete a 2-, 3-, or 4-nt
-   * codon at positions L, L-1, or L-2 respectively (relative to the last
-   * codon start). Sum C-state contributions from those three end positions.
-   * All xC_buf values are on the same scale (guaranteed by global rescaling).
-   */
+  /* Final score */
   {
-    float xCL   = xC_buf[   L    % PARSER_ROWS_FWD];
-    float xCLm1 = xC_buf[((L-1) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
-    float xCLm2 = xC_buf[((L-2) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
+    float xCL   = rg.xC[   L    % PARSER_ROWS_FWD];
+    float xCLm1 = rg.xC[((L-1) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
+    float xCLm2 = rg.xC[((L-2) % PARSER_ROWS_FWD + PARSER_ROWS_FWD) % PARSER_ROWS_FWD];
     float xCtot = xCL
                 + xCLm1 * om_cdn->xf[p7O_C][p7O_LOOP]
                 + xCLm2 * om_cdn->xf[p7O_C][p7O_LOOP];
@@ -536,7 +582,6 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
       if (opt_sc != NULL) *opt_sc = -eslINFINITY;
       return eslERANGE;
     }
-
     if (opt_sc != NULL)
       *opt_sc = ox->totscale + logf(xCtot * om_cdn->xf[p7O_C][p7O_MOVE]);
   }

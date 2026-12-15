@@ -526,6 +526,9 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
  *            or whose overlap costs more to eliminate than
  *            exiting the model and re-entering at the downstream
  *            hit (E->J plus B->M), get a jump edge instead.
+ *            A jump edge scores minus the downstream hit's
+ *            alignment score, so taking it is worth the upstream
+ *            hit's score plus the path after the downstream hit.
  *
  * Returns:   <eslOK>.
  *
@@ -584,7 +587,7 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN
         if(edge->edge_score < -eslCONST_LOG2 + p7P_TSC(gm_cdn1, th->hit[down]->dcl->ihmm-1, p7P_BM)) {
           if(up < graph->anchor_N && down < graph->anchor_N) {
             edge->jump_edge  = TRUE;
-            edge->edge_score = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
+            edge->edge_score = -th->hit[down]->dcl->aliscore;
           }
           else graph->num_edges[up]--;
         }
@@ -595,7 +598,7 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN
          * model, with or without an overlap, create a jump edge to prevent paths from
          * skipping over other nodes */
         edge = p7_splicegraph_AddEdge(graph, up, down);
-        edge->edge_score   = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
+        edge->edge_score   = -th->hit[down]->dcl->aliscore;
 
         edge->jump_edge      = TRUE;
         edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;

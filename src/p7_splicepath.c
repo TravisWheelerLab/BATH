@@ -430,7 +430,8 @@ longest_path (SPLICE_GRAPH *graph, int extend_down)
 
       if(tmp_edge != NULL && tmp_edge->edge_score != -eslINFINITY) {
         step_score = graph->ali_scores[up] + tmp_edge->edge_score + graph->path_scores[down];
-        if(graph->path_scores[up] <= step_score) {
+        /* A standard edge wins a tie; a jump edge must score higher */
+        if(graph->path_scores[up] < step_score || (graph->path_scores[up] == step_score && !tmp_edge->jump_edge)) {
           if(!extend_down) {
             if(down < graph->anchor_N || reaches_anchor[down]) {
               reaches_anchor[up] = TRUE;

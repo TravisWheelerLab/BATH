@@ -141,9 +141,10 @@ frameshift3_dpass_avx(const P7_CDN_OPROFILE *om_cdn, int Q, __m256 *dpc, __m256 
 
 /* frameshift3_dd_avx()
  * D->D passes on row <dpc> after its stripe loop left the carry <dcv>,
- * and the row's E sum: <xEv> (the M part) plus every D cell.
- * Models with M < 45 take all 8 passes; larger ones stop when a pass
- * changes no cell.
+ * and the row's E sum: <xEv> (the M part) plus every D cell. The stripe
+ * loop carries D->D within each lane; each pass carries it into the next
+ * lane. Models with M < 45 take all 7 passes; larger ones stop when a
+ * pass changes no cell.
  */
 static inline float
 frameshift3_dd_avx(const P7_CDN_OPROFILE *om_cdn, int Q, __m256 *dpc, __m256 dcv, __m256 xEv)
@@ -151,12 +152,6 @@ frameshift3_dd_avx(const P7_CDN_OPROFILE *om_cdn, int Q, __m256 *dpc, __m256 dcv
   const __m256 *tp;
   float         xE;
   int           j, q;
-
-  dcv        = esl_avx_rightshiftz_float(dcv);
-  DMO(dpc,0) = _mm256_setzero_ps();
-  tp         = om_cdn->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    { DMO(dpc, q) = _mm256_add_ps(dcv, DMO(dpc, q)); dcv = _mm256_mul_ps(DMO(dpc, q), *tp); tp++; }
 
   if (om_cdn->M < 45)
     {
@@ -192,6 +187,7 @@ frameshift3_row_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *o
   __m256       *iv4  = ivx[(i-2) % p7P_3CODONS];
   const __m256 *rc2, *rc3, *rc4;                     /* emission rows for the 2-, 3- and 4-nt codons ending at i */
   const __m256 *tp;
+  const __m256 *tdd = om_cdn->tfv_avx + 7*Q;
   __m256        zerov = _mm256_setzero_ps();
   __m256        mpv2, dpv2, ipv2, sv, msv, dcv, xEv, xBv2;
   float         xE;
@@ -229,7 +225,7 @@ frameshift3_row_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *o
 
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
-      dcv = _mm256_mul_ps(msv, *tp); tp++;
+      dcv = _mm256_add_ps(_mm256_mul_ps(msv, *tp), _mm256_mul_ps(dcv, tdd[q])); tp++;
 
       sv          =                  _mm256_mul_ps(MMO(dpp3, q), *tp); tp++;
       IMO(dpc, q) = _mm256_add_ps(sv, _mm256_mul_ps(IMO(dpp3, q), *tp)); tp++;
@@ -267,6 +263,7 @@ frameshift3_row_pair_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_O
   const __m256 *ri2, *ri3, *ri4;                    /* emission rows for the codons ending at i */
   const __m256 *rk2, *rk3, *rk4;                    /* ... and at k */
   const __m256 *tp;
+  const __m256 *tdd = om_cdn->tfv_avx + 7*Q;
   __m256        zerov = _mm256_setzero_ps();
   __m256        mpi, dpi, ipi, mpk, dpk, ipk;       /* right-shifted prev row MDI: row i-2 for i, row i-1 for k */
   __m256        svi, svk, msvi, msvk, dcvi, dcvk, xEvi, xEvk, xBvi, xBvk;
@@ -322,8 +319,8 @@ frameshift3_row_pair_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_O
       mpk = MMO(dpp1, q); dpk = DMO(dpp1, q); ipk = IMO(dpp1, q);
 
       t4 = tp[4];
-      MMO(dci, q) = msvi; DMO(dci, q) = dcvi; dcvi = _mm256_mul_ps(msvi, t4);
-      MMO(dck, q) = msvk; DMO(dck, q) = dcvk; dcvk = _mm256_mul_ps(msvk, t4);
+      MMO(dci, q) = msvi; DMO(dci, q) = dcvi; dcvi = _mm256_add_ps(_mm256_mul_ps(msvi, t4), _mm256_mul_ps(dcvi, tdd[q]));
+      MMO(dck, q) = msvk; DMO(dck, q) = dcvk; dcvk = _mm256_add_ps(_mm256_mul_ps(msvk, t4), _mm256_mul_ps(dcvk, tdd[q]));
 
       /* I of row i from row i-3; I of row k from row i-2, now in mpi, ipi */
       IMO(dci, q) = _mm256_add_ps(_mm256_mul_ps(MMO(dpp3, q), tp[5]), _mm256_mul_ps(IMO(dpp3, q), tp[6]));
@@ -331,20 +328,9 @@ frameshift3_row_pair_avx(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_O
       tp += 7;
     }
 
-  /* First D->D pass, both rows */
-  dcvi = esl_avx_rightshiftz_float(dcvi); DMO(dci,0) = zerov;
-  dcvk = esl_avx_rightshiftz_float(dcvk); DMO(dck,0) = zerov;
-  tp   = om_cdn->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dci, q) = _mm256_add_ps(dcvi, DMO(dci, q)); dcvi = _mm256_mul_ps(DMO(dci, q), *tp);
-      DMO(dck, q) = _mm256_add_ps(dcvk, DMO(dck, q)); dcvk = _mm256_mul_ps(DMO(dck, q), *tp);
-      tp++;
-    }
-
-  /* Further D->D passes: the other 7 for M < 45; otherwise both rows pass
-   * together until one of them stops changing, then the other goes on
-   * alone. */
+  /* D->D passes into the next lane: all 7 for M < 45; otherwise both rows
+   * pass together until one of them stops changing, then the other goes
+   * on alone. */
   if (om_cdn->M < 45)
     {
       for (ji = 1; ji < 8; ji++)
@@ -482,7 +468,7 @@ p7_ForwardParser_Frameshift_3Codons_avx(const ESL_DSQ *dsq, int L, const P7_CDN_
 
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
-      dcv = _mm256_mul_ps(msv, *tp); tp++;
+      dcv = _mm256_add_ps(_mm256_mul_ps(msv, *tp), _mm256_mul_ps(dcv, om_cdn->tfv_avx[7*Q + q])); tp++;
 
       IMO(dpc, q) = zerov;
       tp += 2;

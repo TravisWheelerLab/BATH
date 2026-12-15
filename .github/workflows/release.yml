@@ -49,7 +49,7 @@ jobs:
 
       - name: Set up build environment
         if: matrix.os == 'macos-latest'
-        run: brew install autoconf gcc make
+        run: brew install autoconf
 
       - name: Clone Easel repository
         run: |

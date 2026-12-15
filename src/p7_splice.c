@@ -522,6 +522,10 @@ p7_splice_SpliceGraph(SPLICE_WORKER_INFO *info)
  *            each other. Edge scores are zero unless the hits
  *            overlap in amino positions, when the edge score is
  *            the minimum lost score to eliminate the overlap.
+ *            Two anchors that are in reverse order on the model,
+ *            or whose overlap costs more to eliminate than
+ *            exiting the model and re-entering at the downstream
+ *            hit (E->J plus B->M), get a jump edge instead.
  *
  * Returns:   <eslOK>.
  *
@@ -560,24 +564,8 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN
 
       if(amino_gap_len > MAX_AMINO_GAP) continue;
 
-      if(th->hit[up]->dcl->ihmm >= th->hit[down]->dcl->jhmm ) {
-
-        /* If hits are upstream/downstream on the sequence but are the opposite on the model
-         * create a jump edge to prevent paths from skipping over other nodes */
-        if( up < graph->anchor_N && down < graph->anchor_N) {
-          edge = p7_splicegraph_AddEdge(graph, up, down);
-          edge->edge_score   = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
-
-          edge->jump_edge      = TRUE;
-          edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;
-          edge->downstream_amino_start = th->hit[down]->dcl->ihmm;
-          edge->upstream_nuc_end       = th->hit[up]->dcl->jali;
-          edge->downstream_nuc_start   = th->hit[down]->dcl->iali;
-        }
-
-      }
-      else if(th->hit[up]->dcl->ihmm < th->hit[down]->dcl->ihmm ||
-              th->hit[up]->dcl->jhmm < th->hit[down]->dcl->jhmm) {
+      if(th->hit[up]->dcl->ihmm < th->hit[down]->dcl->ihmm ||
+         th->hit[up]->dcl->jhmm < th->hit[down]->dcl->jhmm) {
 
         edge = p7_splicegraph_AddEdge(graph, up, down);
 
@@ -589,11 +577,31 @@ p7_splice_CreateUnsplicedEdges(SPLICE_PIPELINE *pli, SPLICE_GRAPH *graph, P7_CDN
         edge->upstream_nuc_end       = th->hit[up]->dcl->jali;
         edge->downstream_nuc_start   = th->hit[down]->dcl->iali;
 
-        /* If the edge has an hmm overlap and cost of eliminating that overlap is greater than the B->M entry
-         * for the downstream hit then these hits are better off separate and we will remove the edge */
+        /* If the edge has an hmm overlap and the cost of eliminating that overlap is greater than
+         * exiting the model and re-entering at the downstream hit (E->J plus B->M), the hits are
+         * better off separate. Between two anchors the edge becomes a jump edge; any other edge
+         * is removed */
         if(edge->edge_score < -eslCONST_LOG2 + p7P_TSC(gm_cdn1, th->hit[down]->dcl->ihmm-1, p7P_BM)) {
-          graph->num_edges[up]--;
+          if(up < graph->anchor_N && down < graph->anchor_N) {
+            edge->jump_edge  = TRUE;
+            edge->edge_score = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
+          }
+          else graph->num_edges[up]--;
         }
+      }
+      else if(up < graph->anchor_N && down < graph->anchor_N) {
+
+        /* If hits are upstream/downstream on the sequence but are in reverse order on the
+         * model, with or without an overlap, create a jump edge to prevent paths from
+         * skipping over other nodes */
+        edge = p7_splicegraph_AddEdge(graph, up, down);
+        edge->edge_score   = (th->hit[up]->dcl->aliscore + th->hit[down]->dcl->aliscore) * -1;
+
+        edge->jump_edge      = TRUE;
+        edge->upstream_amino_end     = th->hit[up]->dcl->jhmm;
+        edge->downstream_amino_start = th->hit[down]->dcl->ihmm;
+        edge->upstream_nuc_end       = th->hit[up]->dcl->jali;
+        edge->downstream_nuc_start   = th->hit[down]->dcl->iali;
       }
     }
   }

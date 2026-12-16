@@ -282,7 +282,7 @@ p7_BackwardRow_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
 {
   if (i == L)
     {
-      register __m256 dpv, dcv, xEv;
+      register __m256 dcv, xEv;
       __m256  zerov = _mm256_setzero_ps();
       float   xN, xE, xB, xC, xJ, sc;
       int     Q     = p7O_NQF_AVX(om->M);
@@ -296,17 +296,14 @@ p7_BackwardRow_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
       xE     = xC * om->xf[p7O_E][p7O_MOVE];
       xEv    = _mm256_set1_ps(xE);
       dcv    = zerov;
-      for (q = 0; q < Q; q++) MMO(dpc,q) = DMO(dpc,q) = xEv;
-      for (q = 0; q < Q; q++) IMO(dpc,q) = zerov;
-
-      /* init L row DD paths */
-      tp  = om->tfv_avx + 8*Q - 1;
-      dpv = esl_avx_leftshiftz_float(DMO(dpc,Q-1));
       for (q = Q-1; q >= 0; q--) {
-        dcv        = _mm256_mul_ps(dpv, *tp);      tp--;
-        DMO(dpc,q) = _mm256_add_ps(DMO(dpc,q), dcv);
-        dpv        = DMO(dpc,q);
+        dcv        = _mm256_add_ps(xEv, _mm256_mul_ps(dcv, om->tfv_avx[7*Q + q]));
+        MMO(dpc,q) = xEv;
+        DMO(dpc,q) = dcv;
+        IMO(dpc,q) = zerov;
       }
+
+      /* D->D passes into the next lane; dcv holds D of stripe 0 */
       for (j = 1; j < 8; j++) {
         tp  = om->tfv_avx + 8*Q - 1;
         dcv = esl_avx_leftshiftz_float(dcv);
@@ -382,7 +379,7 @@ p7_BackwardRow_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     }
 
   {
-    register __m256 mpv, ipv, dpv;
+    register __m256 mpv, ipv;
     register __m256 mcv, dcv;
     register __m256 tmmv, timv, tdmv;
     register __m256 xBv;
@@ -405,27 +402,20 @@ p7_BackwardRow_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     timv = esl_avx_leftshiftz_float(om->tfv_avx[2]);
     tdmv = esl_avx_leftshiftz_float(om->tfv_avx[3]);
 
-    mpv = _mm256_mul_ps(MMO(dpp,0), om->rfv_avx[dsq[i+1]][0]);
-    mpv = esl_avx_leftshiftz_float(mpv);
-
-    xBv = zerov;
-    for (q = Q-1; q >= 0; q--) {
-      ipv = IMO(dpp,q);
-      IMO(dpc,q) = _mm256_add_ps(_mm256_mul_ps(ipv, *tp), _mm256_mul_ps(mpv, timv));   tp--;
-      DMO(dpc,q) =                                         _mm256_mul_ps(mpv, tdmv);
-      mcv        = _mm256_add_ps(_mm256_mul_ps(ipv, *tp), _mm256_mul_ps(mpv, tmmv));   tp -= 2;
-
-      mpv        = _mm256_mul_ps(MMO(dpp,q), *rp);  rp--;
-      MMO(dpc,q) = mcv;
-
-      tdmv = *tp;  tp--;
-      timv = *tp;  tp--;
-      tmmv = *tp;  tp--;
-
-      xBv = _mm256_add_ps(xBv, _mm256_mul_ps(mpv, *tp)); tp--;
+    /* xB first, so that xE is known in the stripe loop */
+    {
+      const __m256 *rq = om->rfv_avx[dsq[i+1]];
+      __m256 b0 = zerov, b1 = zerov, b2 = zerov, b3 = zerov;
+      for (q = 0; q+3 < Q; q += 4) {
+        b0 = _mm256_add_ps(b0, _mm256_mul_ps(_mm256_mul_ps(MMO(dpp,q),   rq[q]),   om->tfv_avx[7*q]));
+        b1 = _mm256_add_ps(b1, _mm256_mul_ps(_mm256_mul_ps(MMO(dpp,q+1), rq[q+1]), om->tfv_avx[7*(q+1)]));
+        b2 = _mm256_add_ps(b2, _mm256_mul_ps(_mm256_mul_ps(MMO(dpp,q+2), rq[q+2]), om->tfv_avx[7*(q+2)]));
+        b3 = _mm256_add_ps(b3, _mm256_mul_ps(_mm256_mul_ps(MMO(dpp,q+3), rq[q+3]), om->tfv_avx[7*(q+3)]));
+      }
+      for (; q < Q; q++)
+        b0 = _mm256_add_ps(b0, _mm256_mul_ps(_mm256_mul_ps(MMO(dpp,q), rq[q]), om->tfv_avx[7*q]));
+      xBv = _mm256_add_ps(_mm256_add_ps(b0, b1), _mm256_add_ps(b2, b3));
     }
-
-    /* Specials */
     esl_avx_hsum_ps(xBv, &xB);
 
     xC = xC * om->xf[p7O_C][p7O_LOOP];
@@ -434,16 +424,28 @@ p7_BackwardRow_avx(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     xE = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]);
     xEv = _mm256_set1_ps(xE);
 
-    /* {MD}->E and D->D */
-    tp  = om->tfv_avx + 8*Q - 1;
-    dpv = _mm256_add_ps(DMO(dpc,0), xEv);
-    dpv = esl_avx_leftshiftz_float(dpv);
+    mpv = _mm256_mul_ps(MMO(dpp,0), om->rfv_avx[dsq[i+1]][0]);
+    mpv = esl_avx_leftshiftz_float(mpv);
+
+    dcv = zerov;
     for (q = Q-1; q >= 0; q--) {
-      dcv        = _mm256_mul_ps(dpv, *tp); tp--;
-      DMO(dpc,q) = _mm256_add_ps(DMO(dpc,q), _mm256_add_ps(dcv, xEv));
-      dpv        = DMO(dpc,q);
-      MMO(dpc,q) = _mm256_add_ps(MMO(dpc,q), xEv);
+      ipv = IMO(dpp,q);
+      IMO(dpc,q) = _mm256_add_ps(_mm256_mul_ps(ipv, *tp), _mm256_mul_ps(mpv, timv));   tp--;
+      dcv        = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(mpv, tdmv), xEv), _mm256_mul_ps(dcv, om->tfv_avx[7*Q + q]));
+      DMO(dpc,q) = dcv;
+      mcv        = _mm256_add_ps(_mm256_mul_ps(ipv, *tp), _mm256_mul_ps(mpv, tmmv));   tp -= 2;
+
+      mpv        = _mm256_mul_ps(MMO(dpp,q), *rp);  rp--;
+      MMO(dpc,q) = _mm256_add_ps(mcv, xEv);
+
+      tdmv = *tp;  tp--;
+      timv = *tp;  tp--;
+      tmmv = *tp;  tp--;
+
+      tp--;
     }
+
+    /* D->D passes into the next lane; dcv holds D of stripe 0 */
     for (j = 1; j < 8; j++) {
       dcv = esl_avx_leftshiftz_float(dcv);
       tp  = om->tfv_avx + 8*Q - 1;

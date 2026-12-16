@@ -112,6 +112,7 @@ p7_ForwardRow_sse(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
   int      Q     = p7O_NQF(om->M);
   __m128  *rp;
   __m128  *tp;
+  const __m128 *tdd = om->tfv + 7*Q;
 
   if (i == 0)
     {
@@ -156,21 +157,16 @@ p7_ForwardRow_sse(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
     MMO(dpc,q) = sv;
     DMO(dpc,q) = dcv;
 
-    dcv = _mm_mul_ps(sv, *tp); tp++;
+    dcv = _mm_add_ps(_mm_mul_ps(sv, *tp), _mm_mul_ps(dcv, tdd[q])); tp++;
 
     sv         =                _mm_mul_ps(mpv, *tp);  tp++;
     IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(ipv, *tp)); tp++;
   }
 
-  /* DD paths */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om->tfv + 7*Q;
-  for (q = 0; q < Q; q++) {
-    DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-    dcv        = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-  }
-
+  /* D->D passes: the stripe loop carried D->D within each lane; each
+   * pass carries it into the next lane. Models with M < 70 take all 3
+   * passes; larger ones stop when a pass changes no cell.
+   */
   if (om->M < 70) {
     for (j = 1; j < 4; j++) {
       dcv = esl_sse_rightshiftz_float(dcv);
@@ -288,7 +284,6 @@ p7_BackwardRow_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
 {
   if (i == L)
     {
-      register __m128 dpv;
       register __m128 dcv;
       register __m128 xEv;
       __m128 zerov;
@@ -307,18 +302,14 @@ p7_BackwardRow_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
       xE     = xC * om->xf[p7O_E][p7O_MOVE];
       xEv    = _mm_set1_ps(xE);
       dcv    = zerov;
-      for (q = 0; q < Q; q++) MMO(dpc,q) = DMO(dpc,q) = xEv;
-      for (q = 0; q < Q; q++) IMO(dpc,q) = zerov;
-
-      /* init L row DD paths */
-      tp  = om->tfv + 8*Q - 1;
-      dpv = _mm_move_ss(DMO(dpc,Q-1), zerov);
-      dpv = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1));
       for (q = Q-1; q >= 0; q--) {
-        dcv        = _mm_mul_ps(dpv, *tp);      tp--;
-        DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
-        dpv        = DMO(dpc,q);
+        dcv        = _mm_add_ps(xEv, _mm_mul_ps(dcv, om->tfv[7*Q + q]));
+        MMO(dpc,q) = xEv;
+        DMO(dpc,q) = dcv;
+        IMO(dpc,q) = zerov;
       }
+
+      /* D->D passes into the next lane; dcv holds D of stripe 0 */
       for (j = 1; j < 4; j++) {
         tp  = om->tfv + 8*Q - 1;
         dcv = _mm_move_ss(dcv, zerov);
@@ -401,7 +392,7 @@ p7_BackwardRow_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     }
 
   {
-    register __m128 mpv, ipv, dpv;
+    register __m128 mpv, ipv;
     register __m128 mcv, dcv;
     register __m128 tmmv, timv, tdmv;
     register __m128 xBv;
@@ -426,28 +417,20 @@ p7_BackwardRow_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     timv = _mm_move_ss(om->tfv[2], zerov); timv = _mm_shuffle_ps(timv, timv, _MM_SHUFFLE(0,3,2,1));
     tdmv = _mm_move_ss(om->tfv[3], zerov); tdmv = _mm_shuffle_ps(tdmv, tdmv, _MM_SHUFFLE(0,3,2,1));
 
-    mpv = _mm_mul_ps(MMO(dpp,0), om->rfv[dsq[i+1]][0]);
-    mpv = _mm_move_ss(mpv, zerov);
-    mpv = _mm_shuffle_ps(mpv, mpv, _MM_SHUFFLE(0,3,2,1));
-
-    xBv = zerov;
-    for (q = Q-1; q >= 0; q--) {
-      ipv = IMO(dpp,q);
-      IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, timv));   tp--;
-      DMO(dpc,q) =                                   _mm_mul_ps(mpv, tdmv);
-      mcv        = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, tmmv));   tp -= 2;
-
-      mpv        = _mm_mul_ps(MMO(dpp,q), *rp);  rp--;
-      MMO(dpc,q) = mcv;
-
-      tdmv = *tp;  tp--;
-      timv = *tp;  tp--;
-      tmmv = *tp;  tp--;
-
-      xBv = _mm_add_ps(xBv, _mm_mul_ps(mpv, *tp)); tp--;
+    /* xB first, so that xE is known in the stripe loop */
+    {
+      const __m128 *rq = om->rfv[dsq[i+1]];
+      __m128 b0 = zerov, b1 = zerov, b2 = zerov, b3 = zerov;
+      for (q = 0; q+3 < Q; q += 4) {
+        b0 = _mm_add_ps(b0, _mm_mul_ps(_mm_mul_ps(MMO(dpp,q),   rq[q]),   om->tfv[7*q]));
+        b1 = _mm_add_ps(b1, _mm_mul_ps(_mm_mul_ps(MMO(dpp,q+1), rq[q+1]), om->tfv[7*(q+1)]));
+        b2 = _mm_add_ps(b2, _mm_mul_ps(_mm_mul_ps(MMO(dpp,q+2), rq[q+2]), om->tfv[7*(q+2)]));
+        b3 = _mm_add_ps(b3, _mm_mul_ps(_mm_mul_ps(MMO(dpp,q+3), rq[q+3]), om->tfv[7*(q+3)]));
+      }
+      for (; q < Q; q++)
+        b0 = _mm_add_ps(b0, _mm_mul_ps(_mm_mul_ps(MMO(dpp,q), rq[q]), om->tfv[7*q]));
+      xBv = _mm_add_ps(_mm_add_ps(b0, b1), _mm_add_ps(b2, b3));
     }
-
-    /* Specials */
     xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0, 3, 2, 1)));
     xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1, 0, 3, 2)));
     _mm_store_ss(&xB, xBv);
@@ -458,17 +441,29 @@ p7_BackwardRow_sse(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float
     xE = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]);
     xEv = _mm_set1_ps(xE);
 
-    /* {MD}->E and D->D */
-    tp  = om->tfv + 8*Q - 1;
-    dpv = _mm_add_ps(DMO(dpc,0), xEv);
-    dpv = _mm_move_ss(dpv, zerov);
-    dpv = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1));
+    mpv = _mm_mul_ps(MMO(dpp,0), om->rfv[dsq[i+1]][0]);
+    mpv = _mm_move_ss(mpv, zerov);
+    mpv = _mm_shuffle_ps(mpv, mpv, _MM_SHUFFLE(0,3,2,1));
+
+    dcv = zerov;
     for (q = Q-1; q >= 0; q--) {
-      dcv        = _mm_mul_ps(dpv, *tp); tp--;
-      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_add_ps(dcv, xEv));
-      dpv        = DMO(dpc,q);
-      MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), xEv);
+      ipv = IMO(dpp,q);
+      IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, timv));   tp--;
+      dcv        = _mm_add_ps(_mm_add_ps(_mm_mul_ps(mpv, tdmv), xEv), _mm_mul_ps(dcv, om->tfv[7*Q + q]));
+      DMO(dpc,q) = dcv;
+      mcv        = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, tmmv));   tp -= 2;
+
+      mpv        = _mm_mul_ps(MMO(dpp,q), *rp);  rp--;
+      MMO(dpc,q) = _mm_add_ps(mcv, xEv);
+
+      tdmv = *tp;  tp--;
+      timv = *tp;  tp--;
+      tmmv = *tp;  tp--;
+
+      tp--;
     }
+
+    /* D->D passes into the next lane; dcv holds D of stripe 0 */
     for (j = 1; j < 4; j++) {
       dcv = _mm_move_ss(dcv, zerov);
       dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));

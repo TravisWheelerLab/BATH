@@ -166,9 +166,10 @@ frameshift3_dpass(const P7_CDN_OPROFILE *om_cdn, int Q, __m128 *dpc, __m128 *dcv
 
 /* frameshift3_dd()
  * D->D passes on row <dpc> after its stripe loop left the carry <dcv>,
- * and the row's E sum: <xEv> (the M part) plus every D cell.
- * Models with M < 70 take all 4 passes; larger ones stop when a pass
- * changes no cell.
+ * and the row's E sum: <xEv> (the M part) plus every D cell. The stripe
+ * loop carries D->D within each lane; each pass carries it into the next
+ * lane. Models with M < 70 take all 3 passes; larger ones stop when a
+ * pass changes no cell.
  */
 static inline float
 frameshift3_dd(const P7_CDN_OPROFILE *om_cdn, int Q, __m128 *dpc, __m128 dcv, __m128 xEv)
@@ -176,12 +177,6 @@ frameshift3_dd(const P7_CDN_OPROFILE *om_cdn, int Q, __m128 *dpc, __m128 dcv, __
   const __m128 *tp;
   float         xE;
   int           j, q;
-
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = _mm_setzero_ps();
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    { DMO(dpc, q) = _mm_add_ps(dcv, DMO(dpc, q)); dcv = _mm_mul_ps(DMO(dpc, q), *tp); tp++; }
 
   if (om_cdn->M < 70)
     {
@@ -219,6 +214,7 @@ frameshift3_row(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, _
   __m128       *iv4  = ivx[(i-2) % p7P_3CODONS];
   const __m128 *rc2, *rc3, *rc4;                     /* emission rows for the 2-, 3- and 4-nt codons ending at i */
   const __m128 *tp;
+  const __m128 *tdd = om_cdn->tfv + 7*Q;
   __m128        zerov = _mm_setzero_ps();
   __m128        mpv2, dpv2, ipv2, sv, msv, dcv, xEv, xBv2;
   float         xE;
@@ -256,7 +252,7 @@ frameshift3_row(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *ox, _
 
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, tdd[q])); tp++;
 
       sv          =                  _mm_mul_ps(MMO(dpp3, q), *tp); tp++;
       IMO(dpc, q) = _mm_add_ps(sv, _mm_mul_ps(IMO(dpp3, q), *tp)); tp++;
@@ -294,6 +290,7 @@ frameshift3_row_pair(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *
   const __m128 *ri2, *ri3, *ri4;                    /* emission rows for the codons ending at i */
   const __m128 *rk2, *rk3, *rk4;                    /* ... and at k */
   const __m128 *tp;
+  const __m128 *tdd = om_cdn->tfv + 7*Q;
   __m128        zerov = _mm_setzero_ps();
   __m128        mpi, dpi, ipi, mpk, dpk, ipk;       /* right-shifted prev row MDI: row i-2 for i, row i-1 for k */
   __m128        svi, svk, msvi, msvk, dcvi, dcvk, xEvi, xEvk, xBvi, xBvk;
@@ -349,8 +346,8 @@ frameshift3_row_pair(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *
       mpk = MMO(dpp1, q); dpk = DMO(dpp1, q); ipk = IMO(dpp1, q);
 
       t4 = tp[4];
-      MMO(dci, q) = msvi; DMO(dci, q) = dcvi; dcvi = _mm_mul_ps(msvi, t4);
-      MMO(dck, q) = msvk; DMO(dck, q) = dcvk; dcvk = _mm_mul_ps(msvk, t4);
+      MMO(dci, q) = msvi; DMO(dci, q) = dcvi; dcvi = _mm_add_ps(_mm_mul_ps(msvi, t4), _mm_mul_ps(dcvi, tdd[q]));
+      MMO(dck, q) = msvk; DMO(dck, q) = dcvk; dcvk = _mm_add_ps(_mm_mul_ps(msvk, t4), _mm_mul_ps(dcvk, tdd[q]));
 
       /* I of row i from row i-3; I of row k from row i-2, now in mpi, ipi */
       IMO(dci, q) = _mm_add_ps(_mm_mul_ps(MMO(dpp3, q), tp[5]), _mm_mul_ps(IMO(dpp3, q), tp[6]));
@@ -358,20 +355,9 @@ frameshift3_row_pair(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_cdn, P7_OMX *
       tp += 7;
     }
 
-  /* First D->D pass, both rows */
-  dcvi = esl_sse_rightshiftz_float(dcvi); DMO(dci,0) = zerov;
-  dcvk = esl_sse_rightshiftz_float(dcvk); DMO(dck,0) = zerov;
-  tp   = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dci, q) = _mm_add_ps(dcvi, DMO(dci, q)); dcvi = _mm_mul_ps(DMO(dci, q), *tp);
-      DMO(dck, q) = _mm_add_ps(dcvk, DMO(dck, q)); dcvk = _mm_mul_ps(DMO(dck, q), *tp);
-      tp++;
-    }
-
-  /* Further D->D passes: the other 3 for M < 70; otherwise both rows pass
-   * together until one of them stops changing, then the other goes on
-   * alone. */
+  /* D->D passes into the next lane: all 3 for M < 70; otherwise both rows
+   * pass together until one of them stops changing, then the other goes
+   * on alone. */
   if (om_cdn->M < 70)
     {
       for (ji = 1; ji < 4; ji++)
@@ -551,7 +537,7 @@ p7_ForwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPRO
 
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;
 
       IMO(dpc, q) = zerov;
       tp += 2;
@@ -637,7 +623,6 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   __m128  *dpc, *dpp2, *dpp3, *dpp4;   /* MDI DP row pointers                             */
   __m128  *tp7;                        /* steps backward through om_cdn->tfv (7 per stripe)*/
   __m128  *tp_dd;                      /* steps backward through DD block                 */
-  __m128  *tp_mm;                      /* stripe (q+1)%Q for rotated MM/IM/DM transitions */
   __m128  *ivxf;                        /* ivx intermediate values [q], recomputed each i  */
   const __m128 *rc2, *rc3, *rc4;        /* emission rows for the 2-, 3- and 4-nt codons starting at i+1 */
   int      Q = p7O_NQF(om_cdn->M);      /* number of SIMD float stripes                    */
@@ -699,16 +684,12 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
       xEv = _mm_set1_ps(xE);
 
       dpc = bck->dpf[curr];
-      for (q = 0; q < Q; q++)
-        { MMO(dpc,q) = xEv; DMO(dpc,q) = xEv; IMO(dpc,q) = zerov; }
-
-      /* DD backward passes: propagate D(i,k+1)*DD into D(i,k) */
-      dcv    = esl_sse_leftshiftz_float(DMO(dpc,0));
-      tp_dd  = om_cdn->tfv + 8*Q - 1;
+      dcv = zerov;
       for (q = Q-1; q >= 0; q--)
-        { sv = _mm_mul_ps(dcv, *tp_dd); tp_dd--;
-          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv); dcv = DMO(dpc,q); }
-      dcv = sv;  /* passes 2-4 must extend chain contribution, not full D */
+        { dcv = _mm_add_ps(xEv, _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q]));
+          MMO(dpc,q) = xEv; DMO(dpc,q) = dcv; IMO(dpc,q) = zerov; }
+
+      /* D->D passes into the next lane; dcv holds D of stripe 0 */
       for (j = 1; j < 4; j++)
         { dcv   = esl_sse_leftshiftz_float(dcv);
           tp_dd = om_cdn->tfv + 8*Q - 1;
@@ -775,13 +756,10 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   dpp2 = bck->dpf[prev2];
 
   /* ivxf[q] = M(i+2=L, q) * R2 */
-  for (q = 0; q < Q; q++)
-    ivxf[q] = _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]);
-
-  /* B(L-2) = sum_k ivxf[k] * BM(k-1) */
   xBv = zerov;
-  tp7 = om_cdn->tfv;
-  for (q = 0; q < Q; q++) { xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], *tp7)); tp7 += 7; }
+  for (q = 0; q < Q; q++)
+    { ivxf[q] = _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]);
+      xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], om_cdn->tfv[7*q])); }
   xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0,3,2,1)));
   xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1,0,3,2)));
   _mm_store_ss(&xB, xBv);
@@ -792,35 +770,21 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   xE = xJ * om_cdn->xf[p7O_E][p7O_LOOP] + xC * om_cdn->xf[p7O_E][p7O_MOVE];
   xEv = _mm_set1_ps(xE);
 
-  /* MDI: init M=D=xE, I=0 */
-  for (q = 0; q < Q; q++) { MMO(dpc,q) = xEv; DMO(dpc,q) = xEv; IMO(dpc,q) = zerov; }
-
-  /* Add ivx[k+1]*MM, ivx[k+1]*IM, ivx[k+1]*DM (backward pass with left-shift carry).
-   * MM/IM/DM transitions are stored rotated (destination-aligned): for k in stripe q,
-   * TSC(MM,k) is at stripe (q+1)%Q. For the first iter (q=Q-1), the carry crosses a
-   * stripe boundary so transitions at stripe 0 must also be left-shifted to align. */
   ivx_carry = esl_sse_leftshiftz_float(ivxf[0]);
-  tmmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+1));  /* pre-shifted MM for first iter */
-  timv = esl_sse_leftshiftz_float(*(om_cdn->tfv+2));  /* pre-shifted IM for first iter */
-  tdmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+3));  /* pre-shifted DM for first iter */
-  tp_mm = om_cdn->tfv;
+  tmmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+1));
+  timv = esl_sse_leftshiftz_float(*(om_cdn->tfv+2));
+  tdmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+3));
+  dcv  = zerov;
   for (q = Q-1; q >= 0; q--)
-    { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(ivx_carry, tmmv));
-      IMO(dpc,q) = _mm_add_ps(IMO(dpc,q), _mm_mul_ps(ivx_carry, timv));
-      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_mul_ps(ivx_carry, tdmv));
+    { const __m128 *tq = om_cdn->tfv + 7*q;
+      MMO(dpc,q) = _mm_add_ps(xEv, _mm_mul_ps(ivx_carry, tmmv));
+      IMO(dpc,q) = _mm_mul_ps(ivx_carry, timv);
+      dcv = _mm_add_ps(_mm_add_ps(xEv, _mm_mul_ps(ivx_carry, tdmv)), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q]));
+      DMO(dpc,q) = dcv;
       ivx_carry  = ivxf[q];
-      tp_mm = (tp_mm == om_cdn->tfv) ? om_cdn->tfv + 7*(Q-1) : tp_mm - 7;
-      tmmv = *(tp_mm+1);
-      timv = *(tp_mm+2);
-      tdmv = *(tp_mm+3); }
+      tmmv = tq[1]; timv = tq[2]; tdmv = tq[3]; }
 
-  /* DD passes + MD correction (same as init rows) */
-  dcv   = esl_sse_leftshiftz_float(DMO(dpc,0));
-  tp_dd = om_cdn->tfv + 8*Q - 1;
-  for (q = Q-1; q >= 0; q--)
-    { sv = _mm_mul_ps(dcv, *tp_dd); tp_dd--;
-      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv); dcv = DMO(dpc,q); }
-  dcv = sv;  /* passes 2-4 must extend chain contribution, not full D */
+  /* D->D passes into the next lane; dcv holds D of stripe 0 */
   for (j = 1; j < 4; j++)
     { dcv = esl_sse_leftshiftz_float(dcv); tp_dd = om_cdn->tfv + 8*Q - 1;
       for (q = Q-1; q >= 0; q--)
@@ -900,66 +864,42 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
       rc3 = om_cdn->rfv[c3];
       rc4 = om_cdn->rfv[c4];
 
-      /* Phase 1: pre-compute ivxf[q] = M(i+2)*R2 + M(i+3)*R3 + M(i+4)*R4 */
-      for (q = 0; q < Q; q++)
-        ivxf[q] = _mm_add_ps(_mm_add_ps(
-                    _mm_mul_ps(MMO(dpp2,q), rc2[q]),
-                    _mm_mul_ps(MMO(dpp3,q), rc3[q])),
-                    _mm_mul_ps(MMO(dpp4,q), rc4[q]));
-
-      /* Phase 2: B(i) = sum_k ivxf[k] * BM(k-1), horizontal sum */
+      /* Phase 1: ivxf[q] = M(i+2)*R2 + M(i+3)*R3 + M(i+4)*R4, and B(i) = sum_k ivxf[k]*BM(k-1) */
       xBv = zerov;
-      tp7 = om_cdn->tfv;
-      for (q = 0; q < Q; q++) { xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], *tp7)); tp7 += 7; }
+      for (q = 0; q < Q; q++)
+        { ivxf[q] = _mm_add_ps(_mm_add_ps(
+                      _mm_mul_ps(MMO(dpp2,q), rc2[q]),
+                      _mm_mul_ps(MMO(dpp3,q), rc3[q])),
+                      _mm_mul_ps(MMO(dpp4,q), rc4[q]));
+          xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], om_cdn->tfv[7*q])); }
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0,3,2,1)));
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1,0,3,2)));
       _mm_store_ss(&xB, xBv);
 
-      /* Phase 3: special state recursions from i+3 buffers */
+      /* Phase 2: special state recursions from i+3 buffers */
       xC = xC_buf[b3] * om_cdn->xf[p7O_C][p7O_LOOP];
       xJ = xJ_buf[b3] * om_cdn->xf[p7O_J][p7O_LOOP] + xB * om_cdn->xf[p7O_J][p7O_MOVE];
       xN = xN_buf[b3] * om_cdn->xf[p7O_N][p7O_LOOP] + xB * om_cdn->xf[p7O_N][p7O_MOVE];
       xE = xJ * om_cdn->xf[p7O_E][p7O_LOOP] + xC * om_cdn->xf[p7O_E][p7O_MOVE];
       xEv = _mm_set1_ps(xE);
 
-      /* Phase 4a: initialize M=D=xE, I=0 */
-      for (q = 0; q < Q; q++)
-        { MMO(dpc,q) = xEv; DMO(dpc,q) = xEv; IMO(dpc,q) = zerov; }
-
-      /* Phase 4b: add I(i+3,k)*MI to M, I(i+3,k)*II to I (same stripe, forward pass) */
-      tp7 = om_cdn->tfv;
-      for (q = 0; q < Q; q++)
-        { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(IMO(dpp3,q), *(tp7+5)));  /* MI */
-          IMO(dpc,q) = _mm_add_ps(IMO(dpc,q), _mm_mul_ps(IMO(dpp3,q), *(tp7+6)));  /* II */
-          tp7 += 7; }
-
-      /* Phase 4c: add ivx[k+1]*MM, ivx[k+1]*IM, ivx[k+1]*DM (backward pass).
-       * MM/IM/DM transitions are stored rotated (destination-aligned): for k in stripe q,
-       * TSC(MM,k) is at stripe (q+1)%Q. For the first iter (q=Q-1), the carry crosses a
-       * stripe boundary so transitions at stripe 0 must also be left-shifted to align. */
+      /* Phase 3: M, I and D of row i; D->D carried within each lane */
       ivx_carry = esl_sse_leftshiftz_float(ivxf[0]);
-      tmmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+1));  /* pre-shifted MM for first iter */
-      timv = esl_sse_leftshiftz_float(*(om_cdn->tfv+2));  /* pre-shifted IM for first iter */
-      tdmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+3));  /* pre-shifted DM for first iter */
-      tp_mm = om_cdn->tfv;
+      tmmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+1));
+      timv = esl_sse_leftshiftz_float(*(om_cdn->tfv+2));
+      tdmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+3));
+      dcv  = zerov;
       for (q = Q-1; q >= 0; q--)
-        { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(ivx_carry, tmmv));
-          IMO(dpc,q) = _mm_add_ps(IMO(dpc,q), _mm_mul_ps(ivx_carry, timv));
-          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_mul_ps(ivx_carry, tdmv));
+        { const __m128 *tq = om_cdn->tfv + 7*q;
+          __m128 i3 = IMO(dpp3,q);
+          MMO(dpc,q) = _mm_add_ps(_mm_add_ps(xEv, _mm_mul_ps(i3, tq[5])), _mm_mul_ps(ivx_carry, tmmv));
+          IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(i3, tq[6]), _mm_mul_ps(ivx_carry, timv));
+          dcv = _mm_add_ps(_mm_add_ps(xEv, _mm_mul_ps(ivx_carry, tdmv)), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q]));
+          DMO(dpc,q) = dcv;
           ivx_carry  = ivxf[q];
-          tp_mm = (tp_mm == om_cdn->tfv) ? om_cdn->tfv + 7*(Q-1) : tp_mm - 7;
-          tmmv = *(tp_mm+1);
-          timv = *(tp_mm+2);
-          tdmv = *(tp_mm+3); }
+          tmmv = tq[1]; timv = tq[2]; tdmv = tq[3]; }
 
-      /* Phase 5: DD backward passes — propagate D(i,k+1)*DD into D(i,k)
-       *          and then D(i,k+1)*MD into M(i,k)                                       */
-      dcv   = esl_sse_leftshiftz_float(DMO(dpc,0));
-      tp_dd = om_cdn->tfv + 8*Q - 1;
-      for (q = Q-1; q >= 0; q--)
-        { sv = _mm_mul_ps(dcv, *tp_dd); tp_dd--;
-          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv); dcv = DMO(dpc,q); }
-      dcv = sv;  /* passes 2-4 must extend chain contribution, not full D */
+      /* Phase 4: D->D passes into the next lane; dcv holds D of stripe 0 */
       for (j = 1; j < 4; j++)
         { dcv = esl_sse_leftshiftz_float(dcv); tp_dd = om_cdn->tfv + 8*Q - 1;
           for (q = Q-1; q >= 0; q--)
@@ -967,14 +907,14 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
               DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv);
               dcv = _mm_mul_ps(dcv, *(tp_dd+1)); } }
 
-      /* Phase 6: MD correction — D(i,k+1)*MD(k) into M(i,k) */
+      /* Phase 5: MD correction — D(i,k+1)*MD(k) into M(i,k) */
       dcv = esl_sse_leftshiftz_float(DMO(dpc,0));
       tp7 = om_cdn->tfv + 7*Q - 3;
       for (q = Q-1; q >= 0; q--)
         { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(dcv, *tp7)); tp7 -= 7;
           dcv = DMO(dpc,q); }
 
-      /* Phase 7: sparse rescaling using fwd scale factor at row i */
+      /* Phase 6: sparse rescaling using fwd scale factor at row i */
       if (xB > 1.0e16f) bck->has_own_scales = TRUE;
 
       if (bck->has_own_scales) scale = (xB > 1.0e4f) ? xB : 1.0f;
@@ -1029,15 +969,13 @@ p7_BackwardParser_Frameshift_3Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPR
   dpp3 = bck->dpf[prev3];
   dpp4 = bck->dpf[prev4];
 
-  for (q = 0; q < Q; q++)
-    ivxf[q] = _mm_add_ps(_mm_add_ps(
-                _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]),
-                _mm_mul_ps(MMO(dpp3,q), om_cdn->rfv[c3][q])),
-                _mm_mul_ps(MMO(dpp4,q), om_cdn->rfv[c4][q]));
-
   xBv = zerov;
-  tp7 = om_cdn->tfv;
-  for (q = 0; q < Q; q++) { xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], *tp7)); tp7 += 7; }
+  for (q = 0; q < Q; q++)
+    { ivxf[q] = _mm_add_ps(_mm_add_ps(
+                  _mm_mul_ps(MMO(dpp2,q), om_cdn->rfv[c2][q]),
+                  _mm_mul_ps(MMO(dpp3,q), om_cdn->rfv[c3][q])),
+                  _mm_mul_ps(MMO(dpp4,q), om_cdn->rfv[c4][q]));
+      xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], om_cdn->tfv[7*q])); }
   xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0,3,2,1)));
   xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1,0,3,2)));
   _mm_store_ss(&xB, xBv);
@@ -1267,22 +1205,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         xEv = _mm_add_ps(xEv, msv);
 
         DMO_FS(dpc, q) = dcv;
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(1,q) = 0 (dpp3 all zeros) */
         IMO_FS(dpc, q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO_FS(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-        dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1410,22 +1340,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         MMO_FS(dpc, q, p7X_FS_C5) = zerov;
         DMO_FS(dpc, q) = dcv;
 
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(2,q) = 0 (no dpp3 yet) */
         IMO_FS(dpc, q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO_FS(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-        dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1579,22 +1501,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
       MMO_FS(dpc, q, p7X_FS_C5) = mc5;
 
       DMO_FS(dpc, q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
       /* I(i,k) = M(i-3,k)*MI + I(i-3,k)*II; scale-corrected */
       sv =                _mm_mul_ps(_mm_mul_ps(MMO_FS(dpp3, q, p7X_FS_C0), adj_v), *tp); tp++;  /* MI */
       IMO_FS(dpc, q) = _mm_add_ps(sv, _mm_mul_ps(_mm_mul_ps(IMO_FS(dpp3, q), adj_v), *tp)); tp++;  /* II */
     }
 
-  /* DD paths */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO_FS(dpc,0) = zerov;
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-      dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-    }
+  /* D->D passes into the next lane */
   if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
@@ -1773,22 +1687,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         xEv = _mm_add_ps(xEv, msv);
 
         DMO(dpc,q) = dcv;
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(1,q) = 0 (dpp3 all zeros) */
         IMO(dpc,q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-        dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1906,22 +1812,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         MMO(dpc,q) = msv;
         DMO(dpc,q) = dcv;
 
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(2,q) = 0 (no dpp3 yet) */
         IMO(dpc,q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-        dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -2065,22 +1963,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
       MMO(dpc,q) = msv;
 
       DMO(dpc,q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
       /* I(i,k) = M(i-3,k)*MI + I(i-3,k)*II; scale-corrected */
       sv =                _mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj_v), *tp); tp++;  /* MI */
       IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(_mm_mul_ps(IMO(dpp3,q), adj_v), *tp)); tp++;  /* II */
     }
 
-  /* DD paths */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-      dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-    }
+  /* D->D passes into the next lane */
   if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
@@ -2251,7 +2141,7 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
   float    xN, xE, xB, xC, xJ;
   int      b, b3;
   __m128  *dpc, *dpp1, *dpp2, *dpp3, *dpp4, *dpp5;
-  __m128  *tp7, *tp_dd, *tp_mm;
+  __m128  *tp7, *tp_dd;
   int      Q = p7O_NQF(om_cdn->M);
   int      q, j, r;
   int      c1, c2, c3, c4, c5;
@@ -2295,26 +2185,23 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
       const __m128 *rc1 = om_cdn->rfv[c1], *rc2 = om_cdn->rfv[c2], *rc3 = om_cdn->rfv[c3],
                    *rc4 = om_cdn->rfv[c4], *rc5 = om_cdn->rfv[c5];
 
-      /* Phase 1: ivxf[q] = M(i+1)*R1 + M(i+2)*adj2*R2 + M(i+3)*adj3*R3
+      /* Phase 1: B(i) = sum_k ivxf[k]*BM(k-1), with ivxf[q] = M(i+1)*R1 + M(i+2)*adj2*R2 + M(i+3)*adj3*R3
        *                   + M(i+4)*adj4*R4 + M(i+5)*adj5*R5 */
-      for (q = 0; q < Q; q++)
-        ivxf[q] = _mm_add_ps(
-                    _mm_add_ps(
-                      _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), rc1[q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), rc2[q])),
-                      _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), rc3[q]),
-                                 _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), rc4[q]))),
-                    _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), rc5[q]));
-
-      /* Phase 2: B(i) = sum_k ivxf[k]*BM(k-1) */
       xBv = zerov;
-      tp7 = om_cdn->tfv;
-      for (q = 0; q < Q; q++) { xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], *tp7)); tp7 += 7; }
+      for (q = 0; q < Q; q++)
+        { ivxf[q] = _mm_add_ps(
+                      _mm_add_ps(
+                        _mm_add_ps(_mm_mul_ps(MMO(dpp1,q), rc1[q]),
+                                   _mm_mul_ps(_mm_mul_ps(MMO(dpp2,q), adj2v), rc2[q])),
+                        _mm_add_ps(_mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj3v), rc3[q]),
+                                   _mm_mul_ps(_mm_mul_ps(MMO(dpp4,q), adj4v), rc4[q]))),
+                      _mm_mul_ps(_mm_mul_ps(MMO(dpp5,q), adj5v), rc5[q]));
+          xBv = _mm_add_ps(xBv, _mm_mul_ps(ivxf[q], om_cdn->tfv[7*q])); }
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0,3,2,1)));
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1,0,3,2)));
       _mm_store_ss(&xB, xBv);
 
-      /* Phase 3: special state recursions */
+      /* Phase 2: special state recursions */
 
       if (i == 0)
         {
@@ -2338,46 +2225,33 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
     }
   xEv = _mm_set1_ps(xE);
 
-  /* Phase 4a: M=D=xE, I=0 */
-  for (q = 0; q < Q; q++)
-    { MMO(dpc,q) = xEv; DMO(dpc,q) = xEv; IMO(dpc,q) = zerov; }
-
+  /* Phase 3: M, I and D of row i; D->D carried within each lane */
   if (i < L)
     {
-      /* Phase 4b: I(i+3)*MI -> M, I(i+3)*II -> I; adj3-corrected */
-      tp7 = om_cdn->tfv;
-      for (q = 0; q < Q; q++)
-        { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q),
-                         _mm_mul_ps(_mm_mul_ps(IMO(dpp3,q), adj3v), *(tp7+5)));
-          IMO(dpc,q) = _mm_add_ps(IMO(dpc,q),
-                         _mm_mul_ps(_mm_mul_ps(IMO(dpp3,q), adj3v), *(tp7+6)));
-          tp7 += 7; }
-
-      /* Phase 4c: ivx[k+1]*MM, *IM, *DM (backward pass) */
       ivx_carry = esl_sse_leftshiftz_float(ivxf[0]);
       tmmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+1));
       timv = esl_sse_leftshiftz_float(*(om_cdn->tfv+2));
       tdmv = esl_sse_leftshiftz_float(*(om_cdn->tfv+3));
-      tp_mm = om_cdn->tfv;
+      dcv  = zerov;
       for (q = Q-1; q >= 0; q--)
-        { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(ivx_carry, tmmv));
-          IMO(dpc,q) = _mm_add_ps(IMO(dpc,q), _mm_mul_ps(ivx_carry, timv));
-          DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), _mm_mul_ps(ivx_carry, tdmv));
+        { const __m128 *tq = om_cdn->tfv + 7*q;
+          __m128 i3 = _mm_mul_ps(IMO(dpp3,q), adj3v);
+          MMO(dpc,q) = _mm_add_ps(_mm_add_ps(xEv, _mm_mul_ps(i3, tq[5])), _mm_mul_ps(ivx_carry, tmmv));
+          IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(i3, tq[6]), _mm_mul_ps(ivx_carry, timv));
+          dcv = _mm_add_ps(_mm_add_ps(xEv, _mm_mul_ps(ivx_carry, tdmv)), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q]));
+          DMO(dpc,q) = dcv;
           ivx_carry  = ivxf[q];
-          tp_mm = (tp_mm == om_cdn->tfv) ? om_cdn->tfv + 7*(Q-1) : tp_mm - 7;
-          tmmv = *(tp_mm+1);
-          timv = *(tp_mm+2);
-          tdmv = *(tp_mm+3); }
-
-      /* Phase 5: DD backward passes */
+          tmmv = tq[1]; timv = tq[2]; tdmv = tq[3]; }
+    }
+  else
+    {
+      dcv = zerov;
+      for (q = Q-1; q >= 0; q--)
+        { dcv = _mm_add_ps(xEv, _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q]));
+          MMO(dpc,q) = xEv; DMO(dpc,q) = dcv; IMO(dpc,q) = zerov; }
     }
 
-  dcv   = esl_sse_leftshiftz_float(DMO(dpc,0));
-  tp_dd = om_cdn->tfv + 8*Q - 1;
-  for (q = Q-1; q >= 0; q--)
-    { sv = _mm_mul_ps(dcv, *tp_dd); tp_dd--;
-      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv); dcv = DMO(dpc,q); }
-  dcv = sv;
+  /* Phase 4: D->D passes into the next lane; dcv holds D of stripe 0 */
   for (j = 1; j < 4; j++)
     { dcv = esl_sse_leftshiftz_float(dcv); tp_dd = om_cdn->tfv + 8*Q - 1;
       for (q = Q-1; q >= 0; q--)
@@ -2385,14 +2259,14 @@ p7_BackwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFI
           DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), sv);
           dcv = _mm_mul_ps(dcv, *(tp_dd+1)); } }
 
-  /* Phase 6: MD correction */
+  /* Phase 5: MD correction */
   dcv = esl_sse_leftshiftz_float(DMO(dpc,0));
   tp7 = om_cdn->tfv + 7*Q - 3;
   for (q = Q-1; q >= 0; q--)
     { MMO(dpc,q) = _mm_add_ps(MMO(dpc,q), _mm_mul_ps(dcv, *tp7)); tp7 -= 7;
       dcv = DMO(dpc,q); }
 
-  /* Phase 7: sparse rescaling */
+  /* Phase 6: sparse rescaling */
   if (scale_mode == p7_BWD_SCALE_FORWARD)
     {
       if (*has_own_scales) scale=(xB > 1.0e4f) ? xB : 1.0f;

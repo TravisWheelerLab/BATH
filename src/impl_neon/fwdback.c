@@ -289,6 +289,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
   int      Q     = p7O_NQF(om->M);
   float32x4_t *rp;
   float32x4_t *tp;
+  const float32x4_t *tdd = om->tfv + 7*Q;
 
   if (i == 0)
     {
@@ -338,31 +339,19 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
           MMO(dpc,q) = sv;
           DMO(dpc,q) = dcv;
 
-          /* Calculate the next D(i,q+1) partially: M->D only;
-       * delay storage, holding it in dcv
-          */
-          dcv = vmulq_f32(sv, *tp); tp++;
+          /* Calculate the next D(i,q+1) partially: M->D, plus D->D within
+           * the lane; delay storage, holding it in dcv
+           */
+          dcv = vaddq_f32(vmulq_f32(sv, *tp), vmulq_f32(dcv, tdd[q])); tp++;
 
           /* Calculate and store I(i,q); assumes odds ratio for emission is 1.0 */
           sv         =               vmulq_f32(mpv, *tp);  tp++;
           IMO(dpc,q) = vaddq_f32(sv, vmulq_f32(ipv, *tp)); tp++;
         }
-  /* Now the DD paths. We would rather not serialize them but
-   * in an accurate Forward calculation, we have few options.
+  /* Now the DD paths into the next lane. The stripe loop carried D->D
+   * within each lane; dcv holds the carry out of its last stripe, and
+   * each pass below carries D->D one lane further.
    */
-  /* dcv has carried through from end of q loop above; store it
-   * in first pass, we add M->D and D->D path into DMX
-   */
-  /* We're almost certainly obligated to do at least one complete
-   * DD path to be sure:
-   */
-  dcv        = vextq_f32(zerov, dcv, 3);
-  DMO(dpc,0) = vmovq_n_f32(0.0);
-  tp         = om->tfv + 7*Q;       /* set tp to start of the DD's */
-  for (q = 0; q < Q; q++) {
-      DMO(dpc,q) = vaddq_f32(dcv, DMO(dpc,q));
-          dcv        = vmulq_f32(DMO(dpc,q), *tp); tp++; /* extend DMO(q), so we include M->D and D->D paths */
-        }
 
   /* now. on small models, it seems best (empirically) to just go
    * ahead and serialize. on large models, we can do a bit better,
@@ -502,7 +491,6 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
 {
   if (i == L)
     {
-      register float32x4_t dpv;
       register float32x4_t dcv;
       register float32x4_t xEv;
       register float32x4_t zerov;
@@ -520,20 +508,15 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
       xC  = om->xf[p7O_C][p7O_MOVE];      /* C<-T */
       xE  = xC * om->xf[p7O_E][p7O_MOVE]; /* E<-C, no tail */
       xEv = vmovq_n_f32(xE);
-      dcv = vmovq_n_f32(0.0);           /* solely to silence a compiler warning */
-      for (q = 0; q < Q; q++) MMO(dpc,q) = DMO(dpc,q) = xEv;
-      for (q = 0; q < Q; q++) IMO(dpc,q) = zerov;
+      dcv = vmovq_n_f32(0.0);           /* no D->D into the last stripe */
+      for (q = Q-1; q >= 0; q--) {
+        dcv        = vaddq_f32(xEv, vmulq_f32(dcv, om->tfv[7*Q + q]));
+        MMO(dpc,q) = xEv;
+        DMO(dpc,q) = dcv;
+        IMO(dpc,q) = zerov;
+      }
 
-      /* init row L's DD paths, 1) first segment includes xE, from DMO(q) */
-      tp  = om->tfv + 8*Q - 1;                          /* <*tp> now the [4 8 12 x] TDD quad         */
-      dpv = vextq_f32(DMO(dpc,Q-1), zerov, 1);          /* leftshift:[x 5 9 13] -> [5 9 13 x] */
-      for (q = Q-1; q >= 0; q--)
-        {
-          dcv        = vmulq_f32(dpv, *tp); tp--;
-          DMO(dpc,q) = vaddq_f32(DMO(dpc,q), dcv);
-          dpv        = DMO(dpc,q);
-        }
-      /* 2) three more passes, only extending DD component (dcv only; no xE contrib from DMO(q)) */
+      /* D->D passes into the next lane; dcv holds D of stripe 0 */
       for (j = 1; j < 4; j++)
         {
           tp  = om->tfv + 8*Q - 1;                /* <*tp> now the [4 8 12 x] TDD quad         */
@@ -621,7 +604,7 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     }
 
   {
-    register float32x4_t mpv, ipv, dpv;
+    register float32x4_t mpv, ipv;
     register float32x4_t mcv, dcv;
     register float32x4_t tmmv, timv, tdmv;
     register float32x4_t xBv;
@@ -647,28 +630,20 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     timv = vextq_f32(om->tfv[2], zerov, 1);
     tdmv = vextq_f32(om->tfv[3], zerov, 1);
 
-    mpv = vmulq_f32(MMO(dpp,0), om->rfv[dsq[i+1]][0]); /* precalc M(i+1,k+1) * e(M_k+1, x_{i+1}) */
-    mpv = vextq_f32(mpv, zerov, 1);
-
-    xBv = vmovq_n_f32(0.0);
-    for (q = Q-1; q >= 0; q--)     /* backwards stride */
-        {
-          ipv        = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
-          IMO(dpc,q) = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, timv)); tp--;
-          DMO(dpc,q) =                                vmulq_f32(mpv, tdmv);
-          mcv        = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, tmmv)); tp-= 2;
-
-          mpv        = vmulq_f32(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
-          MMO(dpc,q) = mcv;
-
-          tdmv = *tp;   tp--;
-          timv = *tp;   tp--;
-          tmmv = *tp;   tp--;
-
-          xBv = vaddq_f32(xBv, vmulq_f32(mpv, *tp)); tp--;
-        }
-
-    /* phase 2: now that we have accumulated the B->Mk transitions in xBv, we can do the specials */
+    /* xB first, so that xE is known in the stripe loop */
+    {
+      const float32x4_t *rq = om->rfv[dsq[i+1]];
+      float32x4_t b0 = zerov, b1 = zerov, b2 = zerov, b3 = zerov;
+      for (q = 0; q+3 < Q; q += 4) {
+        b0 = vaddq_f32(b0, vmulq_f32(vmulq_f32(MMO(dpp,q),   rq[q]),   om->tfv[7*q]));
+        b1 = vaddq_f32(b1, vmulq_f32(vmulq_f32(MMO(dpp,q+1), rq[q+1]), om->tfv[7*(q+1)]));
+        b2 = vaddq_f32(b2, vmulq_f32(vmulq_f32(MMO(dpp,q+2), rq[q+2]), om->tfv[7*(q+2)]));
+        b3 = vaddq_f32(b3, vmulq_f32(vmulq_f32(MMO(dpp,q+3), rq[q+3]), om->tfv[7*(q+3)]));
+      }
+      for (; q < Q; q++)
+        b0 = vaddq_f32(b0, vmulq_f32(vmulq_f32(MMO(dpp,q), rq[q]), om->tfv[7*q]));
+      xBv = vaddq_f32(vaddq_f32(b0, b1), vaddq_f32(b2, b3));
+    }
     esl_neon_hsum_float((esl_neon_128f_t) xBv, &xB);
     xBv = vmovq_n_f32(xB);
 
@@ -678,22 +653,30 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
     xE  = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]); /* must come after xJ, xC */
     xEv = vmovq_n_f32(xE);      /* splat */
 
+    mpv = vmulq_f32(MMO(dpp,0), om->rfv[dsq[i+1]][0]); /* precalc M(i+1,k+1) * e(M_k+1, x_{i+1}) */
+    mpv = vextq_f32(mpv, zerov, 1);
 
-    /* phase 3: {MD}->E paths and one step of the D->D paths */
-    tp  = om->tfv + 8*Q - 1;    /* <*tp> now the [4 8 12 x] TDD quad */
-    dpv = vaddq_f32(DMO(dpc,0), xEv);
-    dpv = vextq_f32(dpv, zerov, 1);
-    for (q = Q-1; q >= 0; q--)
+    dcv = zerov;
+    for (q = Q-1; q >= 0; q--)     /* backwards stride */
         {
-          dcv        = vmulq_f32(dpv, *tp); tp--;
-          DMO(dpc,q) = vaddq_f32(DMO(dpc,q), vaddq_f32(dcv, xEv));
-          dpv        = DMO(dpc,q);
-          MMO(dpc,q) = vaddq_f32(MMO(dpc,q), xEv);
+          ipv        = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
+          IMO(dpc,q) = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, timv)); tp--;
+          dcv        = vaddq_f32(vaddq_f32(vmulq_f32(mpv, tdmv), xEv), vmulq_f32(dcv, om->tfv[7*Q + q]));
+          DMO(dpc,q) = dcv;
+          mcv        = vaddq_f32(vmulq_f32(ipv, *tp), vmulq_f32(mpv, tmmv)); tp-= 2;
+
+          mpv        = vmulq_f32(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
+          MMO(dpc,q) = vaddq_f32(mcv, xEv);
+
+          tdmv = *tp;   tp--;
+          timv = *tp;   tp--;
+          tmmv = *tp;   tp--;
+
+          tp--;
         }
 
-    /* phase 4: finish extending the DD paths */
-    /* fully serialized for now */
-    for (j = 1; j < 4; j++)     /* three passes: we've already done 1 segment, we need 4 total */
+    /* D->D passes into the next lane; dcv holds D of stripe 0 */
+    for (j = 1; j < 4; j++)     /* three passes, one per lane boundary */
         {
   dcv = vextq_f32(dcv, zerov, 1);
           tp  = om->tfv + 8*Q - 1;      /* <*tp> now the [4 8 12 x] TDD quad */
@@ -704,7 +687,7 @@ p7_BackwardRow(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const float *fw
             }
         }
 
-    /* phase 5: add M->D paths */
+    /* add M->D paths */
     dcv = vextq_f32(DMO(dpc,0), zerov, 1);
     tp  = om->tfv + 7*Q - 3;    /* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
     for (q = Q-1; q >= 0; q--)

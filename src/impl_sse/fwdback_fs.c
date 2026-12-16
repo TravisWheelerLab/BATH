@@ -1253,22 +1253,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         xEv = _mm_add_ps(xEv, msv);
 
         DMO_FS(dpc, q) = dcv;
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(1,q) = 0 (dpp3 all zeros) */
         IMO_FS(dpc, q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO_FS(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-        dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1396,22 +1388,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         MMO_FS(dpc, q, p7X_FS_C5) = zerov;
         DMO_FS(dpc, q) = dcv;
 
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(2,q) = 0 (no dpp3 yet) */
         IMO_FS(dpc, q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO_FS(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-        dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1565,22 +1549,14 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
       MMO_FS(dpc, q, p7X_FS_C5) = mc5;
 
       DMO_FS(dpc, q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
       /* I(i,k) = M(i-3,k)*MI + I(i-3,k)*II; scale-corrected */
       sv =                _mm_mul_ps(_mm_mul_ps(MMO_FS(dpp3, q, p7X_FS_C0), adj_v), *tp); tp++;  /* MI */
       IMO_FS(dpc, q) = _mm_add_ps(sv, _mm_mul_ps(_mm_mul_ps(IMO_FS(dpp3, q), adj_v), *tp)); tp++;  /* II */
     }
 
-  /* DD paths */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO_FS(dpc,0) = zerov;
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO_FS(dpc, q) = _mm_add_ps(dcv, DMO_FS(dpc, q));
-      dcv            = _mm_mul_ps(DMO_FS(dpc, q), *tp); tp++;
-    }
+  /* D->D passes into the next lane */
   if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)
@@ -1759,22 +1735,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         xEv = _mm_add_ps(xEv, msv);
 
         DMO(dpc,q) = dcv;
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(1,q) = 0 (dpp3 all zeros) */
         IMO(dpc,q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-        dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -1892,22 +1860,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         MMO(dpc,q) = msv;
         DMO(dpc,q) = dcv;
 
-        dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+        dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
         /* I(2,q) = 0 (no dpp3 yet) */
         IMO(dpc,q) = zerov;
         tp += 2;  /* skip MI, II */
       }
 
-    /* DD paths */
-    dcv        = esl_sse_rightshiftz_float(dcv);
-    DMO(dpc,0) = zerov;
-    tp         = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      {
-        DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-        dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-      }
+    /* D->D passes into the next lane */
     if (om_cdn->M < 70)
       {
         for (j = 1; j < 4; j++)
@@ -2051,22 +2011,14 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
       MMO(dpc,q) = msv;
 
       DMO(dpc,q) = dcv;
-      dcv = _mm_mul_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm_add_ps(_mm_mul_ps(msv, *tp), _mm_mul_ps(dcv, om_cdn->tfv[7*Q + q])); tp++;   /* MD, and DD within the lane */
 
       /* I(i,k) = M(i-3,k)*MI + I(i-3,k)*II; scale-corrected */
       sv =                _mm_mul_ps(_mm_mul_ps(MMO(dpp3,q), adj_v), *tp); tp++;  /* MI */
       IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(_mm_mul_ps(IMO(dpp3,q), adj_v), *tp)); tp++;  /* II */
     }
 
-  /* DD paths */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om_cdn->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-      dcv            = _mm_mul_ps(DMO(dpc,q), *tp); tp++;
-    }
+  /* D->D passes into the next lane */
   if (om_cdn->M < 70)
     {
       for (j = 1; j < 4; j++)

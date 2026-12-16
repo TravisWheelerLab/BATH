@@ -1237,15 +1237,11 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         MMO_FS(dpc,q,p7X_FS_C4) = zerov; MMO_FS(dpc,q,p7X_FS_C5) = zerov;
         xEv = vaddq_f32(xEv, msv);
         DMO_FS(dpc,q) = dcv;
-        dcv = vmulq_f32(msv, *tp); tp++;
+        dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
         IMO_FS(dpc,q) = zerov;
         tp += 2;
       }
 
-    dcv = vextq_f32(zerov, dcv, 3); DMO_FS(dpc,0) = zerov;
-    tp  = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      { DMO_FS(dpc,q) = vaddq_f32(dcv, DMO_FS(dpc,q)); dcv = vmulq_f32(DMO_FS(dpc,q), *tp); tp++; }
     if (om_cdn->M < 70)
       { for (j = 1; j < 4; j++) { dcv = vextq_f32(zerov,dcv,3); tp = om_cdn->tfv+7*Q;
           for (q = 0; q < Q; q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
@@ -1307,12 +1303,10 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
         mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
         MMO_FS(dpc,q,p7X_FS_C0)=msv; MMO_FS(dpc,q,p7X_FS_C1)=mc1; MMO_FS(dpc,q,p7X_FS_C2)=mc2;
         MMO_FS(dpc,q,p7X_FS_C3)=zerov; MMO_FS(dpc,q,p7X_FS_C4)=zerov; MMO_FS(dpc,q,p7X_FS_C5)=zerov;
-        DMO_FS(dpc,q)=dcv; dcv=vmulq_f32(msv,*tp); tp++;
+        DMO_FS(dpc,q)=dcv; dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
         IMO_FS(dpc,q)=zerov; tp+=2;
       }
 
-    dcv=vextq_f32(zerov,dcv,3); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
-    for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(DMO_FS(dpc,q),*tp); tp++; }
     if (om_cdn->M < 70)
       { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
@@ -1393,13 +1387,11 @@ p7_ForwardRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *om_c
       mpv1=MMO_FS(dpp1,q,p7X_FS_C0); dpv1=DMO_FS(dpp1,q); ipv1=IMO_FS(dpp1,q);
       MMO_FS(dpc,q,p7X_FS_C0)=msv; MMO_FS(dpc,q,p7X_FS_C1)=mc1; MMO_FS(dpc,q,p7X_FS_C2)=mc2;
       MMO_FS(dpc,q,p7X_FS_C3)=mc3; MMO_FS(dpc,q,p7X_FS_C4)=mc4; MMO_FS(dpc,q,p7X_FS_C5)=mc5;
-      DMO_FS(dpc,q)=dcv; dcv=vmulq_f32(msv,*tp); tp++;
+      DMO_FS(dpc,q)=dcv; dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
       sv=vmulq_f32(vmulq_f32(MMO_FS(dpp3,q,p7X_FS_C0),adj_v),*tp); tp++;
       IMO_FS(dpc,q)=vaddq_f32(sv,vmulq_f32(vmulq_f32(IMO_FS(dpp3,q),adj_v),*tp)); tp++;
     }
 
-  dcv=vextq_f32(zerov,dcv,3); DMO_FS(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
-  for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(DMO_FS(dpc,q),*tp); tp++; }
   if (om_cdn->M < 70)
     { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO_FS(dpc,q)=vaddq_f32(dcv,DMO_FS(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
@@ -1523,15 +1515,11 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         MMO(dpc,q) = msv;
         xEv = vaddq_f32(xEv, msv);
         DMO(dpc,q) = dcv;
-        dcv = vmulq_f32(msv, *tp); tp++;
+        dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
         IMO(dpc,q) = zerov;
         tp += 2;
       }
 
-    dcv = vextq_f32(zerov, dcv, 3); DMO(dpc,0) = zerov;
-    tp  = om_cdn->tfv + 7*Q;
-    for (q = 0; q < Q; q++)
-      { DMO(dpc,q) = vaddq_f32(dcv, DMO(dpc,q)); dcv = vmulq_f32(DMO(dpc,q), *tp); tp++; }
     if (om_cdn->M < 70)
       { for (j = 1; j < 4; j++) { dcv = vextq_f32(zerov,dcv,3); tp = om_cdn->tfv+7*Q;
           for (q = 0; q < Q; q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
@@ -1587,12 +1575,10 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
         msv = vaddq_f32(mc1, mc2); xEv = vaddq_f32(xEv, msv);
         mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);
         MMO(dpc,q)=msv;
-        DMO(dpc,q)=dcv; dcv=vmulq_f32(msv,*tp); tp++;
+        DMO(dpc,q)=dcv; dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
         IMO(dpc,q)=zerov; tp+=2;
       }
 
-    dcv=vextq_f32(zerov,dcv,3); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
-    for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(DMO(dpc,q),*tp); tp++; }
     if (om_cdn->M < 70)
       { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
           for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }
@@ -1667,13 +1653,11 @@ p7_ForwardChkRow_Frameshift_5Codons(const ESL_DSQ *dsq, const P7_CDN_OPROFILE *o
       xEv=vaddq_f32(xEv,msv);
       mpv1=MMO(dpp1,q); dpv1=DMO(dpp1,q); ipv1=IMO(dpp1,q);
       MMO(dpc,q)=msv;
-      DMO(dpc,q)=dcv; dcv=vmulq_f32(msv,*tp); tp++;
+      DMO(dpc,q)=dcv; dcv = vaddq_f32(vmulq_f32(msv, *tp), vmulq_f32(dcv, om_cdn->tfv[7*Q + q])); tp++;
       sv=vmulq_f32(vmulq_f32(MMO(dpp3,q),adj_v),*tp); tp++;
       IMO(dpc,q)=vaddq_f32(sv,vmulq_f32(vmulq_f32(IMO(dpp3,q),adj_v),*tp)); tp++;
     }
 
-  dcv=vextq_f32(zerov,dcv,3); DMO(dpc,0)=zerov; tp=om_cdn->tfv+7*Q;
-  for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(DMO(dpc,q),*tp); tp++; }
   if (om_cdn->M < 70)
     { for (j=1;j<4;j++) { dcv=vextq_f32(zerov,dcv,3); tp=om_cdn->tfv+7*Q;
         for (q=0;q<Q;q++) { DMO(dpc,q)=vaddq_f32(dcv,DMO(dpc,q)); dcv=vmulq_f32(dcv,*tp); tp++; } } }

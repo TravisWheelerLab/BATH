@@ -279,6 +279,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
   int      Q     = p7O_NQF(om->M);
   __m128  *rp;
   __m128  *tp;
+  const __m128 *tdd = om->tfv + 7*Q;
 
   if (i == 0)
     {
@@ -330,33 +331,20 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
       MMO(dpc,q) = sv;
       DMO(dpc,q) = dcv;
 
-      /* Calculate the next D(i,q+1) partially: M->D only;
-       * delay storage, holding it in dcv
+      /* Calculate the next D(i,q+1) partially: M->D, plus D->D within
+       * the lane; delay storage, holding it in dcv
        */
-      dcv   = _mm_mul_ps(sv, *tp); tp++;
+      dcv   = _mm_add_ps(_mm_mul_ps(sv, *tp), _mm_mul_ps(dcv, tdd[q])); tp++;
 
       /* Calculate and store I(i,q); assumes odds ratio for emission is 1.0 */
       sv         =                _mm_mul_ps(mpv, *tp);  tp++;
       IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(ipv, *tp)); tp++;
     }
 
-  /* Now the DD paths. We would rather not serialize them but
-   * in an accurate Forward calculation, we have few options.
+  /* Now the DD paths into the next lane. The stripe loop carried D->D
+   * within each lane; dcv holds the carry out of its last stripe, and
+   * each pass below carries D->D one lane further.
    */
-  /* dcv has carried through from end of q loop above; store it
-   * in first pass, we add M->D and D->D path into DMX
-   */
-  /* We're almost certainly obligated to do at least one complete
-   * DD path to be sure:
-   */
-  dcv        = esl_sse_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om->tfv + 7*Q;       /* set tp to start of the DD's */
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc,q) = _mm_add_ps(dcv, DMO(dpc,q));
-      dcv        = _mm_mul_ps(DMO(dpc,q), *tp); tp++; /* extend DMO(q), so we include M->D and D->D paths */
-    }
 
   /* now. on small models, it seems best (empirically) to just go
    * ahead and serialize. on large models, we can do a bit better,

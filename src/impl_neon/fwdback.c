@@ -289,6 +289,7 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
   int      Q     = p7O_NQF(om->M);
   float32x4_t *rp;
   float32x4_t *tp;
+  const float32x4_t *tdd = om->tfv + 7*Q;
 
   if (i == 0)
     {
@@ -338,31 +339,19 @@ p7_ForwardRow(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *tots
           MMO(dpc,q) = sv;
           DMO(dpc,q) = dcv;
 
-          /* Calculate the next D(i,q+1) partially: M->D only;
-       * delay storage, holding it in dcv
-          */
-          dcv = vmulq_f32(sv, *tp); tp++;
+          /* Calculate the next D(i,q+1) partially: M->D, plus D->D within
+           * the lane; delay storage, holding it in dcv
+           */
+          dcv = vaddq_f32(vmulq_f32(sv, *tp), vmulq_f32(dcv, tdd[q])); tp++;
 
           /* Calculate and store I(i,q); assumes odds ratio for emission is 1.0 */
           sv         =               vmulq_f32(mpv, *tp);  tp++;
           IMO(dpc,q) = vaddq_f32(sv, vmulq_f32(ipv, *tp)); tp++;
         }
-  /* Now the DD paths. We would rather not serialize them but
-   * in an accurate Forward calculation, we have few options.
+  /* Now the DD paths into the next lane. The stripe loop carried D->D
+   * within each lane; dcv holds the carry out of its last stripe, and
+   * each pass below carries D->D one lane further.
    */
-  /* dcv has carried through from end of q loop above; store it
-   * in first pass, we add M->D and D->D path into DMX
-   */
-  /* We're almost certainly obligated to do at least one complete
-   * DD path to be sure:
-   */
-  dcv        = vextq_f32(zerov, dcv, 3);
-  DMO(dpc,0) = vmovq_n_f32(0.0);
-  tp         = om->tfv + 7*Q;       /* set tp to start of the DD's */
-  for (q = 0; q < Q; q++) {
-      DMO(dpc,q) = vaddq_f32(dcv, DMO(dpc,q));
-          dcv        = vmulq_f32(DMO(dpc,q), *tp); tp++; /* extend DMO(q), so we include M->D and D->D paths */
-        }
 
   /* now. on small models, it seems best (empirically) to just go
    * ahead and serialize. on large models, we can do a bit better,

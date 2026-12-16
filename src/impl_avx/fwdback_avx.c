@@ -112,6 +112,7 @@ p7_ForwardRow_avx(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
   int      Q     = p7O_NQF_AVX(om->M);
   __m256  *rp;
   __m256  *tp;
+  const __m256 *tdd = om->tfv_avx + 7*Q;
 
   if (i == 0)
     {
@@ -156,21 +157,16 @@ p7_ForwardRow_avx(const ESL_DSQ *dsq, const P7_OPROFILE *om, float *xmx, float *
     MMO(dpc,q) = sv;
     DMO(dpc,q) = dcv;
 
-    dcv = _mm256_mul_ps(sv, *tp); tp++;
+    dcv = _mm256_add_ps(_mm256_mul_ps(sv, *tp), _mm256_mul_ps(dcv, tdd[q])); tp++;
 
     sv         =                _mm256_mul_ps(mpv, *tp);  tp++;
     IMO(dpc,q) = _mm256_add_ps(sv, _mm256_mul_ps(ipv, *tp)); tp++;
   }
 
-  /* DD paths */
-  dcv        = esl_avx_rightshiftz_float(dcv);
-  DMO(dpc,0) = zerov;
-  tp         = om->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++) {
-    DMO(dpc,q) = _mm256_add_ps(dcv, DMO(dpc,q));
-    dcv        = _mm256_mul_ps(DMO(dpc,q), *tp); tp++;
-  }
-
+  /* D->D passes: the stripe loop carried D->D within each lane; each
+   * pass carries it into the next lane. Models with M < 45 take all 7
+   * passes; larger ones stop when a pass changes no cell.
+   */
   if (om->M < 45) {
     for (j = 1; j < 8; j++) {
       dcv = esl_avx_rightshiftz_float(dcv);

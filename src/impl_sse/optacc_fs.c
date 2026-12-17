@@ -76,6 +76,7 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const __m128 *pp
   register __m128 sv1, sv2, sv3, sv4, sv5, sv;
   register __m128 xEv, xBv1, xBv2, xBv3, xBv4, xBv5;
   register __m128 dcv;
+  const __m128 *tdd = om_cdn->tfv + 7*Q;       /* D->D transitions */
   __m128 cdv;
   __m128 bm, mm, im, dm, md, mi, ii;
   __m128 *tp;
@@ -200,7 +201,7 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const __m128 *pp
 
       MMO_OA(dpc, q) = sv;
       DMO_OA(dpc, q) = dcv;
-      dcv = _mm_and_ps(md, sv);
+      dcv = _mm_max_ps(_mm_and_ps(md, sv), _mm_and_ps(_mm_cmpgt_ps(tdd[q], zerov), dcv));
 
       /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
       sv  =                _mm_and_ps(mi, mpv3);
@@ -215,16 +216,7 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const __m128 *pp
   imfix.p[rM]  = -eslINFINITY;
   IMO_OA(dpc, qM) = imfix.v;
 
-  /* DD propagation: first pass (includes M->D carry from main loop) */
-  dcv = esl_sse_rightshift_ps(dcv, infv);
-  tp  = om_cdn->tfv + 7*Q;   /* DD transitions follow the 7*Q regular transitions */
-  for (q = 0; q < Q; q++)
-    {
-      DMO_OA(dpc, q) = _mm_max_ps(dcv, DMO_OA(dpc, q));
-      dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO_OA(dpc, q));  tp++;
-    }
-
-  /* DD propagation: 3 more lazy passes */
+  /* D->D into the next lane: 3 passes, one per boundary between the 4 lanes */
   for (j = 1; j < 4; j++)
     {
       dcv = esl_sse_rightshift_ps(dcv, infv);

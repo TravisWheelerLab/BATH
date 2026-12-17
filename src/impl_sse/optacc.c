@@ -56,6 +56,7 @@ p7_OptimalAccuracyRow(const P7_OPROFILE *om, const __m128 *ppp, const float *ppx
   __m128 infv  = _mm_set1_ps(-eslINFINITY);
   int M = om->M;
   int Q = p7O_NQF(M);
+  const __m128 *tdd = om->tfv + 7*Q;       /* D->D transitions */
   int q;
   int j;
   float t1, t2;
@@ -96,21 +97,15 @@ p7_OptimalAccuracyRow(const P7_OPROFILE *om, const __m128 *ppp, const float *ppx
       MMO(dpc,q) = sv;
       DMO(dpc,q) = dcv;
 
-      dcv = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), sv); tp++;
+      dcv = _mm_max_ps(_mm_and_ps(_mm_cmpgt_ps(*tp,    zerov), sv),
+                       _mm_and_ps(_mm_cmpgt_ps(tdd[q], zerov), dcv)); tp++;
 
       sv         =                _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), mpv);   tp++;
       sv         = _mm_max_ps(sv, _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), ipv));  tp++;
       IMO(dpc,q) = _mm_add_ps(sv, *ppp);                                       ppp++;
     }
 
-  dcv = esl_sse_rightshift_ps(dcv, infv);
-  tp  = om->tfv + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc, q) = _mm_max_ps(dcv, DMO(dpc, q));
-      dcv         = _mm_and_ps(_mm_cmpgt_ps(*tp, zerov), DMO(dpc,q));   tp++;
-    }
-
+  /* D->D into the next lane: 3 passes, one per boundary between the 4 lanes */
   for (j = 1; j < 4; j++)
     {
       dcv = esl_sse_rightshift_ps(dcv, infv);

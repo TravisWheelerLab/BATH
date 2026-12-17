@@ -54,6 +54,7 @@ p7_OptimalAccuracyRow(const P7_OPROFILE *om, const float32x4_t *ppp, const float
   float32x4_t infv  = vmovq_n_f32(-eslINFINITY);
   int M = om->M;
   int Q = p7O_NQF(M);
+  const float32x4_t *tdd = om->tfv + 7*Q;  /* D->D transitions                                         */
   int q;
   int j;
   float t1, t2;
@@ -94,25 +95,15 @@ p7_OptimalAccuracyRow(const P7_OPROFILE *om, const float32x4_t *ppp, const float
         MMO(dpc,q) = sv;
         DMO(dpc,q) = dcv;
 
-        dcv = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(sv))); tp++;
+        dcv = vmaxq_f32(vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp,    zerov), vreinterpretq_u32_f32(sv))),
+                        vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(tdd[q], zerov), vreinterpretq_u32_f32(dcv)))); tp++;
 
         sv         =               vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(mpv)));   tp++;
         sv         = vmaxq_f32(sv, vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(ipv))));  tp++;
         IMO(dpc,q) = vaddq_f32(sv, *ppp);                                   ppp++;
       }
 
-    /* dcv has carried through from end of q loop above; store it
-     * in first pass, we add M->D and D->D path into DMX
-     */
-    dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;
-    tp  = om->tfv + 7*Q;      /* set tp to start of the DD's */
-    for (q = 0; q < Q; q++)
-      {
-        DMO(dpc, q) = vmaxq_f32(dcv, DMO(dpc, q));
-        dcv         = vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(*tp, zerov), vreinterpretq_u32_f32(DMO(dpc,q))));   tp++;
-      }
-
-    /* fully serialized D->D; can optimize later */
+    /* D->D into the next lane: 3 passes, one per boundary between the 4 lanes */
     for (j = 1; j < 4; j++)
       {
         dcv = esl_neon_rightshift_float((esl_neon_128f_t) dcv, (esl_neon_128f_t) infv).f32x4;

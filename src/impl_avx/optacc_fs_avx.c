@@ -94,6 +94,7 @@ p7_OptimalAccuracyRow_Frameshift_avx(const P7_CDN_OPROFILE *om_cdn, const __m256
   register __m256 sv1, sv2, sv3, sv4, sv5, sv;
   register __m256 xEv, xBv1, xBv2, xBv3, xBv4, xBv5;
   register __m256 dcv;
+  const __m256 *tdd = om_cdn->tfv_avx + 7*Q;   /* D->D transitions */
   __m256 cdv;
   __m256 bm, mm, im, dm, md, mi, ii;
   __m256 *tp;
@@ -217,7 +218,7 @@ p7_OptimalAccuracyRow_Frameshift_avx(const P7_CDN_OPROFILE *om_cdn, const __m256
 
       MMO_OA(dpc, q) = sv;
       DMO_OA(dpc, q) = dcv;
-      dcv = _mm256_and_ps(md, sv);
+      dcv = _mm256_max_ps(_mm256_and_ps(md, sv), _mm256_and_ps(_mm256_cmp_ps(tdd[q], zerov, _CMP_GT_OQ), dcv));
 
       /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
       sv  =                  _mm256_and_ps(mi, mpv3);
@@ -230,16 +231,7 @@ p7_OptimalAccuracyRow_Frameshift_avx(const P7_CDN_OPROFILE *om_cdn, const __m256
   imfix.p[rM]  = -eslINFINITY;
   IMO_OA(dpc, qM) = imfix.v;
 
-  /* DD propagation: first pass */
-  dcv = avx_rightshift_ps(dcv, infv);
-  tp  = om_cdn->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO_OA(dpc, q) = _mm256_max_ps(dcv, DMO_OA(dpc, q));
-      dcv         = _mm256_and_ps(_mm256_cmp_ps(*tp, zerov, _CMP_GT_OQ), DMO_OA(dpc, q));  tp++;
-    }
-
-  /* DD propagation: 7 more lazy passes (AVX: 8 lanes, need 8 total passes) */
+  /* D->D into the next lane: 7 passes, one per boundary between the 8 lanes */
   for (j = 1; j < 8; j++)
     {
       dcv = avx_rightshift_ps(dcv, infv);

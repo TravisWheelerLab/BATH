@@ -76,6 +76,7 @@ p7_OptimalAccuracyRow_avx(const P7_OPROFILE *om, const __m256 *ppp, const float 
   __m256 infv  = _mm256_set1_ps(-eslINFINITY);
   int M = om->M;
   int Q = p7O_NQF_AVX(M);
+  const __m256 *tdd = om->tfv_avx + 7*Q;   /* D->D transitions */
   int q;
   int j;
   float t1, t2;
@@ -115,21 +116,15 @@ p7_OptimalAccuracyRow_avx(const P7_OPROFILE *om, const __m256 *ppp, const float 
       MMO(dpc,q) = sv;
       DMO(dpc,q) = dcv;
 
-      dcv = _mm256_and_ps(_mm256_cmp_ps(*tp, zerov, _CMP_GT_OQ), sv); tp++;
+      dcv = _mm256_max_ps(_mm256_and_ps(_mm256_cmp_ps(*tp,     zerov, _CMP_GT_OQ), sv),
+                          _mm256_and_ps(_mm256_cmp_ps(tdd[q],  zerov, _CMP_GT_OQ), dcv)); tp++;
 
       sv         =                _mm256_and_ps(_mm256_cmp_ps(*tp, zerov, _CMP_GT_OQ), mpv);   tp++;
       sv         = _mm256_max_ps(sv, _mm256_and_ps(_mm256_cmp_ps(*tp, zerov, _CMP_GT_OQ), ipv));  tp++;
       IMO(dpc,q) = _mm256_add_ps(sv, *ppp);                                                       ppp++;
     }
 
-  dcv = avx_rightshift_ps(dcv, infv);
-  tp  = om->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
-      dcv         = _mm256_and_ps(_mm256_cmp_ps(*tp, zerov, _CMP_GT_OQ), DMO(dpc,q));   tp++;
-    }
-
+  /* D->D into the next lane: 7 passes, one per boundary between the 8 lanes */
   for (j = 1; j < 8; j++)
     {
       dcv = avx_rightshift_ps(dcv, infv);

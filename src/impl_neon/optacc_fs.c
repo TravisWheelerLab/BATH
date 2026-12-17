@@ -75,6 +75,7 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const float32x4_
   register float32x4_t sv1, sv2, sv3, sv4, sv5, sv;
   register float32x4_t xEv, xBv1, xBv2, xBv3, xBv4, xBv5;
   register float32x4_t dcv;
+  const float32x4_t *tdd = om_cdn->tfv + 7*Q;  /* D->D transitions */
   float32x4_t cdv;
   float32x4_t bm, mm, im, dm, md, mi, ii;
   float32x4_t *tp;
@@ -200,7 +201,8 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const float32x4_
 
       MMO_OA(dpc, q) = sv;
       DMO_OA(dpc, q) = dcv;
-      dcv = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(md), vreinterpretq_u32_f32(sv)));
+      dcv = vmaxq_f32(vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(md), vreinterpretq_u32_f32(sv))),
+                      vreinterpretq_f32_u32(vandq_u32(vcgtq_f32(tdd[q], zerov), vreinterpretq_u32_f32(dcv))));
 
       /* I(i,k) = max(MI*M(i-3,k), II*I(i-3,k)) + pp_I(i,k); lag-3, same column */
       sv  =                vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(mi), vreinterpretq_u32_f32(mpv3)));
@@ -215,18 +217,7 @@ p7_OptimalAccuracyRow_Frameshift(const P7_CDN_OPROFILE *om_cdn, const float32x4_
   imfix.p[rM]  = -eslINFINITY;
   IMO_OA(dpc, qM) = imfix.v;
 
-  /* DD propagation: first pass (includes M->D carry from main loop) */
-  dcv = vextq_f32(infv, dcv, 3);
-  tp  = om_cdn->tfv + 7*Q;   /* DD transitions follow the 7*Q regular transitions */
-  for (q = 0; q < Q; q++)
-    {
-      DMO_OA(dpc, q) = vmaxq_f32(dcv, DMO_OA(dpc, q));
-      dcv         = vreinterpretq_f32_u32(vandq_u32(
-                      vreinterpretq_u32_f32(vreinterpretq_f32_u32(vcgtq_f32(*tp, zerov))),
-                      vreinterpretq_u32_f32(DMO_OA(dpc, q))));  tp++;
-    }
-
-  /* DD propagation: 3 more lazy passes */
+  /* D->D into the next lane: 3 passes, one per boundary between the 4 lanes */
   for (j = 1; j < 4; j++)
     {
       dcv = vextq_f32(infv, dcv, 3);

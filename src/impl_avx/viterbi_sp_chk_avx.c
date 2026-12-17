@@ -334,7 +334,7 @@ viterbi_spliced_row(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_C
         msv = _mm256_add_ps(sv, om_cdn1->rfv_avx[C0][q]);
         MMO(dpc, q) = msv;
         DMO(dpc, q) = dcv;
-        dcv = _mm256_add_ps(msv, *tp); tp++;                    /* MD */
+        dcv = _mm256_max_ps(_mm256_add_ps(msv, *tp), _mm256_add_ps(dcv, om_cdn1->tfv_avx[7*Q + q])); tp++;   /* MD, DD */
 
         sv  = _mm256_add_ps(mpv, *tp); tp++;                    /* MI */
         sv  = _mm256_max_ps(sv, _mm256_add_ps(ipv, *tp)); tp++; /* II */
@@ -347,14 +347,7 @@ viterbi_spliced_row(const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_C
         ppv = ppv_next;
       }
 
-      /* DD sweep */
-      dcv = avx_rightshift_ps(dcv, infv);
-      DMO(dpc, 0) = infv;
-      tp = om_cdn1->tfv_avx + 7 * Q;
-      for (q = 0; q < Q; q++) {
-        DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
-        dcv = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
-      }
+      /* D->D into the next lane, one pass per lane boundary */
       if (om_cdn1->M < 45) {
         for (j = 1; j < 8; j++) {
           dcv = avx_rightshift_ps(dcv, infv);

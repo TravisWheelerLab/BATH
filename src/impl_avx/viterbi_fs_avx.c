@@ -158,22 +158,14 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
       xEv = _mm256_max_ps(xEv, msv);
 
       DMO(dpc, q) = dcv;  /* dcv = -inf initially */
-      dcv = _mm256_add_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm256_max_ps(_mm256_add_ps(msv, *tp), _mm256_add_ps(dcv, om_cdn->tfv_avx[7*Q + q])); tp++;   /* MD, DD */
 
       /* I(1,q) = -inf (dpp3 not yet available) */
       IMO(dpc, q) = infv;
       tp += 2;  /* skip MI, II */
     }
 
-  /* DD paths */
-  dcv        = avx_rightshift_ps(dcv, infv);
-  DMO(dpc,0) = infv;
-  tp         = om_cdn->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
-      dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
-    }
+  /* D->D into the next lane, one pass per lane boundary */
   if (om_cdn->M < 45)
     {
       for (j = 1; j < 8; j++)
@@ -270,22 +262,14 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
       MMO(dpc, q) = msv;
       DMO(dpc, q) = dcv;
 
-      dcv = _mm256_add_ps(msv, *tp); tp++;   /* MD */
+      dcv = _mm256_max_ps(_mm256_add_ps(msv, *tp), _mm256_add_ps(dcv, om_cdn->tfv_avx[7*Q + q])); tp++;   /* MD, DD */
 
       /* I(2,q) = -inf (dpp3 not yet available) */
       IMO(dpc, q) = infv;
       tp += 2;  /* skip MI, II */
     }
 
-  /* DD paths */
-  dcv        = avx_rightshift_ps(dcv, infv);
-  DMO(dpc,0) = infv;
-  tp         = om_cdn->tfv_avx + 7*Q;
-  for (q = 0; q < Q; q++)
-    {
-      DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
-      dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
-    }
+  /* D->D into the next lane, one pass per lane boundary */
   if (om_cdn->M < 45)
     {
       for (j = 1; j < 8; j++)
@@ -393,21 +377,13 @@ p7_Viterbi_Frameshift_avx(const ESL_DSQ *dsq, int L, const P7_CDN_OPROFILE *om_c
 
           MMO(dpc, q) = msv;
           DMO(dpc, q) = dcv;
-          dcv = _mm256_add_ps(msv, *tp); tp++;   /* MD */
+          dcv = _mm256_max_ps(_mm256_add_ps(msv, *tp), _mm256_add_ps(dcv, om_cdn->tfv_avx[7*Q + q])); tp++;   /* MD, DD */
 
           sv          = _mm256_add_ps(MMO(dpp3, q), *tp); tp++;  /* MI */
           IMO(dpc, q) = _mm256_max_ps(sv, _mm256_add_ps(IMO(dpp3, q), *tp)); tp++;  /* II */
         }
 
-      /* DD paths */
-      dcv        = avx_rightshift_ps(dcv, infv);
-      DMO(dpc,0) = infv;
-      tp         = om_cdn->tfv_avx + 7*Q;
-      for (q = 0; q < Q; q++)
-        {
-          DMO(dpc, q) = _mm256_max_ps(dcv, DMO(dpc, q));
-          dcv         = _mm256_add_ps(DMO(dpc, q), *tp); tp++;
-        }
+      /* D->D into the next lane, one pass per lane boundary */
       if (om_cdn->M < 45)
         {
           for (j = 1; j < 8; j++)

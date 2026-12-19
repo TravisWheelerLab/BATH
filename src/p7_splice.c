@@ -904,13 +904,13 @@ p7_splice_ExtendPath(SPLICE_PIPELINE *pli, P7_TOPHITS *seed_hits, SPLICE_PATH *p
       edge->downstream_nuc_start   = tmp_edge->downstream_nuc_start;
       edge->edge_score             = tmp_edge->edge_score;
 
-      p7_splicepath_Insert(path, path->path_len);
-      path->node_id[path->path_len-1]   = graph->num_nodes-1;
-      path->ihmm[path->path_len-1]      =  tmp_path->ihmm[s];
-      path->jhmm[path->path_len-1]      =  tmp_path->jhmm[s];
-      path->iali[path->path_len-1]      =  tmp_path->iali[s];
-      path->jali[path->path_len-1]      =  tmp_path->jali[s];
-      path->aliscore[path->path_len-1]  = tmp_path->aliscore[s];
+      p7_splicepath_Insert(spliced_path, spliced_path->path_len);
+      spliced_path->node_id[spliced_path->path_len-1]   = graph->num_nodes-1;
+      spliced_path->ihmm[spliced_path->path_len-1]      = tmp_path->ihmm[s];
+      spliced_path->jhmm[spliced_path->path_len-1]      = tmp_path->jhmm[s];
+      spliced_path->iali[spliced_path->path_len-1]      = tmp_path->iali[s];
+      spliced_path->jali[spliced_path->path_len-1]      = tmp_path->jali[s];
+      spliced_path->aliscore[spliced_path->path_len-1]  = tmp_path->aliscore[s];
 
     }
     else {

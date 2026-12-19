@@ -1,6 +1,6 @@
 # hit ID  target name         accession  query name           accession   hmm len  hmm from    hmm to   seq len  ali from    ali to  exon cnt    E-value  score  bias   PID  description of target
 #------- ------------------- ---------- -------------------- ---------- --------- --------- --------- --------- --------- --------- ---------  --------- ------ ----- ----- ---------------------
-       1 seq1                 -          PTHR37536            -               279        11       251       1300       119      1159        4    2.8e-28   87.9   5.2 30.33 -
+       1 seq1                 -          PTHR37536            -               279        11       251       1300       119      1159        4    9.4e-29   87.9   5.2 30.33 -
 #
 # Program:         bathsearch
 # Query file:      PTHR37536.bhmm

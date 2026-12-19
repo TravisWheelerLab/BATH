@@ -15,14 +15,14 @@ Query:       PTHR37536  [M=279]
 Scores for complete hits:
     E-value  score  bias  Sequence  start    end  exons  Description
     ------- ------ -----  --------  -----  -----  -----  -----------
-    2.8e-28   87.9   5.2  seq1        119   1159      4  
+    9.4e-29   87.9   5.2  seq1        119   1159      4  
 
 
 Annotation for each hit (and alignments):
 >> seq1  
     score  bias    Evalue   hmm-from    hmm-to     ali-from    ali-to    exons     sq-len    acc
    ------ ----- ---------   --------   -------    --------- ---------    -----  ---------   ----
- !   87.9   5.2   2.8e-28         11       251 ..       119      1159 ..     4       1300   0.85
+ !   87.9   5.2   9.4e-29         11       251 ..       119      1159 ..     4       1300   0.85
 
   Alignment:
   score: 87.9 bits

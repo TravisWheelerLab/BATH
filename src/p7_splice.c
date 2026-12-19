@@ -2584,7 +2584,7 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
   dom_lnP   = esl_exp_logsurv(dom_score, om->evparam[p7_FTAU], om->evparam[p7_FLAMBDA]);
 
   /* E-value adjustment */
-  dom_lnP += log((float)info->db_nuc_cnt / (float)om->max_length);
+  dom_lnP += log((float)info->db_nuc_cnt / (float)(om->max_length*3));
 
   if ((pli->by_E && exp(dom_lnP) <= pli->E) || ((!pli->by_E) && dom_score >= pli->T)) {
 

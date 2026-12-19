@@ -676,7 +676,7 @@ Using --tblout with --splice will produce an exon cnt column. The ali coordinate
 
 # hit ID  target name         accession  query name           accession   hmm len  hmm from    hmm to   seq len  ali from    ali to  exon cnt    E-value  score  bias   PID CIGAR
 #------- ------------------- ---------- -------------------- ---------- --------- --------- --------- --------- --------- --------- ---------  --------- ------ ----- ----- ---------------------
-       1 seq1                 -          PTHR37536            -               279        11       251       1300       119      1159        4    2.8e-28   87.9   5.2 30.33 210M3D66M3I94M85N24M86N38M3I60M3D11M153N28M6D21M3D129M3I27M
+       1 seq1                 -          PTHR37536            -               279        11       251       1300       119      1159        4    9.4e-29   87.9   5.2 30.33 210M3D66M3I94M85N24M86N38M3I60M3D11M153N28M6D21M3D129M3I27M
 ```
 The CIGAR string shows introns as N. 85N is an intron that is 85 nucleotides long. 
 
@@ -700,10 +700,10 @@ The file PTHR37536.extbl should look like this:
 #                                                                                            ------ full hit ------  ----------------------------- this exon ------------------------------
 # hit ID  target name          accession  query name           accession   hmm len   seq len   E-value  score  bias   #  of  hmm from    hmm to  ali from    ali to   P-value   PID  splice
 #------- -------------------  ---------- -------------------- ---------- --------- --------- --------- ------ ----- --- --- --------- --------- --------- --------- --------- ----- -------
-       1 seq1                 -          PTHR37536            -                279      1300   2.8e-28   87.9   5.2   1   4        11       135       119       491     6e-14 30.16    gtag
-       1 seq1                 -          PTHR37536            -                279      1300   2.8e-28   87.9   5.2   2   4       136       143       577       600      0.88 12.50    gtag
-       1 seq1                 -          PTHR37536            -                279      1300   2.8e-28   87.9   5.2   3   4       144       180       687       798     0.005 26.32    gtag
-       1 seq1                 -          PTHR37536            -                279      1300   2.8e-28   87.9   5.2   4   4       181       251       952      1159   7.4e-06 34.72    ----
+       1 seq1                 -          PTHR37536            -                279      1300   9.4e-29   87.9   5.2   1   4        11       135       119       491     6e-14 30.16    gtag
+       1 seq1                 -          PTHR37536            -                279      1300   9.4e-29   87.9   5.2   2   4       136       143       577       600      0.88 12.50    gtag
+       1 seq1                 -          PTHR37536            -                279      1300   9.4e-29   87.9   5.2   3   4       144       180       687       798     0.005 26.32    gtag
+       1 seq1                 -          PTHR37536            -                279      1300   9.4e-29   87.9   5.2   4   4       181       251       952      1159   7.4e-06 34.72    ----
 #
 # Program:         bathsearch
 # Query file:      PTHR37536.bhmm

@@ -2607,7 +2607,7 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
         for(e = 0; e < pli->hit->dcl->ad->exon_cnt; e++) {
 
                 pli->hit->dcl->ad->exon_anchor[e] = FALSE;
-        pli->hit->dcl->ad->exon_extend[e] = FALSE; /* not yet set accurately - see function doc comment */
+        pli->hit->dcl->ad->exon_extend[e] = FALSE;
         pli->hit->dcl->ad->exon_tmp[e]    = FALSE;
 
         exon_ali_min = ESL_MIN(pli->hit->dcl->ad->exon_seq_starts[e], pli->hit->dcl->ad->exon_seq_ends[e]);
@@ -2648,35 +2648,12 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
                 if( (double) ali_overlap_len / (double) node_ali_len > 0.5 &&
                         (float)  hmm_overlap_len / (float)  node_hmm_len > 0.5) {
 
-                        /* If this is the first anchor node replace the original
-                         * P7_TOPHITS hit with the new spliced hit */
+                        /* The first such anchor node's original P7_TOPHITS hit is
+                         * replaced by the new spliced hit once every exon is labeled:
+                         * the node shares that P7_HIT, so replacing it here would give
+                         * the node the whole spliced hit's coordinates for the later exons */
                     if(contains_anchor == FALSE) {
-
                           replace_node = n;
-              replace_hit = tophits->hit[graph->orig_hit_idx[n]];
-              p7_domain_Destroy(replace_hit->dcl);
-              replace_hit->dcl        = pli->hit->dcl;
-              replace_hit->frameshift = FALSE;
-              replace_hit->flags =  0;
-              replace_hit->flags |= p7_IS_REPORTED;
-              replace_hit->flags |= p7_IS_INCLUDED;
-              replace_hit->nreported = 1;
-              replace_hit->nincluded = 1;
-
-              replace_hit->dcl->bitscore    = dom_score;
-              replace_hit->dcl->lnP         = dom_lnP;
-              replace_hit->dcl->dombias     = dom_bias;
-              replace_hit->dcl->is_reported = TRUE;
-              replace_hit->dcl->is_included = TRUE;
-
-              replace_hit->pre_score = pli->hit->dcl->envsc  / eslCONST_LOG2;
-              replace_hit->pre_lnP   = esl_exp_logsurv (replace_hit->pre_score, om->evparam[p7_FTAUFS5], om->evparam[p7_FLAMBDA]);
-
-              replace_hit->sum_score  = replace_hit->score  = dom_score;
-              replace_hit->sum_lnP    = replace_hit->lnP    = dom_lnP;
-
-              replace_hit->sortkey    = pli->inc_by_E ? -dom_lnP : dom_score;
-
                           contains_anchor = TRUE;
                         }
                         /* If this is not the first anchor set the original
@@ -2724,6 +2701,33 @@ p7_splice_AlignSplicedPath(SPLICE_WORKER_INFO *info, SPLICE_PATH *spliced_path, 
                         }
                   }
                 }
+          }
+
+          /* Replace the first anchor node's original P7_TOPHITS hit with the new spliced hit */
+          if(contains_anchor) {
+            replace_hit = tophits->hit[graph->orig_hit_idx[replace_node]];
+            p7_domain_Destroy(replace_hit->dcl);
+            replace_hit->dcl        = pli->hit->dcl;
+            replace_hit->frameshift = FALSE;
+            replace_hit->flags =  0;
+            replace_hit->flags |= p7_IS_REPORTED;
+            replace_hit->flags |= p7_IS_INCLUDED;
+            replace_hit->nreported = 1;
+            replace_hit->nincluded = 1;
+
+            replace_hit->dcl->bitscore    = dom_score;
+            replace_hit->dcl->lnP         = dom_lnP;
+            replace_hit->dcl->dombias     = dom_bias;
+            replace_hit->dcl->is_reported = TRUE;
+            replace_hit->dcl->is_included = TRUE;
+
+            replace_hit->pre_score = pli->hit->dcl->envsc  / eslCONST_LOG2;
+            replace_hit->pre_lnP   = esl_exp_logsurv (replace_hit->pre_score, om->evparam[p7_FTAUFS5], om->evparam[p7_FLAMBDA]);
+
+            replace_hit->sum_score  = replace_hit->score  = dom_score;
+            replace_hit->sum_lnP    = replace_hit->lnP    = dom_lnP;
+
+            replace_hit->sortkey    = pli->inc_by_E ? -dom_lnP : dom_score;
           }
 
           info->nreported_dec += nreported_dec;

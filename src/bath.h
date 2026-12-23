@@ -689,6 +689,20 @@ typedef struct p7_gmx_s {
 #define DMX(i,k) (dp[(i)][(k) * p7G_NSCELLS + p7G_D])
 #define XMX(i,s) (xmx[(i) * p7G_NXCELLS + (s)])
 
+/* Transposed Viterbi matrix, p7_GViterbi_Transposed(): a P7_GMX whose rows are model
+ * positions k (0..M) and whose columns are target residues i (0..L), so it
+ * is allocated as p7_gmx_Create(L, M, M, p7G_NSCELLS). The special states of
+ * row k are E, N, H, B and C; H (hop) uses the J cell, and is p7T_J in a
+ * trace. Same setup as the macros above, with rsc = gm->rsc[dsq[i]] for
+ * each residue.
+ */
+#define p7G_H     p7G_J
+#define p7T_H     p7T_J
+#define MMXT(k,i) (dp[(k)][(i) * p7G_NSCELLS + p7G_M])
+#define IMXT(k,i) (dp[(k)][(i) * p7G_NSCELLS + p7G_I])
+#define DMXT(k,i) (dp[(k)][(i) * p7G_NSCELLS + p7G_D])
+#define XMXT(k,s) (xmx[(k) * p7G_NXCELLS + (s)])
+
 /* frameshift matrix */
 #define MMX_FS(i,k,c) (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_M + (c)])
 #define IMX_FS(i,k)   (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_I])
@@ -1608,9 +1622,11 @@ extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const 
 
 /* generic_viterbi.c */
 extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
+extern int p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], P7_GMX *gx, float *opt_sc);
 
 /* generic_vtrace.c */
 extern int p7_GTrace       (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_viterbi_frameshift.c */
 extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);

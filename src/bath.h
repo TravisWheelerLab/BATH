@@ -292,6 +292,38 @@ typedef struct p7_profile_s {
 
 
 /*****************************************************************
+ * 2b. P7_TPROFILE: a transposed search profile, for the transposed Viterbi.
+ *****************************************************************/
+
+/* The special states are a P7_PROFILE's N, E, C and J rows, with
+ * J used for H (hop), the state that passes over model positions
+ * between segments. Their costs are per model position, not per
+ * residue.
+ */
+#define p7P_H p7P_J
+
+typedef struct p7_tprofile_s {
+  float  *tsc;                            /* transitions [0.1..M-1][0..p7P_NTRANS-1], hand-indexed    */
+  float  *rsc;                            /* emissions [0.1..M][0..Kp-1][p7P_NR], hand-indexed: row k
+                                           * holds the match and insert scores of every residue      */
+  float   xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [N,E,C,H][LOOP,MOVE], per position   */
+
+  float   nj;                             /* expected # of hops: 1 with hops, 0 without                */
+  int     islocal;                        /* TRUE if segments may begin and end at any match state     */
+  int     allocM;                         /* max # of model positions allocated in this structure      */
+  int     M;                              /* number of model positions                                 */
+  int     Kp;                             /* alphabet size including degenerate codes                  */
+
+  const ESL_ALPHABET *abc;                /* copy of pointer to the alphabet                           */
+} P7_TPROFILE;
+
+/* Accessing transposed transition and emission scores */
+#define p7TP_TSC(tp, k, s)  ((tp)->tsc[(k) * p7P_NTRANS + (s)])
+#define p7TP_MSC(tp, k, x)  ((tp)->rsc[((k) * (tp)->Kp + (x)) * p7P_NR + p7P_MSC])
+#define p7TP_ISC(tp, k, x)  ((tp)->rsc[((k) * (tp)->Kp + (x)) * p7P_NR + p7P_ISC])
+
+
+/*****************************************************************
  * 3. P7_CDN_PROFILE: a codon profile, scoring codons and quasicodons.
  *****************************************************************/
 
@@ -693,8 +725,9 @@ typedef struct p7_gmx_s {
  * positions k (0..M) and whose columns are target residues i (0..L), so it
  * is allocated as p7_gmx_Create(L, M, M, p7G_NSCELLS). The special states of
  * row k are E, N, H, B and C; H (hop) uses the J cell, and is p7T_J in a
- * trace. Same setup as the macros above, with rsc = gm->rsc[dsq[i]] for
- * each residue.
+ * trace. Scores come from a P7_TPROFILE: with tsc = tp->tsc, TTSC() reads
+ * transitions; with rsc = row k of tp->rsc, TMSC() and TISC() read the
+ * scores of residue x at model position k.
  */
 #define p7G_H     p7G_J
 #define p7T_H     p7T_J
@@ -702,6 +735,9 @@ typedef struct p7_gmx_s {
 #define IMXT(k,i) (dp[(k)][(i) * p7G_NSCELLS + p7G_I])
 #define DMXT(k,i) (dp[(k)][(i) * p7G_NSCELLS + p7G_D])
 #define XMXT(k,s) (xmx[(k) * p7G_NXCELLS + (s)])
+#define TTSC(s,k) (tsc[(k) * p7P_NTRANS + (s)])
+#define TMSC(x)   (rsc[(x) * p7P_NR     + p7P_MSC])
+#define TISC(x)   (rsc[(x) * p7P_NR     + p7P_ISC])
 
 /* frameshift matrix */
 #define MMX_FS(i,k,c) (dp[(i)][(k) * p7G_NSCELLS_FS + p7G_M + (c)])
@@ -1622,11 +1658,11 @@ extern int p7_GStochasticTraceChk_Frameshift(ESL_RANDOMNESS **r, int ntr, const 
 
 /* generic_viterbi.c */
 extern int p7_GViterbi     (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm,       P7_GMX *gx, float *ret_sc);
-extern int p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], P7_GMX *gx, float *opt_sc);
+extern int p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, P7_GMX *gx, float *opt_sc);
 
 /* generic_vtrace.c */
 extern int p7_GTrace       (const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_TRACE *tr);
-extern int p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], const P7_GMX *gx, P7_TRACE *tr);
+extern int p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, const P7_GMX *gx, P7_TRACE *tr);
 
 /* generic_viterbi_frameshift.c */
 extern int p7_GViterbi_Frameshift(const ESL_DSQ *dsq, int L, const P7_CDN_PROFILE *gm_cdn5, P7_GMX *gx, P7_IVX *iv, float *opt_sc);
@@ -1946,6 +1982,14 @@ extern int         p7_profile_IsMultihit(const P7_PROFILE *gm);
 extern int         p7_profile_GetT(const P7_PROFILE *gm, char st1, int k1, char st2, int k2, float *ret_tsc);
 extern int         p7_profile_Validate(const P7_PROFILE *gm, char *errbuf, float tol);
 extern int         p7_profile_Compare(P7_PROFILE *gm1, P7_PROFILE *gm2, float tol);
+
+/* p7_tprofile.c */
+extern P7_TPROFILE   *p7_tprofile_Create(int allocM, const ESL_ALPHABET *abc);
+extern int            p7_tprofile_Convert(const P7_PROFILE *gm, P7_TPROFILE *tp);
+extern int            p7_tprofile_SetLength(P7_TPROFILE *tp);
+extern int            p7_tprofile_ReconfigHop(P7_TPROFILE *tp);
+extern int            p7_tprofile_ReconfigNoHop(P7_TPROFILE *tp);
+extern void           p7_tprofile_Destroy(P7_TPROFILE *tp);
 
 /* p7_cdn_profile.c */
 extern P7_CDN_PROFILE *p7_cdn_profile_Create(int M, const ESL_ALPHABET *abc, int codon_lengths);

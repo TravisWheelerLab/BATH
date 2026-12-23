@@ -157,16 +157,14 @@ p7_GViterbi(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *
  *            to be entered again at any residue while the model is read
  *            once.
  *
- *            <hxsc> holds the special transitions, laid out as a
- *            profile's <xsc>, with the J row used for H. They are costs
- *            per model position, not a target length model.
+ *            The special transitions are <tp>'s, costs per model
+ *            position, not a target length model.
  *
  *            The score is in nats, with no null model subtracted.
  *
  * Args:      dsq    - sequence in digitized form, 1..L
  *            L      - length of dsq
- *            gm     - profile
- *            hxsc   - special transitions
+ *            tp     - transposed profile
  *            gx     - transposed DP matrix, rows 0..M by columns 0..L, from
  *                     p7_gmx_Create(L, M, M, p7G_NSCELLS)
  *            opt_sc - optRETURN: Viterbi lod score in nats
@@ -174,23 +172,23 @@ p7_GViterbi(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *
  * Returns:   <eslOK> on success.
  */
 int
-p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], P7_GMX *gx, float *opt_sc)
+p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, P7_GMX *gx, float *opt_sc)
 {
-  float const *tsc = gm->tsc;
+  float const *tsc  = tp->tsc;
   float const *rsc;
-  float      **dp  = gx->dp;
-  float       *xmx = gx->xmx;
+  float      **dp   = gx->dp;
+  float       *xmx  = gx->xmx;
   float        esc;
   float        sc;
-  int          M   = gm->M;
+  int          M    = tp->M;
   int          i;
   int          k;
 
-  esc = p7_profile_IsLocal(gm) ? 0. : -eslINFINITY;
+  esc = tp->islocal ? 0. : -eslINFINITY;
 
   /* Row 0: no model position used yet */
   XMXT(0,p7G_N) = 0.;
-  XMXT(0,p7G_B) = hxsc[p7P_N][p7P_MOVE];
+  XMXT(0,p7G_B) = tp->xsc[p7P_N][p7P_MOVE];
   XMXT(0,p7G_E) = XMXT(0,p7G_H) = XMXT(0,p7G_C) = -eslINFINITY;
   for (i = 0; i <= L; i++)
     MMXT(0,i) = IMXT(0,i) = DMXT(0,i) = -eslINFINITY;
@@ -200,26 +198,28 @@ p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const fl
     {
       MMXT(k,0) = IMXT(k,0) = DMXT(k,0) = -eslINFINITY;
       XMXT(k,p7G_E) = -eslINFINITY;
+      rsc = tp->rsc + k * tp->Kp * p7P_NR;
 
       for (i = 1; i <= L; i++)
         {
-          rsc = gm->rsc[dsq[i]];
-
           /* match state: from the previous model position and residue, or a segment begins here */
-          sc        = ESL_MAX(    MMXT(k-1,i-1)   + TSC(p7P_MM,k-1),
-                                  IMXT(k-1,i-1)   + TSC(p7P_IM,k-1));
-          sc        = ESL_MAX(sc, DMXT(k-1,i-1)   + TSC(p7P_DM,k-1));
-          sc        = ESL_MAX(sc, XMXT(k-1,p7G_B) + TSC(p7P_BM,k-1));
-          MMXT(k,i) = sc + MSC(k);
+          sc        = ESL_MAX(    MMXT(k-1,i-1)   + TTSC(p7P_MM,k-1),
+                                  IMXT(k-1,i-1)   + TTSC(p7P_IM,k-1));
+          sc        = ESL_MAX(sc, DMXT(k-1,i-1)   + TTSC(p7P_DM,k-1));
+          sc        = ESL_MAX(sc, XMXT(k-1,p7G_B) + TTSC(p7P_BM,k-1));
+          MMXT(k,i) = sc + TMSC(dsq[i]);
 
-          /* insert state: residue i between model positions k and k+1 */
-          sc        = ESL_MAX(MMXT(k,i-1) + TSC(p7P_MI,k),
-                              IMXT(k,i-1) + TSC(p7P_II,k));
-          IMXT(k,i) = sc + ISC(k);
+          /* insert state: residue i between model positions k and k+1; there is no insert after M */
+          if (k < M) {
+            sc        = ESL_MAX(MMXT(k,i-1) + TTSC(p7P_MI,k),
+                                IMXT(k,i-1) + TTSC(p7P_II,k));
+            IMXT(k,i) = sc + TISC(dsq[i]);
+          }
+          else IMXT(k,i) = -eslINFINITY;
 
           /* delete state: model position k passed over after residue i */
-          DMXT(k,i) = ESL_MAX(MMXT(k-1,i) + TSC(p7P_MD,k-1),
-                              DMXT(k-1,i) + TSC(p7P_DD,k-1));
+          DMXT(k,i) = ESL_MAX(MMXT(k-1,i) + TTSC(p7P_MD,k-1),
+                              DMXT(k-1,i) + TTSC(p7P_DD,k-1));
 
           /* E state: a segment ends at a match (M_M->E scores 0); D_M->E is possible in glocal mode */
           if (k < M) XMXT(k,p7G_E) = ESL_MAX(XMXT(k,p7G_E), MMXT(k,i) + esc);
@@ -228,23 +228,23 @@ p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const fl
 
       /* The special states. E must be done; B follows N and H. */
       /* H state */
-      sc            =             XMXT(k-1,p7G_H) + hxsc[p7P_J][p7P_LOOP];   /* H->H */
-      XMXT(k,p7G_H) = ESL_MAX(sc, XMXT(k,  p7G_E) + hxsc[p7P_E][p7P_LOOP]);  /* E->H is E's "loop" */
+      sc            =             XMXT(k-1,p7G_H) + tp->xsc[p7P_H][p7P_LOOP];   /* H->H */
+      XMXT(k,p7G_H) = ESL_MAX(sc, XMXT(k,  p7G_E) + tp->xsc[p7P_E][p7P_LOOP]);  /* E->H is E's "loop" */
 
       /* C state */
-      sc            =             XMXT(k-1,p7G_C) + hxsc[p7P_C][p7P_LOOP];
-      XMXT(k,p7G_C) = ESL_MAX(sc, XMXT(k,  p7G_E) + hxsc[p7P_E][p7P_MOVE]);
+      sc            =             XMXT(k-1,p7G_C) + tp->xsc[p7P_C][p7P_LOOP];
+      XMXT(k,p7G_C) = ESL_MAX(sc, XMXT(k,  p7G_E) + tp->xsc[p7P_E][p7P_MOVE]);
 
       /* N state */
-      XMXT(k,p7G_N) = XMXT(k-1,p7G_N) + hxsc[p7P_N][p7P_LOOP];
+      XMXT(k,p7G_N) = XMXT(k-1,p7G_N) + tp->xsc[p7P_N][p7P_LOOP];
 
       /* B state */
-      sc            =             XMXT(k,p7G_N) + hxsc[p7P_N][p7P_MOVE];   /* N->B is N's move */
-      XMXT(k,p7G_B) = ESL_MAX(sc, XMXT(k,p7G_H) + hxsc[p7P_J][p7P_MOVE]);  /* H->B is H's move */
+      sc            =             XMXT(k,p7G_N) + tp->xsc[p7P_N][p7P_MOVE];   /* N->B is N's move */
+      XMXT(k,p7G_B) = ESL_MAX(sc, XMXT(k,p7G_H) + tp->xsc[p7P_H][p7P_MOVE]);  /* H->B is H's move */
     }
 
   /* T state (not stored) */
-  if (opt_sc != NULL) *opt_sc = XMXT(M,p7G_C) + hxsc[p7P_C][p7P_MOVE];
+  if (opt_sc != NULL) *opt_sc = XMXT(M,p7G_C) + tp->xsc[p7P_C][p7P_MOVE];
   gx->M = M;
   gx->L = L;
   return eslOK;
@@ -509,21 +509,20 @@ utest_free_flanks(P7_PROFILE *gm)
   gm->xsc[p7P_J][p7P_LOOP] = gm->xsc[p7P_J][p7P_MOVE] = -eslINFINITY;
 }
 
-/* utest_set_hxsc():
+/* utest_set_tflanks():
  *
- * Special transitions for p7_GViterbi_Transposed() with every N and C
- * cost and E->C at 0. H is entered at cost <hop> (E->H) and passes over
- * model positions and leaves for B at no cost. A <hop> of -eslINFINITY
- * turns H off.
+ * Special transitions of <tp> with every N and C cost and E->C at 0.
+ * H is entered at cost <hop> (E->H) and passes over model positions
+ * and leaves for B at no cost. A <hop> of -eslINFINITY turns H off.
  */
 static void
-utest_set_hxsc(float hxsc[p7P_NXSTATES][p7P_NXTRANS], float hop)
+utest_set_tflanks(P7_TPROFILE *tp, float hop)
 {
-  hxsc[p7P_N][p7P_LOOP] = hxsc[p7P_N][p7P_MOVE] = 0.;
-  hxsc[p7P_C][p7P_LOOP] = hxsc[p7P_C][p7P_MOVE] = 0.;
-  hxsc[p7P_E][p7P_MOVE] = 0.;
-  hxsc[p7P_E][p7P_LOOP] = hop;
-  hxsc[p7P_J][p7P_LOOP] = hxsc[p7P_J][p7P_MOVE] = (hop == -eslINFINITY ? -eslINFINITY : 0.);
+  tp->xsc[p7P_N][p7P_LOOP] = tp->xsc[p7P_N][p7P_MOVE] = 0.;
+  tp->xsc[p7P_C][p7P_LOOP] = tp->xsc[p7P_C][p7P_MOVE] = 0.;
+  tp->xsc[p7P_E][p7P_MOVE] = 0.;
+  tp->xsc[p7P_E][p7P_LOOP] = hop;
+  tp->xsc[p7P_H][p7P_LOOP] = tp->xsc[p7P_H][p7P_MOVE] = (hop == -eslINFINITY ? -eslINFINITY : 0.);
 }
 
 /* utest_repeat_hmm():
@@ -578,11 +577,11 @@ utest_transposed(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *b
   char        *msg     = "transposed Viterbi unit test failed";
   P7_PROFILE  *gm_emit = NULL;
   P7_PROFILE  *gm      = NULL;
+  P7_TPROFILE *tp      = NULL;
   ESL_SQ      *sq      = NULL;
   P7_GMX      *gx      = NULL;
   P7_GMX      *gxt     = NULL;
   P7_TRACE    *tr      = NULL;
-  float        hxsc[p7P_NXSTATES][p7P_NXTRANS];
   float        sc1, sc2, sc3;
   int          idx;
 
@@ -590,13 +589,15 @@ utest_transposed(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *b
   if ((gm      = p7_profile_Create(hmm->M, abc))                  == NULL)  esl_fatal("%s: profile creation failed", msg);
   if (p7_ProfileConfig(hmm, bg, gm_emit, L, mode)                 != eslOK) esl_fatal("%s: profile config failed", msg);
   if (p7_ProfileConfig(hmm, bg, gm,      L, mode)                 != eslOK) esl_fatal("%s: profile config failed", msg);
+  if ((tp      = p7_tprofile_Create(hmm->M, abc))                 == NULL)  esl_fatal("%s: transposed profile creation failed", msg);
   if ((sq      = esl_sq_CreateDigital(abc))                       == NULL)  esl_fatal("%s: sequence creation failed", msg);
   if ((gx      = p7_gmx_Create(hmm->M, L, L, p7G_NSCELLS))        == NULL)  esl_fatal("%s: matrix creation failed", msg);
   if ((gxt     = p7_gmx_Create(L, hmm->M, hmm->M, p7G_NSCELLS))   == NULL)  esl_fatal("%s: matrix creation failed", msg);
   if ((tr      = p7_trace_Create())                               == NULL)  esl_fatal("%s: trace creation failed", msg);
 
   utest_free_flanks(gm);
-  utest_set_hxsc(hxsc, -eslINFINITY);
+  if (p7_tprofile_Convert(gm, tp) != eslOK) esl_fatal("%s: transposed profile conversion failed", msg);
+  utest_set_tflanks(tp, -eslINFINITY);
 
   for (idx = 0; idx < nseq; idx++)
     {
@@ -614,14 +615,14 @@ utest_transposed(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *b
       if (p7_gmx_GrowTo(gx,  hmm->M, sq->n, sq->n)                     != eslOK) esl_fatal("%s: matrix allocation failed", msg);
       if (p7_gmx_GrowTo(gxt, sq->n, hmm->M, hmm->M)                    != eslOK) esl_fatal("%s: matrix allocation failed", msg);
       if (p7_GViterbi(sq->dsq, sq->n, gm, gx, &sc1)                    != eslOK) esl_fatal("%s: viterbi failed", msg);
-      if (p7_GViterbi_Transposed(sq->dsq, sq->n, gm, hxsc, gxt, &sc2)  != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
+      if (p7_GViterbi_Transposed(sq->dsq, sq->n, tp, gxt, &sc2)        != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
 
       if (esl_opt_GetBoolean(go, "--vv"))
         printf("utest_transposed: L %4d  Viterbi %10.4f  transposed %10.4f\n", (int) sq->n, sc1, sc2);
       if (esl_FCompare_old(sc1, sc2, 1e-5) != eslOK)
         esl_fatal("%s: Viterbi score %f != transposed Viterbi score %f (L %d)", msg, sc1, sc2, (int) sq->n);
 
-      if (p7_GTrace_Transposed(sq->dsq, sq->n, gm, hxsc, gxt, tr) != eslOK) esl_fatal("%s: transposed trace failed", msg);
+      if (p7_GTrace_Transposed(sq->dsq, sq->n, tp, gxt, tr)       != eslOK) esl_fatal("%s: transposed trace failed", msg);
       if (p7_trace_Score(tr, sq->dsq, gm, &sc3)                   != eslOK) esl_fatal("%s: trace score failed", msg);
       if (esl_FCompare_old(sc2, sc3, 1e-5) != eslOK)
         esl_fatal("%s: transposed Viterbi score %f != its trace score %f (L %d)", msg, sc2, sc3, (int) sq->n);
@@ -634,6 +635,7 @@ utest_transposed(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *b
   p7_gmx_Destroy(gxt);
   p7_gmx_Destroy(gx);
   esl_sq_Destroy(sq);
+  p7_tprofile_Destroy(tp);
   p7_profile_Destroy(gm);
   p7_profile_Destroy(gm_emit);
   return;
@@ -658,11 +660,11 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
   P7_PROFILE  *gm_emit = NULL;
   P7_PROFILE  *gm      = NULL;
   P7_PROFILE  *gm2     = NULL;
+  P7_TPROFILE *tp      = NULL;
+  P7_TPROFILE *tp2     = NULL;
   ESL_SQ      *sq      = NULL;
   P7_GMX      *gxt     = NULL;
   P7_TRACE    *tr      = NULL;
-  float        hxsc_off[p7P_NXSTATES][p7P_NXTRANS];
-  float        hxsc_on[p7P_NXSTATES][p7P_NXTRANS];
   float        hop     = -2.;
   float        sc1, sc_off, sc_on, sc_tr;
   float        bound;
@@ -678,6 +680,8 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
   if (p7_ProfileConfig(hmm,  bg, gm_emit, L, p7_UNIGLOCAL)          != eslOK) esl_fatal("%s: profile config failed", msg);
   if (p7_ProfileConfig(hmm,  bg, gm,      L, p7_UNILOCAL)           != eslOK) esl_fatal("%s: profile config failed", msg);
   if (p7_ProfileConfig(hmm2, bg, gm2,     L, p7_UNILOCAL)           != eslOK) esl_fatal("%s: profile config failed", msg);
+  if ((tp      = p7_tprofile_Create(hmm->M,  abc))                  == NULL)  esl_fatal("%s: transposed profile creation failed", msg);
+  if ((tp2     = p7_tprofile_Create(hmm2->M, abc))                  == NULL)  esl_fatal("%s: transposed profile creation failed", msg);
   if ((sq      = esl_sq_CreateDigital(abc))                         == NULL)  esl_fatal("%s: sequence creation failed", msg);
   if ((gxt     = p7_gmx_Create(L, hmm2->M, hmm2->M, p7G_NSCELLS))   == NULL)  esl_fatal("%s: matrix creation failed", msg);
   if ((tr      = p7_trace_Create())                                 == NULL)  esl_fatal("%s: trace creation failed", msg);
@@ -685,20 +689,22 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
   for (k = 0; k < gm->M;  k++) p7P_TSC(gm,  k, p7P_BM) = 0.;
   for (k = 0; k < gm2->M; k++) p7P_TSC(gm2, k, p7P_BM) = 0.;
 
-  utest_set_hxsc(hxsc_off, -eslINFINITY);
-  utest_set_hxsc(hxsc_on,  hop);
-
-  /* p7_trace_Score() takes special transitions from the profile; p7_GViterbi_Transposed() doesn't use them */
-  esl_vec_FCopy(hxsc_on[0], p7P_NXSTATES * p7P_NXTRANS, gm2->xsc[0]);
+  if (p7_tprofile_Convert(gm,  tp)  != eslOK) esl_fatal("%s: transposed profile conversion failed", msg);
+  if (p7_tprofile_Convert(gm2, tp2) != eslOK) esl_fatal("%s: transposed profile conversion failed", msg);
+  utest_set_tflanks(tp, -eslINFINITY);
 
   for (idx = 0; idx < nseq; idx++)
     {
       if (p7_ProfileEmit(r, hmm, gm_emit, bg, sq, NULL)                      != eslOK) esl_fatal("%s: emission failed", msg);
       if (p7_gmx_GrowTo(gxt, sq->n, hmm2->M, hmm2->M)                        != eslOK) esl_fatal("%s: matrix allocation failed", msg);
 
-      if (p7_GViterbi_Transposed(sq->dsq, sq->n, gm,  hxsc_off, gxt, &sc1)    != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
-      if (p7_GViterbi_Transposed(sq->dsq, sq->n, gm2, hxsc_off, gxt, &sc_off) != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
-      if (p7_GViterbi_Transposed(sq->dsq, sq->n, gm2, hxsc_on,  gxt, &sc_on)  != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
+      if (p7_GViterbi_Transposed(sq->dsq, sq->n, tp,  gxt, &sc1)    != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
+
+      utest_set_tflanks(tp2, -eslINFINITY);
+      if (p7_GViterbi_Transposed(sq->dsq, sq->n, tp2, gxt, &sc_off) != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
+
+      utest_set_tflanks(tp2, hop);
+      if (p7_GViterbi_Transposed(sq->dsq, sq->n, tp2, gxt, &sc_on)  != eslOK) esl_fatal("%s: transposed viterbi failed", msg);
 
       bound = 2. * sc1 + hop;
       if (esl_opt_GetBoolean(go, "--vv"))
@@ -708,8 +714,10 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
       if (sc_on < bound - 1e-4 * fabs(bound) - 1e-4)
         esl_fatal("%s: score with H on (%f) is below two copies of the single path (%f)", msg, sc_on, bound);
 
-      if (p7_GTrace_Transposed(sq->dsq, sq->n, gm2, hxsc_on, gxt, tr) != eslOK) esl_fatal("%s: transposed trace failed", msg);
-      if (p7_trace_Score(tr, sq->dsq, gm2, &sc_tr)                    != eslOK) esl_fatal("%s: trace score failed", msg);
+      /* p7_trace_Score() takes special transitions from the profile, so gm2 gets tp2's */
+      esl_vec_FCopy(tp2->xsc[0], p7P_NXSTATES * p7P_NXTRANS, gm2->xsc[0]);
+      if (p7_GTrace_Transposed(sq->dsq, sq->n, tp2, gxt, tr) != eslOK) esl_fatal("%s: transposed trace failed", msg);
+      if (p7_trace_Score(tr, sq->dsq, gm2, &sc_tr)           != eslOK) esl_fatal("%s: trace score failed", msg);
       if (esl_FCompare_old(sc_on, sc_tr, 1e-5) != eslOK)
         esl_fatal("%s: transposed Viterbi score %f != its trace score %f", msg, sc_on, sc_tr);
 
@@ -726,6 +734,8 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
   p7_trace_Destroy(tr);
   p7_gmx_Destroy(gxt);
   esl_sq_Destroy(sq);
+  p7_tprofile_Destroy(tp2);
+  p7_tprofile_Destroy(tp);
   p7_profile_Destroy(gm2);
   p7_profile_Destroy(gm);
   p7_profile_Destroy(gm_emit);

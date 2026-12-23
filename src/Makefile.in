@@ -112,6 +112,7 @@ OBJS =  bath.o\
 	p7_pipeline.o\
 	p7_prior.o\
 	p7_profile.o\
+	p7_tprofile.o\
 	p7_cdn_profile.o\
 	p7_spensemble.o\
 	p7_splice.o\
@@ -181,6 +182,7 @@ UTESTS =\
 	p7_hmmfile_utest\
 	p7_pipeline_utest\
 	p7_profile_utest\
+	p7_tprofile_utest\
 	p7_tophits_utest\
 	p7_trace_utest\
 	p7_scoredata_utest

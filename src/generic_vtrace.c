@@ -183,12 +183,11 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
  *            does not apply. N, H and C hold k = 0 and i = 0; after
  *            the first of a run, each passes over one model position.
  *            p7_trace_Score() gives the trace's score with a profile
- *            whose <xsc> is <hxsc>.
+ *            whose <xsc> is <tp>'s.
  *
  * Args:      dsq    - digital sequence aligned to, 1..L
  *            L      - length of <dsq>
- *            gm     - profile
- *            hxsc   - special transitions used by p7_GViterbi_Transposed()
+ *            tp     - transposed profile used by p7_GViterbi_Transposed()
  *            gx     - transposed Viterbi matrix to trace, M x L
  *            tr     - storage for the recovered traceback
  *
@@ -199,15 +198,14 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
  *            <eslEMEM> on allocation error.
  */
 int
-p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const float hxsc[p7P_NXSTATES][p7P_NXTRANS], const P7_GMX *gx, P7_TRACE *tr)
+p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, const P7_GMX *gx, P7_TRACE *tr)
 {
-  float const *tsc   = gm->tsc;
-  float const *rsc;
+  float const *tsc   = tp->tsc;
   float      **dp    = gx->dp;
   float       *xmx   = gx->xmx;
   float        r_tol = 1e-5;    /* relative tolerance for floating point "equality" test */
   float        a_tol = 1e-4;    /* absolute tolerance for floating point "equality" test */
-  int          M     = gm->M;
+  int          M     = tp->M;
   int          k     = M;
   int          i     = 0;
   int          sprv;
@@ -223,14 +221,12 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
   sprv = p7T_C;
 
   while (sprv != p7T_S) {
-    rsc = (i > 0 ? gm->rsc[dsq[i]] : NULL);
-
     switch (sprv) {
     case p7T_C:         /* C(k) comes from C(k-1) or E(k) */
       if (XMXT(k,p7G_C) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible C reached at k=%d", k);
 
-      if      (esl_FCompare(XMXT(k,p7G_C), XMXT(k-1,p7G_C) + hxsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_C;
-      else if (esl_FCompare(XMXT(k,p7G_C), XMXT(k,  p7G_E) + hxsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_E;
+      if      (esl_FCompare(XMXT(k,p7G_C), XMXT(k-1,p7G_C) + tp->xsc[p7P_C][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_C;
+      else if (esl_FCompare(XMXT(k,p7G_C), XMXT(k,  p7G_E) + tp->xsc[p7P_E][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "C at k=%d couldn't be traced", k);
       break;
 
@@ -249,10 +245,10 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
     case p7T_M:         /* M(k,i) comes from k-1,i-1, or B(k-1) */
       if (MMXT(k,i) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible M reached at k=%d,i=%d", k,i);
 
-      if      (esl_FCompare(MMXT(k,i), XMXT(k-1,p7G_B) + TSC(p7P_BM, k-1) + MSC(k), r_tol, a_tol) == eslOK) scur = p7T_B;
-      else if (esl_FCompare(MMXT(k,i), MMXT(k-1,i-1)   + TSC(p7P_MM, k-1) + MSC(k), r_tol, a_tol) == eslOK) scur = p7T_M;
-      else if (esl_FCompare(MMXT(k,i), IMXT(k-1,i-1)   + TSC(p7P_IM, k-1) + MSC(k), r_tol, a_tol) == eslOK) scur = p7T_I;
-      else if (esl_FCompare(MMXT(k,i), DMXT(k-1,i-1)   + TSC(p7P_DM, k-1) + MSC(k), r_tol, a_tol) == eslOK) scur = p7T_D;
+      if      (esl_FCompare(MMXT(k,i), XMXT(k-1,p7G_B) + TTSC(p7P_BM, k-1) + p7TP_MSC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_B;
+      else if (esl_FCompare(MMXT(k,i), MMXT(k-1,i-1)   + TTSC(p7P_MM, k-1) + p7TP_MSC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_M;
+      else if (esl_FCompare(MMXT(k,i), IMXT(k-1,i-1)   + TTSC(p7P_IM, k-1) + p7TP_MSC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_I;
+      else if (esl_FCompare(MMXT(k,i), DMXT(k-1,i-1)   + TTSC(p7P_DM, k-1) + p7TP_MSC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_D;
       else ESL_EXCEPTION(eslFAIL, "M at k=%d,i=%d couldn't be traced", k,i);
       k--; i--;
       break;
@@ -260,8 +256,8 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
     case p7T_D:         /* D(k,i) comes from M or D at k-1,i */
       if (DMXT(k,i) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible D reached at k=%d,i=%d", k,i);
 
-      if      (esl_FCompare(DMXT(k,i), MMXT(k-1,i) + TSC(p7P_MD, k-1), r_tol, a_tol) == eslOK) scur = p7T_M;
-      else if (esl_FCompare(DMXT(k,i), DMXT(k-1,i) + TSC(p7P_DD, k-1), r_tol, a_tol) == eslOK) scur = p7T_D;
+      if      (esl_FCompare(DMXT(k,i), MMXT(k-1,i) + TTSC(p7P_MD, k-1), r_tol, a_tol) == eslOK) scur = p7T_M;
+      else if (esl_FCompare(DMXT(k,i), DMXT(k-1,i) + TTSC(p7P_DD, k-1), r_tol, a_tol) == eslOK) scur = p7T_D;
       else ESL_EXCEPTION(eslFAIL, "D at k=%d,i=%d couldn't be traced", k,i);
       k--;
       break;
@@ -269,8 +265,8 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
     case p7T_I:         /* I(k,i) comes from M or I at k,i-1 */
       if (IMXT(k,i) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible I reached at k=%d,i=%d", k,i);
 
-      if      (esl_FCompare(IMXT(k,i), MMXT(k,i-1) + TSC(p7P_MI, k) + ISC(k), r_tol, a_tol) == eslOK) scur = p7T_M;
-      else if (esl_FCompare(IMXT(k,i), IMXT(k,i-1) + TSC(p7P_II, k) + ISC(k), r_tol, a_tol) == eslOK) scur = p7T_I;
+      if      (esl_FCompare(IMXT(k,i), MMXT(k,i-1) + TTSC(p7P_MI, k) + p7TP_ISC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_M;
+      else if (esl_FCompare(IMXT(k,i), IMXT(k,i-1) + TTSC(p7P_II, k) + p7TP_ISC(tp, k, dsq[i]), r_tol, a_tol) == eslOK) scur = p7T_I;
       else ESL_EXCEPTION(eslFAIL, "I at k=%d,i=%d couldn't be traced", k,i);
       i--;
       break;
@@ -283,16 +279,16 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
     case p7T_B:         /* B(k) comes from N(k) or H(k) */
       if (XMXT(k,p7G_B) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible B reached at k=%d", k);
 
-      if      (esl_FCompare(XMXT(k,p7G_B), XMXT(k,p7G_N) + hxsc[p7P_N][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
-      else if (esl_FCompare(XMXT(k,p7G_B), XMXT(k,p7G_H) + hxsc[p7P_J][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_H;
+      if      (esl_FCompare(XMXT(k,p7G_B), XMXT(k,p7G_N) + tp->xsc[p7P_N][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_N;
+      else if (esl_FCompare(XMXT(k,p7G_B), XMXT(k,p7G_H) + tp->xsc[p7P_H][p7P_MOVE], r_tol, a_tol) == eslOK) scur = p7T_H;
       else ESL_EXCEPTION(eslFAIL, "B at k=%d couldn't be traced", k);
       break;
 
     case p7T_H:         /* H(k) comes from H(k-1) or E(k) */
       if (XMXT(k,p7G_H) == -eslINFINITY) ESL_EXCEPTION(eslFAIL, "impossible H reached at k=%d", k);
 
-      if      (esl_FCompare(XMXT(k,p7G_H), XMXT(k-1,p7G_H) + hxsc[p7P_J][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_H;
-      else if (esl_FCompare(XMXT(k,p7G_H), XMXT(k,  p7G_E) + hxsc[p7P_E][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E;
+      if      (esl_FCompare(XMXT(k,p7G_H), XMXT(k-1,p7G_H) + tp->xsc[p7P_H][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_H;
+      else if (esl_FCompare(XMXT(k,p7G_H), XMXT(k,  p7G_E) + tp->xsc[p7P_E][p7P_LOOP], r_tol, a_tol) == eslOK) scur = p7T_E;
       else ESL_EXCEPTION(eslFAIL, "H at k=%d couldn't be traced", k);
       break;
 
@@ -310,7 +306,7 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const floa
     sprv = scur;
   }
 
-  tr->M = gm->M;
+  tr->M = tp->M;
   tr->L = L;
   return p7_trace_Reverse(tr);
 }

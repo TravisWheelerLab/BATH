@@ -53,6 +53,7 @@
 1 exercise p7_hmmfile         @src/p7_hmmfile_utest@
 1 exercise p7_pipeline        @src/p7_pipeline_utest@
 1 exercise p7_profile         @src/p7_profile_utest@
+1 exercise p7_tprofile        @src/p7_tprofile_utest@
 1 exercise p7_tophits         @src/p7_tophits_utest@
 1 exercise p7_trace           @src/p7_trace_utest@
 1 exercise p7_scoredata       @src/p7_scoredata_utest@
@@ -76,6 +77,8 @@
 1 exercise viterbi_fs         @src/impl/viterbi_fs_utest@
 1 exercise viterbi_sp         @src/impl/viterbi_sp_utest@
 1 exercise viterbi_sp_chk     @src/impl/viterbi_sp_chk_utest@
+1 exercise otprofile          @src/impl/otprofile_utest@
+1 exercise viterbi_tp_chk     @src/impl/viterbi_tp_chk_utest@
 
 ################################################################
 # Option tests 
@@ -261,6 +264,7 @@
 3 valgrind  p7_hmm                @src/p7_hmm_utest@
 3 valgrind  p7_hmmfile            @src/p7_hmmfile_utest@
 3 valgrind  p7_profile            @src/p7_profile_utest@
+3 valgrind  p7_tprofile           @src/p7_tprofile_utest@
 3 valgrind  p7_tophits            @src/p7_tophits_utest@
 3 valgrind  p7_trace              @src/p7_trace_utest@
 

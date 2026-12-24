@@ -36,6 +36,7 @@ resolve_all(void)
   p7_oivx_Resolve();
   p7_omx_Resolve();
   p7_oprofile_Resolve();
+  p7_otprofile_Resolve();
   p7_ssvfilter_Resolve();
   p7_stotrace_Resolve();
   p7_stotrace_fs_Resolve();
@@ -43,6 +44,7 @@ resolve_all(void)
   p7_viterbi_fs_Resolve();
   p7_viterbi_sp_Resolve();
   p7_viterbi_sp_chk_Resolve();
+  p7_viterbi_tp_chk_Resolve();
   p7_vitfilter_Resolve();
 }
 

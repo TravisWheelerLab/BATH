@@ -311,6 +311,51 @@ typedef struct p7_odonors_s {
 
 
 /*****************************************************************
+ * 3b. P7_OTPROFILE: a transposed profile for the SIMD transposed Viterbi
+ *
+ * The SIMD version of a profile for the transposed Viterbi, which fills
+ * one row per model position k with the target residues striped
+ * across vectors. Row k's transitions are scalars, the same for every
+ * residue. Row k's emissions are two tables of p7OT_NX scores, the
+ * match scores of residue codes 0..p7OT_NX-1 and then the insert
+ * scores. NEON has no instruction that looks up a different table
+ * entry in each lane, so the DP reads the tables as floats to fill
+ * each row's emission vectors before the DP of the row. Entries Kp
+ * and above are -infinity; residue code p7OT_PADX, which no alphabet
+ * uses, marks the lanes past the end of the target.
+ *
+ * The special states are N, E, C and H (hop), H in the J row, with
+ * costs per model position.
+ *****************************************************************/
+#define p7OT_NX       32
+#define p7OT_PADX     (p7OT_NX - 1)
+#define p7OT_NV_NEON  (p7OT_NX / 4)   /* NEON vectors per table */
+
+typedef struct p7_otprofile_s {
+  float       *tsc;                            /* transitions [0.1..M-1][0..p7P_NTRANS-1], hand-indexed       */
+  float        xsc[p7P_NXSTATES][p7P_NXTRANS]; /* special transitions [N,E,C,H][LOOP,MOVE], per position      */
+  float32x4_t *rfv;                            /* emissions [0.1..M][p7P_NR][0..p7OT_NV_NEON-1]: row k holds the
+                                                * match, then the insert table; 16-byte aligned in rfv_mem     */
+  void        *rfv_mem;                        /* allocated memory for rfv                                     */
+
+  float        nj;                             /* expected # of hops: 1 with hops, 0 without                   */
+  int          islocal;                        /* TRUE if segments may begin and end at any match state        */
+  int          allocM;                         /* max # of model positions allocated                           */
+  int          M;                              /* number of model positions                                    */
+  int          Kp;                             /* alphabet size including degenerate codes                     */
+
+  const ESL_ALPHABET *abc;                     /* copy of pointer to the alphabet                              */
+} P7_OTPROFILE;
+
+/* Transition <s> out of model position <k>; and the match and insert
+ * scores of residue <x> at <k>, read as floats.
+ */
+#define p7OT_TSC(otp, k, s)      ((otp)->tsc[(k) * p7P_NTRANS + (s)])
+#define p7OT_MSC_NEON(otp, k, x) (((const float *) ((otp)->rfv     + ((k) * p7P_NR + p7P_MSC) * p7OT_NV_NEON))[x])
+#define p7OT_ISC_NEON(otp, k, x) (((const float *) ((otp)->rfv     + ((k) * p7P_NR + p7P_ISC) * p7OT_NV_NEON))[x])
+
+
+/*****************************************************************
  * 4. P7_OMX: a one-row dynamic programming matrix
  *****************************************************************/
 
@@ -714,6 +759,18 @@ extern int p7_Viterbi_Trace(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, co
 /* viterbi_sp.c */
 extern int p7_Viterbi_Spliced    (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_OMX *ox, const float *signal_scores, P7_OIVX *acc_ov, P7_OIVX *don_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);
 extern int p7_Viterbi_SplicedTrace(const ESL_DSQ *sub_dsq, const P7_OMX *ox, const P7_CDN_PROFILE *gm_cdn1, const float *signal_scores, P7_TRACE *tr, int i_start, int i_end, int k_start, int k_end, int min_intron, float *vitsc, float *max_drop);
+
+/* p7_otprofile.c */
+extern P7_OTPROFILE *p7_otprofile_Create       (int allocM, const ESL_ALPHABET *abc);
+extern int           p7_otprofile_Convert      (const P7_PROFILE *gm, P7_OTPROFILE *otp);
+extern void          p7_otprofile_Destroy      (P7_OTPROFILE *otp);
+extern int           p7_otprofile_SetLength    (P7_OTPROFILE *otp);
+extern int           p7_otprofile_ReconfigHop  (P7_OTPROFILE *otp);
+extern int           p7_otprofile_ReconfigNoHop(P7_OTPROFILE *otp);
+
+/* viterbi_tp_chk.c */
+extern int p7_Viterbi_TransposedChk     (const ESL_DSQ *dsq, int L, const P7_OTPROFILE *otp, P7_CHKOMX *cx, float *opt_sc);
+extern int p7_Viterbi_TransposedTraceChk(const ESL_DSQ *dsq, int L, const P7_OTPROFILE *otp, P7_CHKOMX *cx, P7_TRACE *tr);
 
 /* viterbi_sp_chk.c */
 extern int p7_Viterbi_SplicedChk     (const ESL_DSQ *sub_dsq, const P7_CDN_OPROFILE *om_cdn1, P7_CHKOMX *cx, P7_ODONORS *od, const float *signal_scores, P7_OIVX *acc_ov, int i_start, int i_end, int min_intron, int global_start, int global_end);

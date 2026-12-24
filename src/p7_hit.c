@@ -121,9 +121,6 @@ extern void p7_hit_Destroy(P7_HIT *the_hit)
       if(the_hit->dcl[i].k_per_pos != NULL){
         free(the_hit->dcl[i].k_per_pos);
       }
-      if(the_hit->dcl[i].k_per_pos != NULL){
-        free(the_hit->dcl[i].k_per_pos);
-      }
       if(the_hit->dcl[i].ad != NULL){
         p7_alidisplay_Destroy(the_hit->dcl[i].ad);
       }

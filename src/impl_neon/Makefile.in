@@ -54,11 +54,13 @@ OBJS =  decoding.o\
 	viterbi_fs.o\
 	viterbi_sp.o\
 	viterbi_sp_chk.o\
+	viterbi_tp_chk.o\
 	p7_omx.o\
 	p7_chkomx.o\
 	p7_oivx.o\
 	p7_odonors.o\
 	p7_oprofile.o\
+	p7_otprofile.o\
 	p7_cdn_oprofile.o
 
 HDRS =  impl_neon.h
@@ -81,7 +83,9 @@ UTESTS = @MPI_UTESTS@\
 	viterbi_utest\
 	viterbi_fs_utest\
 	viterbi_sp_utest\
-	viterbi_sp_chk_utest
+	viterbi_sp_chk_utest\
+	otprofile_utest\
+	viterbi_tp_chk_utest
 
 BENCHMARKS = @MPI_BENCHMARKS@\
 	decoding_benchmark\

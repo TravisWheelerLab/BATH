@@ -100,7 +100,8 @@ BENCHMARKS = @MPI_BENCHMARKS@\
 	vitfilter_benchmark\
     viterbi_benchmark\
 	viterbi_fs_benchmark\
-	viterbi_sp_benchmark
+	viterbi_sp_benchmark\
+	viterbi_tp_chk_benchmark
 
 EXAMPLES =\
 	fwdback_example\

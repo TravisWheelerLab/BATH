@@ -1,8 +1,8 @@
 /* p7_otprofile.c — P7_OTPROFILE: a transposed profile for the SIMD transposed Viterbi.
  *
  * Runtime dispatch for the ISA-specific functions (p7_otprofile_avx.c,
- * the only version: the SIMD transposed Viterbi needs AVX2), and the
- * functions that set the special states, which don't depend on the ISA.
+ * p7_otprofile_sse.c), and the functions that set the special states,
+ * which don't depend on the ISA.
  *
  * Contents:
  *    1. Dispatchers.
@@ -41,8 +41,13 @@ p7_otprofile_Create_Dispatcher(int allocM, const ESL_ALPHABET *abc)
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) { p7_otprofile_Create = p7_otprofile_Create_avx; return p7_otprofile_Create_avx(allocM, abc); }
 #endif
-  p7_Die("p7_otprofile_Create: needs AVX2");
+#ifdef eslENABLE_SSE
+  p7_otprofile_Create = p7_otprofile_Create_sse;
+  return p7_otprofile_Create_sse(allocM, abc);
+#else
+  p7_Die("p7_otprofile_Create: no SIMD implementation available");
   return NULL;
+#endif
 }
 
 static int
@@ -51,8 +56,13 @@ p7_otprofile_Convert_Dispatcher(const P7_PROFILE *gm, P7_OTPROFILE *otp)
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) { p7_otprofile_Convert = p7_otprofile_Convert_avx; return p7_otprofile_Convert_avx(gm, otp); }
 #endif
-  p7_Die("p7_otprofile_Convert: needs AVX2");
+#ifdef eslENABLE_SSE
+  p7_otprofile_Convert = p7_otprofile_Convert_sse;
+  return p7_otprofile_Convert_sse(gm, otp);
+#else
+  p7_Die("p7_otprofile_Convert: no SIMD implementation available");
   return eslENORESULT;
+#endif
 }
 
 static void
@@ -61,20 +71,30 @@ p7_otprofile_Destroy_Dispatcher(P7_OTPROFILE *otp)
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) { p7_otprofile_Destroy = p7_otprofile_Destroy_avx; p7_otprofile_Destroy_avx(otp); return; }
 #endif
-  p7_Die("p7_otprofile_Destroy: needs AVX2");
+#ifdef eslENABLE_SSE
+  p7_otprofile_Destroy = p7_otprofile_Destroy_sse;
+  p7_otprofile_Destroy_sse(otp);
+  return;
+#else
+  p7_Die("p7_otprofile_Destroy: no SIMD implementation available");
+#endif
 }
 
 /* Function:  p7_otprofile_Resolve()
  * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
  *
  * Purpose:   Make the choice the dispatchers above make, for all of
- *            them at once: the AVX version if the CPU has AVX. Without
- *            AVX the pointers stay at the dispatchers, which stop with
- *            an error when called. Called by p7_impl_Resolve().
+ *            them at once: the AVX version if the CPU has AVX, else the
+ *            SSE version. Called by p7_impl_Resolve().
  */
 void
 p7_otprofile_Resolve(void)
 {
+#ifdef eslENABLE_SSE
+  p7_otprofile_Create  = p7_otprofile_Create_sse;
+  p7_otprofile_Convert = p7_otprofile_Convert_sse;
+  p7_otprofile_Destroy = p7_otprofile_Destroy_sse;
+#endif
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) {
     p7_otprofile_Create  = p7_otprofile_Create_avx;
@@ -163,19 +183,39 @@ p7_otprofile_ReconfigNoHop(P7_OTPROFILE *otp)
 #include "esl_alphabet.h"
 #include "esl_random.h"
 
-#ifdef eslENABLE_AVX
-/* utest_convert_avx()
+/* utest_score()
  *
- * Every score of a profile converted by p7_otprofile_Convert_avx()
- * equals the score of <gm> it comes from, the table entries past the
- * last residue code are -infinity, and segments are local exactly when
- * <gm> is local. With and without hops, the special states equal those
- * of a P7_TPROFILE, the generic transposed profile, made from <gm>.
+ * The match (<s> = p7P_MSC) or insert (p7P_ISC) score of residue <x>
+ * at model position <k> in the SSE tables of <otp> if <use_sse>, else
+ * in its AVX tables.
+ */
+static float
+utest_score(const P7_OTPROFILE *otp, int use_sse, int s, int k, int x)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) return (s == p7P_MSC ? p7OT_MSC_SSE(otp, k, x) : p7OT_ISC_SSE(otp, k, x));
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) return (s == p7P_MSC ? p7OT_MSC_AVX(otp, k, x) : p7OT_ISC_AVX(otp, k, x));
+#endif
+  esl_fatal("utest_score: no tables for this ISA");
+  return 0.;
+}
+
+/* utest_convert()
+ *
+ * Every score of a profile converted by p7_otprofile_Convert_sse() (if
+ * <use_sse>) or p7_otprofile_Convert_avx() equals the score of <gm> it
+ * comes from, the table entries past the last residue code are
+ * -infinity, and segments are local exactly when <gm> is local. With
+ * and without hops, the special states equal those of a P7_TPROFILE,
+ * the generic transposed profile, made from <gm>. The _sse and _avx
+ * functions are called directly, so an AVX CPU tests both.
  */
 static void
-utest_convert_avx(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int mode)
+utest_convert(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int mode, int use_sse)
 {
-  char         *msg = "p7_otprofile_Convert_avx() unit test failed";
+  char         *msg = "p7_otprofile_Convert() unit test failed";
   P7_HMM       *hmm = NULL;
   P7_PROFILE   *gm  = NULL;
   P7_TPROFILE  *tp  = NULL;
@@ -184,15 +224,25 @@ utest_convert_avx(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int mo
   int           s;
   int           x;
 
-  if (! esl_cpu_has_avx()) return;
-
   if (p7_hmm_Sample(r, M, abc, &hmm)               != eslOK) esl_fatal("%s: HMM sampling failed", msg);
   if ((gm  = p7_profile_Create(hmm->M, abc))       == NULL)  esl_fatal("%s: profile creation failed", msg);
   if (p7_ProfileConfig(hmm, bg, gm, 400, mode)     != eslOK) esl_fatal("%s: profile config failed", msg);
   if ((tp  = p7_tprofile_Create(hmm->M, abc))      == NULL)  esl_fatal("%s: transposed profile creation failed", msg);
   if (p7_tprofile_Convert(gm, tp)                  != eslOK) esl_fatal("%s: transposed profile conversion failed", msg);
-  if ((otp = p7_otprofile_Create_avx(hmm->M, abc)) == NULL)  esl_fatal("%s: creation failed", msg);
-  if (p7_otprofile_Convert_avx(gm, otp)            != eslOK) esl_fatal("%s: conversion failed", msg);
+
+#ifdef eslENABLE_SSE
+  if (use_sse) {
+    if ((otp = p7_otprofile_Create_sse(hmm->M, abc)) == NULL)  esl_fatal("%s: creation failed", msg);
+    if (p7_otprofile_Convert_sse(gm, otp)            != eslOK) esl_fatal("%s: conversion failed", msg);
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) {
+    if ((otp = p7_otprofile_Create_avx(hmm->M, abc)) == NULL)  esl_fatal("%s: creation failed", msg);
+    if (p7_otprofile_Convert_avx(gm, otp)            != eslOK) esl_fatal("%s: conversion failed", msg);
+  }
+#endif
+  if (otp == NULL) esl_fatal("%s: no implementation for this ISA", msg);
 
   if (otp->M != gm->M)                         esl_fatal("%s: M %d != %d", msg, otp->M, gm->M);
   if (otp->islocal != p7_profile_IsLocal(gm))  esl_fatal("%s: local flag differs", msg);
@@ -205,11 +255,11 @@ utest_convert_avx(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int mo
     {
       for (x = 0; x < abc->Kp; x++)
         {
-          if (p7OT_MSC_AVX(otp, k, x) != p7P_MSC(gm, k, x)) esl_fatal("%s: match score of residue %d at k=%d differs", msg, x, k);
-          if (p7OT_ISC_AVX(otp, k, x) != p7P_ISC(gm, k, x)) esl_fatal("%s: insert score of residue %d at k=%d differs", msg, x, k);
+          if (utest_score(otp, use_sse, p7P_MSC, k, x) != p7P_MSC(gm, k, x)) esl_fatal("%s: match score of residue %d at k=%d differs", msg, x, k);
+          if (utest_score(otp, use_sse, p7P_ISC, k, x) != p7P_ISC(gm, k, x)) esl_fatal("%s: insert score of residue %d at k=%d differs", msg, x, k);
         }
       for (x = abc->Kp; x < p7OT_NX; x++)
-        if (p7OT_MSC_AVX(otp, k, x) != -eslINFINITY || p7OT_ISC_AVX(otp, k, x) != -eslINFINITY)
+        if (utest_score(otp, use_sse, p7P_MSC, k, x) != -eslINFINITY || utest_score(otp, use_sse, p7P_ISC, k, x) != -eslINFINITY)
           esl_fatal("%s: table entry %d at k=%d isn't -infinity", msg, x, k);
     }
 
@@ -223,12 +273,16 @@ utest_convert_avx(ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int mo
     if (otp->xsc[s][p7P_LOOP] != tp->xsc[s][p7P_LOOP] || otp->xsc[s][p7P_MOVE] != tp->xsc[s][p7P_MOVE])
       esl_fatal("%s: special state %d differs from P7_TPROFILE's without hops", msg, s);
 
-  p7_otprofile_Destroy_avx(otp);
+#ifdef eslENABLE_SSE
+  if (use_sse) p7_otprofile_Destroy_sse(otp);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) p7_otprofile_Destroy_avx(otp);
+#endif
   p7_tprofile_Destroy(tp);
   p7_profile_Destroy(gm);
   p7_hmm_Destroy(hmm);
 }
-#endif /* eslENABLE_AVX */
 
 #endif /*p7OTPROFILE_TESTDRIVE*/
 
@@ -264,11 +318,19 @@ main(int argc, char **argv)
 
   impl_Init();
 
+#ifdef eslENABLE_SSE
+  utest_convert(r, abcAA,  bgAA,  100, p7_LOCAL,     TRUE);
+  utest_convert(r, abcAA,  bgAA,  100, p7_UNIGLOCAL, TRUE);
+  utest_convert(r, abcAA,  bgAA,    1, p7_UNILOCAL,  TRUE);
+  utest_convert(r, abcDNA, bgDNA,  50, p7_LOCAL,     TRUE);
+#endif
 #ifdef eslENABLE_AVX
-  utest_convert_avx(r, abcAA,  bgAA,  100, p7_LOCAL);
-  utest_convert_avx(r, abcAA,  bgAA,  100, p7_UNIGLOCAL);
-  utest_convert_avx(r, abcAA,  bgAA,    1, p7_UNILOCAL);
-  utest_convert_avx(r, abcDNA, bgDNA,  50, p7_LOCAL);
+  if (esl_cpu_has_avx()) {
+    utest_convert(r, abcAA,  bgAA,  100, p7_LOCAL,     FALSE);
+    utest_convert(r, abcAA,  bgAA,  100, p7_UNIGLOCAL, FALSE);
+    utest_convert(r, abcAA,  bgAA,    1, p7_UNILOCAL,  FALSE);
+    utest_convert(r, abcDNA, bgDNA,  50, p7_LOCAL,     FALSE);
+  }
 #endif
 
   p7_bg_Destroy(bgDNA);

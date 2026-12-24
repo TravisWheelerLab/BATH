@@ -1,8 +1,8 @@
 /* Checkpointed transposed Viterbi dispatcher.
  * Provides the non-suffixed p7_Viterbi_TransposedChk() and
  * p7_Viterbi_TransposedTraceChk() declared in impl_avx.h. Delegates to
- * the AVX2 implementation (viterbi_tp_chk_avx.c), the only one there is:
- * the residue lookup needs a variable float permute, which SSE lacks.
+ * the fastest available ISA implementation (viterbi_tp_chk_avx.c,
+ * viterbi_tp_chk_sse.c).
  *
  * Contents:
  *    1. Dispatchers.
@@ -47,8 +47,13 @@ p7_Viterbi_TransposedChk_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OTPROFIL
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) { p7_Viterbi_TransposedChk = p7_Viterbi_TransposedChk_avx; return p7_Viterbi_TransposedChk_avx(dsq, L, otp, cx, opt_sc); }
 #endif
-  p7_Die("p7_Viterbi_TransposedChk: needs AVX2");
+#ifdef eslENABLE_SSE
+  p7_Viterbi_TransposedChk = p7_Viterbi_TransposedChk_sse;
+  return p7_Viterbi_TransposedChk_sse(dsq, L, otp, cx, opt_sc);
+#else
+  p7_Die("p7_Viterbi_TransposedChk: no SIMD implementation available");
   return eslENORESULT;
+#endif
 }
 
 
@@ -74,21 +79,29 @@ p7_Viterbi_TransposedTraceChk_Dispatcher(const ESL_DSQ *dsq, int L, const P7_OTP
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) { p7_Viterbi_TransposedTraceChk = p7_Viterbi_TransposedTraceChk_avx; return p7_Viterbi_TransposedTraceChk_avx(dsq, L, otp, cx, tr); }
 #endif
-  p7_Die("p7_Viterbi_TransposedTraceChk: needs AVX2");
+#ifdef eslENABLE_SSE
+  p7_Viterbi_TransposedTraceChk = p7_Viterbi_TransposedTraceChk_sse;
+  return p7_Viterbi_TransposedTraceChk_sse(dsq, L, otp, cx, tr);
+#else
+  p7_Die("p7_Viterbi_TransposedTraceChk: no SIMD implementation available");
   return eslENORESULT;
+#endif
 }
 
 /* Function:  p7_viterbi_tp_chk_Resolve()
  * Synopsis:  Point this file's dispatched functions at their versions for this CPU.
  *
  * Purpose:   Make the choice the dispatchers above make, for both of
- *            them at once: the AVX version if the CPU has AVX. Without
- *            AVX the pointers stay at the dispatchers, which stop with
- *            an error when called. Called by p7_impl_Resolve().
+ *            them at once: the AVX version if the CPU has AVX, else the
+ *            SSE version. Called by p7_impl_Resolve().
  */
 void
 p7_viterbi_tp_chk_Resolve(void)
 {
+#ifdef eslENABLE_SSE
+  p7_Viterbi_TransposedChk      = p7_Viterbi_TransposedChk_sse;
+  p7_Viterbi_TransposedTraceChk = p7_Viterbi_TransposedTraceChk_sse;
+#endif
 #ifdef eslENABLE_AVX
   if (esl_cpu_has_avx()) {
     p7_Viterbi_TransposedChk      = p7_Viterbi_TransposedChk_avx;
@@ -108,8 +121,6 @@ p7_viterbi_tp_chk_Resolve(void)
 #include "esl_random.h"
 #include "esl_randomseq.h"
 #include "esl_vectorops.h"
-
-#ifdef eslENABLE_AVX
 
 /* utest_sample_target()
  *
@@ -156,17 +167,122 @@ utest_sample_target(ESL_RANDOMNESS *r, const ESL_ALPHABET *abc, P7_BG *bg, P7_HM
       sq->dsq[i] = abc->K + 1 + esl_rnd_Roll(r, abc->Kp - abc->K - 3);   /* degenerate codes, not gap, '*' or '~' */
 }
 
-/* utest_chk_avx()
+/* Calls of the _sse or _avx versions, chosen by <use_sse>, so that an
+ * AVX CPU tests both.
+ */
+static P7_OTPROFILE *
+utest_otp_create(int use_sse, const P7_PROFILE *gm)
+{
+  P7_OTPROFILE *otp = NULL;
+
+#ifdef eslENABLE_SSE
+  if (use_sse && (otp = p7_otprofile_Create_sse(gm->M, gm->abc)) != NULL && p7_otprofile_Convert_sse(gm, otp) != eslOK) esl_fatal("SSE conversion failed");
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse && (otp = p7_otprofile_Create_avx(gm->M, gm->abc)) != NULL && p7_otprofile_Convert_avx(gm, otp) != eslOK) esl_fatal("AVX conversion failed");
+#endif
+  if (otp == NULL) esl_fatal("SIMD transposed profile creation failed");
+  return otp;
+}
+
+static void
+utest_otp_destroy(int use_sse, P7_OTPROFILE *otp)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) p7_otprofile_Destroy_sse(otp);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) p7_otprofile_Destroy_avx(otp);
+#endif
+}
+
+static P7_CHKOMX *
+utest_cx_create(int use_sse)
+{
+  P7_CHKOMX *cx = NULL;
+
+#ifdef eslENABLE_SSE
+  if (use_sse) cx = p7_chkomx_Create_sse(1, 1, 1, 1, p7X_NSCELLS, p7_CHK_FORWARD);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) cx = p7_chkomx_Create_avx(1, 1, 1, 1, p7X_NSCELLS, p7_CHK_FORWARD);
+#endif
+  if (cx == NULL) esl_fatal("checkpointed matrix creation failed");
+  return cx;
+}
+
+static void
+utest_cx_destroy(int use_sse, P7_CHKOMX *cx)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) p7_chkomx_Destroy_sse(cx);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) p7_chkomx_Destroy_avx(cx);
+#endif
+}
+
+static int
+utest_cx_grow(int use_sse, P7_CHKOMX *cx, int L, int M, int blockR)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) return p7_chkomx_GrowTo_sse(cx, L, M, blockR);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) return p7_chkomx_GrowTo_avx(cx, L, M, blockR);
+#endif
+  return eslENORESULT;
+}
+
+static float
+utest_cell(int use_sse, const P7_CHKOMX *cx, int s, int k, int i)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) return p7_chkomx_FGetMDI_sse(cx, s, k, i);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) return p7_chkomx_FGetMDI_avx(cx, s, k, i);
+#endif
+  return 0.;
+}
+
+static int
+utest_fill(int use_sse, const ESL_DSQ *dsq, int L, const P7_OTPROFILE *otp, P7_CHKOMX *cx, float *opt_sc)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) return p7_Viterbi_TransposedChk_sse(dsq, L, otp, cx, opt_sc);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) return p7_Viterbi_TransposedChk_avx(dsq, L, otp, cx, opt_sc);
+#endif
+  return eslENORESULT;
+}
+
+static int
+utest_trace(int use_sse, const ESL_DSQ *dsq, int L, const P7_OTPROFILE *otp, P7_CHKOMX *cx, P7_TRACE *tr)
+{
+#ifdef eslENABLE_SSE
+  if (use_sse) return p7_Viterbi_TransposedTraceChk_sse(dsq, L, otp, cx, tr);
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) return p7_Viterbi_TransposedTraceChk_avx(dsq, L, otp, cx, tr);
+#endif
+  return eslENORESULT;
+}
+
+/* utest_chk()
  *
  * For a model of <M> positions configured in <mode>, with hops if
  * <hop>, and <nseq> targets from utest_sample_target():
  *
- *   - p7_Viterbi_TransposedChk_avx() with all rows in one block agrees
+ * With the _sse versions if <use_sse>, else the _avx versions:
+ *
+ *   - p7_Viterbi_TransposedChk() with all rows in one block agrees
  *     with p7_GViterbi_Transposed(), using a P7_TPROFILE made from the
  *     same profile, up to rounding (relative 1e-5): the generic code
  *     and the SIMD code are compiled differently, so their scores need
  *     not be identical. The traces of both, from
- *     p7_Viterbi_TransposedTraceChk_avx() and p7_GTrace_Transposed(),
+ *     p7_Viterbi_TransposedTraceChk() and p7_GTrace_Transposed(),
  *     score their Viterbi scores up to rounding by p7_trace_Score().
  *   - At several block sizes, the checkpointed fill and trace are
  *     identical to the one-block fill and trace: the same score, the
@@ -184,9 +300,9 @@ utest_sample_target(ESL_RANDOMNESS *r, const ESL_ALPHABET *abc, P7_BG *bg, P7_HM
  * model's and the other way around.
  */
 static void
-utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int mode, int hop, int need_hop, int nseq)
+utest_chk(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int M, int L, int mode, int hop, int need_hop, int nseq, int use_sse)
 {
-  char          msg[]   = "utest_chk_avx failed";
+  char          msg[]   = "utest_chk failed";
   P7_HMM       *hmm     = NULL;
   P7_PROFILE   *gm_emit = NULL;
   P7_PROFILE   *gm      = NULL;
@@ -213,8 +329,6 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
   int           nseg;
   int           status;
 
-  if (!esl_cpu_has_avx()) goto cleanup;
-
   blocks[0] = 1;
   blocks[1] = 2;
   blocks[2] = 3;
@@ -234,8 +348,7 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
   if (p7_ProfileConfig(hmm, bg, gm,      L, mode)              != eslOK) esl_fatal("%s: profile config failed", msg);
   if ((tp = p7_tprofile_Create(M, abc))                        == NULL)  esl_fatal("%s: transposed profile creation failed", msg);
   if (p7_tprofile_Convert(gm, tp)                              != eslOK) esl_fatal("%s: transposed profile conversion failed", msg);
-  if ((otp = p7_otprofile_Create_avx(M, abc))                  == NULL)  esl_fatal("%s: SIMD transposed profile creation failed", msg);
-  if (p7_otprofile_Convert_avx(gm, otp)                        != eslOK) esl_fatal("%s: SIMD transposed profile conversion failed", msg);
+  otp = utest_otp_create(use_sse, gm);
   if (! hop) {
     p7_tprofile_ReconfigNoHop(tp);
     p7_otprofile_ReconfigNoHop(otp);
@@ -245,8 +358,8 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
   esl_vec_FCopy(otp->xsc[0], p7P_NXSTATES * p7P_NXTRANS, gm->xsc[0]);
 
   if ((gxt = p7_gmx_Create(L, M, M, p7G_NSCELLS))                     == NULL) esl_fatal("%s: matrix creation failed", msg);
-  if ((cx1 = p7_chkomx_Create_avx(1, 1, 1, 1, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL) esl_fatal("%s: checkpointed matrix creation failed", msg);
-  if ((cx  = p7_chkomx_Create_avx(1, 1, 1, 1, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL) esl_fatal("%s: checkpointed matrix creation failed", msg);
+  cx1 = utest_cx_create(use_sse);
+  cx  = utest_cx_create(use_sse);
 
   for (idx = 0; idx < nseq; idx++)
     {
@@ -255,11 +368,11 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
       /* One block against the generic version, up to rounding */
       if (p7_gmx_GrowTo(gxt, sq->n, M, M)                             != eslOK) esl_fatal("%s: matrix allocation failed", msg);
       if (p7_GViterbi_Transposed(sq->dsq, sq->n, tp, gxt, &sc_g)      != eslOK) esl_fatal("%s: generic fill failed", msg);
-      if (p7_chkomx_GrowTo_avx(cx1, sq->n, M, M + 1)                  != eslOK) esl_fatal("%s: checkpointed matrix allocation failed", msg);
-      if (p7_Viterbi_TransposedChk_avx(sq->dsq, sq->n, otp, cx1, &sc_1) != eslOK) esl_fatal("%s: one-block fill failed", msg);
+      if (utest_cx_grow(use_sse, cx1, sq->n, M, M + 1)                != eslOK) esl_fatal("%s: checkpointed matrix allocation failed", msg);
+      if (utest_fill(use_sse, sq->dsq, sq->n, otp, cx1, &sc_1)        != eslOK) esl_fatal("%s: one-block fill failed", msg);
 
       if (esl_opt_GetBoolean(go, "--vv"))
-        printf("utest_chk_avx: M %4d  L %4d  generic %10.4f  AVX %10.4f\n", M, (int) sq->n, sc_g, sc_1);
+        printf("utest_chk (%s): M %4d  L %4d  generic %10.4f  SIMD %10.4f\n", use_sse ? "SSE" : "AVX", M, (int) sq->n, sc_g, sc_1);
       if (esl_FCompare(sc_g, sc_1, r_tol, a_tol) != eslOK) esl_fatal("%s: score %f != generic %f (M %d, L %d)", msg, sc_1, sc_g, M, (int) sq->n);
       for (k = 0; k <= M; k++)
         for (s = 0; s < p7G_NXCELLS; s++)
@@ -269,19 +382,19 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
       if (sc_1 != -eslINFINITY)
         {
           if (p7_GTrace_Transposed(sq->dsq, sq->n, tp, gxt, tr_g)              != eslOK) esl_fatal("%s: generic trace failed", msg);
-          if (p7_Viterbi_TransposedTraceChk_avx(sq->dsq, sq->n, otp, cx1, tr_1) != eslOK) esl_fatal("%s: one-block trace failed", msg);
+          if (utest_trace(use_sse, sq->dsq, sq->n, otp, cx1, tr_1)             != eslOK) esl_fatal("%s: one-block trace failed", msg);
           if (p7_trace_Score(tr_g, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_g, tsc, r_tol, a_tol) != eslOK)
             esl_fatal("%s: generic trace scores %f, not %f", msg, tsc, sc_g);
           if (p7_trace_Score(tr_1, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_1, tsc, r_tol, a_tol) != eslOK)
-            esl_fatal("%s: AVX trace scores %f, not %f", msg, tsc, sc_1);
+            esl_fatal("%s: SIMD trace scores %f, not %f", msg, tsc, sc_1);
         }
 
       /* Blocks against one block, exactly */
       for (bi = 0; bi < nblocks; bi++)
         {
           blockR = blocks[bi];
-          if (p7_chkomx_GrowTo_avx(cx, sq->n, M, blockR)                   != eslOK) esl_fatal("%s: checkpointed matrix allocation failed", msg);
-          if (p7_Viterbi_TransposedChk_avx(sq->dsq, sq->n, otp, cx, &sc_c) != eslOK) esl_fatal("%s: checkpointed fill failed", msg);
+          if (utest_cx_grow(use_sse, cx, sq->n, M, blockR)                 != eslOK) esl_fatal("%s: checkpointed matrix allocation failed", msg);
+          if (utest_fill(use_sse, sq->dsq, sq->n, otp, cx, &sc_c)          != eslOK) esl_fatal("%s: checkpointed fill failed", msg);
 
           if (sc_c != sc_1) esl_fatal("%s: score %f != one-block %f (M %d, L %d, block %d)", msg, sc_c, sc_1, M, (int) sq->n, blockR);
           for (k = 0; k <= M; k++)
@@ -293,14 +406,14 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
           end = ESL_MIN(M, b + blockR - 1);
           for (k = b; k <= end; k++)
             for (i = 1; i <= sq->n; i++)
-              if (p7_chkomx_FGetMDI_avx(cx, p7X_M, k, i) != p7_chkomx_FGetMDI_avx(cx1, p7X_M, k, i) ||
-                  p7_chkomx_FGetMDI_avx(cx, p7X_D, k, i) != p7_chkomx_FGetMDI_avx(cx1, p7X_D, k, i) ||
-                  p7_chkomx_FGetMDI_avx(cx, p7X_I, k, i) != p7_chkomx_FGetMDI_avx(cx1, p7X_I, k, i))
+              if (utest_cell(use_sse, cx, p7X_M, k, i) != utest_cell(use_sse, cx1, p7X_M, k, i) ||
+                  utest_cell(use_sse, cx, p7X_D, k, i) != utest_cell(use_sse, cx1, p7X_D, k, i) ||
+                  utest_cell(use_sse, cx, p7X_I, k, i) != utest_cell(use_sse, cx1, p7X_I, k, i))
                 esl_fatal("%s: cell k=%d,i=%d differs (block %d)", msg, k, i, blockR);
 
           if (sc_1 == -eslINFINITY) continue;
 
-          if (p7_Viterbi_TransposedTraceChk_avx(sq->dsq, sq->n, otp, cx, tr_c) != eslOK)
+          if (utest_trace(use_sse, sq->dsq, sq->n, otp, cx, tr_c) != eslOK)
             esl_fatal("%s: checkpointed trace failed (M %d, L %d, block %d)", msg, M, (int) sq->n, blockR);
           if (tr_c->N != tr_1->N) esl_fatal("%s: trace lengths %d != %d (block %d)", msg, tr_c->N, tr_1->N, blockR);
           for (pos = 0; pos < tr_1->N; pos++)
@@ -317,15 +430,14 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
     }
 
   if (esl_opt_GetBoolean(go, "--vv"))
-    printf("utest_chk_avx: M %d, mode %d, hop %d: %d of %d traces with more than one segment\n", M, mode, hop, nhop, nseq);
+    printf("utest_chk (%s): M %d, mode %d, hop %d: %d of %d traces with more than one segment\n", use_sse ? "SSE" : "AVX", M, mode, hop, nhop, nseq);
   if (need_hop && nhop == 0) esl_fatal("%s: no trace with more than one segment (M %d)", msg, M);
   if (! hop && nhop > 0)     esl_fatal("%s: trace with more than one segment without hops", msg);
 
- cleanup:
-  if (cx)      p7_chkomx_Destroy_avx(cx);
-  if (cx1)     p7_chkomx_Destroy_avx(cx1);
+  utest_cx_destroy(use_sse, cx);
+  utest_cx_destroy(use_sse, cx1);
+  utest_otp_destroy(use_sse, otp);
   if (gxt)     p7_gmx_Destroy(gxt);
-  if (otp)     p7_otprofile_Destroy_avx(otp);
   if (tp)      p7_tprofile_Destroy(tp);
   if (gm)      p7_profile_Destroy(gm);
   if (gm_emit) p7_profile_Destroy(gm_emit);
@@ -336,7 +448,26 @@ utest_chk_avx(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, 
   esl_sq_Destroy(sq);
   return;
 }
-#endif /* eslENABLE_AVX */
+
+/* utest_cases()
+ *
+ * utest_chk() for each model size, mode and alphabet tested, with the
+ * _sse versions if <use_sse>, else the _avx versions.
+ */
+static void
+utest_cases(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abcAA, P7_BG *bgAA, ESL_ALPHABET *abcDNA, P7_BG *bgDNA, int N, int use_sse)
+{
+  /*                                M    L  mode          hops   need a hop */
+  utest_chk(go, r, abcAA,  bgAA,  100, 200, p7_LOCAL,     TRUE,  TRUE,  N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,  100, 200, p7_LOCAL,     TRUE,  FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,  100, 200, p7_UNILOCAL,  FALSE, FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,  100, 200, p7_GLOCAL,    TRUE,  FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,  100, 200, p7_UNIGLOCAL, FALSE, FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,    1,   1, p7_LOCAL,     TRUE,  FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,    3,   9, p7_LOCAL,     TRUE,  FALSE, N, use_sse);
+  utest_chk(go, r, abcAA,  bgAA,  300,  17, p7_LOCAL,     TRUE,  FALSE, N, use_sse);
+  utest_chk(go, r, abcDNA, bgDNA,  50, 120, p7_LOCAL,     TRUE,  FALSE, N, use_sse);
+}
 
 #endif /*p7VITERBI_TP_CHK_TESTDRIVE*/
 /*----------------- end, unit tests -----------------------------*/
@@ -377,17 +508,11 @@ main(int argc, char **argv)
   p7_FLogsumInit();
   impl_Init();
 
+#ifdef eslENABLE_SSE
+  utest_cases(go, r, abcAA, bgAA, abcDNA, bgDNA, N, TRUE);
+#endif
 #ifdef eslENABLE_AVX
-  /*                                M    L  mode          hops   need a hop */
-  utest_chk_avx(go, r, abcAA,  bgAA,  100, 200, p7_LOCAL,     TRUE,  TRUE,  N);
-  utest_chk_avx(go, r, abcAA,  bgAA,  100, 200, p7_LOCAL,     TRUE,  FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,  100, 200, p7_UNILOCAL,  FALSE, FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,  100, 200, p7_GLOCAL,    TRUE,  FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,  100, 200, p7_UNIGLOCAL, FALSE, FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,    1,   1, p7_LOCAL,     TRUE,  FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,    3,   9, p7_LOCAL,     TRUE,  FALSE, N);
-  utest_chk_avx(go, r, abcAA,  bgAA,  300,  17, p7_LOCAL,     TRUE,  FALSE, N);
-  utest_chk_avx(go, r, abcDNA, bgDNA,  50, 120, p7_LOCAL,     TRUE,  FALSE, N);
+  if (esl_cpu_has_avx()) utest_cases(go, r, abcAA, bgAA, abcDNA, bgDNA, N, FALSE);
 #endif
 
   p7_bg_Destroy(bgDNA);
@@ -417,8 +542,9 @@ main(int argc, char **argv)
   the model (cut to <L> if longer) in random flanking residues. With
   --ungapped the model is ungapped, so emitted targets align along most
   of it: generic p7_GViterbi_Transposed() with a full
-  matrix, then p7_Viterbi_TransposedChk_avx() with all rows in one block
-  and with blocks of <-b> rows (default the square root of M). Speeds
+  matrix, then p7_Viterbi_TransposedChk_sse() and _avx() (if the CPU
+  has AVX) with all rows in one block and with blocks of <-b> rows
+  (default the square root of M). Speeds
   are in millions of DP cells (M x L) per second of CPU time.
 */
 #include "esl_alphabet.h"
@@ -451,6 +577,86 @@ bench_report(const char *label, ESL_STOPWATCH *w, int M, int L, int N)
   printf("%-28s %8.3f s  %8.1f Mc/s\n", label, w->user, Mcs);
 }
 
+/* bench_isa(): time the _sse versions if <use_sse>, else the _avx
+ * versions: fill, and fill plus trace, with all rows in one block and
+ * with blocks of <blockR> rows.
+ */
+static void
+bench_isa(int use_sse, const P7_PROFILE *gm, ESL_DSQ **dsq, int N, int L, int blockR, P7_TRACE *tr, ESL_STOPWATCH *w)
+{
+  P7_OTPROFILE *otp = NULL;
+  P7_CHKOMX    *cx  = NULL;
+  const char   *isa = (use_sse ? "SSE" : "AVX");
+  char          label[64];
+  int           blocks[2];
+  float         sc;
+  int           idx;
+  int           bi;
+
+  blocks[0] = gm->M + 1;
+  blocks[1] = blockR;
+
+#ifdef eslENABLE_SSE
+  if (use_sse) {
+    if ((otp = p7_otprofile_Create_sse(gm->M, gm->abc)) == NULL || p7_otprofile_Convert_sse(gm, otp) != eslOK) p7_Fail("SSE profile failed");
+    if ((cx  = p7_chkomx_Create_sse(L, gm->M, gm->M + 1, 1, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL)              p7_Fail("SSE matrix failed");
+  }
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) {
+    if ((otp = p7_otprofile_Create_avx(gm->M, gm->abc)) == NULL || p7_otprofile_Convert_avx(gm, otp) != eslOK) p7_Fail("AVX profile failed");
+    if ((cx  = p7_chkomx_Create_avx(L, gm->M, gm->M + 1, 1, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL)              p7_Fail("AVX matrix failed");
+  }
+#endif
+  if (otp == NULL) return;
+
+  for (bi = 0; bi < 2; bi++)
+    {
+#ifdef eslENABLE_SSE
+      if (use_sse && p7_chkomx_GrowTo_sse(cx, L, gm->M, blocks[bi]) != eslOK) p7_Fail("matrix allocation failed");
+#endif
+#ifdef eslENABLE_AVX
+      if (! use_sse && p7_chkomx_GrowTo_avx(cx, L, gm->M, blocks[bi]) != eslOK) p7_Fail("matrix allocation failed");
+#endif
+
+      esl_stopwatch_Start(w);
+      for (idx = 0; idx < N; idx++)
+        {
+#ifdef eslENABLE_SSE
+          if (use_sse) p7_Viterbi_TransposedChk_sse(dsq[idx], L, otp, cx, &sc);
+#endif
+#ifdef eslENABLE_AVX
+          if (! use_sse) p7_Viterbi_TransposedChk_avx(dsq[idx], L, otp, cx, &sc);
+#endif
+        }
+      esl_stopwatch_Stop(w);
+      snprintf(label, sizeof(label), "%s fill, block %d", isa, blocks[bi]);
+      bench_report(label, w, gm->M, L, N);
+
+      esl_stopwatch_Start(w);
+      for (idx = 0; idx < N; idx++)
+        {
+#ifdef eslENABLE_SSE
+          if (use_sse) { p7_Viterbi_TransposedChk_sse(dsq[idx], L, otp, cx, &sc); p7_Viterbi_TransposedTraceChk_sse(dsq[idx], L, otp, cx, tr); }
+#endif
+#ifdef eslENABLE_AVX
+          if (! use_sse) { p7_Viterbi_TransposedChk_avx(dsq[idx], L, otp, cx, &sc); p7_Viterbi_TransposedTraceChk_avx(dsq[idx], L, otp, cx, tr); }
+#endif
+          p7_trace_Reuse(tr);
+        }
+      esl_stopwatch_Stop(w);
+      snprintf(label, sizeof(label), "%s fill+trace, block %d", isa, blocks[bi]);
+      bench_report(label, w, gm->M, L, N);
+    }
+
+#ifdef eslENABLE_SSE
+  if (use_sse) { p7_chkomx_Destroy_sse(cx); p7_otprofile_Destroy_sse(otp); }
+#endif
+#ifdef eslENABLE_AVX
+  if (! use_sse) { p7_chkomx_Destroy_avx(cx); p7_otprofile_Destroy_avx(otp); }
+#endif
+}
+
 int
 main(int argc, char **argv)
 {
@@ -464,20 +670,15 @@ main(int argc, char **argv)
   P7_PROFILE     *gm_emit = NULL;
   ESL_SQ         *sq     = NULL;
   P7_TPROFILE    *tp     = NULL;
-  P7_OTPROFILE   *otp    = NULL;
   P7_GMX         *gxt    = NULL;
-  P7_CHKOMX      *cx     = NULL;
   P7_TRACE       *tr     = p7_trace_Create();
   ESL_DSQ       **dsq    = NULL;
   int             M      = esl_opt_GetInteger(go, "-M");
   int             L      = esl_opt_GetInteger(go, "-L");
   int             N      = esl_opt_GetInteger(go, "-N");
   int             blockR = esl_opt_GetInteger(go, "-b");
-  int             blocks[2];
-  char            label[64];
   float           sc;
   int             idx;
-  int             bi;
   int             n, start, i;
   int             z;
   int             kfirst, klast;
@@ -486,10 +687,7 @@ main(int argc, char **argv)
 
   p7_FLogsumInit();
   impl_Init();
-  if (! esl_cpu_has_avx()) p7_Fail("benchmark needs AVX2");
   if (blockR == 0) blockR = ESL_MAX(1, (int) sqrt((double) M));
-  blocks[0] = M + 1;
-  blocks[1] = blockR;
 
   if (esl_opt_GetBoolean(go, "--ungapped")) status = p7_hmm_SampleUngapped(r, M, abc, &hmm);
   else                                      status = p7_hmm_Sample(r, M, abc, &hmm);
@@ -499,10 +697,7 @@ main(int argc, char **argv)
   if (p7_ProfileConfig(hmm, bg, gm, L, p7_LOCAL)   != eslOK) p7_Fail("profile config failed");
   if ((tp  = p7_tprofile_Create(M, abc))           == NULL)  p7_Fail("transposed profile creation failed");
   if (p7_tprofile_Convert(gm, tp)                  != eslOK) p7_Fail("transposed profile conversion failed");
-  if ((otp = p7_otprofile_Create_avx(M, abc))      == NULL)  p7_Fail("SIMD transposed profile creation failed");
-  if (p7_otprofile_Convert_avx(gm, otp)            != eslOK) p7_Fail("SIMD transposed profile conversion failed");
   if ((gxt = p7_gmx_Create(L, M, M, p7G_NSCELLS))  == NULL)  p7_Fail("matrix creation failed");
-  if ((cx  = p7_chkomx_Create_avx(L, M, M + 1, 1, p7X_NSCELLS, p7_CHK_FORWARD)) == NULL) p7_Fail("checkpointed matrix creation failed");
 
   if (esl_opt_GetBoolean(go, "--emit"))
     {
@@ -559,34 +754,17 @@ main(int argc, char **argv)
     }
   printf("%-28s %8.1f %% of the model\n", "mean trace span", 100. * span / N);
 
-  for (bi = 0; bi < 2; bi++)
-    {
-      if (p7_chkomx_GrowTo_avx(cx, L, M, blocks[bi]) != eslOK) p7_Fail("checkpointed matrix allocation failed");
-
-      esl_stopwatch_Start(w);
-      for (idx = 0; idx < N; idx++) p7_Viterbi_TransposedChk_avx(dsq[idx], L, otp, cx, &sc);
-      esl_stopwatch_Stop(w);
-      snprintf(label, sizeof(label), "AVX fill, block %d", blocks[bi]);
-      bench_report(label, w, M, L, N);
-
-      esl_stopwatch_Start(w);
-      for (idx = 0; idx < N; idx++)
-        {
-          p7_Viterbi_TransposedChk_avx(dsq[idx], L, otp, cx, &sc);
-          p7_Viterbi_TransposedTraceChk_avx(dsq[idx], L, otp, cx, tr);
-          p7_trace_Reuse(tr);
-        }
-      esl_stopwatch_Stop(w);
-      snprintf(label, sizeof(label), "AVX fill+trace, block %d", blocks[bi]);
-      bench_report(label, w, M, L, N);
-    }
+#ifdef eslENABLE_SSE
+  bench_isa(TRUE,  gm, dsq, N, L, blockR, tr, w);
+#endif
+#ifdef eslENABLE_AVX
+  if (esl_cpu_has_avx()) bench_isa(FALSE, gm, dsq, N, L, blockR, tr, w);
+#endif
 
   for (idx = 0; idx < N; idx++) free(dsq[idx]);
   free(dsq);
   p7_trace_Destroy(tr);
-  p7_chkomx_Destroy_avx(cx);
   p7_gmx_Destroy(gxt);
-  p7_otprofile_Destroy_avx(otp);
   p7_tprofile_Destroy(tp);
   if (gm_emit) p7_profile_Destroy(gm_emit);
   if (sq)      esl_sq_Destroy(sq);

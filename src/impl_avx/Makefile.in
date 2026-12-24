@@ -95,8 +95,10 @@ OBJS =  dispatch.o\
 	viterbi_sp_chk_sse.o\
 	viterbi_sp_chk_avx.o\
 	viterbi_tp_chk.o\
+	viterbi_tp_chk_sse.o\
 	viterbi_tp_chk_avx.o\
 	p7_otprofile.o\
+	p7_otprofile_sse.o\
 	p7_otprofile_avx.o\
 	p7_omx.o\
 	p7_omx_sse.o\

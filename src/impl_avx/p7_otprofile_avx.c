@@ -28,7 +28,8 @@
  *
  * Purpose:   Allocate a <P7_OTPROFILE> for models of up to <allocM>
  *            positions in alphabet <abc>, with AVX2 emission tables.
- *            Its scores are set by p7_otprofile_Convert_avx().
+ *            Its scores are set by p7_otprofile_Convert_avx(). The
+ *            SSE tables are not allocated.
  *
  * Returns:   a pointer to the new profile.
  *
@@ -43,6 +44,10 @@ p7_otprofile_Create_avx(int allocM, const ESL_ALPHABET *abc)
 
   ESL_ALLOC(otp, sizeof(P7_OTPROFILE));
   otp->tsc         = NULL;
+#ifdef eslENABLE_SSE
+  otp->rfv         = NULL;
+  otp->rfv_mem     = NULL;
+#endif
   otp->rfv_avx     = NULL;
   otp->rfv_mem_avx = NULL;
 

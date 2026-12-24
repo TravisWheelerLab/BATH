@@ -77,6 +77,8 @@
 1 exercise viterbi_fs         @src/impl/viterbi_fs_utest@
 1 exercise viterbi_sp         @src/impl/viterbi_sp_utest@
 1 exercise viterbi_sp_chk     @src/impl/viterbi_sp_chk_utest@
+1 exercise otprofile          @src/impl/otprofile_utest@
+1 exercise viterbi_tp_chk     @src/impl/viterbi_tp_chk_utest@
 
 ################################################################
 # Option tests 

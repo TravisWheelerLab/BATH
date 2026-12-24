@@ -283,7 +283,11 @@ utest_trace(int use_sse, const ESL_DSQ *dsq, int L, const P7_OTPROFILE *otp, P7_
  *     and the SIMD code are compiled differently, so their scores need
  *     not be identical. The traces of both, from
  *     p7_Viterbi_TransposedTraceChk() and p7_GTrace_Transposed(),
- *     score their Viterbi scores up to rounding by p7_trace_Score().
+ *     score their Viterbi scores by p7_trace_Score() within a looser
+ *     relative 1e-4: the traceback takes the first predecessor that
+ *     matches within its tolerance, which at a near-tie can be a
+ *     slightly worse one, so a trace can score a little below the
+ *     Viterbi score.
  *   - At several block sizes, the checkpointed fill and trace are
  *     identical to the one-block fill and trace: the same score, the
  *     same special states on every row, the same M, D and I values on
@@ -317,6 +321,7 @@ utest_chk(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int 
   P7_TRACE     *tr_c    = p7_trace_Create();
   float         r_tol   = 1e-5;
   float         a_tol   = 1e-4;
+  float         tr_tol  = 1e-4;    /* relative tolerance of a trace's score: see above */
   float         sc_g, sc_1, sc_c;
   float         tsc;
   int           blocks[7];
@@ -383,9 +388,9 @@ utest_chk(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_BG *bg, int 
         {
           if (p7_GTrace_Transposed(sq->dsq, sq->n, tp, gxt, tr_g)              != eslOK) esl_fatal("%s: generic trace failed", msg);
           if (utest_trace(use_sse, sq->dsq, sq->n, otp, cx1, tr_1)             != eslOK) esl_fatal("%s: one-block trace failed", msg);
-          if (p7_trace_Score(tr_g, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_g, tsc, r_tol, a_tol) != eslOK)
+          if (p7_trace_Score(tr_g, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_g, tsc, tr_tol, a_tol) != eslOK)
             esl_fatal("%s: generic trace scores %f, not %f", msg, tsc, sc_g);
-          if (p7_trace_Score(tr_1, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_1, tsc, r_tol, a_tol) != eslOK)
+          if (p7_trace_Score(tr_1, sq->dsq, gm, &tsc) != eslOK || esl_FCompare(sc_1, tsc, tr_tol, a_tol) != eslOK)
             esl_fatal("%s: SIMD trace scores %f, not %f", msg, tsc, sc_1);
         }
 

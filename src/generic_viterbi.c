@@ -1,13 +1,27 @@
-/* Viterbi algorithm; generic (non-SIMD) version, in standard layout 
- * and transposed
- * 
+/* Viterbi algorithm; generic (non-SIMD) version, in standard layout
+ * and transposed.
+ *
+ * The standard-layout implementation is modified from an optimized
+ * implementation contributed by Jeremy D. Buhler (Washington
+ * University in St. Louis).
+ *
+ * Relative to the implementation in HMMER2, Jeremy rearranged data
+ * structures to reduce the number of registers needed in the inner
+ * loop; eliminated branches from the inner loop by unrolling the Mth
+ * iteration in Viterbi and by replacing a bunch of "if" tests with
+ * MAX; and exposed opportunities for hoisting and strength reduction
+ * to the compiler. (The preceding sentence is nearly verbatim from
+ * Jeremy's notes.) I then uplifted the JB code to H3, most notably
+ * involving conversion from H2's scaled integers to H3's floating
+ * point calculations.
+ *
  * Contents:
  *    1. Viterbi implementation.
- *    3. Transposed Viterbi implementation.
- *    2. Benchmark driver.
- *    3. Unit tests.
- *    4. Test driver.
- *    5. Example.
+ *    2. Transposed Viterbi implementation.
+ *    3. Benchmark driver.
+ *    4. Unit tests.
+ *    5. Test driver.
+ *    6. Example.
  */
 #include "p7_config.h"
 
@@ -144,6 +158,10 @@ p7_GViterbi(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, P7_GMX *gx, float *
 }
 
 
+/*****************************************************************
+ * 2. Transposed Viterbi implementation.
+ *****************************************************************/
+
 /* Function:  p7_GViterbi_Transposed()
  * Synopsis:  Viterbi with each model position used once and target residues reusable.
  *
@@ -255,7 +273,7 @@ p7_GViterbi_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, P7_GMX 
 
 
 /*****************************************************************
- * 2. Benchmark driver.
+ * 3. Benchmark driver.
  *****************************************************************/
 #ifdef p7GENERIC_VITERBI_BENCHMARK
 /*
@@ -370,7 +388,7 @@ main(int argc, char **argv)
 
 
 /*****************************************************************
- * 3. Unit tests
+ * 4. Unit tests
  *****************************************************************/
 #ifdef p7GENERIC_VITERBI_TESTDRIVE
 #include <string.h>
@@ -750,7 +768,7 @@ utest_transposed_hop(ESL_GETOPTS *go, ESL_RANDOMNESS *r, ESL_ALPHABET *abc, P7_B
 
 
 /*****************************************************************
- * 4. Test driver.
+ * 5. Test driver.
  *****************************************************************/
 /* gcc -g -Wall -Dp7GENERIC_VITERBI_TESTDRIVE -I. -I../easel -L. -L../easel -o generic_viterbi_utest generic_viterbi.c -lhmmer -leasel -lm
  */
@@ -817,7 +835,7 @@ main(int argc, char **argv)
 
 
 /*****************************************************************
- * 5. Example
+ * 6. Example
  *****************************************************************/
 /* This is essentially identical to the vtrace example. */
 #ifdef p7GENERIC_VITERBI_EXAMPLE

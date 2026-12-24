@@ -168,12 +168,16 @@ p7_GTrace(const ESL_DSQ *dsq, int L, const P7_PROFILE *gm, const P7_GMX *gx, P7_
 }
 
 
+/*****************************************************************
+ * 2. Transposed Viterbi traceback
+ *****************************************************************/
+
 /* Function:  p7_GTrace_Transposed()
  * Synopsis:  Traceback of a transposed Viterbi matrix.
  *
  * Purpose:   Traceback of a matrix filled by p7_GViterbi_Transposed():
- *            retrieval of the optimal alignment. Like p7_GTrace(), 
- *            it is a reconstruction traceback that compares floats for 
+ *            retrieval of the optimal alignment. Like p7_GTrace(),
+ *            it is a reconstruction traceback that compares floats for
  *            near-equality.
  *
  *            The trace is S N..N B (segment) E H..H B (segment) E
@@ -312,7 +316,7 @@ p7_GTrace_Transposed(const ESL_DSQ *dsq, int L, const P7_TPROFILE *tp, const P7_
 }
 
 /*****************************************************************
- * 2. Example
+ * 3. Example
  *****************************************************************/
 #ifdef p7GENERIC_VTRACE_EXAMPLE
 /*
